@@ -54,7 +54,7 @@ export default function Home() {
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
   const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "settings" | "ai" | "status" | "feed" | "admin">("home");
-  const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showArchived, setShowArchived] = useState(false);
+  const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showArchived, setShowArchived] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); 
   const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
   const [typingNames, setTypingNames] = useState<string[]>([]);
@@ -140,8 +140,8 @@ export default function Home() {
     const beat = () => updateDoc(uref, { online: document.visibilityState === "visible", lastSeen: serverTimestamp() }).catch(() => {});
     beat(); const iv = setInterval(beat, 30000);
     const onVis = () => beat(); document.addEventListener("visibilitychange", onVis);
-    let pub: Profile = { uid: user.uid }; let priv: Partial<Profile> = {};
-    const merge = () => { const p = { ...pub, ...priv, uid: user.uid } as Profile; setMyProfile(p); setFormName(p.displayName || ""); setFormPhoto(p.photoURL || ""); setFormBio(p.bio || ""); setFormUsername(p.username || ""); };
+    let pub: Profile = { uid: user.uid }; let priv: Partial<Profile> = {}; let formInit = false;
+    const merge = () => { const p = { ...pub, ...priv, uid: user.uid } as Profile; setMyProfile(p); if (!formInit && (p.displayName || p.username || p.bio)) { formInit = true; setFormName(p.displayName || ""); setFormPhoto(p.photoURL || ""); setFormBio(p.bio || ""); setFormUsername(p.username || ""); } };
     const unsub = onSnapshot(uref, s => { pub = { uid: user.uid, ...(s.data() || {}) } as Profile; merge(); }, e => setError(e.message));
     const unsubPriv = onSnapshot(pref, s => { priv = (s.data() || {}) as Partial<Profile>; merge(); }, () => {});
     return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onVis); updateDoc(uref, { online: false, lastSeen: serverTimestamp() }).catch(() => {}); unsub(); unsubPriv(); };
@@ -176,8 +176,8 @@ export default function Home() {
   }, [user]);
   useEffect(() => {
     if (!db || !user) { setMsgs([]); return; }
-    const q = query(collection(db, "rooms", room.id, "messages"), orderBy("createdAt", "asc"), limit(300));
-    return onSnapshot(q, s => setMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg))), e => fail(e, "Could not load messages"));
+    const q = query(collection(db, "rooms", room.id, "messages"), orderBy("createdAt", "desc"), limit(300));
+    return onSnapshot(q, s => setMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg)).reverse()), e => fail(e, "Could not load messages"));
   }, [user, room.id]);
   // Typing indicator
   useEffect(() => {
@@ -185,9 +185,11 @@ export default function Home() {
     return onSnapshot(collection(db, "rooms", room.id, "typing"), s => setTypingNames(s.docs.filter(d => d.id !== user.uid && Date.now() - ((d.data().at as Timestamp | undefined)?.toMillis() || 0) < 7000).map(d => d.data().name || "Someone")), () => {});
   }, [user, room.id]);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTypingWrite = useRef(0);
   function onType(v: string) {
     setText(v); if (!db || !user) return;
-    setDoc(doc(db, "rooms", room.id, "typing", user.uid), { name: myProfile?.displayName || user.displayName || "User", at: serverTimestamp() }).catch(() => {});
+    if (Date.now() - lastTypingWrite.current > 2500) { lastTypingWrite.current = Date.now();
+      setDoc(doc(db, "rooms", room.id, "typing", user.uid), { name: myProfile?.displayName || user.displayName || "User", at: serverTimestamp() }).catch(() => {}); }
     if (typingTimer.current) clearTimeout(typingTimer.current);
     typingTimer.current = setTimeout(() => { if (db && user) deleteDoc(doc(db, "rooms", room.id, "typing", user.uid)).catch(() => {}); }, 4000);
   }
@@ -612,15 +614,15 @@ export default function Home() {
   const myStories = statuses.filter(x => x.uid === user.uid).length;
   const myPosts = posts.filter(x => x.uid === user.uid).length;
   const personalRooms = myRooms.filter(r => r.type === "dm");
-  const onlineCount = profiles.filter(x => x.online).length;
-  const storyPeople = [...new Map(statuses.filter(x => !blocked.has(x.uid)).map(x => [x.uid, x])).values()];
+  const onlineCount = profiles.filter(x => x.online).length + 1;
+  const storyPeople = [...new Map(statuses.filter(x => x.uid !== user.uid && !blocked.has(x.uid)).map(x => [x.uid, x])).values()];
   const railBtn = (p: typeof panel, label: string, icon: React.ReactNode) => (
     <button className={`rail-btn ${panel === p ? "selected" : ""}`} aria-label={label} title={label} onClick={() => setPanel(p)} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}>{icon}<span>{label}</span></button>
   );
 
 
   return <main className="app-shell" style={{ gridTemplateColumns: "76px 1fr" }}>
-    <aside className="rail"><a className="brand-mark" href="#" aria-label="ROCK CHAT logo"><span>{logoMark}</span></a>
+    <aside className="rail"><button className="brand-mark" aria-label="ROCK CHAT home" title="Home" onClick={() => setPanel("home")}><span>{logoMark}</span></button>
       {railBtn("home", "Home", <HomeIcon />)}
       {railBtn("chats", "Chats", <MessageCircle />)}
       {railBtn("contacts", "Contacts", <Users />)}
@@ -682,7 +684,7 @@ export default function Home() {
           </div>
           {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><strong>{c.name}</strong> {c.text} <span className="message-meta">{fmtTime(c.createdAt)}</span></div>)}
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-            <input value={commentText[post.id] || ""} maxLength={500} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))} placeholder="Add a comment…" aria-label="Add a comment" style={{ flex: 1 }} onFocus={() => loadComments(post.id)} />
+            <input value={commentText[post.id] || ""} maxLength={500} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))} placeholder="Add a comment…" aria-label="Add a comment" style={{ flex: 1 }} onFocus={() => loadComments(post.id)} onKeyDown={e => { if (e.key === "Enter") addComment(post.id); }} />
             <button onClick={() => addComment(post.id)}>Comment</button>
           </div>
         </article>)}
@@ -704,7 +706,7 @@ export default function Home() {
         {statuses.length === 0 && <div className="empty-search">No status yet. Post the first one.</div>}
         {statuses.filter(s => !blocked.has(s.uid) && (!s.closeOnly || s.uid === user.uid || (s.audience || []).includes(user.uid))).map(s => <div key={s.id} className="bubble" style={{ maxWidth: 480 }}>
           <strong>{s.name}</strong>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 11 }}> · Close friends</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
-          {s.mediaUrl && <img src={s.mediaUrl} alt="Story" style={{ maxWidth: "100%", borderRadius: 12 }} />}
+          {s.mediaUrl && (/\.(mp4|webm|mov)(\?|%|$)/i.test(s.mediaUrl) ? <video src={s.mediaUrl} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={s.mediaUrl} alt="Story" style={{ maxWidth: "100%", borderRadius: 12 }} />)}
           <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={() => saveHighlight(s)}>⭐ Highlight</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={() => deleteDoc(doc(db!, "statuses", s.id)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}</span>
         </div>)}
       </div></section>}
@@ -826,7 +828,7 @@ export default function Home() {
       </div></section>}
 
     {panel === "chats" && <section style={{ display: "flex", minWidth: 0 }}>
-      <div className="wa-list" style={{ width: 300, flex: "none", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", minHeight: 0 }}>
+      <div className={`wa-list ${mobileList ? "mobile-open" : ""}`} style={{ width: 300, flex: "none", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", minHeight: 0 }}>
         <div style={{ padding: 14, display: "grid", gap: 10 }}>
           <strong style={{ fontSize: 18 }}>Chats</strong>
           <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search chats" aria-label="Search chats" /></div>
@@ -837,7 +839,7 @@ export default function Home() {
         <div style={{ overflowY: "auto", flex: 1 }}>
           {chatList.length === 0 && <div className="empty-search">{showArchived ? "No archived chats." : "No chats match."}</div>}
           {chatList.map(r => <div key={r.id} style={{ display: "flex", alignItems: "center" }}>
-            <button className={`conversation ${room.id === r.id ? "active" : ""}`} style={{ flex: 1, minWidth: 0 }} onClick={() => setRoom({ ...r, title: roomTitle(r) })}>
+            <button className={`conversation ${room.id === r.id ? "active" : ""}`} style={{ flex: 1, minWidth: 0 }} onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setMobileList(false); }}>
               <span className="avatar blue">{roomTitle(r).slice(0, 2).toUpperCase()}</span>
               <span className="conversation-copy"><strong>{prefs[r.id]?.pinned ? "📌 " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " 🔕" : ""}</strong>
                 <span>{r.lastMessage || (r.type === "group" ? `${r.members.length} members` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in")}</span></span>
@@ -856,7 +858,7 @@ export default function Home() {
       </div>
 
       <div className="conversation-panel" style={{ flex: 1, minWidth: 0 }}>
-        <header className="conversation-header"><span className="avatar small blue">{room.title.slice(0, 2).toUpperCase()}<i /></span>
+        <header className="conversation-header"><button className="back-btn" aria-label="All chats" title="All chats" onClick={() => setMobileList(true)}>☰</button><span className="avatar small blue">{room.title.slice(0, 2).toUpperCase()}<i /></span>
           <div className="contact-heading"><strong>{room.title}</strong><span>{headerSub}</span></div>
           <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
             <input value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search messages" aria-label="Search messages" className="header-search" />
