@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AiError, rateLimit, requireUser, setupError } from "../../../../lib/ai-server";
+import { AiError, friendlyAiError, rateLimit, requireUser, setupError } from "../../../../lib/ai-server";
 
 // ROCK AI video via Google Veo (Gemini API). This is a paid/limited feature:
 // without GEMINI_API_KEY (or without Veo access on that key) it returns an
@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 function videoModel() {
-  return process.env.GEMINI_VIDEO_MODEL || "veo-3.1-fast-generate-preview";
+  return process.env.GEMINI_VIDEO_MODEL || "veo-3.1-fast-generate-001" // stable ID; -preview IDs were retired (model not found);
 }
 
 export async function POST(req: Request) {
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       return NextResponse.json(
-        { error: data?.error?.message || `Video setup needed: Veo is not available on this API key yet (${res.status}).` },
+        { error: friendlyAiError(data?.error?.message || `Veo ${res.status} permission`, "video") },
         { status: 502 },
       );
     }
@@ -55,12 +55,12 @@ export async function GET(req: Request) {
       headers: { "x-goog-api-key": key },
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return NextResponse.json({ error: data?.error?.message || "Could not check video job." }, { status: 502 });
+    if (!res.ok) return NextResponse.json({ error: friendlyAiError(data?.error?.message || "video check failed", "video") }, { status: 502 });
     if (!data?.done) return NextResponse.json({ status: "processing" });
     const uri =
       data?.response?.generateVideoResponse?.generatedSamples?.[0]?.video?.uri ||
       data?.response?.generatedVideos?.[0]?.video?.uri || "";
-    if (!uri) return NextResponse.json({ error: data?.error?.message || "Video finished without a file. Try again." }, { status: 502 });
+    if (!uri) return NextResponse.json({ error: friendlyAiError(data?.error?.message || "video no file", "video") }, { status: 502 });
     // The provider URI needs the API key, so hand back our own proxy URL.
     return NextResponse.json({ status: "done", videoUrl: `/api/ai/video/file?uri=${encodeURIComponent(uri)}` });
   } catch (e) {
