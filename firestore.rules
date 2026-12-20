@@ -13,7 +13,8 @@ service cloud.firestore {
       allow delete: if false;
       // Per-user chat options + starred messages: owner only.
       match /chatPrefs/{roomId} {
-        allow read, write: if signedIn() && request.auth.uid == uid
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn() && request.auth.uid == uid
           && request.resource.data.keys().hasOnly(['pinned','archived','muted','folder']);
       }
       match /scheduled/{schedId} {
@@ -39,6 +40,9 @@ service cloud.firestore {
       // Members may add members / update title / last-message preview; type is immutable.
       allow update: if signedIn() && request.auth.uid in resource.data.members
         && request.resource.data.type == resource.data.type
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.members.size() >= 1
+        && request.resource.data.members.size() <= 100
         && request.resource.data.keys().hasOnly(['type','members','title','createdBy','createdAt','lastMessage','lastAt']);
       allow delete: if false;
       match /typing/{uid} {
@@ -133,7 +137,8 @@ service cloud.firestore {
     }
     // ROCK AI private history: only the owner can read/write their own AI room.
     match /aiRooms/{uid} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid;
       match /messages/{messageId} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
         allow create: if signedIn() && request.auth.uid == uid
