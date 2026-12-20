@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Sparkles, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, CircleDot, Check, CheckCheck } from "lucide-react";
+import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Sparkles, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, CircleDot, Check, CheckCheck, Home as HomeIcon, Flame, CircleUserRound } from "lucide-react";
 import RockAi from "../components/RockAi";
 import { onAuthStateChanged, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
@@ -44,7 +44,7 @@ export default function Home() {
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system");
   const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
-  const [panel, setPanel] = useState<"chats" | "contacts" | "settings" | "ai" | "status" | "feed">("chats");
+  const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "settings" | "ai" | "status" | "feed">("home");
   const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showArchived, setShowArchived] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); const [showEmail, setShowEmail] = useState(false);
   const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
@@ -515,6 +515,13 @@ export default function Home() {
     : room.type === "channel" ? `${room.members.length} subscribers`
     : room.type === "saved" ? "Private · only you"
     : `Real-time · signed in as ${myName()}`;
+  const profileChecks = [myProfile?.displayName, myProfile?.username, myProfile?.photoURL || user.photoURL, myProfile?.bio, myProfile?.wallpaper];
+  const profilePct = Math.round((profileChecks.filter(Boolean).length / profileChecks.length) * 100);
+  const myStories = statuses.filter(x => x.uid === user.uid).length;
+  const myPosts = posts.filter(x => x.uid === user.uid).length;
+  const personalRooms = myRooms.filter(r => r.type === "dm");
+  const onlineCount = profiles.filter(x => x.online).length;
+  const storyPeople = [...new Map(statuses.filter(x => !blocked.has(x.uid)).map(x => [x.uid, x])).values()];
   const railBtn = (p: typeof panel, label: string, icon: React.ReactNode) => (
     <button className={`rail-btn ${panel === p ? "selected" : ""}`} aria-label={label} title={label} onClick={() => setPanel(p)} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}>{icon}<span>{label}</span></button>
   );
@@ -522,6 +529,7 @@ export default function Home() {
 
   return <main className="app-shell" style={{ gridTemplateColumns: "76px 1fr" }}>
     <aside className="rail"><a className="brand-mark" href="#" aria-label="ROCK CHAT logo"><span>{logoMark}</span></a>
+      {railBtn("home", "Home", <HomeIcon />)}
       {railBtn("chats", "Chats", <MessageCircle />)}
       {railBtn("contacts", "Contacts", <Users />)}
       {railBtn("status", "Status", <CircleDot />)}
@@ -531,6 +539,30 @@ export default function Home() {
       <div className="rail-spacer" />
       <button className="rail-btn" aria-label="Logout" title="Logout" onClick={logout} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}><LogOut /><span>Logout</span></button>
       <div className="mini-avatar" title={myName()}>{myName().slice(0, 2).toUpperCase()}</div></aside>
+
+    {panel === "home" && <section className="conversation-panel home-panel">
+      <header className="conversation-header home-header"><div className="brand-lockup"><span className="flame-badge"><Flame size={20} /></span><div className="contact-heading"><strong>ROCK CHAT</strong><span>{onlineCount} online now</span></div></div>
+        <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {myStories} {myStories === 1 ? "story" : "stories"}</button></header>
+      <div className="home-scroll">
+        <div className="story-rail" aria-label="Stories">
+          <button className="story-item" onClick={() => setPanel("status")}><span className="story-ring add">{(myProfile?.photoURL || user.photoURL) ? <img src={myProfile?.photoURL || user.photoURL || ""} alt="" /> : myName().slice(0,2).toUpperCase()}<i>+</i></span><span>Your story</span></button>
+          {storyPeople.map(x => <button key={x.id} className="story-item" onClick={() => setPanel("status")}><span className="story-ring">{x.name.slice(0,2).toUpperCase()}</span><span>{x.name.split(" ")[0]}</span></button>)}
+          {storyPeople.length === 0 && <p className="home-note">No stories yet — tap Your story to post one.</p>}
+        </div>
+        <h2 className="home-title">Personal messages</h2>
+        {personalRooms.length === 0 && <div className="glass-card home-note">No personal messages yet. Open Contacts and tap a person to start one.</div>}
+        {personalRooms.slice(0,8).map(r => <button key={r.id} className="conversation glass-row" onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setPanel("chats"); }}>
+          <span className="avatar ember">{roomTitle(r).slice(0,2).toUpperCase()}</span>
+          <span className="conversation-copy"><strong>{roomTitle(r)}</strong><span>{r.lastMessage || lastSeenText(profiles.find(x => x.uid === r.members.find(m => m !== user.uid)))}</span></span>
+          {r.lastAt && <time className="home-time">{fmtTime(r.lastAt)}</time>}</button>)}
+        <h2 className="home-title">Explore</h2>
+        <div className="home-grid">
+          <button className="glass-card" onClick={() => { setRoom(lobby); setPanel("chats"); }}><MessageCircle /><strong>Lobby</strong><span>Everyone signed in</span></button>
+          <button className="glass-card" onClick={() => setPanel("contacts")}><Users /><strong>Contacts</strong><span>People, groups, channels</span></button>
+          <button className="glass-card" onClick={() => setPanel("feed")}><Sparkles /><strong>Feed</strong><span>Posts and reels</span></button>
+          <button className="glass-card" onClick={() => setPanel("ai")}><Sparkles /><strong>ROCK AI</strong><span>Chat, image, video</span></button>
+        </div>
+      </div></section>}
 
     {panel === "ai" && <RockAi user={user} />}
 
@@ -621,6 +653,13 @@ export default function Home() {
     {panel === "settings" && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>Settings &amp; Privacy</strong><span>{user.email}</span></div></header>
       <div style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560, overflowY: "auto" }}>
+        <div className="profile-hero">
+          <span className="story-ring profile-ring">{(formPhoto || user.photoURL) ? <img src={formPhoto || user.photoURL || ""} alt="Profile" /> : myName().slice(0,2).toUpperCase()}</span>
+          <strong>🔥 {myName()}</strong><span>{myProfile?.username ? `@${myProfile.username}` : "Google / Email account"}</span>
+          <div className="profile-progress" role="progressbar" aria-valuenow={profilePct} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completeness"><i style={{ width: `${profilePct}%` }} /></div>
+          <span>Profile {profilePct}% complete</span>
+          <div className="profile-stats"><span><strong>{personalRooms.length}</strong>Personal chats</span><span><strong>{myStories}</strong>Stories</span><span><strong>{myPosts}</strong>Posts</span></div>
+        </div>
         <label>Display name<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
         <label>Username (@handle)<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button onClick={saveUsername}>Set username</button></span></label>
         <label>Photo URL<input aria-label="Photo URL" value={formPhoto} onChange={e => setFormPhoto(e.target.value)} placeholder="https://…" /></label>
@@ -729,7 +768,7 @@ export default function Home() {
                         {m.poll?.votes?.[user.uid] === i ? "✓ " : ""}{opt} · {pct}% ({n})</button>; })}
                     <span style={{ fontSize: 10, opacity: .75 }}>{Object.keys(m.poll.votes || {}).length} votes</span>
                   </div>}
-                  {reactionList.length > 0 && <div style={{ marginTop: 4 }}>{reactionList.join(" ")}</div>}
+                  {reactionList.length > 0 && <div className="reaction-pill">{reactionList.join(" ")}</div>}
                 </div>
                 <div className="message-meta"><time>{fmtTime(m.createdAt) || "Sending…"}</time>
                   {m.editedAt && <span>edited{(m.editHistory || []).length ? ` (was: ${(m.editHistory || []).join(" → ")})` : ""}</span>}
@@ -795,14 +834,11 @@ export default function Home() {
         <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 420 }}>WebRTC peer-to-peer with Firestore signalling (STUN only; some networks may need a TURN server).</span>
       </div></div>}
 
-    <nav className="mobile-nav">
-      <button className={panel === "chats" ? "selected" : ""} onClick={() => setPanel("chats")}><MessageCircle />Chats</button>
-      <button className={panel === "contacts" ? "selected" : ""} onClick={() => setPanel("contacts")}><Users />Contacts</button>
-      <button className={panel === "status" ? "selected" : ""} onClick={() => setPanel("status")}><CircleDot />Status</button>
-      <button className={panel === "feed" ? "selected" : ""} onClick={() => setPanel("feed")}><Sparkles />Feed</button>
+    <nav className="mobile-nav" aria-label="Main">
+      <button className={panel === "home" ? "selected" : ""} onClick={() => setPanel("home")}><HomeIcon />Home</button>
+      <button className={panel === "chats" || panel === "contacts" || panel === "status" || panel === "feed" ? "selected" : ""} onClick={() => setPanel("chats")}><MessageCircle />Chat</button>
       <button className={panel === "ai" ? "selected" : ""} onClick={() => setPanel("ai")}><Sparkles />AI</button>
-      <button className={panel === "settings" ? "selected" : ""} onClick={() => setPanel("settings")}><Settings />Settings</button>
-      <button onClick={logout}><LogOut />Logout</button>
+      <button className={panel === "settings" ? "selected" : ""} onClick={() => setPanel("settings")}><CircleUserRound />Profile</button>
     </nav>
     {error && <div className="toast" role="alert"><Info size={15} />{error}<button onClick={() => setError("")}>×</button></div>}
     {notice && <div className="toast" role="status"><Info size={15} />{notice}<button onClick={() => setNotice("")}>×</button></div>}
