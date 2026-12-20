@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 function videoModel() {
-  return process.env.GEMINI_VIDEO_MODEL || "veo-3.0-generate-preview";
+  return process.env.GEMINI_VIDEO_MODEL || "veo-3.1-fast-generate-preview";
 }
 
 export async function POST(req: Request) {
