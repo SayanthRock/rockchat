@@ -186,3 +186,10 @@ html[data-theme="light"] .profile-section{background:#fff}
 html[data-theme="light"] .profile-section input:not([type="checkbox"]):not([type="color"]),html[data-theme="light"] .profile-section select,html[data-theme="light"] .profile-btn{background:#f4f6fb;color:var(--text)}
 html[data-theme="light"] .profile-btn-primary{color:#fff;background:linear-gradient(145deg,var(--ember),var(--ember2))}
 @media(max-width:700px){.profile-page{padding-bottom:104px}.profile-stats{gap:8px}.profile-name{font-size:20px}}
+
+/* Home story rings clipped: grid row shrank because rail has overflow-x.
+   Force content-sized rows so rings + labels are never cut. */
+.home-scroll{display:flex;flex-direction:column}
+.home-scroll>*{flex:none}
+.story-rail{min-height:112px;overflow-x:auto;overflow-y:visible;padding:14px 10px 10px;align-items:flex-start}
+.story-item{min-height:96px;align-content:start}
