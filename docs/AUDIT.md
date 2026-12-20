@@ -17,10 +17,10 @@
 4. No GitHub Actions CI (workflow-file write permission); Vercel preview build is the check. `docs/ci-workflow.yml.txt` can be added manually as `.github/workflows/ci.yml`.
 5. Two-account test still needed: presence/typing/ticks, group, channel, poll, status, feed, DM call.
 
-## Privacy notes for a future PR (would change queries, so not done here)
-- `users/{uid}` is readable by any signed-in user, including `email`, `blocked`, `fcmTokens`, `closeFriends`. Split public profile fields from private fields.
-- `statuses` with `closeOnly` are readable by any signed-in user at rules level (filtered client-side). Enforce in rules + query.
-- Any room member can update `reactions`/`readBy`/`deletedFor`/`poll` for everyone; scope per-user keys in a future rules pass.
+## Privacy notes
+- Fixed in the Firebase full-fix PR: public/private profile split, close-friends
+  audience enforced in rules, per-user reaction/read/poll/like scoping.
+  See `docs/FIREBASE.md`. Rules must be published after merge + deploy.
 
 ## Suggested repo description & topics (owner to apply in GitHub About)
 Description: `ROCK CHAT — real-time messaging platform: Google/Email login, groups, channels, stories, calls and ROCK AI. Next.js + Firebase, deployed on Vercel.`

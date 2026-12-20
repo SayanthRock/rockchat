@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:rules": "firebase emulators:exec --only firestore \"node --test tests/rules.test.mjs\""
   },
   "dependencies": {
     "firebase": "^11.1.0",
@@ -22,6 +23,7 @@
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.17.0",
     "eslint-config-next": "^15.1.0",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "@firebase/rules-unit-testing": "^3.0.0"
   }
 }
