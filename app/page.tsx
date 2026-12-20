@@ -773,22 +773,22 @@ export default function Home() {
 
     {panel === "settings" && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>Settings &amp; Privacy</strong><span>{user.email}</span></div></header>
-      <div style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560, overflowY: "auto" }}>
+      <div className="profile-page">
         <div className="profile-hero">
           <span className="story-ring profile-ring">{(formPhoto || user.photoURL) ? <img src={formPhoto || user.photoURL || ""} alt="Profile" /> : myName().slice(0,2).toUpperCase()}</span>
-          <strong>🔥 {myName()}</strong><span>{myProfile?.username ? `@${myProfile.username}` : "Google / Email account"}</span>
+          <strong className="profile-name">🔥 {myName()}</strong><span className="profile-handle">{myProfile?.username ? `@${myProfile.username}` : "Google / Email account"}</span>{myProfile?.bio && <span className="profile-bio">{myProfile.bio}</span>}
           <div className="profile-progress" role="progressbar" aria-valuenow={profilePct} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completeness"><i style={{ width: `${profilePct}%` }} /></div>
           <span>Profile {profilePct}% complete</span>
           <div className="profile-stats"><span><strong>{personalRooms.length}</strong>Personal chats</span><span><strong>{myStories}</strong>Stories</span><span><strong>{myPosts}</strong>Posts</span></div>
         </div>
-        <label>Display name<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
-        <label>Username (@handle)<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button onClick={saveUsername}>Set username</button></span></label>
+        <section className="profile-section"><h3>✏️ Edit profile</h3><label>Display name<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
+        <label>Username (@handle)<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button className="profile-btn" onClick={saveUsername}>Set username</button></span></label>
         <label>Photo URL<input aria-label="Photo URL" value={formPhoto} onChange={e => setFormPhoto(e.target.value)} placeholder="https://…" /></label>
         <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload profile photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); }} />
-        <button onClick={() => photoRef.current?.click()}>Upload profile photo (needs Storage/Blaze)</button>
+        <button className="profile-btn profile-btn-wide" onClick={() => photoRef.current?.click()}>📷 Upload profile photo (needs Storage/Blaze)</button>
         <label>Bio<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
-        <p style={{ color: "var(--muted)", margin: 0 }}>🔒 Your email is private — it is never shown in Contacts.</p>
-        <h3>Appearance</h3>
+        <p className="profile-note">🔒 Your email is private — it is never shown in Contacts.</p></section>
+        <section className="profile-section"><h3>🎨 Appearance</h3>
         <label>Theme mode
           <span className="theme-mode-row">{(["system","dark","light"] as const).map(m => <button key={m} type="button" aria-pressed={themeMode===m} className={`ai-mode-btn ${themeMode===m?"active":""}`} onClick={() => setThemeMode(m)}>{m==="system"?"System":m==="dark"?"Dark":"Light"}</button>)}</span>
         </label>
@@ -803,17 +803,19 @@ export default function Home() {
           <select aria-label="Chat wallpaper" value={myProfile?.wallpaper || "default"} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { wallpaper: e.target.value, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Wallpaper failed"))} style={{ display: "block", marginTop: 6 }}>
             {Object.keys(WALLPAPERS).map(k => <option key={k} value={k}>{k}</option>)}
           </select></label>
-        <button className="send-btn" style={{ width: "auto", height: 44, fontWeight: 800 }} onClick={saveSettings}>Save settings</button>
-        <h3>Notifications</h3>
+        <button className="profile-btn profile-btn-primary" onClick={saveSettings}>Save settings</button></section>
+        <section className="profile-section"><h3>🔔 Notifications</h3>
         {(["messages", "groups", "status"] as const).map(k => <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", textTransform: "capitalize" }}>
           <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { notifPrefs: { ...(myProfile?.notifPrefs || {}), [k]: e.target.checked }, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Notification setting failed"))} /> {k} notifications</label>)}
-        <button className="send-btn" style={{ width: "auto", height: 44, fontWeight: 800 }} onClick={enableNotifications}><Bell size={16} /> Enable push on this device</button>
+        <button className="profile-btn profile-btn-primary" onClick={enableNotifications}><Bell size={16} /> Enable push on this device</button>
         {notifState && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{notifState}</p>}
         {!vapidKey && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Setup needed: NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set yet.</p>}
-        <h3>Blocked users</h3>
+        </section>
+        <section className="profile-section"><h3>🚫 Blocked users</h3>
         {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>No one blocked.</p>}
-        {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button onClick={() => toggleBlock(uid, false)}>Unblock</button></div>; })}
-        <button className="send-btn" style={{ width: "auto", height: 46, fontWeight: 800, background: "#ff9a9a" }} onClick={logout}><LogOut size={16} /> Logout</button>
+        {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button className="profile-btn" onClick={() => toggleBlock(uid, false)}>Unblock</button></div>; })}
+        </section>
+        <button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> Logout</button>
         <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. Messages are not end-to-end encrypted.</p>
       </div></section>}
 
