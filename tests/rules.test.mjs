@@ -16,6 +16,9 @@ before(async () => {
     const db = ctx.firestore();
     await setDoc(doc(db, "users/alice"), { displayName: "Alice" });
     await setDoc(doc(db, "users/alice/private/profile"), { email: "a@example.com", closeFriends: ["bob"] });
+    await setDoc(doc(db, "admins/root"), { createdAt: Timestamp.now() });
+    await setDoc(doc(db, "bannedUsers/eve"), { bannedBy: "root" });
+    await setDoc(doc(db, "reports/r1"), { reporterId: "bob", reportedUid: "eve" });
     await setDoc(doc(db, "statuses/s1"), { uid: "alice", name: "Alice", text: "hi", closeOnly: true, audience: ["bob"], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
   });
 });
@@ -37,4 +40,14 @@ test("close-friends status only for audience", async () => {
   await assertSucceeds(getDoc(doc(bob, "statuses/s1")));
   await assertFails(getDoc(doc(eve, "statuses/s1")));
   assert.ok(true);
+});
+
+test("admin reads reports, non-admin cannot; banned user blocked", async () => {
+  const root = env.authenticatedContext("root").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const eve = env.authenticatedContext("eve").firestore();
+  await assertSucceeds(getDoc(doc(root, "reports/r1")));
+  await assertFails(getDoc(doc(bob, "reports/r1")));
+  await assertFails(getDoc(doc(eve, "users/alice")));
+  await assertFails(setDoc(doc(bob, "admins/bob"), {}));
 });

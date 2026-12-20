@@ -37,3 +37,15 @@
 - Storage read is any signed-in user (download URLs are tokenised); room-level
   storage ACLs would need signed URLs via Functions.
 - Scheduled messages remain client-side until a server sender is deployed.
+
+## Admin panel
+- Admin = custom claim `admin: true` **or** an `admins/{uid}` document.
+  Clients can never create/edit `admins` (rules deny) — bootstrap in Firebase
+  Console (Firestore → create `admins/<your-uid>`) or via Admin SDK claim.
+- Panel (rail 👑 Admin, admin accounts only): user/message/story/report/ban
+  counts, reports (ban/dismiss), users (ban/unban), recent messages and
+  stories (delete). All enforced in rules: non-admins cannot read reports,
+  other rooms' messages, or write `bannedUsers`.
+- Banned users are blocked by rules everywhere (`signedIn()` excludes
+  `bannedUsers/{uid}`) and see a banned screen; admins are exempt.
+- Admins still cannot read private profiles or ROCK AI history.
