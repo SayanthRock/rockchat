@@ -1,0 +1,214 @@
+package com.sayanthrock.rockchat.data
+
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentSnapshot
+
+/**
+ * Models for the shared ROCK CHAT schema (same Firebase project as web).
+ * Target schema (web privacy split, implemented in parallel):
+ *  - users/{uid}                 public: displayName, username, photoURL, bio,
+ *                                online, lastSeen, createdAt, updatedAt
+ *  - users/{uid}/private/profile email, blocked, following, closeFriends, fcmTokens
+ *  - user_settings/{uid}         wallpaper, notifPrefs
+ * Legacy fields (email/fcmTokens on users/{uid}) are tolerated on read.
+ */
+
+data class UserProfile(
+    val uid: String = "",
+    val displayName: String = "",
+    val username: String = "",
+    val photoURL: String = "",
+    val bio: String = "",
+    val online: Boolean = false,
+    val lastSeenMillis: Long = 0L
+) {
+    companion object {
+        fun from(doc: DocumentSnapshot): UserProfile = UserProfile(
+            uid = doc.id,
+            displayName = doc.getString("displayName") ?: "",
+            username = doc.getString("username") ?: "",
+            photoURL = doc.getString("photoURL") ?: "",
+            bio = doc.getString("bio") ?: "",
+            online = doc.getBoolean("online") ?: false,
+            lastSeenMillis = doc.getTimestamp("lastSeen")?.toDate()?.time ?: 0L
+        )
+    }
+}
+
+data class PrivateProfile(
+    val email: String = "",
+    val blocked: List<String> = emptyList(),
+    val following: List<String> = emptyList(),
+    val closeFriends: List<String> = emptyList(),
+    val fcmTokens: List<String> = emptyList()
+) {
+    companion object {
+        @Suppress("UNCHECKED_CAST")
+        fun from(doc: DocumentSnapshot?, legacy: DocumentSnapshot?): PrivateProfile {
+            fun list(d: DocumentSnapshot?, field: String): List<String> =
+                (d?.get(field) as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+            return PrivateProfile(
+                email = doc?.getString("email") ?: legacy?.getString("email") ?: "",
+                blocked = list(doc, "blocked"),
+                following = list(doc, "following"),
+                closeFriends = list(doc, "closeFriends"),
+                fcmTokens = list(doc, "fcmTokens").ifEmpty { list(legacy, "fcmTokens") }
+            )
+        }
+    }
+}
+
+data class UserSettings(
+    val wallpaper: String = "",
+    val notificationsEnabled: Boolean = true,
+    val messagePreview: Boolean = true
+) {
+    companion object {
+        fun from(doc: DocumentSnapshot?): UserSettings {
+            @Suppress("UNCHECKED_CAST")
+            val prefs = doc?.get("notifPrefs") as? Map<String, Any?> ?: emptyMap()
+            return UserSettings(
+                wallpaper = doc?.getString("wallpaper") ?: "",
+                notificationsEnabled = prefs["enabled"] as? Boolean ?: true,
+                messagePreview = prefs["preview"] as? Boolean ?: true
+            )
+        }
+    }
+}
+
+data class Room(
+    val id: String = "",
+    val type: String = "dm", // dm | group | channel | saved | lobby
+    val members: List<String> = emptyList(),
+    val title: String = "",
+    val createdBy: String = "",
+    val lastMessage: String = "",
+    val lastAtMillis: Long = 0L
+) {
+    companion object {
+        fun from(doc: DocumentSnapshot): Room {
+            @Suppress("UNCHECKED_CAST")
+            val members = (doc.get("members") as? List<*>)?.filterIsInstance<String>()
+                ?: emptyList()
+            return Room(
+                id = doc.id,
+                type = doc.getString("type") ?: "dm",
+                members = members,
+                title = doc.getString("title") ?: "",
+                createdBy = doc.getString("createdBy") ?: "",
+                lastMessage = doc.getString("lastMessage") ?: "",
+                lastAtMillis = doc.getTimestamp("lastAt")?.toDate()?.time ?: 0L
+            )
+        }
+    }
+}
+
+data class Attachment(
+    val name: String = "",
+    val url: String = "",
+    val type: String = "",
+    val size: Long = 0L,
+    val path: String = ""
+) {
+    fun toMap(): Map<String, Any> = mapOf(
+        "name" to name, "url" to url, "type" to type, "size" to size, "path" to path
+    )
+
+    companion object {
+        fun from(raw: Any?): Attachment? {
+            @Suppress("UNCHECKED_CAST")
+            val m = raw as? Map<String, Any?> ?: return null
+            return Attachment(
+                name = m["name"] as? String ?: "",
+                url = m["url"] as? String ?: "",
+                type = m["type"] as? String ?: "",
+                size = (m["size"] as? Number)?.toLong() ?: 0L,
+                path = m["path"] as? String ?: ""
+            )
+        }
+    }
+}
+
+data class Message(
+    val id: String = "",
+    val roomId: String = "",
+    val text: String = "",
+    val senderId: String = "",
+    val senderName: String = "",
+    val senderPhoto: String = "",
+    val attachment: Attachment? = null,
+    val replyTo: String = "",
+    val reactions: Map<String, List<String>> = emptyMap(),
+    val readBy: List<String> = emptyList(),
+    val deliveredBy: List<String> = emptyList(),
+    val deletedFor: List<String> = emptyList(),
+    val deletedEveryone: Boolean = false,
+    val editedAtMillis: Long = 0L,
+    val forwarded: Boolean = false,
+    val silent: Boolean = false,
+    val poll: Map<String, Any?>? = null,
+    val createdAtMillis: Long = 0L,
+    val pending: Boolean = false
+) {
+    companion object {
+        fun from(roomId: String, doc: DocumentSnapshot): Message {
+            @Suppress("UNCHECKED_CAST")
+            fun strings(field: String): List<String> =
+                (doc.get(field) as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+            @Suppress("UNCHECKED_CAST")
+            val rawReactions = doc.get("reactions") as? Map<String, Any?> ?: emptyMap()
+            val reactions = rawReactions.mapValues { (_, v) ->
+                (v as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+            }
+            @Suppress("UNCHECKED_CAST")
+            val poll = doc.get("poll") as? Map<String, Any?>
+            val created: Timestamp? = doc.getTimestamp("createdAt")
+            return Message(
+                id = doc.id,
+                roomId = roomId,
+                text = doc.getString("text") ?: "",
+                senderId = doc.getString("senderId") ?: "",
+                senderName = doc.getString("senderName") ?: "",
+                senderPhoto = doc.getString("senderPhoto") ?: "",
+                attachment = Attachment.from(doc.get("attachment")),
+                replyTo = doc.getString("replyTo") ?: "",
+                reactions = reactions,
+                readBy = strings("readBy"),
+                deliveredBy = strings("deliveredBy"),
+                deletedFor = strings("deletedFor"),
+                deletedEveryone = doc.getBoolean("deletedEveryone") ?: false,
+                editedAtMillis = doc.getTimestamp("editedAt")?.toDate()?.time ?: 0L,
+                forwarded = doc.getBoolean("forwarded") ?: false,
+                silent = doc.getBoolean("silent") ?: false,
+                poll = poll,
+                // Server timestamp is null until acked; treat as "now" + pending.
+                createdAtMillis = created?.toDate()?.time ?: System.currentTimeMillis(),
+                pending = created == null || doc.metadata.hasPendingWrites()
+            )
+        }
+    }
+}
+
+data class AppNotification(
+    val id: String = "",
+    val recipientId: String = "",
+    val type: String = "",
+    val title: String = "",
+    val body: String = "",
+    val roomId: String = "",
+    val read: Boolean = false,
+    val createdAtMillis: Long = 0L
+) {
+    companion object {
+        fun from(doc: DocumentSnapshot): AppNotification = AppNotification(
+            id = doc.id,
+            recipientId = doc.getString("recipientId") ?: "",
+            type = doc.getString("type") ?: "",
+            title = doc.getString("title") ?: "",
+            body = doc.getString("body") ?: "",
+            roomId = doc.getString("roomId") ?: "",
+            read = doc.getBoolean("read") ?: false,
+            createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+        )
+    }
+}
