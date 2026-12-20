@@ -772,7 +772,7 @@ export default function Home() {
       </div></section>}
 
     {panel === "settings" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>Settings &amp; Privacy</strong><span>{user.email}</span></div></header>
+      <header className="conversation-header"><div className="contact-heading"><strong>Settings &amp; Privacy</strong><span>🔒 Private account</span></div></header>
       <div className="profile-page">
         <div className="profile-hero">
           <span className="story-ring profile-ring">{(formPhoto || user.photoURL) ? <img src={formPhoto || user.photoURL || ""} alt="Profile" /> : myName().slice(0,2).toUpperCase()}</span>
