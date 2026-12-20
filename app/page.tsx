@@ -8,7 +8,7 @@ import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string };
-export const STORAGE_UNAVAILABLE_MSG = "📎 Upload ഇപ്പോൾ work ചെയ്യില്ല / Uploads aren't available yet. Firebase Storage (Blaze plan) enable ചെയ്തിട്ടില്ല — text messages, polls, calls എല്ലാം work ചെയ്യും. Owner: Firebase Console → Storage → Blaze upgrade ചെയ്ത് storage.rules publish ചെയ്യൂ, എന്നിട്ട് page reload ചെയ്യൂ.";
+const STORAGE_UNAVAILABLE_MSG = "📎 Upload ഇപ്പോൾ work ചെയ്യില്ല / Uploads aren't available yet. Firebase Storage (Blaze plan) enable ചെയ്തിട്ടില്ല — text messages, polls, calls എല്ലാം work ചെയ്യും. Owner: Firebase Console → Storage → Blaze upgrade ചെയ്ത് storage.rules publish ചെയ്യൂ, എന്നിട്ട് page reload ചെയ്യൂ.";
 function friendlyStorageError(e: unknown): string {
   const code = (e as { code?: string })?.code || "";
   if (code.includes("quota")) return "📎 Storage full ആണ് / Storage quota is full. Text messages still work — owner, please check Firebase Storage usage.";
