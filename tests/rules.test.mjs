@@ -20,7 +20,7 @@ before(async () => {
     await setDoc(doc(db, "bannedUsers/eve"), { bannedBy: "root" });
     await setDoc(doc(db, "reports/r1"), { reporterId: "bob", reportedUid: "eve" });
     await setDoc(doc(db, "users/legacy"), { displayName: "Legacy", email: "l@example.com", oldField: 1 });
-    await setDoc(doc(db, "rooms/dm1"), { type: "dm", members: ["alice", "bob"] });
+    await setDoc(doc(db, "rooms/dm1"), { members: ["alice", "bob"] }); // legacy DM: no type/createdBy
     await setDoc(doc(db, "rooms/chan1"), { type: "channel", members: ["alice"], createdBy: "alice", title: "Chan" });
     await setDoc(doc(db, "rooms/chan1/messages/m1"), { text: "hi", senderId: "alice" });
     await setDoc(doc(db, "statuses/s2"), { uid: "alice", name: "Alice", text: "pub", closeOnly: false, audience: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
@@ -67,6 +67,10 @@ test("legacy profile: presence + migration delete allowed, private set denied", 
 test("legacy DM without createdBy: lastMessage update allowed", async () => {
   const alice = env.authenticatedContext("alice").firestore();
   await assertSucceeds(updateDoc(doc(alice, "rooms/dm1"), { lastMessage: "hi" }));
+  // The reported bug: sending a DM message in a legacy room.
+  await assertSucceeds(addDoc(collection(alice, "rooms/dm1/messages"), { text: "hello", senderId: "alice", senderName: "Alice", senderPhoto: "", readBy: ["alice"], createdAt: serverTimestamp() }));
+  const eve = env.authenticatedContext("mallory").firestore();
+  await assertFails(addDoc(collection(eve, "rooms/dm1/messages"), { text: "x", senderId: "mallory" }));
 });
 test("channel preview readable before joining, posting denied", async () => {
   const bob = env.authenticatedContext("bob").firestore();

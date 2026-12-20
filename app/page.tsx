@@ -168,7 +168,7 @@ export default function Home() {
     // Highlights: split like statuses — an unfiltered query cannot prove the
     // close-friends audience rule, so Firestore denies the whole query.
     const hlParts: Record<string, { id: string; uid: string; title: string; text: string }[]> = {};
-    const hlQuery = (key: string, q: ReturnType<typeof query>) => onSnapshot(q, s2 => { hlParts[key] = s2.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; uid: string; title: string; text: string })); const all = new Map<string, { id: string; uid: string; title: string; text: string }>(); Object.values(hlParts).flat().forEach(x => all.set(x.id, x)); setHighlights([...all.values()].slice(0, 50)); }, () => {});
+    const hlQuery = (key: string, q: ReturnType<typeof query>) => onSnapshot(q, s2 => { hlParts[key] = s2.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as { id: string; uid: string; title: string; text: string })); const all = new Map<string, { id: string; uid: string; title: string; text: string }>(); Object.values(hlParts).flat().forEach(x => all.set(x.id, x)); setHighlights([...all.values()].slice(0, 50)); }, () => {});
     const u7a = hlQuery("public", query(collection(db, "highlights"), where("closeOnly", "==", false), limit(50)));
     const u7b = hlQuery("mine", query(collection(db, "highlights"), where("uid", "==", user.uid), limit(50)));
     const u7c = hlQuery("close", query(collection(db, "highlights"), where("audience", "array-contains", user.uid), limit(50)));
