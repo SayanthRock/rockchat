@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText } from "lucide-react";
+import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Sparkles } from "lucide-react";
+import RockAi from "../components/RockAi";
 import { onAuthStateChanged, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, type Timestamp } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
@@ -18,7 +19,7 @@ export default function Home() {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [profiles, setProfiles] = useState<Profile[]>([]); const [myProfile, setMyProfile] = useState<Profile | null>(null);
   const [room, setRoom] = useState<Room>({ id: "lobby", title: "ROCK CHAT Lobby" });
-  const [panel, setPanel] = useState<"chats" | "contacts" | "settings">("chats");
+  const [panel, setPanel] = useState<"chats" | "contacts" | "settings" | "ai">("chats");
   const [search, setSearch] = useState("");
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); const [showEmail, setShowEmail] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
@@ -150,14 +151,17 @@ export default function Home() {
     <aside className="rail"><a className="brand-mark" href="#"><span>R</span></a>
       <button className={`rail-btn ${panel === "chats" ? "selected" : ""}`} aria-label="Chats" onClick={() => setPanel("chats")}><MessageCircle /></button>
       <button className={`rail-btn ${panel === "contacts" ? "selected" : ""}`} aria-label="Contacts" onClick={() => setPanel("contacts")}><Users /></button>
+      <button className={`rail-btn ${panel === "ai" ? "selected" : ""}`} aria-label="ROCK AI" title="ROCK AI" onClick={() => setPanel("ai")}><Sparkles /></button>
       <button className={`rail-btn ${panel === "settings" ? "selected" : ""}`} aria-label="Settings" onClick={() => setPanel("settings")}><Settings /></button>
       <div className="rail-spacer" />
       <button className="rail-btn" aria-label="Sign out" onClick={() => auth && signOut(auth)}><LogOut /></button>
       <div className="mini-avatar">{(myProfile?.displayName || user.displayName || "R").slice(0, 2).toUpperCase()}</div></aside>
+    {panel === "ai" && <RockAi user={user} />}
     {panel === "contacts" && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>Contacts</strong><span>Tap a person to start a direct message</span></div></header>
       <div style={{ padding: 16, display: "grid", gap: 10 }}>
         <div className="search-box"><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name or email" aria-label="Search contacts" /></div>
+        <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">AI</span><span className="conversation-copy"><strong>ROCK AI ✨</strong><span>Chat, image &amp; video — ask anything</span></span></button>
         <button className="conversation" onClick={() => { setRoom({ id: "lobby", title: "ROCK CHAT Lobby" }); setPanel("chats"); }}><span className="avatar blue">RC</span><span className="conversation-copy"><strong>ROCK CHAT Lobby</strong><span>Everyone signed in</span></span></button>
         {visibleProfiles.length === 0 && <div className="empty-search">No other users yet. Ask a friend to sign in once, then they will appear here.</div>}
         {visibleProfiles.map(p => <div key={p.uid} style={{ display: "flex", gap: 8, alignItems: "center" }}>
