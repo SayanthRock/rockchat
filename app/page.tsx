@@ -8,6 +8,15 @@ import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string };
+export const STORAGE_UNAVAILABLE_MSG = "📎 Upload ഇപ്പോൾ work ചെയ്യില്ല / Uploads aren't available yet. Firebase Storage (Blaze plan) enable ചെയ്തിട്ടില്ല — text messages, polls, calls എല്ലാം work ചെയ്യും. Owner: Firebase Console → Storage → Blaze upgrade ചെയ്ത് storage.rules publish ചെയ്യൂ, എന്നിട്ട് page reload ചെയ്യൂ.";
+function friendlyStorageError(e: unknown): string {
+  const code = (e as { code?: string })?.code || "";
+  if (code.includes("quota")) return "📎 Storage full ആണ് / Storage quota is full. Text messages still work — owner, please check Firebase Storage usage.";
+  if (code.includes("canceled")) return "Upload cancelled / Upload നിർത്തി.";
+  if (code.includes("unauthenticated")) return "Login വീണ്ടും ചെയ്യൂ / Please log in again, then try the upload.";
+  // storage/unknown, unauthorized, retry-limit etc. on Spark = Storage not provisioned (Blaze)
+  return STORAGE_UNAVAILABLE_MSG;
+}
 type ReplyRef = { id: string; text: string; senderName: string };
 type Msg = { id: string; text: string; senderId: string; senderName?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; poll?: { question: string; options: string[]; votes?: Record<string, number> }; createdAt?: Timestamp | null };
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean } };
@@ -42,7 +51,7 @@ export default function Home() {
   const [prefs, setPrefs] = useState<Record<string, Pref>>({});
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
-  const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system");
+  const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
   const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "settings" | "ai" | "status" | "feed">("home");
   const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showArchived, setShowArchived] = useState(false);
@@ -61,7 +70,7 @@ export default function Home() {
   const [closeOnly, setCloseOnly] = useState(false); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null);
   const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; sendAt?: Timestamp | null }[]>([]);
   const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
-  const [uploadPct, setUploadPct] = useState<number | null>(null); const [notifState, setNotifState] = useState("");
+  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState("");
   const [recording, setRecording] = useState(false); const recorderRef = useRef<MediaRecorder | null>(null); const chunksRef = useRef<Blob[]>([]);
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
@@ -74,7 +83,7 @@ export default function Home() {
   }, []);
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: light)");
-    const apply = () => { document.documentElement.dataset.theme = themeMode === "system" ? (mq.matches ? "light" : "dark") : themeMode; document.documentElement.style.setProperty("--accent", accent); };
+    const apply = () => { const r = themeMode === "system" ? (mq.matches ? "light" : "dark") : themeMode; document.documentElement.dataset.theme = r; setResolvedTheme(r); document.documentElement.style.setProperty("--accent", accent); };
     apply(); localStorage.setItem("rockchat-theme", themeMode); localStorage.setItem("rockchat-accent", accent); localStorage.setItem("rockchat-logo", logoMark);
     mq.addEventListener("change", apply); return () => mq.removeEventListener("change", apply);
   }, [themeMode, accent, logoMark]);
@@ -191,7 +200,7 @@ export default function Home() {
       const attachment = await uploadToStorage(file, file.name, file.type);
       await sendToRoom(room.id, { text: text.trim().slice(0, 2000), attachment, ...(replyTo ? { replyTo: { id: replyTo.id, text: replyTo.text.slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
       setText(""); setReplyTo(null); setNotice("File shared.");
-    } catch (e) { setError(e instanceof Error ? `${e.message} (Is Firebase Storage enabled (Blaze) and storage.rules published?)` : "Upload failed"); }
+    } catch (e) { setStorageDown(true); setError(friendlyStorageError(e)); }
     finally { if (fileRef.current) fileRef.current.value = ""; }
   }
   // Voice notes (MediaRecorder -> Storage; honest error if Storage not enabled)
@@ -206,7 +215,7 @@ export default function Home() {
         const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
         if (blob.size < 1000) { setError("Voice note too short."); return; }
         try { const attachment = await uploadToStorage(blob, "voice-note.webm", blob.type.split(";")[0]); await sendToRoom(room.id, { text: "", attachment }); setNotice("Voice note sent."); }
-        catch (e) { setError(e instanceof Error ? `Voice note upload failed: ${e.message} (Firebase Storage must be enabled on Blaze plan and storage.rules published.)` : "Voice note failed"); }
+        catch (e) { setStorageDown(true); setError(friendlyStorageError(e)); }
       };
       recorderRef.current = rec; rec.start(); setRecording(true);
     } catch { setError("Microphone permission denied or not available."); }
@@ -288,7 +297,7 @@ export default function Home() {
     if (!db || !user) return;
     if (!file.type.startsWith("image/")) { setError("Profile photo must be an image."); return; }
     try { const a = await uploadToStorage(file, "profile-photo", file.type); setFormPhoto(a.url); await updateDoc(doc(db, "users", user.uid), { photoURL: a.url, updatedAt: serverTimestamp() }); setNotice("Profile photo updated."); }
-    catch (e) { setError(e instanceof Error ? `Photo upload failed: ${e.message} (Storage needs Blaze + storage.rules; or paste a Photo URL instead.)` : "Photo upload failed"); }
+    catch (e) { setStorageDown(true); setError(friendlyStorageError(e) + " Photo URL paste ചെയ്തും profile photo set ചെയ്യാം."); }
     finally { if (photoRef.current) photoRef.current.value = ""; }
   }
   async function toggleBlock(uid: string, block: boolean) {
@@ -376,7 +385,7 @@ export default function Home() {
       if (imageFile) { const a = await uploadToStorage(imageFile, imageFile.name, imageFile.type); imageUrl = a.url; }
       await addDoc(collection(db, "posts"), { uid: user.uid, name: myName(), username: myProfile?.username || "", text: postText.trim().slice(0, 1000), ...(imageUrl ? { imageUrl } : {}), likes: [], createdAt: serverTimestamp() });
       setPostText(""); setNotice("Posted to feed.");
-    } catch (e) { setError(e instanceof Error ? `Post failed: ${e.message} (Photo posts need Storage/Blaze; text posts work without it.)` : "Post failed"); }
+    } catch (e) { if (imageFile) setStorageDown(true); setError(imageFile ? friendlyStorageError(e) + " Text post work ചെയ്യും." : "Post failed — try again."); }
     finally { if (postPhotoRef.current) postPhotoRef.current.value = ""; }
   }
   async function likePost(post: Post) {
@@ -399,7 +408,7 @@ export default function Home() {
     try { const a = await uploadToStorage(file, file.name, file.type);
       await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "📷 Story", mediaUrl: a.url, closeOnly, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
       setStatusText(""); setNotice("Story posted for 24 hours."); }
-    catch (e) { setError(e instanceof Error ? `Story photo failed: ${e.message} (Needs Firebase Storage/Blaze; text status works now.)` : "Story failed"); }
+    catch (e) { setStorageDown(true); setError(friendlyStorageError(e) + " Text status work ചെയ്യും."); }
     finally { if (storyPhotoRef.current) storyPhotoRef.current.value = ""; }
   }
   async function saveHighlight(s: StatusPost) {
@@ -730,7 +739,7 @@ export default function Home() {
         <header className="conversation-header"><span className="avatar small blue">{room.title.slice(0, 2).toUpperCase()}<i /></span>
           <div className="contact-heading"><strong>{room.title}</strong><span>{headerSub}</span></div>
           <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
-            <input value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search messages" aria-label="Search messages" style={{ width: 130 }} />
+            <input value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search messages" aria-label="Search messages" className="header-search" />
             <button aria-label="Voice call" title="Voice call (DM)" onClick={() => startCall(false)}><Phone size={17} /></button>
             <button aria-label="Video call" title="Video call (DM)" onClick={() => startCall(true)}><Video size={18} /></button>
           </span>
@@ -743,7 +752,7 @@ export default function Home() {
           </select>
           <button onClick={addMember} disabled={!addSel}>Add</button>
         </div>}
-        <div className="message-area" style={WALLPAPERS[myProfile?.wallpaper || "default"] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"] } : undefined}>
+        <div className="message-area" style={resolvedTheme === "dark" && WALLPAPERS[myProfile?.wallpaper || "default"] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"] } : undefined}>
           <div className="encryption-note"><ShieldCheck size={14} /> Authenticated Firestore room. Not end-to-end encrypted.</div>
           {visibleMsgs.length === 0 && <div className="empty-search">No messages yet. Send the first one.</div>}
           {visibleMsgs.map(m => {
@@ -800,6 +809,7 @@ export default function Home() {
             <textarea value={pollOpts} onChange={e => setPollOpts(e.target.value)} aria-label="Poll options, one per line" rows={3} style={{ background: "#151c28", color: "var(--text)", border: "1px solid var(--line)", borderRadius: 10, padding: 8 }} />
             <button className="send-btn" style={{ width: "auto", height: 40, fontWeight: 800 }} onClick={sendPoll}>Send poll</button>
           </div>}
+          {storageDown && <div role="status" className="storage-note">📎 Uploads off / Upload ഇപ്പോൾ ഇല്ല — Storage (Blaze) enable ചെയ്തിട്ടില്ല. Text work ചെയ്യും. <button onClick={() => setStorageDown(false)}>Retry upload</button></div>}
           <div style={{ display: "flex", gap: 10, padding: "4px 14px", fontSize: 12, alignItems: "center", flexWrap: "wrap" }}>
             <button onClick={() => setShowPoll(!showPoll)}>📊 Poll</button>
             <label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={silent} onChange={e => setSilent(e.target.checked)} /> 🔕 Silent send</label>
@@ -810,7 +820,7 @@ export default function Home() {
             ? <div style={{ padding: "12px 16px", color: "var(--muted)" }}>📢 Channel — only the admin can post.{!room.members.includes(user.uid) && <button onClick={() => joinRoom(room)} style={{ marginLeft: 8 }}>Join channel</button>}</div>
             : <div className="composer">
             <input ref={fileRef} type="file" accept="image/*,video/*,audio/*,application/pdf,text/plain,application/zip" style={{ display: "none" }} aria-label="Attach image, video or file" onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
-            <button aria-label="Attach image, video or file (max 25 MB)" title="Attach (max 25 MB)" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
+            <button aria-label="Attach image, video or file (max 25 MB)" title={storageDown ? "Upload unavailable — Storage/Blaze not enabled yet" : "Attach (max 25 MB)"} onClick={() => storageDown ? setError(STORAGE_UNAVAILABLE_MSG) : fileRef.current?.click()} disabled={uploadPct !== null} aria-disabled={storageDown} style={storageDown ? { opacity: .45 } : undefined}><Paperclip size={18} /></button>
             <input value={text} maxLength={2000} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter") send(); }} placeholder={editing ? "Edit message..." : "Write a message..."} aria-label="Write a message" />
             {text.trim() || editing
               ? <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button>
@@ -840,7 +850,7 @@ export default function Home() {
       <button className={panel === "ai" ? "selected" : ""} onClick={() => setPanel("ai")}><Sparkles />AI</button>
       <button className={panel === "settings" ? "selected" : ""} onClick={() => setPanel("settings")}><CircleUserRound />Profile</button>
     </nav>
-    {error && <div className="toast" role="alert"><Info size={15} />{error}<button onClick={() => setError("")}>×</button></div>}
-    {notice && <div className="toast" role="status"><Info size={15} />{notice}<button onClick={() => setNotice("")}>×</button></div>}
+    {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setError("")}>✕</button></div>}
+    {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setNotice("")}>✕</button></div>}
   </main>;
 }

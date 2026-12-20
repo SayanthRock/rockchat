@@ -13,7 +13,7 @@ export default function RockAi({ user }: { user: User }) {
   const [text, setText] = useState("");
   const [mode, setMode] = useState<Mode>("chat");
   const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""); const [bannerOff, setBannerOff] = useState(false);
   const [videoUrl, setVideoUrl] = useState("");
   const [status, setStatus] = useState<{chat:boolean;image:boolean;video:boolean;freeChat:boolean}|null>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -82,7 +82,7 @@ export default function RockAi({ user }: { user: User }) {
         }
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "ROCK AI failed. Try again.");
+      setError(e instanceof Error && /not configured|API_KEY/i.test(e.message) ? "🤖 ROCK AI setup ആയിട്ടില്ല / ROCK AI isn't set up yet — free key Vercel-ൽ add ചെയ്ത് redeploy ചെയ്യൂ. Key chat-ൽ അയക്കരുത്." : e instanceof Error ? e.message : "ROCK AI failed. Try again.");
     } finally { setBusy(""); }
   }
 
@@ -103,7 +103,7 @@ export default function RockAi({ user }: { user: User }) {
           </button>
         ))}
       </div>
-      {status && !status.chat && <div role="alert" className="ai-setup-banner">ROCK AI setup needed: add a free API key in Vercel (GEMINI_API_KEY, GROQ_API_KEY or OPENROUTER_API_KEY), then redeploy. Never send the key in chat. See docs/AI.md.</div>}
+      {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI isn't set up yet. Free API key (Gemini / Groq / OpenRouter) Vercel-ൽ add ചെയ്ത് redeploy ചെയ്താൽ chat work ചെയ്യും. Key chat-ൽ അയക്കരുത് — Vercel Environment Variables-ൽ മാത്രം. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
       {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image {status.image ? "✓" : "— needs Gemini/OpenAI key"} · Video {status.video ? "✓ (paid Veo)" : "— needs Gemini key"}</div>}
       <div className="message-area">
         {msgs.length === 0 && !busy && (
