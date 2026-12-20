@@ -8,6 +8,11 @@ import { db } from "../lib/firebase";
 type AiMsg = { id: string; text: string; senderId: string; imageUrl?: string; createdAt?: Timestamp | null };
 type Mode = "chat" | "image" | "video";
 
+// Reply-language picker: Auto detects any language; the list covers major
+// world + Indian languages in their native names. AI replies in the chosen
+// language; UI text stays as-is.
+const LANGUAGES = ["Auto (detect language)","English","മലയാളം (Malayalam)","हिन्दी (Hindi)","தமிழ் (Tamil)","తెలుగు (Telugu)","ಕನ್ನಡ (Kannada)","বাংলা (Bengali)","मराठी (Marathi)","ਪੰਜਾਬੀ (Punjabi)","ગુજરાતી (Gujarati)","ଓଡ଼ିଆ (Odia)","অসমীয়া (Assamese)","اردو (Urdu)","العربية (Arabic)","Español (Spanish)","Français (French)","Deutsch (German)","Português (Portuguese)","Русский (Russian)","中文 (Chinese)","日本語 (Japanese)","한국어 (Korean)","Italiano (Italian)","Türkçe (Turkish)","Bahasa Indonesia","Tiếng Việt (Vietnamese)","ไทย (Thai)","فارسی (Persian)","Kiswahili (Swahili)"];
+
 export default function RockAi({ user }: { user: User }) {
   const [msgs, setMsgs] = useState<AiMsg[]>([]);
   const [text, setText] = useState("");
@@ -15,6 +20,7 @@ export default function RockAi({ user }: { user: User }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState(""); const [bannerOff, setBannerOff] = useState(false);
   const [videoUrl, setVideoUrl] = useState("");
+  const [language, setLanguage] = useState(() => { try { return localStorage.getItem("rock-ai-language") || LANGUAGES[0]; } catch { return LANGUAGES[0]; } });
   const [status, setStatus] = useState<{chat:boolean;image:boolean;video:boolean;freeChat:boolean}|null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -56,7 +62,7 @@ export default function RockAi({ user }: { user: User }) {
       if (mode === "chat") {
         setBusy("ROCK AI is thinking…");
         const history = [...msgs.slice(-10).map((m) => ({ role: m.senderId === "rock-ai" ? "assistant" : "user", text: m.text })), { role: "user", text: prompt }];
-        const data = await api("/api/ai", { method: "POST", body: JSON.stringify({ messages: history }) });
+        const data = await api("/api/ai", { method: "POST", body: JSON.stringify({ messages: history, language }) });
         await save("rock-ai", data.text);
         if (!db) setMsgs((m) => [...m, { id: `local-${Date.now()}`, text: data.text, senderId: "rock-ai" }]);
       } else if (mode === "image") {
@@ -90,7 +96,7 @@ export default function RockAi({ user }: { user: User }) {
     } finally { setBusy(""); }
   }
 
-  const placeholder = mode === "chat" ? "Ask ROCK AI anything… (Malayalam / English)"
+  const placeholder = mode === "chat" ? "Ask ROCK AI anything… (any language 🌍)"
     : mode === "image" ? "Describe the image to create…" : "Describe the video to create…";
 
   return (
@@ -107,6 +113,11 @@ export default function RockAi({ user }: { user: User }) {
           </button>
         ))}
       </div>
+      <div style={{ padding: "8px 16px 0" }}><label style={{ fontSize: 13, color: "var(--muted)" }}>🌍 Reply language{" "}
+        <select aria-label="ROCK AI reply language" value={language} onChange={(e) => { setLanguage(e.target.value); try { localStorage.setItem("rock-ai-language", e.target.value); } catch {} }} style={{ maxWidth: "70%", padding: "6px 8px", borderRadius: 10 }}>
+          {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
+        </select></label></div>
+
       {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI is not set up yet. Free API key (Gemini / Groq / OpenRouter) Vercel-ൽ add ചെയ്ത് redeploy ചെയ്താൽ chat work ചെയ്യും. Key chat-ൽ അയക്കരുത് — Vercel Environment Variables-ൽ മാത്രം. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
       {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image ✓ (free) · Video {status.video ? "✓ (paid Veo)" : "— needs Gemini key"}</div>}
       <div className="message-area">
