@@ -58,3 +58,6 @@ Fallback order for chat: Gemini → Groq → OpenRouter → OpenAI (paid).
 Image needs a paid Gemini or OpenAI key. Video (Veo) needs a paid/billing Gemini key — no honest free image/video option is wired.
 `GET /api/ai/status` (signed-in) reports which modes are configured as booleans only; keys never reach the browser.
 If the live site says setup needed, the key is missing in Vercel production env or the deployment predates it — add the env var and redeploy production. Never send keys in chat or commit them.
+
+
+Image: Gemini/OpenAI image are paid (free-tier quota is 0); ROCK AI falls back to the free Pollinations classic image API (no key, prompt sent to pollinations.ai, ~1 image/45s per IP). Video: Veo is paid-only; default model `veo-3.1-fast-generate-001` (the `-preview` IDs were retired and return model-not-found). Raw provider quota/permission/model errors are mapped to friendly Malayalam+English messages.

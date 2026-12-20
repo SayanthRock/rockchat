@@ -82,7 +82,11 @@ export default function RockAi({ user }: { user: User }) {
         }
       }
     } catch (e) {
-      setError(e instanceof Error && /not configured|API_KEY/i.test(e.message) ? "🤖 ROCK AI setup ആയിട്ടില്ല / ROCK AI isn't set up yet — free key Vercel-ൽ add ചെയ്ത് redeploy ചെയ്യൂ. Key chat-ൽ അയക്കരുത്." : e instanceof Error ? e.message : "ROCK AI failed. Try again.");
+      const raw = e instanceof Error ? e.message : "";
+      setError(/not configured|API_KEY/i.test(raw) ? "🤖 ROCK AI setup ആയിട്ടില്ല / ROCK AI isn't set up yet — free key Vercel-ൽ add ചെയ്ത് redeploy ചെയ്യൂ. Key chat-ൽ അയക്കരുത്."
+        : /permission|insufficient/i.test(raw) ? "🤖 Permission പ്രശ്നം / Permission problem — latest firestore.rules publish ചെയ്ത് reload ചെയ്യൂ."
+        : /quota|limit/i.test(raw) && !raw.includes("കഴിഞ്ഞു") ? "🤖 Free limit കഴിഞ്ഞു / Free limit reached — കുറച്ച് കഴിഞ്ഞ് try ചെയ്യൂ."
+        : raw || "ROCK AI failed. Try again.");
     } finally { setBusy(""); }
   }
 
@@ -104,7 +108,7 @@ export default function RockAi({ user }: { user: User }) {
         ))}
       </div>
       {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI is not set up yet. Free API key (Gemini / Groq / OpenRouter) Vercel-ൽ add ചെയ്ത് redeploy ചെയ്താൽ chat work ചെയ്യും. Key chat-ൽ അയക്കരുത് — Vercel Environment Variables-ൽ മാത്രം. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
-      {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image {status.image ? "✓ (paid)" : "— needs Gemini/OpenAI key"} · Video {status.video ? "✓ (paid Veo)" : "— needs Gemini key"}</div>}
+      {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image ✓ (free) · Video {status.video ? "✓ (paid Veo)" : "— needs Gemini key"}</div>}
       <div className="message-area">
         {msgs.length === 0 && !busy && (
           <div className="empty-search">👋 ഞാൻ ROCK AI. എന്തും ചോദിക്കൂ, image ഉണ്ടാക്കാം, video-യും try ചെയ്യാം.<br />Ask me anything, create an image, or try a video.

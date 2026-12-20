@@ -38,11 +38,28 @@ export function setupError() {
   return new AiError(503, "ROCK AI setup needed: add a FREE key in Vercel Environment Variables, then redeploy — GEMINI_API_KEY (Google AI Studio free tier), GROQ_API_KEY (Groq free tier) or OPENROUTER_API_KEY (OpenRouter free models). OPENAI_API_KEY also works (paid). Never send the key in chat.");
 }
 
+// Never show raw provider errors (quota JSON, model-not-found, permission
+// walls) to users — map them to a short Malayalam+English explanation.
+export function friendlyAiError(msg: string, kind: "chat" | "image" | "video" = "chat"): string {
+  if (/quota|resource_exhausted|rate|429|limit.*0|free tier/i.test(msg))
+    return kind === "image"
+      ? "🖼️ Image free limit കഴിഞ്ഞു / Image free limit reached — കുറച്ച് കഴിഞ്ഞ് try ചെയ്യൂ. Gemini image paid ആണ്, free fallback-ഉം limit ആയി."
+      : "🤖 AI free limit കഴിഞ്ഞു / Free AI limit reached — കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ.";
+  if (/not found|not supported|no longer available|404/i.test(msg))
+    return kind === "video"
+      ? "🎬 Video model ഈ key-യിൽ available അല്ല / Veo video is not available on this free key — video paid feature ആണ്. Chat + Image free ആയി work ചെയ്യും."
+      : "🤖 ഈ AI model ഇപ്പോൾ available അല്ല / This AI model is not available right now — വീണ്ടും try ചെയ്യൂ.";
+  if (/permission|denied|403|billing|paid/i.test(msg))
+    return kind === "chat"
+      ? "🤖 AI permission പ്രശ്നം / AI permission problem — owner Vercel-ൽ free key check ചെയ്യണം. Key chat-ൽ അയക്കരുത്."
+      : `🤖 ${kind === "video" ? "Video" : "Image"} paid feature ആണ് / ${kind === "video" ? "Video" : "Image"} needs a paid/billing-enabled key on this provider — free chat work ചെയ്യും.`;
+  return "🤖 ROCK AI ഇപ്പോൾ work ചെയ്യുന്നില്ല / ROCK AI failed — വീണ്ടും try ചെയ്യൂ.";
+}
 export function aiProviderStatus() {
   // Booleans only — key values never leave the server.
   return {
     chat: Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY),
-    image: Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY),
+    image: true, // Pollinations free fallback needs no key; Gemini/OpenAI are paid upgrades
     video: Boolean(process.env.GEMINI_API_KEY),
     providers: {
       gemini: Boolean(process.env.GEMINI_API_KEY),
@@ -124,13 +141,12 @@ export async function aiChat(turns: ChatTurn[]): Promise<{ text: string; provide
   }
   const msg = lastError?.message || "ROCK AI provider failed.";
   if (/quota|rate|429|limit/i.test(msg)) throw new AiError(429, "Free AI limit reached for now. Wait a little and try again, or add another free key (Groq/OpenRouter) in Vercel.");
-  throw new AiError(502, msg);
+  throw new AiError(502, friendlyAiError(msg, "chat"));
 }
 
 export async function aiImage(prompt: string): Promise<{ dataUrl: string; provider: string }> {
   const geminiKey = process.env.GEMINI_API_KEY;
   const openaiKey = process.env.OPENAI_API_KEY;
-  if (!geminiKey && !openaiKey) throw setupError();
   let lastError: Error | null = null;
   if (geminiKey) {
     try {
@@ -158,10 +174,25 @@ export async function aiImage(prompt: string): Promise<{ dataUrl: string; provid
       body: JSON.stringify({ model, prompt, size: "1024x1024" }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new AiError(502, data?.error?.message || `OpenAI image error ${res.status}`);
-    const b64 = data?.data?.[0]?.b64_json;
-    if (!b64) throw new AiError(502, "OpenAI returned no image.");
-    return { dataUrl: `data:image/png;base64,${b64}`, provider: "openai" };
+    if (!res.ok) lastError = new Error(data?.error?.message || `OpenAI image error ${res.status}`);
+    else {
+      const b64 = data?.data?.[0]?.b64_json;
+      if (b64) return { dataUrl: `data:image/png;base64,${b64}`, provider: "openai" };
+      lastError = new Error("OpenAI returned no image.");
+    }
   }
-  throw new AiError(502, lastError?.message || "ROCK AI image provider failed.");
+  // Real free fallback: Pollinations classic image API (no key/signup).
+  // Prompt is sent to pollinations.ai; anonymous tier is rate-limited
+  // (~1 image/45s per IP), so a 402/429 here means wait and retry.
+  try {
+    const seed = Math.floor(Math.random() * 1_000_000);
+    const res = await fetch(`https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 500))}?width=768&height=768&seed=${seed}&nologo=true`, { headers: { accept: "image/*" } });
+    const type = res.headers.get("content-type") || "";
+    if (!res.ok || !type.startsWith("image/")) throw new Error(`Pollinations ${res.status} quota`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length < 1000) throw new Error("Pollinations returned no image quota");
+    return { dataUrl: `data:${type};base64,${buf.toString("base64")}`, provider: "pollinations-free" };
+  } catch (e) {
+    throw new AiError(429, friendlyAiError(`${lastError?.message || ""} ${e instanceof Error ? e.message : ""}`, "image"));
+  }
 }
