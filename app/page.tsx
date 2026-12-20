@@ -111,7 +111,7 @@ export default function Home() {
     const u1 = onSnapshot(query(collection(db, "reports"), orderBy("createdAt", "desc"), limit(50)), s => setAdminReports(s.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; reporterId: string; reportedUid: string; reason?: string }))), () => {});
     const u2 = onSnapshot(collection(db, "bannedUsers"), s => setAdminBans(new Set(s.docs.map(d => d.id))), () => {});
     const u3 = onSnapshot(query(collectionGroup(db, "messages"), orderBy("createdAt", "desc"), limit(50)), s => setAdminMsgs(s.docs.filter(d => d.ref.path.startsWith("rooms/")).map(d => ({ id: d.id, roomId: d.ref.parent.parent?.id || "", ...d.data() } as Msg & { roomId: string }))), () => {});
-    const u4 = onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc"), limit(50)), s => setAdminStatuses(s.docs.map(d => ({ id: d.id, ...d.data() } as StatusPost))), () => {});
+    const u4 = onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc"), limit(50)), s => setAdminStatuses(s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as StatusPost))), () => {});
     return () => { u1(); u2(); u3(); u4(); };
   }, [user, isAdmin]);
   // Profile + presence (online / last seen)
@@ -150,7 +150,7 @@ export default function Home() {
     const u3 = onSnapshot(collection(db, "users", user.uid, "starred"), s => setStarred(new Set(s.docs.map(d => d.id))), () => {});
     const statusParts: Record<string, StatusPost[]> = {};
     const mergeStatuses = () => { const all = new Map<string, StatusPost>(); Object.values(statusParts).flat().forEach(x => all.set(x.id, x)); setStatuses([...all.values()].filter(x => !x.expiresAt || x.expiresAt.toMillis() > Date.now()).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)).slice(0, 50)); };
-    const statusQuery = (key: string, q: ReturnType<typeof query>) => onSnapshot(q, s => { statusParts[key] = s.docs.map(d => ({ id: d.id, ...d.data() } as StatusPost)); mergeStatuses(); }, () => {});
+    const statusQuery = (key: string, q: ReturnType<typeof query>) => onSnapshot(q, s => { statusParts[key] = s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as StatusPost)); mergeStatuses(); }, () => {});
     const u4a = statusQuery("public", query(collection(db, "statuses"), where("closeOnly", "==", false), orderBy("createdAt", "desc"), limit(50)));
     const u4b = statusQuery("mine", query(collection(db, "statuses"), where("uid", "==", user.uid), orderBy("createdAt", "desc"), limit(50)));
     const u4c = statusQuery("close", query(collection(db, "statuses"), where("audience", "array-contains", user.uid), orderBy("createdAt", "desc"), limit(50)));
