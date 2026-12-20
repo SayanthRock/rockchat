@@ -6,3 +6,8 @@ out
 .vercel
 *.log
 .DS_Store
+
+# Firebase
+.firebase/
+functions/node_modules/
+*.local

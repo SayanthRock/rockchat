@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Sparkles, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, CircleDot, Check, CheckCheck, Home as HomeIcon, Flame, CircleUserRound } from "lucide-react";
 import RockAi from "../components/RockAi";
 import { onAuthStateChanged, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, type User } from "firebase/auth";
-import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
+import { addDoc, arrayRemove, arrayUnion, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
 
@@ -22,7 +22,7 @@ type Msg = { id: string; text: string; senderId: string; senderName?: string; at
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean } };
 type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string };
-type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
+type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
 type Post = { id: string; uid: string; name: string; text: string; imageUrl?: string; likes?: string[]; createdAt?: Timestamp | null };
 type Comment = { id: string; uid: string; name: string; text: string; createdAt?: Timestamp | null };
 const WALLPAPERS: Record<string, string> = {
@@ -53,9 +53,9 @@ export default function Home() {
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
-  const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "settings" | "ai" | "status" | "feed">("home");
+  const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "settings" | "ai" | "status" | "feed" | "admin">("home");
   const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showArchived, setShowArchived] = useState(false);
-  const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); const [showEmail, setShowEmail] = useState(false);
+  const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); 
   const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
   const [typingNames, setTypingNames] = useState<string[]>([]);
   const [groupTitle, setGroupTitle] = useState(""); const [groupSel, setGroupSel] = useState<Set<string>>(new Set());
@@ -68,6 +68,11 @@ export default function Home() {
   const [comments, setComments] = useState<Record<string, Comment[]>>({}); const [commentText, setCommentText] = useState<Record<string, string>>({});
   const [highlights, setHighlights] = useState<{ id: string; uid: string; title: string; text: string }[]>([]);
   const [closeOnly, setCloseOnly] = useState(false); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null);
+  const [isAdmin, setIsAdmin] = useState(false); const [banned, setBanned] = useState(false);
+  const [adminReports, setAdminReports] = useState<{ id: string; reporterId: string; reportedUid: string; reason?: string }[]>([]);
+  const [adminBans, setAdminBans] = useState<Set<string>>(new Set());
+  const [adminMsgs, setAdminMsgs] = useState<(Msg & { roomId: string })[]>([]);
+  const [adminStatuses, setAdminStatuses] = useState<StatusPost[]>([]);
   const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; sendAt?: Timestamp | null }[]>([]);
   const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
   const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState("");
@@ -93,16 +98,45 @@ export default function Home() {
   const fail = (e: unknown, fallback: string) => setError(e instanceof Error ? e.message : fallback);
 
   useEffect(() => { if (!auth) return; return onAuthStateChanged(auth, u => { setUser(u); setReady(true); }); }, []);
+  // Admin = custom claim `admin:true` OR admins/{uid} doc (created in Console/Admin SDK only).
+  useEffect(() => {
+    if (!db || !user) { setIsAdmin(false); setBanned(false); return; }
+    user.getIdTokenResult().then(r => { if (r.claims.admin === true) setIsAdmin(true); }).catch(() => {});
+    const u1 = onSnapshot(doc(db, "admins", user.uid), s => { if (s.exists()) setIsAdmin(true); }, () => {});
+    const u2 = onSnapshot(doc(db, "bannedUsers", user.uid), s => setBanned(s.exists()), () => {});
+    return () => { u1(); u2(); };
+  }, [user]);
+  useEffect(() => {
+    if (!db || !user || !isAdmin) return;
+    const u1 = onSnapshot(query(collection(db, "reports"), orderBy("createdAt", "desc"), limit(50)), s => setAdminReports(s.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; reporterId: string; reportedUid: string; reason?: string }))), () => {});
+    const u2 = onSnapshot(collection(db, "bannedUsers"), s => setAdminBans(new Set(s.docs.map(d => d.id))), () => {});
+    const u3 = onSnapshot(query(collectionGroup(db, "messages"), orderBy("createdAt", "desc"), limit(50)), s => setAdminMsgs(s.docs.filter(d => d.ref.path.startsWith("rooms/")).map(d => ({ id: d.id, roomId: d.ref.parent.parent?.id || "", ...d.data() } as Msg & { roomId: string }))), () => {});
+    const u4 = onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc"), limit(50)), s => setAdminStatuses(s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as StatusPost))), () => {});
+    return () => { u1(); u2(); u3(); u4(); };
+  }, [user, isAdmin]);
   // Profile + presence (online / last seen)
   useEffect(() => {
     if (!db || !user) return;
     const uref = doc(db, "users", user.uid);
-    getDoc(uref).then(async snap => { if (!snap.exists()) await setDoc(uref, { displayName: user.displayName || user.email?.split("@")[0] || "ROCK CHAT user", photoURL: user.photoURL || "", bio: "", blocked: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }); }).catch(e => fail(e, "Profile failed"));
+    const pref = doc(db, "users", user.uid, "private", "profile");
+    getDoc(uref).then(async snap => {
+      if (!snap.exists()) await setDoc(uref, { displayName: user.displayName || user.email?.split("@")[0] || "ROCK CHAT user", photoURL: user.photoURL || "", bio: "", createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      // Privacy migration: move legacy private fields out of the public doc.
+      const d = snap.data() || {}; const priv: Record<string, unknown> = {};
+      for (const k of ["email", "blocked", "fcmTokens", "following", "closeFriends", "wallpaper", "notifPrefs"]) if (k in d) priv[k] = d[k];
+      if (user.email && !priv.email) priv.email = user.email;
+      if (Object.keys(priv).length) await setDoc(pref, priv, { merge: true });
+      const legacy = Object.keys(priv).filter(k => k in d);
+      if (legacy.length) await updateDoc(uref, Object.fromEntries([...legacy.map(k => [k, deleteField()]), ["updatedAt", serverTimestamp()]]));
+    }).catch(e => fail(e, "Profile failed"));
     const beat = () => updateDoc(uref, { online: document.visibilityState === "visible", lastSeen: serverTimestamp() }).catch(() => {});
     beat(); const iv = setInterval(beat, 30000);
     const onVis = () => beat(); document.addEventListener("visibilitychange", onVis);
-    const unsub = onSnapshot(uref, s => { const p = { uid: user.uid, ...(s.data() || {}) } as Profile; setMyProfile(p); setFormName(p.displayName || ""); setFormPhoto(p.photoURL || ""); setFormBio(p.bio || ""); setShowEmail(!!p.email); setFormUsername(p.username || ""); }, e => setError(e.message));
-    return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onVis); updateDoc(uref, { online: false, lastSeen: serverTimestamp() }).catch(() => {}); unsub(); };
+    let pub: Profile = { uid: user.uid }; let priv: Partial<Profile> = {};
+    const merge = () => { const p = { ...pub, ...priv, uid: user.uid } as Profile; setMyProfile(p); setFormName(p.displayName || ""); setFormPhoto(p.photoURL || ""); setFormBio(p.bio || ""); setFormUsername(p.username || ""); };
+    const unsub = onSnapshot(uref, s => { pub = { uid: user.uid, ...(s.data() || {}) } as Profile; merge(); }, e => setError(e.message));
+    const unsubPriv = onSnapshot(pref, s => { priv = (s.data() || {}) as Partial<Profile>; merge(); }, () => {});
+    return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onVis); updateDoc(uref, { online: false, lastSeen: serverTimestamp() }).catch(() => {}); unsub(); unsubPriv(); };
   }, [user]);
   useEffect(() => {
     if (!db || !user) { setProfiles([]); return; }
@@ -114,12 +148,17 @@ export default function Home() {
     const u1 = onSnapshot(query(collection(db, "rooms"), where("members", "array-contains", user.uid), limit(100)), s => setMyRooms(s.docs.map(d => { const x = d.data(); return { id: d.id, type: x.type || "dm", members: x.members || [], title: x.title || "", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt } as RoomInfo; })), () => {});
     const u2 = onSnapshot(collection(db, "users", user.uid, "chatPrefs"), s => { const m: Record<string, Pref> = {}; s.docs.forEach(d => { m[d.id] = d.data() as Pref; }); setPrefs(m); }, () => {});
     const u3 = onSnapshot(collection(db, "users", user.uid, "starred"), s => setStarred(new Set(s.docs.map(d => d.id))), () => {});
-    const u4 = onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc"), limit(50)), s => setStatuses(s.docs.map(d => ({ id: d.id, ...d.data() } as StatusPost)).filter(x => !x.expiresAt || x.expiresAt.toMillis() > Date.now())), () => {});
+    const statusParts: Record<string, StatusPost[]> = {};
+    const mergeStatuses = () => { const all = new Map<string, StatusPost>(); Object.values(statusParts).flat().forEach(x => all.set(x.id, x)); setStatuses([...all.values()].filter(x => !x.expiresAt || x.expiresAt.toMillis() > Date.now()).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)).slice(0, 50)); };
+    const statusQuery = (key: string, q: ReturnType<typeof query>) => onSnapshot(q, s => { statusParts[key] = s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as StatusPost)); mergeStatuses(); }, () => {});
+    const u4a = statusQuery("public", query(collection(db, "statuses"), where("closeOnly", "==", false), orderBy("createdAt", "desc"), limit(50)));
+    const u4b = statusQuery("mine", query(collection(db, "statuses"), where("uid", "==", user.uid), orderBy("createdAt", "desc"), limit(50)));
+    const u4c = statusQuery("close", query(collection(db, "statuses"), where("audience", "array-contains", user.uid), orderBy("createdAt", "desc"), limit(50)));
     const u5 = onSnapshot(collection(db, "users", user.uid, "scheduled"), s2 => setScheduled(s2.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; roomId: string; text: string; sendAt?: Timestamp | null }))), () => {});
     const u6 = onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(50)), s2 => setPosts(s2.docs.map(d => ({ id: d.id, ...d.data() } as Post))), () => {});
     const u8 = onSnapshot(query(collection(db, "rooms"), where("type", "==", "channel"), limit(50)), s2 => setChannels(s2.docs.map(d => { const x = d.data(); return { id: d.id, type: "channel", members: x.members || [], title: x.title || "Channel", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt } as RoomInfo; })), () => {});
     const u7 = onSnapshot(query(collection(db, "highlights"), limit(50)), s2 => setHighlights(s2.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; uid: string; title: string; text: string }))), () => {});
-    return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); };
+    return () => { u1(); u2(); u3(); u4a(); u4b(); u4c(); u5(); u6(); u7(); u8(); };
   }, [user]);
   useEffect(() => {
     if (!db || !user) { setMsgs([]); return; }
@@ -174,7 +213,7 @@ export default function Home() {
       if (!(await isSupported())) { setNotifState("Push notifications are not supported in this browser."); return; }
       const token = await getToken(getMessaging(app!), { vapidKey, serviceWorkerRegistration: registration });
       if (!token) { setNotifState("No push token was returned. Check the VAPID key."); return; }
-      await updateDoc(doc(db, "users", user.uid), { fcmTokens: arrayUnion(token), updatedAt: serverTimestamp() });
+      await setDoc(doc(db, "users", user.uid, "private", "profile"), { fcmTokens: arrayUnion(token), updatedAt: serverTimestamp() }, { merge: true });
       setNotifState("Push notifications enabled on this device.");
     } catch (e) { setNotifState(e instanceof Error ? e.message : "Could not enable notifications"); }
   }
@@ -289,7 +328,8 @@ export default function Home() {
     if (!db || !user || !auth?.currentUser) return; setError("");
     try {
       await updateProfile(auth.currentUser, { displayName: formName.trim() || null, photoURL: formPhoto.trim() || null });
-      await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), ...(showEmail && user.email ? { email: user.email } : { email: deleteField() }), updatedAt: serverTimestamp() });
+      await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
+      if (user.email) await setDoc(doc(db, "users", user.uid, "private", "profile"), { email: user.email, updatedAt: serverTimestamp() }, { merge: true });
       setNotice("Settings saved.");
     } catch (e) { fail(e, "Save failed"); }
   }
@@ -300,9 +340,27 @@ export default function Home() {
     catch (e) { setStorageDown(true); setError(friendlyStorageError(e) + " Photo URL paste ചെയ്തും profile photo set ചെയ്യാം."); }
     finally { if (photoRef.current) photoRef.current.value = ""; }
   }
+  async function adminBan(uid: string, ban: boolean) {
+    if (!db || !user || !isAdmin) return;
+    try {
+      if (ban) await setDoc(doc(db, "bannedUsers", uid), { bannedBy: user.uid, reason: "admin", createdAt: serverTimestamp() });
+      else await deleteDoc(doc(db, "bannedUsers", uid));
+      setNotice(ban ? "User banned. Rules now block them everywhere." : "User unbanned.");
+    } catch (e) { fail(e, "Ban failed (admin rules published?)"); }
+  }
+  async function adminDelete(path: string[], label: string) {
+    if (!db || !isAdmin) return;
+    try { await deleteDoc(doc(db, path[0], ...path.slice(1))); setNotice(`${label} deleted.`); }
+    catch (e) { fail(e, `Delete ${label} failed`); }
+  }
+  async function reportUser(uid: string) {
+    if (!db || !user) return;
+    try { await addDoc(collection(db, "reports"), { reporterId: user.uid, reportedUid: uid, reason: "user-report", createdAt: serverTimestamp() }); setNotice("Reported. Thank you — the report is private."); }
+    catch (e) { fail(e, "Report failed"); }
+  }
   async function toggleBlock(uid: string, block: boolean) {
     if (!db || !user) return;
-    try { await updateDoc(doc(db, "users", user.uid), { blocked: block ? arrayUnion(uid) : arrayRemove(uid), updatedAt: serverTimestamp() }); }
+    try { await setDoc(doc(db, "users", user.uid, "private", "profile"), { blocked: block ? arrayUnion(uid) : arrayRemove(uid), updatedAt: serverTimestamp() }, { merge: true }); }
     catch (e) { fail(e, "Block failed"); }
   }
   async function setPref(roomId: string, patch: Pref) {
@@ -326,7 +384,7 @@ export default function Home() {
   }
   async function postStatus() {
     if (!db || !user || !statusText.trim()) return;
-    try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300), closeOnly, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setNotice("Status posted for 24 hours."); }
+    try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300), closeOnly, audience: closeOnly ? (myProfile?.closeFriends || []) : [], createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setNotice("Status posted for 24 hours."); }
     catch (e) { fail(e, "Status failed (publish updated firestore.rules?)"); }
   }
 
@@ -354,7 +412,13 @@ export default function Home() {
     const u = formUsername.trim().toLowerCase().replace(/^@/, "");
     if (u && !/^[a-z0-9_]{3,30}$/.test(u)) { setError("Username: 3-30 letters, numbers or underscore."); return; }
     if (u && profiles.some(p => p.username === u)) { setError(`@${u} is already taken.`); return; }
-    try { await updateDoc(doc(db, "users", user.uid), { username: u || deleteField(), updatedAt: serverTimestamp() }); setNotice(u ? `Username set: @${u}` : "Username removed."); }
+    try {
+      const oldU = myProfile?.username;
+      if (u && u !== oldU) await setDoc(doc(db, "usernames", u), { uid: user.uid, createdAt: serverTimestamp() });
+      await updateDoc(doc(db, "users", user.uid), { username: u || deleteField(), updatedAt: serverTimestamp() });
+      if (oldU && oldU !== u) await deleteDoc(doc(db, "usernames", oldU)).catch(() => {});
+      setNotice(u ? `Username set: @${u}` : "Username removed.");
+    }
     catch (e) { fail(e, "Username failed"); }
   }
   async function sendPoll() {
@@ -370,12 +434,12 @@ export default function Home() {
   async function toggleFollow(uid: string) {
     if (!db || !user) return;
     const following = (myProfile?.following || []).includes(uid);
-    try { await updateDoc(doc(db, "users", user.uid), { following: following ? arrayRemove(uid) : arrayUnion(uid), updatedAt: serverTimestamp() }); } catch (e) { fail(e, "Follow failed"); }
+    try { await setDoc(doc(db, "users", user.uid, "private", "profile"), { following: following ? arrayRemove(uid) : arrayUnion(uid), updatedAt: serverTimestamp() }, { merge: true }); } catch (e) { fail(e, "Follow failed"); }
   }
   async function toggleCloseFriend(uid: string) {
     if (!db || !user) return;
     const is = (myProfile?.closeFriends || []).includes(uid);
-    try { await updateDoc(doc(db, "users", user.uid), { closeFriends: is ? arrayRemove(uid) : arrayUnion(uid), updatedAt: serverTimestamp() }); } catch (e) { fail(e, "Close friends failed"); }
+    try { await setDoc(doc(db, "users", user.uid, "private", "profile"), { closeFriends: is ? arrayRemove(uid) : arrayUnion(uid), updatedAt: serverTimestamp() }, { merge: true }); } catch (e) { fail(e, "Close friends failed"); }
   }
   async function createPost(imageFile?: File) {
     if (!db || !user) return;
@@ -406,14 +470,14 @@ export default function Home() {
   async function storyPhoto(file: File) {
     if (!db || !user) return;
     try { const a = await uploadToStorage(file, file.name, file.type);
-      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "📷 Story", mediaUrl: a.url, closeOnly, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
+      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "📷 Story", mediaUrl: a.url, closeOnly, audience: closeOnly ? (myProfile?.closeFriends || []) : [], createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
       setStatusText(""); setNotice("Story posted for 24 hours."); }
     catch (e) { setStorageDown(true); setError(friendlyStorageError(e) + " Text status work ചെയ്യും."); }
     finally { if (storyPhotoRef.current) storyPhotoRef.current.value = ""; }
   }
   async function saveHighlight(s: StatusPost) {
     if (!db || !user) return;
-    try { await addDoc(collection(db, "highlights"), { uid: user.uid, title: "Highlights", text: s.text.slice(0, 300), ...(s.mediaUrl ? { mediaUrl: s.mediaUrl } : {}), createdAt: serverTimestamp() }); setNotice("Saved to Highlights."); }
+    try { await addDoc(collection(db, "highlights"), { uid: user.uid, title: "Highlights", text: s.text.slice(0, 300), ...(s.mediaUrl ? { mediaUrl: s.mediaUrl } : {}), closeOnly: !!s.closeOnly, audience: s.audience || [], createdAt: serverTimestamp() }); setNotice("Saved to Highlights."); }
     catch (e) { fail(e, "Highlight failed"); }
   }
   // ---- WebRTC calls ----
@@ -509,6 +573,10 @@ export default function Home() {
         {mode === "login" && <button onClick={resetPassword}>Forgot password?</button>}
       </div></div></main>;
 
+  if (banned && !isAdmin) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
+    <div style={{ maxWidth: 480, padding: 32, textAlign: "center" }}><h1>🚫 Account banned</h1>
+    <p style={{ color: "var(--muted)", lineHeight: 1.7 }}>An admin has banned this account. Firestore rules block reading and sending.</p>
+    <button className="send-btn" style={{ width: "auto", height: 46, padding: "0 24px", fontWeight: 800 }} onClick={logout}>Logout</button></div></main>;
   const visibleProfiles = profiles.filter(p => `${p.displayName || ""} ${p.email || ""} @${p.username || ""}`.toLowerCase().includes(search.toLowerCase()));
   const lobby: RoomInfo = { id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] };
   const chatList = [lobby, ...myRooms]
@@ -545,6 +613,7 @@ export default function Home() {
       {railBtn("feed", "Feed", <Sparkles />)}
       {railBtn("ai", "ROCK AI", <Sparkles />)}
       {railBtn("settings", "Settings", <Settings />)}
+      {isAdmin && railBtn("admin", "Admin", <ShieldCheck />)}
       <div className="rail-spacer" />
       <button className="rail-btn" aria-label="Logout" title="Logout" onClick={logout} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}><LogOut /><span>Logout</span></button>
       <div className="mini-avatar" title={myName()}>{myName().slice(0, 2).toUpperCase()}</div></aside>
@@ -618,7 +687,7 @@ export default function Home() {
           {highlights.map(h => <span key={h.id} className="bubble" style={{ padding: "8px 12px" }}>⭐ {h.text.slice(0, 60)}</span>)}
         </div></div>}
         {statuses.length === 0 && <div className="empty-search">No status yet. Post the first one.</div>}
-        {statuses.filter(s => !blocked.has(s.uid) && (!s.closeOnly || s.uid === user.uid || (profiles.find(p => p.uid === s.uid)?.closeFriends || []).includes(user.uid))).map(s => <div key={s.id} className="bubble" style={{ maxWidth: 480 }}>
+        {statuses.filter(s => !blocked.has(s.uid) && (!s.closeOnly || s.uid === user.uid || (s.audience || []).includes(user.uid))).map(s => <div key={s.id} className="bubble" style={{ maxWidth: 480 }}>
           <strong>{s.name}</strong>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 11 }}> · Close friends</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
           {s.mediaUrl && <img src={s.mediaUrl} alt="Story" style={{ maxWidth: "100%", borderRadius: 12 }} />}
           <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={() => saveHighlight(s)}>⭐ Highlight</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={() => deleteDoc(doc(db!, "statuses", s.id)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}</span>
@@ -628,7 +697,7 @@ export default function Home() {
     {panel === "contacts" && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>Contacts</strong><span>Tap a person to start a direct message</span></div></header>
       <div style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto" }}>
-        <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name or email" aria-label="Search contacts" /></div>
+        <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name or @username" aria-label="Search contacts" /></div>
         <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">AI</span><span className="conversation-copy"><strong>ROCK AI ✨</strong><span>Chat, image &amp; video — ask anything</span></span></button>
         <button className="conversation" onClick={() => { setRoom(lobby); setPanel("chats"); }}><span className="avatar blue">RC</span><span className="conversation-copy"><strong>ROCK CHAT Lobby</strong><span>Everyone signed in</span></span></button>
         <button className="conversation" onClick={openSaved}><span className="avatar blue">🔖</span><span className="conversation-copy"><strong>Saved Messages</strong><span>Your private cloud notes</span></span></button>
@@ -655,6 +724,7 @@ export default function Home() {
           <button className="conversation" style={{ flex: 1 }} onClick={() => startDm(p)}><span className="avatar lavender">{(p.displayName || "U").slice(0, 2).toUpperCase()}{p.online && <i />}</span><span className="conversation-copy"><strong>{p.displayName || "ROCK CHAT user"}</strong><span>{p.username ? `@${p.username} · ` : ""}{lastSeenText(p)}{p.bio ? ` · ${p.bio}` : ""}</span></span></button>
           <button onClick={() => toggleFollow(p.uid)}>{(myProfile?.following || []).includes(p.uid) ? "Following" : "Follow"}</button>
           <button onClick={() => toggleCloseFriend(p.uid)} title="Close friends">{(myProfile?.closeFriends || []).includes(p.uid) ? "★ Close" : "☆ Close"}</button>
+          <button onClick={() => reportUser(p.uid)} title="Report user">Report</button>
           <button aria-label={blocked.has(p.uid) ? "Unblock" : "Block"} onClick={() => toggleBlock(p.uid, !blocked.has(p.uid))}><Ban size={17} />{blocked.has(p.uid) ? " Unblock" : ""}</button>
         </div>)}
       </div></section>}
@@ -675,7 +745,7 @@ export default function Home() {
         <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload profile photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); }} />
         <button onClick={() => photoRef.current?.click()}>Upload profile photo (needs Storage/Blaze)</button>
         <label>Bio<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
-        <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={showEmail} onChange={e => setShowEmail(e.target.checked)} /> Show my email in Contacts</label>
+        <p style={{ color: "var(--muted)", margin: 0 }}>🔒 Your email is private — it is never shown in Contacts.</p>
         <h3>Appearance</h3>
         <label>Theme mode
           <span className="theme-mode-row">{(["system","dark","light"] as const).map(m => <button key={m} type="button" aria-pressed={themeMode===m} className={`ai-mode-btn ${themeMode===m?"active":""}`} onClick={() => setThemeMode(m)}>{m==="system"?"System":m==="dark"?"Dark":"Light"}</button>)}</span>
@@ -688,13 +758,13 @@ export default function Home() {
           <span className="theme-mode-row">{["R","⚡","💬","🔥","★"].map(l => <button key={l} type="button" aria-pressed={logoMark===l} className={`ai-mode-btn ${logoMark===l?"active":""}`} onClick={() => setLogoMark(l)}>{l}</button>)}</span>
         </label>
         <label>Chat wallpaper / theme
-          <select aria-label="Chat wallpaper" value={myProfile?.wallpaper || "default"} onChange={e => db && updateDoc(doc(db, "users", user.uid), { wallpaper: e.target.value, updatedAt: serverTimestamp() }).catch(err => fail(err, "Wallpaper failed"))} style={{ display: "block", marginTop: 6 }}>
+          <select aria-label="Chat wallpaper" value={myProfile?.wallpaper || "default"} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { wallpaper: e.target.value, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Wallpaper failed"))} style={{ display: "block", marginTop: 6 }}>
             {Object.keys(WALLPAPERS).map(k => <option key={k} value={k}>{k}</option>)}
           </select></label>
         <button className="send-btn" style={{ width: "auto", height: 44, fontWeight: 800 }} onClick={saveSettings}>Save settings</button>
         <h3>Notifications</h3>
         {(["messages", "groups", "status"] as const).map(k => <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", textTransform: "capitalize" }}>
-          <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && updateDoc(doc(db, "users", user.uid), { [`notifPrefs.${k}`]: e.target.checked, updatedAt: serverTimestamp() }).catch(err => fail(err, "Notification setting failed"))} /> {k} notifications</label>)}
+          <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { notifPrefs: { ...(myProfile?.notifPrefs || {}), [k]: e.target.checked }, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Notification setting failed"))} /> {k} notifications</label>)}
         <button className="send-btn" style={{ width: "auto", height: 44, fontWeight: 800 }} onClick={enableNotifications}><Bell size={16} /> Enable push on this device</button>
         {notifState && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{notifState}</p>}
         {!vapidKey && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Setup needed: NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set yet.</p>}
@@ -703,6 +773,41 @@ export default function Home() {
         {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button onClick={() => toggleBlock(uid, false)}>Unblock</button></div>; })}
         <button className="send-btn" style={{ width: "auto", height: 46, fontWeight: 800, background: "#ff9a9a" }} onClick={logout}><LogOut size={16} /> Logout</button>
         <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. Messages are not end-to-end encrypted.</p>
+      </div></section>}
+
+    {panel === "admin" && isAdmin && <section className="conversation-panel">
+      <header className="conversation-header"><div className="contact-heading"><strong>👑 Admin Panel</strong><span>Admin-only · enforced by Firestore rules, not just UI</span></div></header>
+      <div style={{ padding: 16, display: "grid", gap: 14, overflowY: "auto" }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <span className="bubble" style={{ padding: "10px 14px" }}>👥 Users: <strong>{profiles.length + 1}</strong></span>
+          <span className="bubble" style={{ padding: "10px 14px" }}>💬 Messages (recent): <strong>{adminMsgs.length}</strong></span>
+          <span className="bubble" style={{ padding: "10px 14px" }}>⭕ Stories: <strong>{adminStatuses.length}</strong></span>
+          <span className="bubble" style={{ padding: "10px 14px" }}>🚨 Reports: <strong>{adminReports.length}</strong></span>
+          <span className="bubble" style={{ padding: "10px 14px" }}>🚫 Banned: <strong>{adminBans.size}</strong></span>
+        </div>
+        <h3 style={{ margin: 0 }}>🚨 Reports</h3>
+        {adminReports.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No reports.</p>}
+        {adminReports.map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span style={{ flex: 1 }}>{profiles.find(x => x.uid === r.reportedUid)?.displayName || r.reportedUid} · {r.reason || "report"}</span>
+          <button onClick={() => adminBan(r.reportedUid, true)}>Ban user</button>
+          <button onClick={() => adminDelete(["reports", r.id], "Report")}>Dismiss</button>
+        </div>)}
+        <h3 style={{ margin: 0 }}>👥 Users</h3>
+        {profiles.map(u => <div key={u.uid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span style={{ flex: 1 }}>{u.displayName || "User"}{u.username ? ` @${u.username}` : ""} {u.online ? "· online" : ""}{adminBans.has(u.uid) ? " · 🚫 banned" : ""}</span>
+          <button onClick={() => adminBan(u.uid, !adminBans.has(u.uid))}>{adminBans.has(u.uid) ? "Unban" : "Ban"}</button>
+        </div>)}
+        <h3 style={{ margin: 0 }}>💬 Recent messages</h3>
+        {adminMsgs.slice(0, 20).map(m => <div key={`${m.roomId}_${m.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <span style={{ flex: 1 }}><strong>{m.senderName || m.senderId}</strong>: {(m.text || "(attachment)").slice(0, 100)}</span>
+          <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>Delete</button>
+        </div>)}
+        <h3 style={{ margin: 0 }}>⭕ Stories</h3>
+        {adminStatuses.slice(0, 20).map(st => <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <span style={{ flex: 1 }}><strong>{st.name}</strong>: {st.text.slice(0, 100)}{st.closeOnly ? " · close friends" : ""}</span>
+          <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete</button>
+        </div>)}
+        <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Admins cannot read private profiles (email, FCM tokens, blocked/close-friends lists) or ROCK AI history — those stay owner-only in rules. Make an admin in Firebase Console: create <code>admins/{"{uid}"}</code> or set custom claim <code>admin: true</code>.</p>
       </div></section>}
 
     {panel === "chats" && <section style={{ display: "flex", minWidth: 0 }}>
