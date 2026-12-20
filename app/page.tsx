@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Sparkles, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, CircleDot, Check, CheckCheck, Home as HomeIcon, Flame, CircleUserRound } from "lucide-react";
 import RockAi from "../components/RockAi";
 import { onAuthStateChanged, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, type User } from "firebase/auth";
-import { addDoc, arrayRemove, arrayUnion, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
+import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
 
@@ -95,7 +95,7 @@ export default function Home() {
   const blocked = useMemo(() => new Set(myProfile?.blocked || []), [myProfile]);
   const otherUid = room.type === "dm" ? room.members.find(m => m !== user?.uid) : undefined;
   const otherProfile = profiles.find(p => p.uid === otherUid);
-  const fail = (e: unknown, fallback: string) => setError(e instanceof Error ? e.message : fallback);
+  const fail = (e: unknown, fallback: string) => { const code = (e as { code?: string })?.code || ""; setError(code.includes("permission-denied") ? "Permission error / അനുമതി പ്രശ്നം — latest firestore.rules Firebase Console-ൽ publish ചെയ്ത് reload ചെയ്യൂ. / Publish the latest firestore.rules in Firebase Console, then reload." : e instanceof Error ? e.message : fallback); };
 
   useEffect(() => { if (!auth) return; return onAuthStateChanged(auth, u => { setUser(u); setReady(true); }); }, []);
   // Admin = custom claim `admin:true` OR admins/{uid} doc (created in Console/Admin SDK only).
@@ -110,7 +110,14 @@ export default function Home() {
     if (!db || !user || !isAdmin) return;
     const u1 = onSnapshot(query(collection(db, "reports"), orderBy("createdAt", "desc"), limit(50)), s => setAdminReports(s.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; reporterId: string; reportedUid: string; reason?: string }))), () => {});
     const u2 = onSnapshot(collection(db, "bannedUsers"), s => setAdminBans(new Set(s.docs.map(d => d.id))), () => {});
-    const u3 = onSnapshot(query(collectionGroup(db, "messages"), orderBy("createdAt", "desc"), limit(50)), s => setAdminMsgs(s.docs.filter(d => d.ref.path.startsWith("rooms/")).map(d => ({ id: d.id, roomId: d.ref.parent.parent?.id || "", ...d.data() } as Msg & { roomId: string }))), () => {});
+    // No collectionGroup query: it also matches private aiRooms/messages, which
+    // rules rightly deny, failing the whole query. Read rooms, then each room.
+    const u3 = onSnapshot(query(collection(db, "rooms"), limit(20)), async s => {
+      const perRoom = await Promise.all(s.docs.map(async r => {
+        try { const ms = await getDocs(query(collection(db!, "rooms", r.id, "messages"), orderBy("createdAt", "desc"), limit(5))); return ms.docs.map(d => ({ id: d.id, roomId: r.id, ...d.data() } as Msg & { roomId: string })); } catch { return []; }
+      }));
+      setAdminMsgs(perRoom.flat().sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)).slice(0, 50));
+    }, () => {});
     const u4 = onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc"), limit(50)), s => setAdminStatuses(s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as StatusPost))), () => {});
     return () => { u1(); u2(); u3(); u4(); };
   }, [user, isAdmin]);
@@ -126,7 +133,8 @@ export default function Home() {
       for (const k of ["email", "blocked", "fcmTokens", "following", "closeFriends", "wallpaper", "notifPrefs"]) if (k in d) priv[k] = d[k];
       if (user.email && !priv.email) priv.email = user.email;
       if (Object.keys(priv).length) await setDoc(pref, priv, { merge: true });
-      const legacy = Object.keys(priv).filter(k => k in d);
+      const publicKeys = ["displayName", "photoURL", "bio", "online", "lastSeen", "username", "createdAt", "updatedAt"];
+      const legacy = Object.keys(d).filter(k => !publicKeys.includes(k));
       if (legacy.length) await updateDoc(uref, Object.fromEntries([...legacy.map(k => [k, deleteField()]), ["updatedAt", serverTimestamp()]]));
     }).catch(e => fail(e, "Profile failed"));
     const beat = () => updateDoc(uref, { online: document.visibilityState === "visible", lastSeen: serverTimestamp() }).catch(() => {});
@@ -157,13 +165,19 @@ export default function Home() {
     const u5 = onSnapshot(collection(db, "users", user.uid, "scheduled"), s2 => setScheduled(s2.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; roomId: string; text: string; sendAt?: Timestamp | null }))), () => {});
     const u6 = onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(50)), s2 => setPosts(s2.docs.map(d => ({ id: d.id, ...d.data() } as Post))), () => {});
     const u8 = onSnapshot(query(collection(db, "rooms"), where("type", "==", "channel"), limit(50)), s2 => setChannels(s2.docs.map(d => { const x = d.data(); return { id: d.id, type: "channel", members: x.members || [], title: x.title || "Channel", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt } as RoomInfo; })), () => {});
-    const u7 = onSnapshot(query(collection(db, "highlights"), limit(50)), s2 => setHighlights(s2.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; uid: string; title: string; text: string }))), () => {});
-    return () => { u1(); u2(); u3(); u4a(); u4b(); u4c(); u5(); u6(); u7(); u8(); };
+    // Highlights: split like statuses — an unfiltered query cannot prove the
+    // close-friends audience rule, so Firestore denies the whole query.
+    const hlParts: Record<string, { id: string; uid: string; title: string; text: string }[]> = {};
+    const hlQuery = (key: string, q: ReturnType<typeof query>) => onSnapshot(q, s2 => { hlParts[key] = s2.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; uid: string; title: string; text: string })); const all = new Map<string, { id: string; uid: string; title: string; text: string }>(); Object.values(hlParts).flat().forEach(x => all.set(x.id, x)); setHighlights([...all.values()].slice(0, 50)); }, () => {});
+    const u7a = hlQuery("public", query(collection(db, "highlights"), where("closeOnly", "==", false), limit(50)));
+    const u7b = hlQuery("mine", query(collection(db, "highlights"), where("uid", "==", user.uid), limit(50)));
+    const u7c = hlQuery("close", query(collection(db, "highlights"), where("audience", "array-contains", user.uid), limit(50)));
+    return () => { u1(); u2(); u3(); u4a(); u4b(); u4c(); u5(); u6(); u7a(); u7b(); u7c(); u8(); };
   }, [user]);
   useEffect(() => {
     if (!db || !user) { setMsgs([]); return; }
     const q = query(collection(db, "rooms", room.id, "messages"), orderBy("createdAt", "asc"), limit(300));
-    return onSnapshot(q, s => setMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg))), e => setError(e.message));
+    return onSnapshot(q, s => setMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg))), e => fail(e, "Could not load messages"));
   }, [user, room.id]);
   // Typing indicator
   useEffect(() => {
@@ -179,7 +193,7 @@ export default function Home() {
   }
   // Read receipts: mark others' messages read when viewing
   useEffect(() => {
-    if (!db || !user || panel !== "chats") return;
+    if (!db || !user || panel !== "chats" || (room.id !== "lobby" && !room.members.includes(user.uid))) return;
     msgs.filter(m => m.senderId !== user.uid && !(m.readBy || []).includes(user.uid)).slice(0, 40)
       .forEach(m => updateDoc(doc(db!, "rooms", room.id, "messages", m.id), { readBy: arrayUnion(user.uid) }).catch(() => {}));
   }, [msgs, user, room.id, panel]);
@@ -306,7 +320,8 @@ export default function Home() {
     if (blocked.has(p.uid)) { setError("You blocked this user. Unblock in Settings to message."); return; }
     const id = [user.uid, p.uid].sort().join("_");
     try {
-      await setDoc(doc(db, "rooms", id), { type: "dm", members: [user.uid, p.uid], createdAt: serverTimestamp() }, { merge: true });
+      const existing = await getDoc(doc(db, "rooms", id));
+      if (!existing.exists()) await setDoc(doc(db, "rooms", id), { type: "dm", members: [user.uid, p.uid], createdBy: user.uid, createdAt: serverTimestamp() });
       setRoom({ id, title: p.displayName || "Direct message", type: "dm", members: [user.uid, p.uid] }); setPanel("chats");
     } catch (e) { fail(e, "Could not open DM"); }
   }
@@ -403,7 +418,7 @@ export default function Home() {
   async function openSaved() {
     if (!db || !user) return;
     const id = `saved_${user.uid}`;
-    try { await setDoc(doc(db, "rooms", id), { type: "saved", title: "Saved Messages", members: [user.uid], createdBy: user.uid, createdAt: serverTimestamp() }, { merge: true });
+    try { const existing = await getDoc(doc(db, "rooms", id)); if (!existing.exists()) await setDoc(doc(db, "rooms", id), { type: "saved", title: "Saved Messages", members: [user.uid], createdBy: user.uid, createdAt: serverTimestamp() });
       setRoom({ id, title: "Saved Messages", type: "saved", members: [user.uid], createdBy: user.uid }); setPanel("chats"); }
     catch (e) { fail(e, "Saved Messages failed"); }
   }

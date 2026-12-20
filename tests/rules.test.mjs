@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test, before, after } from "node:test";
 import assert from "node:assert";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, addDoc, collection, serverTimestamp, Timestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, deleteField, addDoc, collection, query, where, getDocs, serverTimestamp, Timestamp } from "firebase/firestore";
 
 let env;
 before(async () => {
@@ -19,6 +19,12 @@ before(async () => {
     await setDoc(doc(db, "admins/root"), { createdAt: Timestamp.now() });
     await setDoc(doc(db, "bannedUsers/eve"), { bannedBy: "root" });
     await setDoc(doc(db, "reports/r1"), { reporterId: "bob", reportedUid: "eve" });
+    await setDoc(doc(db, "users/legacy"), { displayName: "Legacy", email: "l@example.com", oldField: 1 });
+    await setDoc(doc(db, "rooms/dm1"), { type: "dm", members: ["alice", "bob"] });
+    await setDoc(doc(db, "rooms/chan1"), { type: "channel", members: ["alice"], createdBy: "alice", title: "Chan" });
+    await setDoc(doc(db, "rooms/chan1/messages/m1"), { text: "hi", senderId: "alice" });
+    await setDoc(doc(db, "statuses/s2"), { uid: "alice", name: "Alice", text: "pub", closeOnly: false, audience: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
+    await setDoc(doc(db, "highlights/h1"), { uid: "alice", title: "H", text: "pub", closeOnly: false, audience: [] });
     await setDoc(doc(db, "statuses/s1"), { uid: "alice", name: "Alice", text: "hi", closeOnly: true, audience: ["bob"], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
   });
 });
@@ -50,4 +56,26 @@ test("admin reads reports, non-admin cannot; banned user blocked", async () => {
   await assertFails(getDoc(doc(bob, "reports/r1")));
   await assertFails(getDoc(doc(eve, "users/alice")));
   await assertFails(setDoc(doc(bob, "admins/bob"), {}));
+});
+
+test("legacy profile: presence + migration delete allowed, private set denied", async () => {
+  const legacy = env.authenticatedContext("legacy").firestore();
+  await assertSucceeds(updateDoc(doc(legacy, "users/legacy"), { online: true }));
+  await assertSucceeds(updateDoc(doc(legacy, "users/legacy"), { email: deleteField(), oldField: deleteField() }));
+  await assertFails(updateDoc(doc(legacy, "users/legacy"), { email: "x@example.com" }));
+});
+test("legacy DM without createdBy: lastMessage update allowed", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  await assertSucceeds(updateDoc(doc(alice, "rooms/dm1"), { lastMessage: "hi" }));
+});
+test("channel preview readable before joining, posting denied", async () => {
+  const bob = env.authenticatedContext("bob").firestore();
+  await assertSucceeds(getDoc(doc(bob, "rooms/chan1/messages/m1")));
+  await assertFails(addDoc(collection(bob, "rooms/chan1/messages"), { text: "x", senderId: "bob" }));
+});
+test("split status/highlight queries are provable", async () => {
+  const bob = env.authenticatedContext("bob").firestore();
+  await assertSucceeds(getDocs(query(collection(bob, "statuses"), where("closeOnly", "==", false))));
+  await assertSucceeds(getDocs(query(collection(bob, "statuses"), where("audience", "array-contains", "bob"))));
+  await assertSucceeds(getDocs(query(collection(bob, "highlights"), where("closeOnly", "==", false))));
 });
