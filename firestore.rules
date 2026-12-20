@@ -42,6 +42,19 @@ service cloud.firestore {
         allow delete: if signedIn() && resource.data.senderId == request.auth.uid;
       }
     }
+    // ROCK AI private history: only the owner can read/write their own AI room.
+    match /aiRooms/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+      match /messages/{messageId} {
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid
+          && (request.resource.data.senderId == uid || request.resource.data.senderId == 'rock-ai')
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 8000
+          && request.resource.data.keys().hasOnly(['text','senderId','createdAt']);
+        allow update: if false;
+      }
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }
