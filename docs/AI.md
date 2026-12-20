@@ -61,3 +61,18 @@ If the live site says setup needed, the key is missing in Vercel production env 
 
 
 Image: Gemini/OpenAI image are paid (free-tier quota is 0); ROCK AI falls back to the free Pollinations classic image API (no key, prompt sent to pollinations.ai, ~1 image/45s per IP). Video: Veo is paid-only; default model `veo-3.1-fast-generate-001` (the `-preview` IDs were retired and return model-not-found). Raw provider quota/permission/model errors are mapped to friendly Malayalam+English messages.
+
+## Free public API + all languages (2026-12-21)
+
+- Chat fallback order: Gemini (free key) → Groq (free key) → OpenRouter
+  (free key) → **Pollinations free public text API** (`text.pollinations.ai`,
+  no key/signup, worldwide) → OpenAI (paid). With no keys at all, chat still
+  works through Pollinations; its anonymous tier is rate-limited per IP
+  (~1 request/45s, daily cap) and prompts are sent to pollinations.ai.
+  Optional `POLLINATIONS_API_KEY` / `POLLINATIONS_MODEL` envs raise limits.
+- Image already falls back to Pollinations free. Video (Veo) stays paid —
+  no real free public video API is claimed.
+- Languages: ROCK AI detects and replies in the user's language/script,
+  including transliteration (Manglish/Hinglish) and mixed messages. The
+  🌍 Reply language picker (Auto + 30 languages, native names) forces a
+  reply language and persists in localStorage.

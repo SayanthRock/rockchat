@@ -1,6 +1,13 @@
 // ROCK AI server helpers. API keys live ONLY in server env (Vercel), never in the client bundle.
 export const SYSTEM_PROMPT =
-  "You are ROCK AI, the assistant inside ROCK CHAT. Reply in the user's language: Malayalam if they write Malayalam (script or Manglish), otherwise English. Be helpful, clear and concise. Never claim you were trained by ROCK CHAT.";
+  "You are ROCK AI, the assistant inside ROCK CHAT, for users worldwide. Detect the language of the user's latest message and reply in that same language and script — any world language (Malayalam, Hindi, Tamil, Telugu, Kannada, Bengali, Urdu, Arabic, Spanish, French, German, Portuguese, Russian, Chinese, Japanese, Korean, and every other), including transliteration (e.g. Manglish, Hinglish) and mixed-language messages: mirror the user's mix. If a reply language is specified below, use it. Translate when asked. Be helpful, clear and concise. Never claim you were trained by ROCK CHAT.";
+
+export function systemPrompt(language?: string) {
+  const lang = (language || "").trim().slice(0, 60);
+  return lang && !lang.toLowerCase().startsWith("auto")
+    ? `${SYSTEM_PROMPT} Reply language: ${lang}. Use that language for the whole reply unless the user asks to translate or switch.`
+    : SYSTEM_PROMPT;
+}
 
 export async function requireUser(req: Request): Promise<string> {
   const auth = req.headers.get("authorization") || "";
@@ -58,7 +65,7 @@ export function friendlyAiError(msg: string, kind: "chat" | "image" | "video" = 
 export function aiProviderStatus() {
   // Booleans only — key values never leave the server.
   return {
-    chat: Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY),
+    chat: true, // Pollinations free public text API needs no key; keyed providers are faster upgrades
     image: true, // Pollinations free fallback needs no key; Gemini/OpenAI are paid upgrades
     video: Boolean(process.env.GEMINI_API_KEY),
     providers: {
@@ -66,16 +73,17 @@ export function aiProviderStatus() {
       groq: Boolean(process.env.GROQ_API_KEY),
       openrouter: Boolean(process.env.OPENROUTER_API_KEY),
       openai: Boolean(process.env.OPENAI_API_KEY),
+      pollinations: true,
     },
-    freeChat: Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY),
+    freeChat: true, // Pollinations public API is free with no key (rate-limited per IP)
   };
 }
 
-async function openAiCompatibleChat(url: string, key: string, model: string, turns: ChatTurn[], extraHeaders: Record<string,string> = {}): Promise<string> {
+async function openAiCompatibleChat(url: string, key: string, model: string, turns: ChatTurn[], extraHeaders: Record<string,string> = {}, language?: string): Promise<string> {
   const res = await fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${key}`, ...extraHeaders },
-    body: JSON.stringify({ model, messages: [{ role: "system", content: SYSTEM_PROMPT }, ...turns.map((t) => ({ role: t.role, content: t.text }))] }),
+    headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}), ...extraHeaders },
+    body: JSON.stringify({ model, messages: [{ role: "system", content: systemPrompt(language) }, ...turns.map((t) => ({ role: t.role, content: t.text }))] }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error?.message || `Provider error ${res.status}`);
@@ -86,10 +94,9 @@ async function openAiCompatibleChat(url: string, key: string, model: string, tur
 
 export type ChatTurn = { role: "user" | "assistant"; text: string };
 
-export async function aiChat(turns: ChatTurn[]): Promise<{ text: string; provider: string }> {
+export async function aiChat(turns: ChatTurn[], language?: string): Promise<{ text: string; provider: string }> {
   const geminiKey = process.env.GEMINI_API_KEY;
   const openaiKey = process.env.OPENAI_API_KEY;
-  if (!geminiKey && !openaiKey && !process.env.GROQ_API_KEY && !process.env.OPENROUTER_API_KEY) throw setupError();
   let lastError: Error | null = null;
   if (geminiKey) {
     try {
@@ -98,7 +105,7 @@ export async function aiChat(turns: ChatTurn[]): Promise<{ text: string; provide
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": geminiKey },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          systemInstruction: { parts: [{ text: systemPrompt(language) }] },
           contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] })),
         }),
       });
@@ -112,17 +119,26 @@ export async function aiChat(turns: ChatTurn[]): Promise<{ text: string; provide
   const groqKey = process.env.GROQ_API_KEY;
   if (groqKey) {
     try {
-      const text = await openAiCompatibleChat("https://api.groq.com/openai/v1/chat/completions", groqKey, process.env.GROQ_MODEL || "openai/gpt-oss-120b", turns);
+      const text = await openAiCompatibleChat("https://api.groq.com/openai/v1/chat/completions", groqKey, process.env.GROQ_MODEL || "openai/gpt-oss-120b", turns, {}, language);
       return { text, provider: "groq" };
     } catch (e) { lastError = e instanceof Error ? e : new Error("Groq failed"); }
   }
   const openrouterKey = process.env.OPENROUTER_API_KEY;
   if (openrouterKey) {
     try {
-      const text = await openAiCompatibleChat("https://openrouter.ai/api/v1/chat/completions", openrouterKey, process.env.OPENROUTER_MODEL || "openrouter/free", turns, { "x-title": "ROCK CHAT" });
+      const text = await openAiCompatibleChat("https://openrouter.ai/api/v1/chat/completions", openrouterKey, process.env.OPENROUTER_MODEL || "openrouter/free", turns, { "x-title": "ROCK CHAT" }, language);
       return { text, provider: "openrouter" };
     } catch (e) { lastError = e instanceof Error ? e : new Error("OpenRouter failed"); }
   }
+  // Free public fallback, worldwide, no key/signup: Pollinations text API
+  // (OpenAI-compatible). Anonymous tier is rate-limited per IP
+  // (~1 request/45s, daily cap), so keyed free providers above go first.
+  // The prompt is sent to pollinations.ai. Model override: POLLINATIONS_MODEL.
+  try {
+    const text = await openAiCompatibleChat("https://text.pollinations.ai/openai", process.env.POLLINATIONS_API_KEY || "", process.env.POLLINATIONS_MODEL || "openai", turns, {}, language);
+    return { text, provider: "pollinations-free" };
+  } catch (e) { lastError = e instanceof Error ? e : new Error("Pollinations failed"); }
+
   if (openaiKey) {
     const model = process.env.OPENAI_MODEL || "gpt-5-mini";
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -130,7 +146,7 @@ export async function aiChat(turns: ChatTurn[]): Promise<{ text: string; provide
       headers: { "content-type": "application/json", authorization: `Bearer ${openaiKey}` },
       body: JSON.stringify({
         model,
-        messages: [{ role: "system", content: SYSTEM_PROMPT }, ...turns.map((t) => ({ role: t.role, content: t.text }))],
+        messages: [{ role: "system", content: systemPrompt(language) }, ...turns.map((t) => ({ role: t.role, content: t.text }))],
       }),
     });
     const data = await res.json().catch(() => ({}));
