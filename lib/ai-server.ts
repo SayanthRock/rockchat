@@ -35,7 +35,36 @@ export function rateLimit(uid: string, kind: string, max: number) {
 }
 
 export function setupError() {
-  return new AiError(503, "ROCK AI setup needed: add GEMINI_API_KEY (free tier available from Google AI Studio) or OPENAI_API_KEY in Vercel Environment Variables, then redeploy. Never send the key in chat.");
+  return new AiError(503, "ROCK AI setup needed: add a FREE key in Vercel Environment Variables, then redeploy — GEMINI_API_KEY (Google AI Studio free tier), GROQ_API_KEY (Groq free tier) or OPENROUTER_API_KEY (OpenRouter free models). OPENAI_API_KEY also works (paid). Never send the key in chat.");
+}
+
+export function aiProviderStatus() {
+  // Booleans only — key values never leave the server.
+  return {
+    chat: Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY),
+    image: Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY),
+    video: Boolean(process.env.GEMINI_API_KEY),
+    providers: {
+      gemini: Boolean(process.env.GEMINI_API_KEY),
+      groq: Boolean(process.env.GROQ_API_KEY),
+      openrouter: Boolean(process.env.OPENROUTER_API_KEY),
+      openai: Boolean(process.env.OPENAI_API_KEY),
+    },
+    freeChat: Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY),
+  };
+}
+
+async function openAiCompatibleChat(url: string, key: string, model: string, turns: ChatTurn[], extraHeaders: Record<string,string> = {}): Promise<string> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${key}`, ...extraHeaders },
+    body: JSON.stringify({ model, messages: [{ role: "system", content: SYSTEM_PROMPT }, ...turns.map((t) => ({ role: t.role, content: t.text }))] }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || `Provider error ${res.status}`);
+  const text = data?.choices?.[0]?.message?.content?.trim();
+  if (!text) throw new Error("Provider returned an empty reply.");
+  return text;
 }
 
 export type ChatTurn = { role: "user" | "assistant"; text: string };
@@ -43,7 +72,7 @@ export type ChatTurn = { role: "user" | "assistant"; text: string };
 export async function aiChat(turns: ChatTurn[]): Promise<{ text: string; provider: string }> {
   const geminiKey = process.env.GEMINI_API_KEY;
   const openaiKey = process.env.OPENAI_API_KEY;
-  if (!geminiKey && !openaiKey) throw setupError();
+  if (!geminiKey && !openaiKey && !process.env.GROQ_API_KEY && !process.env.OPENROUTER_API_KEY) throw setupError();
   let lastError: Error | null = null;
   if (geminiKey) {
     try {
@@ -63,6 +92,20 @@ export async function aiChat(turns: ChatTurn[]): Promise<{ text: string; provide
       return { text, provider: "gemini" };
     } catch (e) { lastError = e instanceof Error ? e : new Error("Gemini failed"); }
   }
+  const groqKey = process.env.GROQ_API_KEY;
+  if (groqKey) {
+    try {
+      const text = await openAiCompatibleChat("https://api.groq.com/openai/v1/chat/completions", groqKey, process.env.GROQ_MODEL || "llama-3.3-70b-versatile", turns);
+      return { text, provider: "groq" };
+    } catch (e) { lastError = e instanceof Error ? e : new Error("Groq failed"); }
+  }
+  const openrouterKey = process.env.OPENROUTER_API_KEY;
+  if (openrouterKey) {
+    try {
+      const text = await openAiCompatibleChat("https://openrouter.ai/api/v1/chat/completions", openrouterKey, process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free", turns, { "x-title": "ROCK CHAT" });
+      return { text, provider: "openrouter" };
+    } catch (e) { lastError = e instanceof Error ? e : new Error("OpenRouter failed"); }
+  }
   if (openaiKey) {
     const model = process.env.OPENAI_MODEL || "gpt-5-mini";
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -79,7 +122,9 @@ export async function aiChat(turns: ChatTurn[]): Promise<{ text: string; provide
     if (!text) throw new AiError(502, "OpenAI returned an empty reply.");
     return { text, provider: "openai" };
   }
-  throw new AiError(502, lastError?.message || "ROCK AI provider failed.");
+  const msg = lastError?.message || "ROCK AI provider failed.";
+  if (/quota|rate|429|limit/i.test(msg)) throw new AiError(429, "Free AI limit reached for now. Wait a little and try again, or add another free key (Groq/OpenRouter) in Vercel.");
+  throw new AiError(502, msg);
 }
 
 export async function aiImage(prompt: string): Promise<{ dataUrl: string; provider: string }> {

@@ -44,3 +44,14 @@ without it; history just won't persist.
 
 All routes require a Firebase ID token (`Authorization: Bearer …`), verified
 server-side before any provider call.
+
+## Free AI options (choose any one, all server-only in Vercel)
+
+1. **Gemini (recommended, chat + image)** — Google AI Studio → Get API key → create key → Vercel env `GEMINI_API_KEY` → redeploy. Free tier has daily limits.
+2. **Groq (chat, fast, free tier)** — console.groq.com → API Keys → create → Vercel env `GROQ_API_KEY` (optional `GROQ_MODEL`, default `llama-3.3-70b-versatile`) → redeploy.
+3. **OpenRouter (chat, free models)** — openrouter.ai → Keys → create → Vercel env `OPENROUTER_API_KEY` (optional `OPENROUTER_MODEL`, default a `:free` model) → redeploy.
+
+Fallback order for chat: Gemini → Groq → OpenRouter → OpenAI (paid).
+Image needs Gemini or OpenAI. Video (Veo) needs a paid/billing Gemini key — no honest free video option is wired.
+`GET /api/ai/status` (signed-in) reports which modes are configured as booleans only; keys never reach the browser.
+If the live site says setup needed, the key is missing in Vercel production env or the deployment predates it — add the env var and redeploy production. Never send keys in chat or commit them.

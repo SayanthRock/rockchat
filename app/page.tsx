@@ -42,6 +42,8 @@ export default function Home() {
   const [prefs, setPrefs] = useState<Record<string, Pref>>({});
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
+  const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system");
+  const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
   const [panel, setPanel] = useState<"chats" | "contacts" | "settings" | "ai" | "status" | "feed">("chats");
   const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showArchived, setShowArchived] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); const [showEmail, setShowEmail] = useState(false);
@@ -65,6 +67,17 @@ export default function Home() {
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const savedMode = localStorage.getItem("rockchat-theme") as typeof themeMode | null;
+    const savedAccent = localStorage.getItem("rockchat-accent"); const savedLogo = localStorage.getItem("rockchat-logo");
+    if (savedMode) setThemeMode(savedMode); if (savedAccent) setAccent(savedAccent); if (savedLogo) setLogoMark(savedLogo);
+  }, []);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const apply = () => { document.documentElement.dataset.theme = themeMode === "system" ? (mq.matches ? "light" : "dark") : themeMode; document.documentElement.style.setProperty("--accent", accent); };
+    apply(); localStorage.setItem("rockchat-theme", themeMode); localStorage.setItem("rockchat-accent", accent); localStorage.setItem("rockchat-logo", logoMark);
+    mq.addEventListener("change", apply); return () => mq.removeEventListener("change", apply);
+  }, [themeMode, accent, logoMark]);
   const blocked = useMemo(() => new Set(myProfile?.blocked || []), [myProfile]);
   const otherUid = room.type === "dm" ? room.members.find(m => m !== user?.uid) : undefined;
   const otherProfile = profiles.find(p => p.uid === otherUid);
@@ -506,8 +519,9 @@ export default function Home() {
     <button className={`rail-btn ${panel === p ? "selected" : ""}`} aria-label={label} title={label} onClick={() => setPanel(p)} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}>{icon}<span>{label}</span></button>
   );
 
+
   return <main className="app-shell" style={{ gridTemplateColumns: "76px 1fr" }}>
-    <aside className="rail"><a className="brand-mark" href="#"><span>R</span></a>
+    <aside className="rail"><a className="brand-mark" href="#" aria-label="ROCK CHAT logo"><span>{logoMark}</span></a>
       {railBtn("chats", "Chats", <MessageCircle />)}
       {railBtn("contacts", "Contacts", <Users />)}
       {railBtn("status", "Status", <CircleDot />)}
@@ -614,6 +628,17 @@ export default function Home() {
         <button onClick={() => photoRef.current?.click()}>Upload profile photo (needs Storage/Blaze)</button>
         <label>Bio<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
         <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={showEmail} onChange={e => setShowEmail(e.target.checked)} /> Show my email in Contacts</label>
+        <h3>Appearance</h3>
+        <label>Theme mode
+          <span className="theme-mode-row">{(["system","dark","light"] as const).map(m => <button key={m} type="button" aria-pressed={themeMode===m} className={`ai-mode-btn ${themeMode===m?"active":""}`} onClick={() => setThemeMode(m)}>{m==="system"?"System":m==="dark"?"Dark":"Light"}</button>)}</span>
+        </label>
+        <label>Theme colour
+          <span className="theme-mode-row">{["#8ba7ff","#57d6a0","#ff9a9a","#ffc46b","#c792ff","#4dd0e1"].map(c => <button key={c} type="button" aria-label={`Theme colour ${c}`} aria-pressed={accent===c} className="accent-swatch" style={{background:c}} onClick={() => setAccent(c)} />)}
+          <input type="color" aria-label="Custom theme colour" value={accent} onChange={e => setAccent(e.target.value)} /></span>
+        </label>
+        <label>App logo (Settings only)
+          <span className="theme-mode-row">{["R","⚡","💬","🔥","★"].map(l => <button key={l} type="button" aria-pressed={logoMark===l} className={`ai-mode-btn ${logoMark===l?"active":""}`} onClick={() => setLogoMark(l)}>{l}</button>)}</span>
+        </label>
         <label>Chat wallpaper / theme
           <select aria-label="Chat wallpaper" value={myProfile?.wallpaper || "default"} onChange={e => db && updateDoc(doc(db, "users", user.uid), { wallpaper: e.target.value, updatedAt: serverTimestamp() }).catch(err => fail(err, "Wallpaper failed"))} style={{ display: "block", marginTop: 6 }}>
             {Object.keys(WALLPAPERS).map(k => <option key={k} value={k}>{k}</option>)}
