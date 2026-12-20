@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X } from "lucide-react";
+import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText } from "lucide-react";
 import { onAuthStateChanged, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, type Timestamp } from "firebase/firestore";
-import { auth, db, firebaseConfigured, googleProvider, missingConfig } from "../lib/firebase";
-type Msg = { id: string; text: string; senderId: string; senderName?: string; createdAt?: Timestamp | null };
+import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
+import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
+type Attachment = { name: string; url: string; type: string; size: number; path: string };
+type Msg = { id: string; text: string; senderId: string; senderName?: string; attachment?: Attachment; createdAt?: Timestamp | null };
 type Profile = { uid: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[] };
 type Room = { id: string; title: string };
 export default function Home() {
@@ -20,6 +22,9 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); const [showEmail, setShowEmail] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploadPct, setUploadPct] = useState<number | null>(null);
+  const [notifState, setNotifState] = useState("");
   const blocked = useMemo(() => new Set(myProfile?.blocked || []), [myProfile]);
   useEffect(() => { if (!auth) return; return onAuthStateChanged(auth, u => { setUser(u); setReady(true); }); }, []);
   useEffect(() => {
@@ -38,6 +43,49 @@ export default function Home() {
     return onSnapshot(q, s => setMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg))), e => setError(e.message));
   }, [user, room.id]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, panel]);
+  useEffect(() => {
+    if (!app || !user || !vapidKey || typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    let unsub = () => {};
+    import("firebase/messaging").then(async ({ getMessaging, isSupported, onMessage }) => {
+      if (!(await isSupported())) return;
+      unsub = onMessage(getMessaging(app!), payload => setNotice(payload.notification?.title ? `${payload.notification.title}: ${payload.notification.body || ""}` : "New ROCK CHAT notification"));
+    }).catch(() => {});
+    return () => unsub();
+  }, [user]);
+  async function enableNotifications() {
+    if (!app || !db || !user) return;
+    if (!vapidKey) { setNotifState("Push setup needed: add NEXT_PUBLIC_FIREBASE_VAPID_KEY (Firebase Console > Project settings > Cloud Messaging > Web Push certificates) in Vercel, then redeploy."); return; }
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") { setNotifState("Notifications permission was not granted in this browser."); return; }
+      const params = new URLSearchParams(Object.entries(firebaseConfig).filter(([, v]) => !!v) as [string, string][]);
+      const registration = await navigator.serviceWorker.register(`/firebase-messaging-sw.js?${params.toString()}`);
+      const { getMessaging, getToken, isSupported } = await import("firebase/messaging");
+      if (!(await isSupported())) { setNotifState("Push notifications are not supported in this browser."); return; }
+      const token = await getToken(getMessaging(app!), { vapidKey, serviceWorkerRegistration: registration });
+      if (!token) { setNotifState("No push token was returned. Check the VAPID key."); return; }
+      await updateDoc(doc(db, "users", user.uid), { fcmTokens: arrayUnion(token), updatedAt: serverTimestamp() });
+      setNotifState("Push notifications enabled on this device.");
+    } catch (e) { setNotifState(e instanceof Error ? e.message : "Could not enable notifications"); }
+  }
+  async function uploadFile(file: File) {
+    if (!storage || !db || !user) return;
+    const max = 25 * 1024 * 1024;
+    const okType = /^(image\/|video\/|application\/pdf$|text\/plain$|application\/zip$|application\/x-zip-compressed$)/.test(file.type);
+    if (!okType) { setError("Only image, video, PDF, text or ZIP files are allowed."); return; }
+    if (file.size > max) { setError("File is too large. Maximum size is 25 MB."); return; }
+    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
+    const path = `uploads/${user.uid}/${Date.now()}-${safe}`;
+    setError(""); setUploadPct(0);
+    try {
+      const task = uploadBytesResumable(ref(storage, path), file, { contentType: file.type });
+      await new Promise<void>((resolve, reject) => task.on("state_changed", snap => setUploadPct(Math.round((snap.bytesTransferred / snap.totalBytes) * 100)), reject, () => resolve()));
+      const url = await getDownloadURL(task.snapshot.ref);
+      await addDoc(collection(db, "rooms", room.id, "messages"), { text: text.trim().slice(0, 2000), senderId: user.uid, senderName: myProfile?.displayName || user.displayName || "ROCK CHAT user", senderPhoto: myProfile?.photoURL || user.photoURL || "", attachment: { name: file.name.slice(0, 200), url, type: file.type, size: file.size, path }, createdAt: serverTimestamp() });
+      setText(""); setNotice("File shared.");
+    } catch (e) { setError(e instanceof Error ? `${e.message} (Is Firebase Storage enabled and storage.rules published?)` : "Upload failed"); }
+    finally { setUploadPct(null); if (fileRef.current) fileRef.current.value = ""; }
+  }
   async function googleLogin() { if (!auth) return; setError(""); try { await signInWithPopup(auth, googleProvider); } catch (e) { setError(e instanceof Error ? e.message : "Login failed"); } }
   async function emailAuth() {
     if (!auth) return; setError("");
@@ -125,6 +173,10 @@ export default function Home() {
         <label>Bio<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
         <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={showEmail} onChange={e => setShowEmail(e.target.checked)} /> Show my email in Contacts</label>
         <button className="send-btn" style={{ width: "auto", height: 44, fontWeight: 800 }} onClick={saveSettings}>Save settings</button>
+        <h3>Push notifications</h3>
+        <button className="send-btn" style={{ width: "auto", height: 44, fontWeight: 800 }} onClick={enableNotifications}><Bell size={16} /> Enable notifications on this device</button>
+        {notifState && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{notifState}</p>}
+        {!vapidKey && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Setup needed: NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set yet, so push cannot be enabled until it is added in Vercel and redeployed.</p>}
         <h3>Blocked users</h3>
         {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>No one blocked.</p>}
         {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button onClick={() => toggleBlock(uid, false)}>Unblock</button></div>; })}
@@ -139,11 +191,21 @@ export default function Home() {
         {visibleMsgs.length === 0 && <div className="empty-search">No messages yet. Send the first one.</div>}
         {visibleMsgs.map(m => <div key={m.id} className={`message-row ${m.senderId === user.uid ? "mine" : ""}`}>
           <div className="bubble-wrap">{m.senderId !== user.uid && <div className="message-meta">{m.senderName || "User"}</div>}
-            <div className="bubble">{m.text}</div>
+            <div className="bubble">{m.text}
+              {m.attachment && <div style={{ marginTop: m.text ? 8 : 0, display: "grid", gap: 6 }}>
+                {m.attachment.type.startsWith("image/") && <img src={m.attachment.url} alt={m.attachment.name} style={{ maxWidth: "100%", borderRadius: 12 }} />}
+                {m.attachment.type.startsWith("video/") && <video src={m.attachment.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} />}
+                <a href={m.attachment.url} target="_blank" rel="noreferrer" download={m.attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {m.attachment.name} ({(m.attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a>
+              </div>}
+            </div>
             <div className="message-meta"><time>{m.createdAt?.toDate().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }) || "Sending…"}</time>
               {m.senderId === user.uid && <button aria-label="Delete my message" title="Delete my message" onClick={() => deleteOwn(m)}><Trash2 size={13} /></button>}</div></div></div>)}
         <div ref={endRef} /></div>
-      <div className="composer-wrap"><div className="composer">
+      <div className="composer-wrap">
+        {uploadPct !== null && <div role="status" style={{ padding: "6px 14px", color: "var(--muted)" }}>Uploading… {uploadPct}%<div style={{ height: 6, background: "rgba(255,255,255,.12)", borderRadius: 99 }}><div style={{ height: 6, width: `${uploadPct}%`, background: "var(--accent, #6ea8fe)", borderRadius: 99 }} /></div></div>}
+        <div className="composer">
+        <input ref={fileRef} type="file" accept="image/*,video/*,application/pdf,text/plain,application/zip" style={{ display: "none" }} aria-label="Attach image, video or file" onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
+        <button aria-label="Attach image, video or file (max 25 MB)" title="Attach image, video or file (max 25 MB)" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
         <input value={text} maxLength={2000} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") send(); }} placeholder="Write a message..." aria-label="Write a message" />
         <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button></div>
         <div className="composer-hint"><span>Enter to send</span><span>Firestore real-time</span></div></div>

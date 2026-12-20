@@ -9,7 +9,7 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if signedIn();
       allow create, update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName','email','photoURL','bio','blocked','createdAt','updatedAt']);
+        && request.resource.data.keys().hasOnly(['displayName','email','photoURL','bio','blocked','fcmTokens','createdAt','updatedAt']);
       allow delete: if false;
     }
     match /rooms/{roomId} {
@@ -26,9 +26,18 @@ service cloud.firestore {
         allow create: if signedIn() && isMember(roomId)
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 2000
-          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','createdAt']);
+          && (request.resource.data.text.size() > 0 || 'attachment' in request.resource.data)
+          && (!('attachment' in request.resource.data) || (
+            request.resource.data.attachment.keys().hasOnly(['name','url','type','size','path'])
+            && request.resource.data.attachment.name is string
+            && request.resource.data.attachment.url is string
+            && request.resource.data.attachment.type is string
+            && request.resource.data.attachment.size is number
+            && request.resource.data.attachment.size <= 26214400
+            && request.resource.data.attachment.path is string
+            && request.resource.data.attachment.path.matches('uploads/' + request.auth.uid + '/.*')))
+          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','createdAt']);
         allow update: if false;
         allow delete: if signedIn() && resource.data.senderId == request.auth.uid;
       }
