@@ -3,7 +3,9 @@
 Checked main after PR #14 (`app/page.tsx` 86 buttons + `components/RockAi.tsx`,
 firestore.rules, globals.css). No TODO/placeholder/alert controls found.
 All options are wired to real Firebase/Vercel paths: login/logout
-(Google+email+reset), Home/stories/personal, lobby/DM/groups/channels
+(Google+GitHub+email+reset; GitHub needs the provider enabled in
+Firebase Console → Authentication → Sign-in method with a GitHub
+OAuth app — until then the button shows an honest enable-it message), Home/stories/personal, lobby/DM/groups/channels
 (join/preview/admin-post), typing/presence/last-seen/read ticks,
 reply/react/star/forward/edit/delete-me/delete-everyone, pin/mute/archive/
 folders, search, polls+vote, scheduled (client-side while app open),
@@ -37,3 +39,7 @@ Known blockers (honest errors in UI, not fake success):
   Blaze deploy.
 - Calls: STUN only; some networks need TURN.
 - No guest mode by design: sign-in required (privacy).
+- Login errors are now friendly Malayalam+English (wrong password,
+  weak password, email in use, network, provider not enabled,
+  Vercel domain not in Firebase Authorized domains); popup-blocked
+  Google/GitHub login falls back to redirect sign-in.

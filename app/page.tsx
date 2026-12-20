@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Sparkles, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, CircleDot, Check, CheckCheck, Home as HomeIcon, Flame, CircleUserRound } from "lucide-react";
 import RockAi from "../components/RockAi";
-import { onAuthStateChanged, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, type User } from "firebase/auth";
+import { onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
-import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
+import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, githubProvider, missingConfig, vapidKey } from "../lib/firebase";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string };
 const STORAGE_UNAVAILABLE_MSG = "📎 Upload ഇപ്പോൾ work ചെയ്യില്ല / Uploads aren't available yet. Firebase Storage (Blaze plan) enable ചെയ്തിട്ടില്ല — text messages, polls, calls എല്ലാം work ചെയ്യും. Owner: Firebase Console → Storage → Blaze upgrade ചെയ്ത് storage.rules publish ചെയ്യൂ, എന്നിട്ട് page reload ചെയ്യൂ.";
@@ -275,17 +275,40 @@ export default function Home() {
       recorderRef.current = rec; rec.start(); setRecording(true);
     } catch { setError("Microphone permission denied or not available."); }
   }
-  async function googleLogin() { if (!auth) return; setError(""); try { await signInWithPopup(auth, googleProvider); } catch (e) { fail(e, "Login failed"); } }
+  function authFail(e: unknown, fallback: string) {
+    const code = (e as { code?: string })?.code || "";
+    const msg = code.includes("operation-not-allowed") ? "ഈ login രീതി enable ചെയ്തിട്ടില്ല / This login method is not enabled yet — owner: Firebase Console → Authentication → Sign-in method-ൽ enable ചെയ്യൂ."
+      : code.includes("unauthorized-domain") ? "ഈ domain Firebase-ൽ authorised അല്ല / This domain is not authorised in Firebase — owner: Authentication → Settings → Authorized domains-ൽ ഈ Vercel domain add ചെയ്യൂ."
+      : code.includes("invalid-credential") || code.includes("wrong-password") || code.includes("user-not-found") ? "Email അല്ലെങ്കിൽ password തെറ്റാണ് / Wrong email or password."
+      : code.includes("email-already-in-use") ? "ഈ email-ന് account ഉണ്ട് — Login ചെയ്യൂ / Account already exists for this email — please log in."
+      : code.includes("weak-password") ? "Password 6+ characters വേണം / Password must be at least 6 characters."
+      : code.includes("invalid-email") ? "ശരിയായ email നൽകൂ / Enter a valid email."
+      : code.includes("network-request-failed") ? "Network പ്രശ്നം / Network problem — connection check ചെയ്ത് വീണ്ടും try ചെയ്യൂ."
+      : code.includes("account-exists-with-different-credential") ? "ഈ email മറ്റൊരു login രീതിയിൽ ഉണ്ട് / This email already uses another login method — ആ രീതിയിൽ login ചെയ്യൂ."
+      : code.includes("popup-closed") || code.includes("cancelled-popup") ? "Login window അടഞ്ഞു / Login window was closed — വീണ്ടും try ചെയ്യൂ."
+      : e instanceof Error ? e.message : fallback;
+    setError(msg);
+  }
+  async function providerLogin(provider: typeof googleProvider, label: string) {
+    if (!auth) return; setError("");
+    try { await signInWithPopup(auth, provider); }
+    catch (e) { const code = (e as { code?: string })?.code || "";
+      if (code.includes("popup-blocked")) { try { await signInWithRedirect(auth, provider); return; } catch (e2) { authFail(e2, `${label} login failed`); return; } }
+      authFail(e, `${label} login failed`); }
+  }
+  async function googleLogin() { await providerLogin(googleProvider, "Google"); }
+  async function githubLogin() { await providerLogin(githubProvider, "GitHub"); }
   async function emailAuth() {
     if (!auth) return; setError("");
+    if (!email.trim() || !password) { setError("Email-ഉം password-ഉം നൽകൂ / Enter email and password."); return; }
     try {
       if (mode === "signup") { const cred = await createUserWithEmailAndPassword(auth, email.trim(), password); if (name.trim()) await updateProfile(cred.user, { displayName: name.trim() }); }
       else await signInWithEmailAndPassword(auth, email.trim(), password);
-    } catch (e) { fail(e, "Email login failed"); }
+    } catch (e) { authFail(e, "Email login failed"); }
   }
   async function resetPassword() {
     if (!auth || !email.trim()) { setError("Enter your email first, then tap Forgot password."); return; }
-    try { await sendPasswordResetEmail(auth, email.trim()); setNotice("Password reset email sent."); } catch (e) { fail(e, "Reset failed"); }
+    try { await sendPasswordResetEmail(auth, email.trim()); setNotice("Password reset email sent."); } catch (e) { authFail(e, "Reset failed"); }
   }
   async function logout() {
     if (db && user) await updateDoc(doc(db, "users", user.uid), { online: false, lastSeen: serverTimestamp() }).catch(() => {});
@@ -577,9 +600,11 @@ export default function Home() {
   if (!user) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
     <div style={{ maxWidth: 460, width: "100%", padding: 32, textAlign: "center" }}>
       <div className="brand-mark" style={{ margin: "0 auto 20px" }}><span>R</span></div>
-      <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Login with Google or Email to use real-time messaging, calls, status and ROCK AI.</p>
+      <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Login with Google, GitHub or Email to use real-time messaging, calls, status and ROCK AI.</p>
       {error && <p role="alert" style={{ color: "#ff9a9a" }}>{error}</p>}{notice && <p role="status" style={{ color: "#9fe8b1" }}>{notice}</p>}
+      <div style={{ display: "grid", gap: 10, justifyItems: "center" }}>
       <button className="send-btn" style={{ width: "auto", padding: "0 22px", height: 48, fontWeight: 800 }} onClick={googleLogin}>Login with Google</button>
+      <button className="send-btn" style={{ width: "auto", padding: "0 22px", height: 48, fontWeight: 800, background: "#24292f", color: "#fff" }} onClick={githubLogin}>Login with GitHub</button></div>
       <div style={{ margin: "22px 0", color: "var(--muted)" }}>or email login</div>
       <div style={{ display: "grid", gap: 10, textAlign: "left" }}>
         {mode === "signup" && <input aria-label="Display name" placeholder="Display name" value={name} onChange={e => setName(e.target.value)} />}
