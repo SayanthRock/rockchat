@@ -76,7 +76,7 @@ export async function aiChat(turns: ChatTurn[]): Promise<{ text: string; provide
   let lastError: Error | null = null;
   if (geminiKey) {
     try {
-      const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": geminiKey },
@@ -95,14 +95,14 @@ export async function aiChat(turns: ChatTurn[]): Promise<{ text: string; provide
   const groqKey = process.env.GROQ_API_KEY;
   if (groqKey) {
     try {
-      const text = await openAiCompatibleChat("https://api.groq.com/openai/v1/chat/completions", groqKey, process.env.GROQ_MODEL || "llama-3.3-70b-versatile", turns);
+      const text = await openAiCompatibleChat("https://api.groq.com/openai/v1/chat/completions", groqKey, process.env.GROQ_MODEL || "openai/gpt-oss-120b", turns);
       return { text, provider: "groq" };
     } catch (e) { lastError = e instanceof Error ? e : new Error("Groq failed"); }
   }
   const openrouterKey = process.env.OPENROUTER_API_KEY;
   if (openrouterKey) {
     try {
-      const text = await openAiCompatibleChat("https://openrouter.ai/api/v1/chat/completions", openrouterKey, process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free", turns, { "x-title": "ROCK CHAT" });
+      const text = await openAiCompatibleChat("https://openrouter.ai/api/v1/chat/completions", openrouterKey, process.env.OPENROUTER_MODEL || "openrouter/free", turns, { "x-title": "ROCK CHAT" });
       return { text, provider: "openrouter" };
     } catch (e) { lastError = e instanceof Error ? e : new Error("OpenRouter failed"); }
   }
@@ -134,7 +134,7 @@ export async function aiImage(prompt: string): Promise<{ dataUrl: string; provid
   let lastError: Error | null = null;
   if (geminiKey) {
     try {
-      const model = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+      const model = process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-lite-image";
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": geminiKey },

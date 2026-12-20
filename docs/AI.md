@@ -8,13 +8,16 @@ the model is the provider's. Keys are server-only and never reach the browser.
 
 Add ONE of these in Vercel → rockchat → Settings → Environment Variables, then redeploy:
 
-- `GEMINI_API_KEY` — from Google AI Studio. Free tier available for chat/image
-  with daily limits; video (Veo) needs a paid/billing-enabled key.
+- `GEMINI_API_KEY` — from Google AI Studio. Free tier available for chat
+  (`gemini-3.5-flash-lite`) with daily limits. Image and video models have
+  no free tier (checked Dec 2026) and need a paid/billing-enabled key.
 - `OPENAI_API_KEY` — from OpenAI. Paid usage; no free tier for API.
 
-Optional model overrides: `GEMINI_MODEL` (default `gemini-2.5-flash`),
-`GEMINI_IMAGE_MODEL` (default `gemini-2.5-flash-image`),
-`GEMINI_VIDEO_MODEL` (default `veo-3.0-generate-preview`),
+Optional model overrides: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`, free tier),
+`GROQ_MODEL` (default `openai/gpt-oss-120b`, free tier),
+`OPENROUTER_MODEL` (default `openrouter/free`, free router),
+`GEMINI_IMAGE_MODEL` (default `gemini-3.1-flash-lite-image`, paid),
+`GEMINI_VIDEO_MODEL` (default `veo-3.1-fast-generate-preview`, paid),
 `OPENAI_MODEL` (default `gpt-5-mini`), `OPENAI_IMAGE_MODEL` (default `gpt-image-1`).
 
 If both keys are set, Gemini is tried first and OpenAI is the fallback.
@@ -29,7 +32,7 @@ without it; history just won't persist.
 ## Costs / limits
 
 - Chat: free within Gemini free-tier daily limits; OpenAI is per-token paid.
-- Image: Gemini free tier is limited per day; OpenAI image is paid per image.
+- Image: paid only — Gemini image models have no free tier; OpenAI image is paid per image.
 - Video (Veo): paid only, per second of video, and access depends on the key.
 - Built-in rate limits per user: chat 20/min, image 5/min, video 2/min.
   These protect the owner's bill — raise them in `app/api/ai/*/route.ts` if needed.
@@ -47,11 +50,11 @@ server-side before any provider call.
 
 ## Free AI options (choose any one, all server-only in Vercel)
 
-1. **Gemini (recommended, chat + image)** — Google AI Studio → Get API key → create key → Vercel env `GEMINI_API_KEY` → redeploy. Free tier has daily limits.
-2. **Groq (chat, fast, free tier)** — console.groq.com → API Keys → create → Vercel env `GROQ_API_KEY` (optional `GROQ_MODEL`, default `llama-3.3-70b-versatile`) → redeploy.
-3. **OpenRouter (chat, free models)** — openrouter.ai → Keys → create → Vercel env `OPENROUTER_API_KEY` (optional `OPENROUTER_MODEL`, default a `:free` model) → redeploy.
+1. **Gemini (recommended, free chat; paid image/video)** — Google AI Studio → Get API key → create key → Vercel env `GEMINI_API_KEY` → redeploy. Free chat tier has daily limits.
+2. **Groq (chat, fast, free tier)** — console.groq.com → API Keys → create → Vercel env `GROQ_API_KEY` (optional `GROQ_MODEL`, default `openai/gpt-oss-120b`) → redeploy.
+3. **OpenRouter (chat, free models)** — openrouter.ai → Keys → create → Vercel env `OPENROUTER_API_KEY` (optional `OPENROUTER_MODEL`, default `openrouter/free` router) → redeploy.
 
 Fallback order for chat: Gemini → Groq → OpenRouter → OpenAI (paid).
-Image needs Gemini or OpenAI. Video (Veo) needs a paid/billing Gemini key — no honest free video option is wired.
+Image needs a paid Gemini or OpenAI key. Video (Veo) needs a paid/billing Gemini key — no honest free image/video option is wired.
 `GET /api/ai/status` (signed-in) reports which modes are configured as booleans only; keys never reach the browser.
 If the live site says setup needed, the key is missing in Vercel production env or the deployment predates it — add the env var and redeploy production. Never send keys in chat or commit them.
