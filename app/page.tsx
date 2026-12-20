@@ -1,15 +1,34 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Sparkles, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, CircleDot, Check, CheckCheck } from "lucide-react";
 import RockAi from "../components/RockAi";
 import { onAuthStateChanged, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, type User } from "firebase/auth";
-import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, type Timestamp } from "firebase/firestore";
+import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
+
 type Attachment = { name: string; url: string; type: string; size: number; path: string };
-type Msg = { id: string; text: string; senderId: string; senderName?: string; attachment?: Attachment; createdAt?: Timestamp | null };
-type Profile = { uid: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[] };
-type Room = { id: string; title: string };
+type ReplyRef = { id: string; text: string; senderName: string };
+type Msg = { id: string; text: string; senderId: string; senderName?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; poll?: { question: string; options: string[]; votes?: Record<string, number> }; createdAt?: Timestamp | null };
+type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean } };
+type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
+type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string };
+type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
+type Post = { id: string; uid: string; name: string; text: string; imageUrl?: string; likes?: string[]; createdAt?: Timestamp | null };
+type Comment = { id: string; uid: string; name: string; text: string; createdAt?: Timestamp | null };
+const WALLPAPERS: Record<string, string> = {
+  default: "", midnight: "linear-gradient(160deg,#0b1026,#101a33)", forest: "linear-gradient(160deg,#071a12,#0d2b1d)",
+  sunset: "linear-gradient(160deg,#2b1020,#3a1c12)", ocean: "linear-gradient(160deg,#06202e,#0a3049)", plain: "#0b0e14",
+};
+const fmtTime = (t?: Timestamp | null) => t?.toDate().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }) || "";
+function lastSeenText(p?: Profile | null) {
+  if (!p) return "";
+  if (p.online) return "online";
+  if (!p.lastSeen) return "offline";
+  const d = p.lastSeen.toDate(); const today = new Date().toDateString() === d.toDateString();
+  return `last seen ${today ? "today" : d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })} at ${fmtTime(p.lastSeen)}`;
+}
+
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(!firebaseConfigured);
@@ -18,44 +37,112 @@ export default function Home() {
   const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [name, setName] = useState("");
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [profiles, setProfiles] = useState<Profile[]>([]); const [myProfile, setMyProfile] = useState<Profile | null>(null);
-  const [room, setRoom] = useState<Room>({ id: "lobby", title: "ROCK CHAT Lobby" });
-  const [panel, setPanel] = useState<"chats" | "contacts" | "settings" | "ai">("chats");
-  const [search, setSearch] = useState("");
+  const [room, setRoom] = useState<RoomInfo>({ id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] });
+  const [myRooms, setMyRooms] = useState<RoomInfo[]>([]);
+  const [prefs, setPrefs] = useState<Record<string, Pref>>({});
+  const [starred, setStarred] = useState<Set<string>>(new Set());
+  const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
+  const [panel, setPanel] = useState<"chats" | "contacts" | "settings" | "ai" | "status" | "feed">("chats");
+  const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showArchived, setShowArchived] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); const [showEmail, setShowEmail] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [uploadPct, setUploadPct] = useState<number | null>(null);
-  const [notifState, setNotifState] = useState("");
+  const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
+  const [typingNames, setTypingNames] = useState<string[]>([]);
+  const [groupTitle, setGroupTitle] = useState(""); const [groupSel, setGroupSel] = useState<Set<string>>(new Set());
+  const [addSel, setAddSel] = useState("");
+  const [formUsername, setFormUsername] = useState(""); const [channelTitle, setChannelTitle] = useState("");
+  const [folderFilter, setFolderFilter] = useState("All"); const [silent, setSilent] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState(""); const [showPoll, setShowPoll] = useState(false);
+  const [pollQ, setPollQ] = useState(""); const [pollOpts, setPollOpts] = useState("Yes\nNo");
+  const [posts, setPosts] = useState<Post[]>([]); const [postText, setPostText] = useState("");
+  const [comments, setComments] = useState<Record<string, Comment[]>>({}); const [commentText, setCommentText] = useState<Record<string, string>>({});
+  const [highlights, setHighlights] = useState<{ id: string; uid: string; title: string; text: string }[]>([]);
+  const [closeOnly, setCloseOnly] = useState(false); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null);
+  const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; sendAt?: Timestamp | null }[]>([]);
+  const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
+  const [uploadPct, setUploadPct] = useState<number | null>(null); const [notifState, setNotifState] = useState("");
+  const [recording, setRecording] = useState(false); const recorderRef = useRef<MediaRecorder | null>(null); const chunksRef = useRef<Blob[]>([]);
+  // Calls (WebRTC 1-1, Firestore signalling)
+  const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const blocked = useMemo(() => new Set(myProfile?.blocked || []), [myProfile]);
+  const otherUid = room.type === "dm" ? room.members.find(m => m !== user?.uid) : undefined;
+  const otherProfile = profiles.find(p => p.uid === otherUid);
+  const fail = (e: unknown, fallback: string) => setError(e instanceof Error ? e.message : fallback);
+
   useEffect(() => { if (!auth) return; return onAuthStateChanged(auth, u => { setUser(u); setReady(true); }); }, []);
+  // Profile + presence (online / last seen)
   useEffect(() => {
     if (!db || !user) return;
-    const ref = doc(db, "users", user.uid);
-    getDoc(ref).then(async snap => { if (!snap.exists()) await setDoc(ref, { displayName: user.displayName || user.email?.split("@")[0] || "ROCK CHAT user", photoURL: user.photoURL || "", bio: "", blocked: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }); }).catch(e => setError(e instanceof Error ? e.message : "Profile failed"));
-    return onSnapshot(ref, s => { const p = { uid: user.uid, ...(s.data() || {}) } as Profile; setMyProfile(p); setFormName(p.displayName || ""); setFormPhoto(p.photoURL || ""); setFormBio(p.bio || ""); setShowEmail(!!p.email); }, e => setError(e.message));
+    const uref = doc(db, "users", user.uid);
+    getDoc(uref).then(async snap => { if (!snap.exists()) await setDoc(uref, { displayName: user.displayName || user.email?.split("@")[0] || "ROCK CHAT user", photoURL: user.photoURL || "", bio: "", blocked: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }); }).catch(e => fail(e, "Profile failed"));
+    const beat = () => updateDoc(uref, { online: document.visibilityState === "visible", lastSeen: serverTimestamp() }).catch(() => {});
+    beat(); const iv = setInterval(beat, 30000);
+    const onVis = () => beat(); document.addEventListener("visibilitychange", onVis);
+    const unsub = onSnapshot(uref, s => { const p = { uid: user.uid, ...(s.data() || {}) } as Profile; setMyProfile(p); setFormName(p.displayName || ""); setFormPhoto(p.photoURL || ""); setFormBio(p.bio || ""); setShowEmail(!!p.email); setFormUsername(p.username || ""); }, e => setError(e.message));
+    return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onVis); updateDoc(uref, { online: false, lastSeen: serverTimestamp() }).catch(() => {}); unsub(); };
   }, [user]);
   useEffect(() => {
     if (!db || !user) { setProfiles([]); return; }
     return onSnapshot(query(collection(db, "users"), limit(100)), s => setProfiles(s.docs.map(d => ({ uid: d.id, ...d.data() } as Profile)).filter(p => p.uid !== user.uid)), e => setError(e.message));
   }, [user]);
+  // My chats (DMs + groups), prefs, starred, status
+  useEffect(() => {
+    if (!db || !user) return;
+    const u1 = onSnapshot(query(collection(db, "rooms"), where("members", "array-contains", user.uid), limit(100)), s => setMyRooms(s.docs.map(d => { const x = d.data(); return { id: d.id, type: x.type || "dm", members: x.members || [], title: x.title || "", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt } as RoomInfo; })), () => {});
+    const u2 = onSnapshot(collection(db, "users", user.uid, "chatPrefs"), s => { const m: Record<string, Pref> = {}; s.docs.forEach(d => { m[d.id] = d.data() as Pref; }); setPrefs(m); }, () => {});
+    const u3 = onSnapshot(collection(db, "users", user.uid, "starred"), s => setStarred(new Set(s.docs.map(d => d.id))), () => {});
+    const u4 = onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc"), limit(50)), s => setStatuses(s.docs.map(d => ({ id: d.id, ...d.data() } as StatusPost)).filter(x => !x.expiresAt || x.expiresAt.toMillis() > Date.now())), () => {});
+    const u5 = onSnapshot(collection(db, "users", user.uid, "scheduled"), s2 => setScheduled(s2.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; roomId: string; text: string; sendAt?: Timestamp | null }))), () => {});
+    const u6 = onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(50)), s2 => setPosts(s2.docs.map(d => ({ id: d.id, ...d.data() } as Post))), () => {});
+    const u8 = onSnapshot(query(collection(db, "rooms"), where("type", "==", "channel"), limit(50)), s2 => setChannels(s2.docs.map(d => { const x = d.data(); return { id: d.id, type: "channel", members: x.members || [], title: x.title || "Channel", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt } as RoomInfo; })), () => {});
+    const u7 = onSnapshot(query(collection(db, "highlights"), limit(50)), s2 => setHighlights(s2.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; uid: string; title: string; text: string }))), () => {});
+    return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); };
+  }, [user]);
   useEffect(() => {
     if (!db || !user) { setMsgs([]); return; }
-    const q = query(collection(db, "rooms", room.id, "messages"), orderBy("createdAt", "asc"), limit(200));
+    const q = query(collection(db, "rooms", room.id, "messages"), orderBy("createdAt", "asc"), limit(300));
     return onSnapshot(q, s => setMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg))), e => setError(e.message));
   }, [user, room.id]);
+  // Typing indicator
+  useEffect(() => {
+    if (!db || !user) return;
+    return onSnapshot(collection(db, "rooms", room.id, "typing"), s => setTypingNames(s.docs.filter(d => d.id !== user.uid && Date.now() - ((d.data().at as Timestamp | undefined)?.toMillis() || 0) < 7000).map(d => d.data().name || "Someone")), () => {});
+  }, [user, room.id]);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function onType(v: string) {
+    setText(v); if (!db || !user) return;
+    setDoc(doc(db, "rooms", room.id, "typing", user.uid), { name: myProfile?.displayName || user.displayName || "User", at: serverTimestamp() }).catch(() => {});
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    typingTimer.current = setTimeout(() => { if (db && user) deleteDoc(doc(db, "rooms", room.id, "typing", user.uid)).catch(() => {}); }, 4000);
+  }
+  // Read receipts: mark others' messages read when viewing
+  useEffect(() => {
+    if (!db || !user || panel !== "chats") return;
+    msgs.filter(m => m.senderId !== user.uid && !(m.readBy || []).includes(user.uid)).slice(0, 40)
+      .forEach(m => updateDoc(doc(db!, "rooms", room.id, "messages", m.id), { readBy: arrayUnion(user.uid) }).catch(() => {}));
+  }, [msgs, user, room.id, panel]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, panel]);
   useEffect(() => {
     if (!app || !user || !vapidKey || typeof window === "undefined" || !("serviceWorker" in navigator)) return;
     let unsub = () => {};
     import("firebase/messaging").then(async ({ getMessaging, isSupported, onMessage }) => {
       if (!(await isSupported())) return;
-      unsub = onMessage(getMessaging(app!), payload => setNotice(payload.notification?.title ? `${payload.notification.title}: ${payload.notification.body || ""}` : "New ROCK CHAT notification"));
+      unsub = onMessage(getMessaging(app!), payload => { if (myProfile?.notifPrefs?.messages === false) return; setNotice(payload.notification?.title ? `${payload.notification.title}: ${payload.notification.body || ""}` : "New ROCK CHAT notification"); });
     }).catch(() => {});
     return () => unsub();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
+
+  const myName = () => myProfile?.displayName || user?.displayName || "ROCK CHAT user";
+  async function sendToRoom(roomId: string, payload: DocumentData) {
+    if (!db || !user) return;
+    await addDoc(collection(db, "rooms", roomId, "messages"), { senderId: user.uid, senderName: myName(), senderPhoto: myProfile?.photoURL || user.photoURL || "", readBy: [user.uid], createdAt: serverTimestamp(), ...payload });
+    if (roomId !== "lobby") updateDoc(doc(db, "rooms", roomId), { lastMessage: String(payload.text || payload.attachment?.name || "Attachment").slice(0, 120), lastAt: serverTimestamp() }).catch(() => {});
+  }
   async function enableNotifications() {
     if (!app || !db || !user) return;
-    if (!vapidKey) { setNotifState("Push setup needed: add NEXT_PUBLIC_FIREBASE_VAPID_KEY (Firebase Console > Project settings > Cloud Messaging > Web Push certificates) in Vercel, then redeploy."); return; }
+    if (!vapidKey) { setNotifState("Push setup needed: add NEXT_PUBLIC_FIREBASE_VAPID_KEY in Vercel, then redeploy."); return; }
     try {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") { setNotifState("Notifications permission was not granted in this browser."); return; }
@@ -69,47 +156,112 @@ export default function Home() {
       setNotifState("Push notifications enabled on this device.");
     } catch (e) { setNotifState(e instanceof Error ? e.message : "Could not enable notifications"); }
   }
-  async function uploadFile(file: File) {
-    if (!storage || !db || !user) return;
-    const max = 25 * 1024 * 1024;
-    const okType = /^(image\/|video\/|application\/pdf$|text\/plain$|application\/zip$|application\/x-zip-compressed$)/.test(file.type);
-    if (!okType) { setError("Only image, video, PDF, text or ZIP files are allowed."); return; }
-    if (file.size > max) { setError("File is too large. Maximum size is 25 MB."); return; }
-    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
+  async function uploadToStorage(file: File | Blob, fileName: string, contentType: string): Promise<Attachment> {
+    if (!storage || !user) throw new Error("Storage not configured");
+    const safe = fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
     const path = `uploads/${user.uid}/${Date.now()}-${safe}`;
-    setError(""); setUploadPct(0);
+    setUploadPct(0);
     try {
-      const task = uploadBytesResumable(ref(storage, path), file, { contentType: file.type });
+      const task = uploadBytesResumable(ref(storage, path), file, { contentType });
       await new Promise<void>((resolve, reject) => task.on("state_changed", snap => setUploadPct(Math.round((snap.bytesTransferred / snap.totalBytes) * 100)), reject, () => resolve()));
       const url = await getDownloadURL(task.snapshot.ref);
-      await addDoc(collection(db, "rooms", room.id, "messages"), { text: text.trim().slice(0, 2000), senderId: user.uid, senderName: myProfile?.displayName || user.displayName || "ROCK CHAT user", senderPhoto: myProfile?.photoURL || user.photoURL || "", attachment: { name: file.name.slice(0, 200), url, type: file.type, size: file.size, path }, createdAt: serverTimestamp() });
-      setText(""); setNotice("File shared.");
-    } catch (e) { setError(e instanceof Error ? `${e.message} (Is Firebase Storage enabled and storage.rules published?)` : "Upload failed"); }
-    finally { setUploadPct(null); if (fileRef.current) fileRef.current.value = ""; }
+      return { name: fileName.slice(0, 200), url, type: contentType, size: file.size, path };
+    } finally { setUploadPct(null); }
   }
-  async function googleLogin() { if (!auth) return; setError(""); try { await signInWithPopup(auth, googleProvider); } catch (e) { setError(e instanceof Error ? e.message : "Login failed"); } }
+  async function uploadFile(file: File) {
+    if (!db || !user) return;
+    const okType = /^(image\/|video\/|audio\/|application\/pdf$|text\/plain$|application\/zip$|application\/x-zip-compressed$)/.test(file.type);
+    if (!okType) { setError("Only image, video, audio, PDF, text or ZIP files are allowed."); return; }
+    if (file.size > 25 * 1024 * 1024) { setError("File is too large. Maximum size is 25 MB."); return; }
+    setError("");
+    try {
+      const attachment = await uploadToStorage(file, file.name, file.type);
+      await sendToRoom(room.id, { text: text.trim().slice(0, 2000), attachment, ...(replyTo ? { replyTo: { id: replyTo.id, text: replyTo.text.slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
+      setText(""); setReplyTo(null); setNotice("File shared.");
+    } catch (e) { setError(e instanceof Error ? `${e.message} (Is Firebase Storage enabled (Blaze) and storage.rules published?)` : "Upload failed"); }
+    finally { if (fileRef.current) fileRef.current.value = ""; }
+  }
+  // Voice notes (MediaRecorder -> Storage; honest error if Storage not enabled)
+  async function toggleRecording() {
+    if (recording) { recorderRef.current?.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream); chunksRef.current = [];
+      rec.ondataavailable = e => chunksRef.current.push(e.data);
+      rec.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop()); setRecording(false);
+        const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
+        if (blob.size < 1000) { setError("Voice note too short."); return; }
+        try { const attachment = await uploadToStorage(blob, "voice-note.webm", blob.type.split(";")[0]); await sendToRoom(room.id, { text: "", attachment }); setNotice("Voice note sent."); }
+        catch (e) { setError(e instanceof Error ? `Voice note upload failed: ${e.message} (Firebase Storage must be enabled on Blaze plan and storage.rules published.)` : "Voice note failed"); }
+      };
+      recorderRef.current = rec; rec.start(); setRecording(true);
+    } catch { setError("Microphone permission denied or not available."); }
+  }
+  async function googleLogin() { if (!auth) return; setError(""); try { await signInWithPopup(auth, googleProvider); } catch (e) { fail(e, "Login failed"); } }
   async function emailAuth() {
     if (!auth) return; setError("");
     try {
       if (mode === "signup") { const cred = await createUserWithEmailAndPassword(auth, email.trim(), password); if (name.trim()) await updateProfile(cred.user, { displayName: name.trim() }); }
       else await signInWithEmailAndPassword(auth, email.trim(), password);
-    } catch (e) { setError(e instanceof Error ? e.message : "Email login failed"); }
+    } catch (e) { fail(e, "Email login failed"); }
   }
   async function resetPassword() {
     if (!auth || !email.trim()) { setError("Enter your email first, then tap Forgot password."); return; }
-    try { await sendPasswordResetEmail(auth, email.trim()); setNotice("Password reset email sent."); } catch (e) { setError(e instanceof Error ? e.message : "Reset failed"); }
+    try { await sendPasswordResetEmail(auth, email.trim()); setNotice("Password reset email sent."); } catch (e) { fail(e, "Reset failed"); }
+  }
+  async function logout() {
+    if (db && user) await updateDoc(doc(db, "users", user.uid), { online: false, lastSeen: serverTimestamp() }).catch(() => {});
+    if (auth) await signOut(auth);
   }
   async function send() {
-    const t = text.trim(); if (!t || !db || !user) return; setText("");
-    try { await addDoc(collection(db, "rooms", room.id, "messages"), { text: t.slice(0, 2000), senderId: user.uid, senderName: myProfile?.displayName || user.displayName || "ROCK CHAT user", senderPhoto: myProfile?.photoURL || user.photoURL || "", createdAt: serverTimestamp() }); }
-    catch (e) { setError(e instanceof Error ? e.message : "Send failed"); setText(t); }
+    const t = text.trim(); if (!t || !db || !user) return;
+    if (editing) {
+      try { await updateDoc(doc(db, "rooms", room.id, "messages", editing.id), { text: t.slice(0, 2000), editedAt: serverTimestamp(), editHistory: arrayUnion(editing.text) }); setEditing(null); setText(""); }
+      catch (e) { fail(e, "Edit failed"); }
+      return;
+    }
+    if (scheduleAt) {
+      const when = new Date(scheduleAt).getTime();
+      if (!when || when <= Date.now()) { setError("Pick a future date/time to schedule."); return; }
+      try { await addDoc(collection(db, "users", user.uid, "scheduled"), { roomId: room.id, text: t.slice(0, 2000), sendAt: Timestamp.fromMillis(when) }); setText(""); setScheduleAt(""); setNotice("Scheduled. It sends when ROCK CHAT is open at that time (no server sender yet)."); }
+      catch (e) { fail(e, "Schedule failed"); }
+      return;
+    }
+    setText("");
+    try {
+      await sendToRoom(room.id, { text: t.slice(0, 2000), ...(silent ? { silent: true } : {}), ...(replyTo ? { replyTo: { id: replyTo.id, text: replyTo.text.slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
+      setReplyTo(null); deleteDoc(doc(db, "rooms", room.id, "typing", user.uid)).catch(() => {});
+    } catch (e) { fail(e, "Send failed"); setText(t); }
+  }
+  function roomTitle(r: RoomInfo) {
+    if (r.type === "lobby") return "ROCK CHAT Lobby";
+    if (r.title) return r.title;
+    const o = profiles.find(p => p.uid === r.members.find(m => m !== user?.uid));
+    return o?.displayName || "Direct message";
   }
   async function startDm(p: Profile) {
     if (!db || !user) return;
     if (blocked.has(p.uid)) { setError("You blocked this user. Unblock in Settings to message."); return; }
     const id = [user.uid, p.uid].sort().join("_");
-    try { await setDoc(doc(db, "rooms", id), { type: "dm", members: [user.uid, p.uid], createdAt: serverTimestamp() }, { merge: true }); setRoom({ id, title: p.displayName || "Direct message" }); setPanel("chats"); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not open DM"); }
+    try {
+      await setDoc(doc(db, "rooms", id), { type: "dm", members: [user.uid, p.uid], createdAt: serverTimestamp() }, { merge: true });
+      setRoom({ id, title: p.displayName || "Direct message", type: "dm", members: [user.uid, p.uid] }); setPanel("chats");
+    } catch (e) { fail(e, "Could not open DM"); }
+  }
+  async function createGroup() {
+    if (!db || !user) return;
+    if (!groupTitle.trim() || groupSel.size === 0) { setError("Give the group a name and select at least one member."); return; }
+    try {
+      const members = [user.uid, ...groupSel];
+      const r = await addDoc(collection(db, "rooms"), { type: "group", title: groupTitle.trim().slice(0, 80), members, createdBy: user.uid, createdAt: serverTimestamp(), lastMessage: "Group created", lastAt: serverTimestamp() });
+      setRoom({ id: r.id, title: groupTitle.trim(), type: "group", members }); setGroupTitle(""); setGroupSel(new Set()); setPanel("chats"); setNotice("Group created.");
+    } catch (e) { fail(e, "Group creation failed"); }
+  }
+  async function addMember() {
+    if (!db || !user || !addSel || room.type !== "group") return;
+    try { await updateDoc(doc(db, "rooms", room.id), { members: arrayUnion(addSel) }); setRoom({ ...room, members: [...room.members, addSel] }); setAddSel(""); setNotice("Member added."); }
+    catch (e) { fail(e, "Add member failed"); }
   }
   async function saveSettings() {
     if (!db || !user || !auth?.currentUser) return; setError("");
@@ -117,103 +269,516 @@ export default function Home() {
       await updateProfile(auth.currentUser, { displayName: formName.trim() || null, photoURL: formPhoto.trim() || null });
       await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), ...(showEmail && user.email ? { email: user.email } : { email: deleteField() }), updatedAt: serverTimestamp() });
       setNotice("Settings saved.");
-    } catch (e) { setError(e instanceof Error ? e.message : "Save failed"); }
+    } catch (e) { fail(e, "Save failed"); }
+  }
+  async function uploadPhoto(file: File) {
+    if (!db || !user) return;
+    if (!file.type.startsWith("image/")) { setError("Profile photo must be an image."); return; }
+    try { const a = await uploadToStorage(file, "profile-photo", file.type); setFormPhoto(a.url); await updateDoc(doc(db, "users", user.uid), { photoURL: a.url, updatedAt: serverTimestamp() }); setNotice("Profile photo updated."); }
+    catch (e) { setError(e instanceof Error ? `Photo upload failed: ${e.message} (Storage needs Blaze + storage.rules; or paste a Photo URL instead.)` : "Photo upload failed"); }
+    finally { if (photoRef.current) photoRef.current.value = ""; }
   }
   async function toggleBlock(uid: string, block: boolean) {
     if (!db || !user) return;
     try { await updateDoc(doc(db, "users", user.uid), { blocked: block ? arrayUnion(uid) : arrayRemove(uid), updatedAt: serverTimestamp() }); }
-    catch (e) { setError(e instanceof Error ? e.message : "Block failed"); }
+    catch (e) { fail(e, "Block failed"); }
   }
-  async function deleteOwn(m: Msg) {
-    if (!db || !user || m.senderId !== user.uid) return;
-    try { await deleteDoc(doc(db, "rooms", room.id, "messages", m.id)); } catch (e) { setError(e instanceof Error ? e.message : "Delete failed"); }
+  async function setPref(roomId: string, patch: Pref) {
+    if (!db || !user) return;
+    try { await setDoc(doc(db, "users", user.uid, "chatPrefs", roomId), patch, { merge: true }); } catch (e) { fail(e, "Could not save chat option"); }
   }
+  async function msgAction(m: Msg, action: string) {
+    if (!db || !user) return;
+    const mref = doc(db, "rooms", room.id, "messages", m.id);
+    try {
+      if (action === "deleteMe") await updateDoc(mref, { deletedFor: arrayUnion(user.uid) });
+      else if (action === "deleteEveryone" && m.senderId === user.uid) await updateDoc(mref, { text: "", attachment: deleteField(), deletedEveryone: true });
+      else if (action === "react") { const emojis = ["❤️", "👍", "😂", "😮", "🙏"]; const cur = m.reactions?.[user.uid]; const next = emojis[(emojis.indexOf(cur || "") + 1) % emojis.length]; await updateDoc(mref, { [`reactions.${user.uid}`]: next }); }
+      else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: m.text.slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
+    } catch (e) { fail(e, "Action failed (publish updated firestore.rules?)"); }
+  }
+  async function doForward(target: RoomInfo) {
+    if (!forwardMsg) return;
+    try { await sendToRoom(target.id, { text: forwardMsg.text, forwarded: true, ...(forwardMsg.attachment ? { attachment: forwardMsg.attachment } : {}) }); setForwardMsg(null); setNotice(`Forwarded to ${roomTitle(target)}.`); }
+    catch (e) { fail(e, "Forward failed"); }
+  }
+  async function postStatus() {
+    if (!db || !user || !statusText.trim()) return;
+    try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300), closeOnly, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setNotice("Status posted for 24 hours."); }
+    catch (e) { fail(e, "Status failed (publish updated firestore.rules?)"); }
+  }
+
+  async function createChannel() {
+    if (!db || !user || !channelTitle.trim()) { setError("Give the channel a name."); return; }
+    try {
+      const r = await addDoc(collection(db, "rooms"), { type: "channel", title: channelTitle.trim().slice(0, 80), members: [user.uid], createdBy: user.uid, createdAt: serverTimestamp(), lastMessage: "Channel created", lastAt: serverTimestamp() });
+      setRoom({ id: r.id, title: channelTitle.trim(), type: "channel", members: [user.uid], createdBy: user.uid }); setChannelTitle(""); setPanel("chats"); setNotice("Channel created. Only you (admin) can post; others join to read.");
+    } catch (e) { fail(e, "Channel creation failed"); }
+  }
+  async function joinRoom(r: RoomInfo) {
+    if (!db || !user) return;
+    try { await updateDoc(doc(db, "rooms", r.id), { members: arrayUnion(user.uid) }); setRoom({ ...r, members: [...r.members, user.uid], title: roomTitle(r) }); setPanel("chats"); }
+    catch (e) { fail(e, "Join failed"); }
+  }
+  async function openSaved() {
+    if (!db || !user) return;
+    const id = `saved_${user.uid}`;
+    try { await setDoc(doc(db, "rooms", id), { type: "saved", title: "Saved Messages", members: [user.uid], createdBy: user.uid, createdAt: serverTimestamp() }, { merge: true });
+      setRoom({ id, title: "Saved Messages", type: "saved", members: [user.uid], createdBy: user.uid }); setPanel("chats"); }
+    catch (e) { fail(e, "Saved Messages failed"); }
+  }
+  async function saveUsername() {
+    if (!db || !user) return;
+    const u = formUsername.trim().toLowerCase().replace(/^@/, "");
+    if (u && !/^[a-z0-9_]{3,30}$/.test(u)) { setError("Username: 3-30 letters, numbers or underscore."); return; }
+    if (u && profiles.some(p => p.username === u)) { setError(`@${u} is already taken.`); return; }
+    try { await updateDoc(doc(db, "users", user.uid), { username: u || deleteField(), updatedAt: serverTimestamp() }); setNotice(u ? `Username set: @${u}` : "Username removed."); }
+    catch (e) { fail(e, "Username failed"); }
+  }
+  async function sendPoll() {
+    const options = pollOpts.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 10);
+    if (!pollQ.trim() || options.length < 2) { setError("Poll needs a question and at least 2 options (one per line)."); return; }
+    try { await sendToRoom(room.id, { text: `📊 ${pollQ.trim().slice(0, 300)}`, poll: { question: pollQ.trim().slice(0, 300), options, votes: {} } }); setPollQ(""); setShowPoll(false); }
+    catch (e) { fail(e, "Poll failed"); }
+  }
+  async function vote(m: Msg, idx: number) {
+    if (!db || !user) return;
+    try { await updateDoc(doc(db, "rooms", room.id, "messages", m.id), { [`poll.votes.${user.uid}`]: idx }); } catch (e) { fail(e, "Vote failed"); }
+  }
+  async function toggleFollow(uid: string) {
+    if (!db || !user) return;
+    const following = (myProfile?.following || []).includes(uid);
+    try { await updateDoc(doc(db, "users", user.uid), { following: following ? arrayRemove(uid) : arrayUnion(uid), updatedAt: serverTimestamp() }); } catch (e) { fail(e, "Follow failed"); }
+  }
+  async function toggleCloseFriend(uid: string) {
+    if (!db || !user) return;
+    const is = (myProfile?.closeFriends || []).includes(uid);
+    try { await updateDoc(doc(db, "users", user.uid), { closeFriends: is ? arrayRemove(uid) : arrayUnion(uid), updatedAt: serverTimestamp() }); } catch (e) { fail(e, "Close friends failed"); }
+  }
+  async function createPost(imageFile?: File) {
+    if (!db || !user) return;
+    if (!postText.trim() && !imageFile) { setError("Write something or add a photo."); return; }
+    try {
+      let imageUrl = "";
+      if (imageFile) { const a = await uploadToStorage(imageFile, imageFile.name, imageFile.type); imageUrl = a.url; }
+      await addDoc(collection(db, "posts"), { uid: user.uid, name: myName(), username: myProfile?.username || "", text: postText.trim().slice(0, 1000), ...(imageUrl ? { imageUrl } : {}), likes: [], createdAt: serverTimestamp() });
+      setPostText(""); setNotice("Posted to feed.");
+    } catch (e) { setError(e instanceof Error ? `Post failed: ${e.message} (Photo posts need Storage/Blaze; text posts work without it.)` : "Post failed"); }
+    finally { if (postPhotoRef.current) postPhotoRef.current.value = ""; }
+  }
+  async function likePost(post: Post) {
+    if (!db || !user) return;
+    const liked = (post.likes || []).includes(user.uid);
+    try { await updateDoc(doc(db, "posts", post.id), { likes: liked ? arrayRemove(user.uid) : arrayUnion(user.uid) }); } catch (e) { fail(e, "Like failed"); }
+  }
+  function loadComments(postId: string) {
+    if (!db || comments[postId]) return;
+    onSnapshot(query(collection(db, "posts", postId, "comments"), orderBy("createdAt", "asc"), limit(100)),
+      s => setComments(prev => ({ ...prev, [postId]: s.docs.map(d => ({ id: d.id, ...d.data() } as Comment)) })), () => {});
+  }
+  async function addComment(postId: string) {
+    if (!db || !user || !commentText[postId]?.trim()) return;
+    try { await addDoc(collection(db, "posts", postId, "comments"), { uid: user.uid, name: myName(), text: commentText[postId].trim().slice(0, 500), createdAt: serverTimestamp() }); setCommentText(prev => ({ ...prev, [postId]: "" })); }
+    catch (e) { fail(e, "Comment failed"); }
+  }
+  async function storyPhoto(file: File) {
+    if (!db || !user) return;
+    try { const a = await uploadToStorage(file, file.name, file.type);
+      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "📷 Story", mediaUrl: a.url, closeOnly, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
+      setStatusText(""); setNotice("Story posted for 24 hours."); }
+    catch (e) { setError(e instanceof Error ? `Story photo failed: ${e.message} (Needs Firebase Storage/Blaze; text status works now.)` : "Story failed"); }
+    finally { if (storyPhotoRef.current) storyPhotoRef.current.value = ""; }
+  }
+  async function saveHighlight(s: StatusPost) {
+    if (!db || !user) return;
+    try { await addDoc(collection(db, "highlights"), { uid: user.uid, title: "Highlights", text: s.text.slice(0, 300), ...(s.mediaUrl ? { mediaUrl: s.mediaUrl } : {}), createdAt: serverTimestamp() }); setNotice("Saved to Highlights."); }
+    catch (e) { fail(e, "Highlight failed"); }
+  }
+  // ---- WebRTC calls ----
+  const cleanupCall = useCallback(() => {
+    pcRef.current?.close(); pcRef.current = null;
+    localStreamRef.current?.getTracks().forEach(t => t.stop()); localStreamRef.current = null;
+  }, []);
+  async function makePc(callId: string, mine: "caller" | "callee", video: boolean) {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video });
+    localStreamRef.current = stream;
+    if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+    pcRef.current = pc;
+    stream.getTracks().forEach(t => pc.addTrack(t, stream));
+    pc.ontrack = e => { if (remoteVideoRef.current) remoteVideoRef.current.srcObject = e.streams[0]; };
+    pc.onicecandidate = e => { if (e.candidate && db) addDoc(collection(db, "calls", callId, mine === "caller" ? "callerCandidates" : "calleeCandidates"), e.candidate.toJSON()).catch(() => {}); };
+    return pc;
+  }
+  function watchCandidates(callId: string, other: "caller" | "callee") {
+    if (!db) return () => {};
+    return onSnapshot(collection(db, "calls", callId, other === "caller" ? "callerCandidates" : "calleeCandidates"), s => {
+      s.docChanges().filter(c => c.type === "added").forEach(c => pcRef.current?.addIceCandidate(new RTCIceCandidate(c.doc.data() as RTCIceCandidateInit)).catch(() => {}));
+    }, () => {});
+  }
+  async function startCall(video: boolean) {
+    if (!db || !user || !otherUid) { setError("Calls work in 1-1 direct messages. Open a DM first."); return; }
+    try {
+      const callRef = doc(collection(db, "calls"));
+      const pc = await makePc(callRef.id, "caller", video);
+      const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+      await setDoc(callRef, { caller: user.uid, callerName: myName(), callee: otherUid, roomId: room.id, video, status: "ringing", offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
+      setCallState({ id: callRef.id, peerName: otherProfile?.displayName || room.title, video, status: "Calling…" });
+      const unsubC = watchCandidates(callRef.id, "callee");
+      const unsub = onSnapshot(callRef, async s => {
+        const d = s.data(); if (!d) return;
+        if (d.answer && pc.signalingState !== "stable") { await pc.setRemoteDescription(new RTCSessionDescription(d.answer)).catch(() => {}); setCallState(c => c && { ...c, status: "Connected" }); }
+        if (d.status === "rejected" || d.status === "ended") { setNotice(d.status === "rejected" ? "Call declined." : "Call ended."); cleanupCall(); setCallState(null); unsub(); unsubC(); }
+      });
+    } catch (e) { cleanupCall(); setCallState(null); fail(e, "Call failed (camera/mic permission?)"); }
+  }
+  async function acceptCall() {
+    if (!db || !user || !callState) return;
+    try {
+      const snap = await getDoc(doc(db, "calls", callState.id)); const d = snap.data(); if (!d?.offer) return;
+      const pc = await makePc(callState.id, "callee", !!d.video);
+      await pc.setRemoteDescription(new RTCSessionDescription(d.offer));
+      const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+      await updateDoc(doc(db, "calls", callState.id), { answer: { type: answer.type, sdp: answer.sdp }, status: "connected" });
+      watchCandidates(callState.id, "caller");
+      setCallState({ ...callState, status: "Connected", incoming: false });
+      onSnapshot(doc(db, "calls", callState.id), s => { if (s.data()?.status === "ended") { cleanupCall(); setCallState(null); setNotice("Call ended."); } });
+    } catch (e) { cleanupCall(); fail(e, "Could not accept call"); }
+  }
+  async function endCall(reject = false) {
+    if (db && callState) await updateDoc(doc(db, "calls", callState.id), { status: reject ? "rejected" : "ended" }).catch(() => {});
+    cleanupCall(); setCallState(null);
+  }
+  useEffect(() => {
+    if (!db || !user) return;
+    const iv = setInterval(() => {
+      scheduled.filter(x => x.sendAt && x.sendAt.toMillis() <= Date.now()).forEach(async x => {
+        try { await sendToRoom(x.roomId, { text: x.text }); await deleteDoc(doc(db!, "users", user.uid, "scheduled", x.id)); setNotice("Scheduled message sent."); } catch { /* retry next tick */ }
+      });
+    }, 15000);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scheduled, user]);
+  useEffect(() => { if (callState && localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current; }, [callState]);
+  // Incoming calls
+  useEffect(() => {
+    if (!db || !user) return;
+    return onSnapshot(query(collection(db, "calls"), where("callee", "==", user.uid), limit(20)), s => {
+      const ringing = s.docs.map(d => ({ id: d.id, ...d.data() } as DocumentData & { id: string })).find(c => c.status === "ringing" && Date.now() - ((c.createdAt as Timestamp | undefined)?.toMillis() || 0) < 60000);
+      if (ringing) setCallState(prev => prev?.id === ringing.id ? prev : { id: ringing.id, peerName: ringing.callerName || "Caller", video: !!ringing.video, status: "Incoming call", incoming: true });
+    }, () => {});
+  }, [user]);
+
   if (!firebaseConfigured) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 560, padding: 32 }}><div className="brand-mark"><span>R</span></div><h1>ROCK CHAT setup needed</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Firebase is not connected yet. Add the Firebase Web App config in Vercel Environment Variables, enable Google + Email/Password in Firebase Authentication, publish firestore.rules, then redeploy.</p><p style={{ color: "var(--muted)" }}>Missing: {missingConfig.join(", ")}</p></div></main>;
   if (!ready) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>Loading ROCK CHAT…</main>;
   if (!user) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
     <div style={{ maxWidth: 460, width: "100%", padding: 32, textAlign: "center" }}>
       <div className="brand-mark" style={{ margin: "0 auto 20px" }}><span>R</span></div>
-      <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Sign in with Google or Email to use real-time messaging.</p>
+      <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Login with Google or Email to use real-time messaging, calls, status and ROCK AI.</p>
       {error && <p role="alert" style={{ color: "#ff9a9a" }}>{error}</p>}{notice && <p role="status" style={{ color: "#9fe8b1" }}>{notice}</p>}
-      <button className="send-btn" style={{ width: "auto", padding: "0 22px", height: 48, fontWeight: 800 }} onClick={googleLogin}>Continue with Google</button>
-      <div style={{ margin: "22px 0", color: "var(--muted)" }}>or email</div>
+      <button className="send-btn" style={{ width: "auto", padding: "0 22px", height: 48, fontWeight: 800 }} onClick={googleLogin}>Login with Google</button>
+      <div style={{ margin: "22px 0", color: "var(--muted)" }}>or email login</div>
       <div style={{ display: "grid", gap: 10, textAlign: "left" }}>
         {mode === "signup" && <input aria-label="Display name" placeholder="Display name" value={name} onChange={e => setName(e.target.value)} />}
         <input aria-label="Email" type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
         <input aria-label="Password" type="password" placeholder="Password (6+ characters)" value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => { if (e.key === "Enter") emailAuth(); }} />
-        <button className="send-btn" style={{ width: "auto", height: 46, fontWeight: 800 }} onClick={emailAuth}>{mode === "signup" ? "Create account" : "Sign in with Email"}</button>
-        <button onClick={() => setMode(mode === "signup" ? "login" : "signup")}>{mode === "signup" ? "Already have an account? Sign in" : "New here? Create account"}</button>
+        <button className="send-btn" style={{ width: "auto", height: 46, fontWeight: 800 }} onClick={emailAuth}>{mode === "signup" ? "Create account" : "Login with Email"}</button>
+        <button onClick={() => setMode(mode === "signup" ? "login" : "signup")}>{mode === "signup" ? "Already have an account? Login" : "New here? Create account"}</button>
         {mode === "login" && <button onClick={resetPassword}>Forgot password?</button>}
       </div></div></main>;
-  const visibleProfiles = profiles.filter(p => `${p.displayName || ""} ${p.email || ""}`.toLowerCase().includes(search.toLowerCase()));
-  const visibleMsgs = msgs.filter(m => !blocked.has(m.senderId));
+
+  const visibleProfiles = profiles.filter(p => `${p.displayName || ""} ${p.email || ""} @${p.username || ""}`.toLowerCase().includes(search.toLowerCase()));
+  const lobby: RoomInfo = { id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] };
+  const chatList = [lobby, ...myRooms]
+    .filter(r => showArchived ? prefs[r.id]?.archived : !prefs[r.id]?.archived)
+    .filter(r => folderFilter === "All" || (folderFilter === "Groups" ? r.type === "group" : folderFilter === "Channels" ? r.type === "channel" : folderFilter === "Personal" ? r.type === "dm" || r.type === "saved" : prefs[r.id]?.folder === folderFilter))
+    .filter(r => roomTitle(r).toLowerCase().includes(search.toLowerCase()) || (r.lastMessage || "").toLowerCase().includes(search.toLowerCase()))
+    .sort((a, b) => Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned) || (b.lastAt?.toMillis() || 0) - (a.lastAt?.toMillis() || 0));
+  const visibleMsgs = msgs.filter(m => !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid))
+    .filter(m => !msgSearch || m.text.toLowerCase().includes(msgSearch.toLowerCase()));
+  const headerSub = typingNames.length ? `${typingNames.join(", ")} typing…`
+    : room.type === "dm" ? lastSeenText(otherProfile)
+    : room.type === "group" ? `${room.members.length} members`
+    : room.type === "channel" ? `${room.members.length} subscribers`
+    : room.type === "saved" ? "Private · only you"
+    : `Real-time · signed in as ${myName()}`;
+  const railBtn = (p: typeof panel, label: string, icon: React.ReactNode) => (
+    <button className={`rail-btn ${panel === p ? "selected" : ""}`} aria-label={label} title={label} onClick={() => setPanel(p)} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}>{icon}<span>{label}</span></button>
+  );
+
   return <main className="app-shell" style={{ gridTemplateColumns: "76px 1fr" }}>
     <aside className="rail"><a className="brand-mark" href="#"><span>R</span></a>
-      <button className={`rail-btn ${panel === "chats" ? "selected" : ""}`} aria-label="Chats" onClick={() => setPanel("chats")}><MessageCircle /></button>
-      <button className={`rail-btn ${panel === "contacts" ? "selected" : ""}`} aria-label="Contacts" onClick={() => setPanel("contacts")}><Users /></button>
-      <button className={`rail-btn ${panel === "ai" ? "selected" : ""}`} aria-label="ROCK AI" title="ROCK AI" onClick={() => setPanel("ai")}><Sparkles /></button>
-      <button className={`rail-btn ${panel === "settings" ? "selected" : ""}`} aria-label="Settings" onClick={() => setPanel("settings")}><Settings /></button>
+      {railBtn("chats", "Chats", <MessageCircle />)}
+      {railBtn("contacts", "Contacts", <Users />)}
+      {railBtn("status", "Status", <CircleDot />)}
+      {railBtn("feed", "Feed", <Sparkles />)}
+      {railBtn("ai", "ROCK AI", <Sparkles />)}
+      {railBtn("settings", "Settings", <Settings />)}
       <div className="rail-spacer" />
-      <button className="rail-btn" aria-label="Sign out" onClick={() => auth && signOut(auth)}><LogOut /></button>
-      <div className="mini-avatar">{(myProfile?.displayName || user.displayName || "R").slice(0, 2).toUpperCase()}</div></aside>
+      <button className="rail-btn" aria-label="Logout" title="Logout" onClick={logout} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}><LogOut /><span>Logout</span></button>
+      <div className="mini-avatar" title={myName()}>{myName().slice(0, 2).toUpperCase()}</div></aside>
+
     {panel === "ai" && <RockAi user={user} />}
+
+
+    {panel === "feed" && <section className="conversation-panel">
+      <header className="conversation-header"><div className="contact-heading"><strong>Feed</strong><span>Posts from ROCK CHAT users</span></div></header>
+      <div style={{ padding: 16, display: "grid", gap: 14, maxWidth: 620, overflowY: "auto" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input value={postText} maxLength={1000} onChange={e => setPostText(e.target.value)} placeholder="Write a post…" aria-label="Write a post" style={{ flex: 1, minWidth: 200 }} />
+          <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={() => createPost()}>Post</button>
+          <input ref={postPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Post photo or reel" onChange={e => { const f = e.target.files?.[0]; if (f) createPost(f); }} />
+          <button onClick={() => postPhotoRef.current?.click()}>📷 Photo / Reel (Storage)</button>
+        </div>
+        {posts.length === 0 && <div className="empty-search">No posts yet.</div>}
+        {posts.filter(post => !blocked.has(post.uid)).map(post => <article key={post.id} className="bubble" style={{ maxWidth: 560 }}>
+          <strong>{post.name}</strong>{(post as Post & { username?: string }).username && <span style={{ color: "var(--muted)" }}> @{(post as Post & { username?: string }).username}</span>}
+          <div style={{ margin: "8px 0" }}>{post.text}</div>
+          {post.imageUrl && (post.imageUrl.includes(".mp4") || post.imageUrl.includes("video") ? <video src={post.imageUrl} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={post.imageUrl} alt="Post" style={{ maxWidth: "100%", borderRadius: 12 }} />)}
+          <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center" }}>
+            <button aria-label="Like post" onClick={() => likePost(post)}>{(post.likes || []).includes(user.uid) ? "❤️" : "🤍"} {(post.likes || []).length}</button>
+            <button onClick={() => loadComments(post.id)}>💬 Comments</button>
+            <span className="message-meta">{fmtTime(post.createdAt)}</span>
+            {post.uid === user.uid && db && <button aria-label="Delete post" onClick={() => deleteDoc(doc(db!, "posts", post.id)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}
+          </div>
+          {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><strong>{c.name}</strong> {c.text} <span className="message-meta">{fmtTime(c.createdAt)}</span></div>)}
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <input value={commentText[post.id] || ""} maxLength={500} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))} placeholder="Add a comment…" aria-label="Add a comment" style={{ flex: 1 }} onFocus={() => loadComments(post.id)} />
+            <button onClick={() => addComment(post.id)}>Comment</button>
+          </div>
+        </article>)}
+      </div></section>}
+
+    {panel === "status" && <section className="conversation-panel">
+      <header className="conversation-header"><div className="contact-heading"><strong>Status</strong><span>Text status, visible for 24 hours</span></div></header>
+      <div style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560 }}>
+        <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} placeholder="Write a status…" aria-label="Write a status" style={{ flex: 1 }} />
+          <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={postStatus}>Post status</button></div>
+        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12 }}><input type="checkbox" checked={closeOnly} onChange={e => setCloseOnly(e.target.checked)} /> Close friends only</label>
+          <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
+          <button onClick={() => storyPhotoRef.current?.click()}>📷 Story photo/video (Storage)</button>
+        </div>
+        {highlights.length > 0 && <div><strong>Highlights</strong><div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+          {highlights.map(h => <span key={h.id} className="bubble" style={{ padding: "8px 12px" }}>⭐ {h.text.slice(0, 60)}</span>)}
+        </div></div>}
+        {statuses.length === 0 && <div className="empty-search">No status yet. Post the first one.</div>}
+        {statuses.filter(s => !blocked.has(s.uid) && (!s.closeOnly || s.uid === user.uid || (profiles.find(p => p.uid === s.uid)?.closeFriends || []).includes(user.uid))).map(s => <div key={s.id} className="bubble" style={{ maxWidth: 480 }}>
+          <strong>{s.name}</strong>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 11 }}> · Close friends</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
+          {s.mediaUrl && <img src={s.mediaUrl} alt="Story" style={{ maxWidth: "100%", borderRadius: 12 }} />}
+          <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={() => saveHighlight(s)}>⭐ Highlight</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={() => deleteDoc(doc(db!, "statuses", s.id)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}</span>
+        </div>)}
+      </div></section>}
+
     {panel === "contacts" && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>Contacts</strong><span>Tap a person to start a direct message</span></div></header>
-      <div style={{ padding: 16, display: "grid", gap: 10 }}>
-        <div className="search-box"><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name or email" aria-label="Search contacts" /></div>
+      <div style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto" }}>
+        <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name or email" aria-label="Search contacts" /></div>
         <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">AI</span><span className="conversation-copy"><strong>ROCK AI ✨</strong><span>Chat, image &amp; video — ask anything</span></span></button>
-        <button className="conversation" onClick={() => { setRoom({ id: "lobby", title: "ROCK CHAT Lobby" }); setPanel("chats"); }}><span className="avatar blue">RC</span><span className="conversation-copy"><strong>ROCK CHAT Lobby</strong><span>Everyone signed in</span></span></button>
+        <button className="conversation" onClick={() => { setRoom(lobby); setPanel("chats"); }}><span className="avatar blue">RC</span><span className="conversation-copy"><strong>ROCK CHAT Lobby</strong><span>Everyone signed in</span></span></button>
+        <button className="conversation" onClick={openSaved}><span className="avatar blue">🔖</span><span className="conversation-copy"><strong>Saved Messages</strong><span>Your private cloud notes</span></span></button>
+        <h3 style={{ margin: "10px 0 0" }}>Channels</h3>
+        <div style={{ display: "flex", gap: 8 }}><input value={channelTitle} onChange={e => setChannelTitle(e.target.value)} placeholder="Channel name" aria-label="Channel name" maxLength={80} style={{ flex: 1 }} />
+          <button className="send-btn" style={{ width: "auto", padding: "0 14px", fontWeight: 800 }} onClick={createChannel}>Create channel</button></div>
+        {channels.map(c => <div key={c.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <button className="conversation" style={{ flex: 1 }} onClick={() => { setRoom({ ...c, title: roomTitle(c) }); setPanel("chats"); }}><span className="avatar orange">📢</span><span className="conversation-copy"><strong>{c.title}</strong><span>{c.members.length} subscribers{c.lastMessage ? ` · ${c.lastMessage}` : ""}</span></span></button>
+          {!c.members.includes(user.uid) && <button onClick={() => joinRoom(c)}>Join</button>}
+        </div>)}
+        <h3 style={{ margin: "10px 0 0" }}>Bots</h3>
+        <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">🤖</span><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Working bot — chat, image, video</span></span></button>
+        <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Third-party bots: no bot API yet — not faked. A BotFather-style token API is a future server step.</p>
+        <h3 style={{ margin: "10px 0 0" }}>New group</h3>
+        <input value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="Group name" aria-label="Group name" maxLength={80} />
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {profiles.map(p => <label key={p.uid} style={{ display: "flex", gap: 6, alignItems: "center", border: "1px solid var(--line)", borderRadius: 20, padding: "5px 10px", fontSize: 12 }}>
+            <input type="checkbox" checked={groupSel.has(p.uid)} onChange={e => setGroupSel(prev => { const n = new Set(prev); if (e.target.checked) n.add(p.uid); else n.delete(p.uid); return n; })} />{p.displayName || "User"}</label>)}
+        </div>
+        <button className="send-btn" style={{ width: "auto", height: 42, fontWeight: 800 }} onClick={createGroup}>Create group ({groupSel.size} selected)</button>
+        <h3 style={{ margin: "10px 0 0" }}>People</h3>
         {visibleProfiles.length === 0 && <div className="empty-search">No other users yet. Ask a friend to sign in once, then they will appear here.</div>}
         {visibleProfiles.map(p => <div key={p.uid} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <button className="conversation" style={{ flex: 1 }} onClick={() => startDm(p)}><span className="avatar lavender">{(p.displayName || "U").slice(0, 2).toUpperCase()}</span><span className="conversation-copy"><strong>{p.displayName || "ROCK CHAT user"}</strong><span>{p.bio || p.email || "Tap to message"}</span></span></button>
+          <button className="conversation" style={{ flex: 1 }} onClick={() => startDm(p)}><span className="avatar lavender">{(p.displayName || "U").slice(0, 2).toUpperCase()}{p.online && <i />}</span><span className="conversation-copy"><strong>{p.displayName || "ROCK CHAT user"}</strong><span>{p.username ? `@${p.username} · ` : ""}{lastSeenText(p)}{p.bio ? ` · ${p.bio}` : ""}</span></span></button>
+          <button onClick={() => toggleFollow(p.uid)}>{(myProfile?.following || []).includes(p.uid) ? "Following" : "Follow"}</button>
+          <button onClick={() => toggleCloseFriend(p.uid)} title="Close friends">{(myProfile?.closeFriends || []).includes(p.uid) ? "★ Close" : "☆ Close"}</button>
           <button aria-label={blocked.has(p.uid) ? "Unblock" : "Block"} onClick={() => toggleBlock(p.uid, !blocked.has(p.uid))}><Ban size={17} />{blocked.has(p.uid) ? " Unblock" : ""}</button>
         </div>)}
       </div></section>}
+
     {panel === "settings" && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>Settings &amp; Privacy</strong><span>{user.email}</span></div></header>
-      <div style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560 }}>
+      <div style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560, overflowY: "auto" }}>
         <label>Display name<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
+        <label>Username (@handle)<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button onClick={saveUsername}>Set username</button></span></label>
         <label>Photo URL<input aria-label="Photo URL" value={formPhoto} onChange={e => setFormPhoto(e.target.value)} placeholder="https://…" /></label>
+        <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload profile photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); }} />
+        <button onClick={() => photoRef.current?.click()}>Upload profile photo (needs Storage/Blaze)</button>
         <label>Bio<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
         <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={showEmail} onChange={e => setShowEmail(e.target.checked)} /> Show my email in Contacts</label>
+        <label>Chat wallpaper / theme
+          <select aria-label="Chat wallpaper" value={myProfile?.wallpaper || "default"} onChange={e => db && updateDoc(doc(db, "users", user.uid), { wallpaper: e.target.value, updatedAt: serverTimestamp() }).catch(err => fail(err, "Wallpaper failed"))} style={{ display: "block", marginTop: 6 }}>
+            {Object.keys(WALLPAPERS).map(k => <option key={k} value={k}>{k}</option>)}
+          </select></label>
         <button className="send-btn" style={{ width: "auto", height: 44, fontWeight: 800 }} onClick={saveSettings}>Save settings</button>
-        <h3>Push notifications</h3>
-        <button className="send-btn" style={{ width: "auto", height: 44, fontWeight: 800 }} onClick={enableNotifications}><Bell size={16} /> Enable notifications on this device</button>
+        <h3>Notifications</h3>
+        {(["messages", "groups", "status"] as const).map(k => <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", textTransform: "capitalize" }}>
+          <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && updateDoc(doc(db, "users", user.uid), { [`notifPrefs.${k}`]: e.target.checked, updatedAt: serverTimestamp() }).catch(err => fail(err, "Notification setting failed"))} /> {k} notifications</label>)}
+        <button className="send-btn" style={{ width: "auto", height: 44, fontWeight: 800 }} onClick={enableNotifications}><Bell size={16} /> Enable push on this device</button>
         {notifState && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{notifState}</p>}
-        {!vapidKey && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Setup needed: NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set yet, so push cannot be enabled until it is added in Vercel and redeployed.</p>}
+        {!vapidKey && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Setup needed: NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set yet.</p>}
         <h3>Blocked users</h3>
         {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>No one blocked.</p>}
         {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button onClick={() => toggleBlock(uid, false)}>Unblock</button></div>; })}
-        <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. Delete your own messages with the trash button. Messages are not end-to-end encrypted.</p>
+        <button className="send-btn" style={{ width: "auto", height: 46, fontWeight: 800, background: "#ff9a9a" }} onClick={logout}><LogOut size={16} /> Logout</button>
+        <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. Messages are not end-to-end encrypted.</p>
       </div></section>}
-    {panel === "chats" && <section className="conversation-panel">
-      <header className="conversation-header"><span className="avatar small blue">RC<i /></span>
-        <div className="contact-heading"><strong>{room.title}</strong><span>Real-time · signed in as {myProfile?.displayName || user.displayName || user.email}</span></div>
-        {room.id !== "lobby" && <button aria-label="Back to lobby" onClick={() => setRoom({ id: "lobby", title: "ROCK CHAT Lobby" })}><X size={17} /> Lobby</button>}
-      </header>
-      <div className="message-area"><div className="encryption-note"><ShieldCheck size={14} /> Authenticated Firestore room. Not end-to-end encrypted.</div>
-        {visibleMsgs.length === 0 && <div className="empty-search">No messages yet. Send the first one.</div>}
-        {visibleMsgs.map(m => <div key={m.id} className={`message-row ${m.senderId === user.uid ? "mine" : ""}`}>
-          <div className="bubble-wrap">{m.senderId !== user.uid && <div className="message-meta">{m.senderName || "User"}</div>}
-            <div className="bubble">{m.text}
-              {m.attachment && <div style={{ marginTop: m.text ? 8 : 0, display: "grid", gap: 6 }}>
-                {m.attachment.type.startsWith("image/") && <img src={m.attachment.url} alt={m.attachment.name} style={{ maxWidth: "100%", borderRadius: 12 }} />}
-                {m.attachment.type.startsWith("video/") && <video src={m.attachment.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} />}
-                <a href={m.attachment.url} target="_blank" rel="noreferrer" download={m.attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {m.attachment.name} ({(m.attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a>
-              </div>}
-            </div>
-            <div className="message-meta"><time>{m.createdAt?.toDate().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }) || "Sending…"}</time>
-              {m.senderId === user.uid && <button aria-label="Delete my message" title="Delete my message" onClick={() => deleteOwn(m)}><Trash2 size={13} /></button>}</div></div></div>)}
-        <div ref={endRef} /></div>
-      <div className="composer-wrap">
-        {uploadPct !== null && <div role="status" style={{ padding: "6px 14px", color: "var(--muted)" }}>Uploading… {uploadPct}%<div style={{ height: 6, background: "rgba(255,255,255,.12)", borderRadius: 99 }}><div style={{ height: 6, width: `${uploadPct}%`, background: "var(--accent, #6ea8fe)", borderRadius: 99 }} /></div></div>}
-        <div className="composer">
-        <input ref={fileRef} type="file" accept="image/*,video/*,application/pdf,text/plain,application/zip" style={{ display: "none" }} aria-label="Attach image, video or file" onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
-        <button aria-label="Attach image, video or file (max 25 MB)" title="Attach image, video or file (max 25 MB)" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
-        <input value={text} maxLength={2000} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") send(); }} placeholder="Write a message..." aria-label="Write a message" />
-        <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button></div>
-        <div className="composer-hint"><span>Enter to send</span><span>Firestore real-time</span></div></div>
+
+    {panel === "chats" && <section style={{ display: "flex", minWidth: 0 }}>
+      <div className="wa-list" style={{ width: 300, flex: "none", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", minHeight: 0 }}>
+        <div style={{ padding: 14, display: "grid", gap: 10 }}>
+          <strong style={{ fontSize: 18 }}>Chats</strong>
+          <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search chats" aria-label="Search chats" /></div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{["All", "Personal", "Groups", "Channels", "Work", "Family"].map(f =>
+            <button key={f} onClick={() => setFolderFilter(f)} style={{ borderRadius: 16, padding: "4px 10px", fontSize: 11, border: "1px solid var(--line)", background: folderFilter === f ? "var(--accent)" : "transparent", color: folderFilter === f ? "#111" : "inherit" }}>{f}</button>)}</div>
+          <button onClick={() => setShowArchived(!showArchived)} style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)" }}><Archive size={14} /> {showArchived ? "Back to chats" : "Archived chats"}</button>
+        </div>
+        <div style={{ overflowY: "auto", flex: 1 }}>
+          {chatList.length === 0 && <div className="empty-search">{showArchived ? "No archived chats." : "No chats match."}</div>}
+          {chatList.map(r => <div key={r.id} style={{ display: "flex", alignItems: "center" }}>
+            <button className={`conversation ${room.id === r.id ? "active" : ""}`} style={{ flex: 1, minWidth: 0 }} onClick={() => setRoom({ ...r, title: roomTitle(r) })}>
+              <span className="avatar blue">{roomTitle(r).slice(0, 2).toUpperCase()}</span>
+              <span className="conversation-copy"><strong>{prefs[r.id]?.pinned ? "📌 " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " 🔕" : ""}</strong>
+                <span>{r.lastMessage || (r.type === "group" ? `${r.members.length} members` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in")}</span></span>
+              {r.lastAt && <time style={{ fontSize: 10, color: "var(--muted)" }}>{fmtTime(r.lastAt)}</time>}
+            </button>
+            <span style={{ display: "grid" }}>
+              <button aria-label={prefs[r.id]?.pinned ? "Unpin chat" : "Pin chat"} title="Pin" onClick={() => setPref(r.id, { pinned: !prefs[r.id]?.pinned })}><Pin size={13} /></button>
+              <button aria-label={prefs[r.id]?.muted ? "Unmute chat" : "Mute chat"} title="Mute" onClick={() => setPref(r.id, { muted: !prefs[r.id]?.muted })}><VolumeX size={13} /></button>
+              <button aria-label={prefs[r.id]?.archived ? "Unarchive chat" : "Archive chat"} title="Archive" onClick={() => setPref(r.id, { archived: !prefs[r.id]?.archived })}><Archive size={13} /></button>
+              <select aria-label="Chat folder" title="Folder" value={prefs[r.id]?.folder || ""} onChange={e => setPref(r.id, { folder: e.target.value })} style={{ fontSize: 10, padding: 2 }}>
+                <option value="">Folder…</option><option value="Work">Work</option><option value="Family">Family</option>
+              </select>
+            </span>
+          </div>)}
+        </div>
+      </div>
+
+      <div className="conversation-panel" style={{ flex: 1, minWidth: 0 }}>
+        <header className="conversation-header"><span className="avatar small blue">{room.title.slice(0, 2).toUpperCase()}<i /></span>
+          <div className="contact-heading"><strong>{room.title}</strong><span>{headerSub}</span></div>
+          <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
+            <input value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search messages" aria-label="Search messages" style={{ width: 130 }} />
+            <button aria-label="Voice call" title="Voice call (DM)" onClick={() => startCall(false)}><Phone size={17} /></button>
+            <button aria-label="Video call" title="Video call (DM)" onClick={() => startCall(true)}><Video size={18} /></button>
+          </span>
+        </header>
+        {room.type === "group" && <div style={{ padding: "8px 16px", display: "flex", gap: 8, alignItems: "center", borderBottom: "1px solid var(--line)", fontSize: 12 }}>
+          <span>Members: {room.members.map(m => m === user.uid ? "You" : profiles.find(p => p.uid === m)?.displayName || "User").join(", ")}</span>
+          <select aria-label="Add member" value={addSel} onChange={e => setAddSel(e.target.value)}>
+            <option value="">Add member…</option>
+            {profiles.filter(p => !room.members.includes(p.uid)).map(p => <option key={p.uid} value={p.uid}>{p.displayName || "User"}</option>)}
+          </select>
+          <button onClick={addMember} disabled={!addSel}>Add</button>
+        </div>}
+        <div className="message-area" style={WALLPAPERS[myProfile?.wallpaper || "default"] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"] } : undefined}>
+          <div className="encryption-note"><ShieldCheck size={14} /> Authenticated Firestore room. Not end-to-end encrypted.</div>
+          {visibleMsgs.length === 0 && <div className="empty-search">No messages yet. Send the first one.</div>}
+          {visibleMsgs.map(m => {
+            const mine = m.senderId === user.uid;
+            const readOthers = (m.readBy || []).filter(x => x !== user.uid).length;
+            const reactionList = Object.values(m.reactions || {});
+            return <div key={m.id} className={`message-row ${mine ? "mine" : ""}`}>
+              <div className="bubble-wrap">{!mine && <div className="message-meta">{m.senderName || "User"}</div>}
+                <div className="bubble">
+                  {m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}>🔕 Silent</div>}
+                  {m.replyTo && <div style={{ borderLeft: "3px solid var(--accent)", padding: "4px 8px", marginBottom: 6, opacity: .85, fontSize: 11 }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>}
+                  {m.deletedEveryone ? <em style={{ opacity: .7 }}>🚫 This message was deleted</em> : m.text}
+                  {m.attachment && !m.deletedEveryone && <div style={{ marginTop: m.text ? 8 : 0, display: "grid", gap: 6 }}>
+                    {m.attachment.type.startsWith("image/") && <img src={m.attachment.url} alt={m.attachment.name} style={{ maxWidth: "100%", borderRadius: 12 }} />}
+                    {m.attachment.type.startsWith("video/") && <video src={m.attachment.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} />}
+                    {m.attachment.type.startsWith("audio/") && <audio src={m.attachment.url} controls style={{ maxWidth: "100%" }} />}
+                    <a href={m.attachment.url} target="_blank" rel="noreferrer" download={m.attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {m.attachment.name} ({(m.attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a>
+                  </div>}
+                  {m.poll && <div style={{ display: "grid", gap: 6, marginTop: 8, minWidth: 200 }}>
+                    {m.poll.options.map((opt, i) => { const votes = Object.values(m.poll?.votes || {}); const n = votes.filter(v => v === i).length; const pct = votes.length ? Math.round((n / votes.length) * 100) : 0;
+                      return <button key={i} onClick={() => vote(m, i)} style={{ textAlign: "left", border: "1px solid var(--line)", borderRadius: 10, padding: "7px 10px", background: `linear-gradient(90deg, rgba(139,167,255,.35) ${pct}%, transparent ${pct}%)` }}>
+                        {m.poll?.votes?.[user.uid] === i ? "✓ " : ""}{opt} · {pct}% ({n})</button>; })}
+                    <span style={{ fontSize: 10, opacity: .75 }}>{Object.keys(m.poll.votes || {}).length} votes</span>
+                  </div>}
+                  {reactionList.length > 0 && <div style={{ marginTop: 4 }}>{reactionList.join(" ")}</div>}
+                </div>
+                <div className="message-meta"><time>{fmtTime(m.createdAt) || "Sending…"}</time>
+                  {m.editedAt && <span>edited{(m.editHistory || []).length ? ` (was: ${(m.editHistory || []).join(" → ")})` : ""}</span>}
+                  {mine && (readOthers > 0 ? <span style={{ color: "#53bdeb", display: "inline-flex" }} title={`Read by ${readOthers}`}><CheckCheck size={14} /></span> : <Check size={14} />)}
+                  {!m.deletedEveryone && <>
+                    <button aria-label="Reply" title="Reply" onClick={() => { setReplyTo(m); setEditing(null); }}><Reply size={13} /></button>
+                    <button aria-label="React" title="React" onClick={() => msgAction(m, "react")}>❤️</button>
+                    <button aria-label="Star" title="Star" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
+                    <button aria-label="Forward" title="Forward" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>
+                    {mine && <button aria-label="Edit" title="Edit" onClick={() => { setEditing(m); setText(m.text); setReplyTo(null); }}><Pencil size={13} /></button>}
+                    <button aria-label="Delete for me" title="Delete for me" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
+                    {mine && <button aria-label="Delete for everyone" title="Delete for everyone" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
+                  </>}
+                </div></div></div>;
+          })}
+          <div ref={endRef} /></div>
+        {forwardMsg && <div style={{ padding: "10px 16px", borderTop: "1px solid var(--line)", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <span>Forward to:</span>
+          {[lobby, ...myRooms].map(r => <button key={r.id} onClick={() => doForward(r)}>{roomTitle(r)}</button>)}
+          <button aria-label="Cancel forward" onClick={() => setForwardMsg(null)}><X size={14} /></button>
+        </div>}
+        <div className="composer-wrap">
+          {(replyTo || editing) && <div style={{ padding: "6px 14px", color: "var(--muted)", fontSize: 12, display: "flex", gap: 8 }}>
+            <span>{editing ? "Editing message" : `Replying to ${replyTo?.senderName || "User"}: ${replyTo?.text.slice(0, 80)}`}</span>
+            <button aria-label="Cancel" onClick={() => { setReplyTo(null); setEditing(null); setText(""); }}><X size={13} /></button></div>}
+          {uploadPct !== null && <div role="status" style={{ padding: "6px 14px", color: "var(--muted)" }}>Uploading… {uploadPct}%<div style={{ height: 6, background: "rgba(255,255,255,.12)", borderRadius: 99 }}><div style={{ height: 6, width: `${uploadPct}%`, background: "var(--accent, #6ea8fe)", borderRadius: 99 }} /></div></div>}
+          {showPoll && <div style={{ display: "grid", gap: 8, padding: "8px 14px" }}>
+            <input value={pollQ} onChange={e => setPollQ(e.target.value)} placeholder="Poll question" aria-label="Poll question" maxLength={300} />
+            <textarea value={pollOpts} onChange={e => setPollOpts(e.target.value)} aria-label="Poll options, one per line" rows={3} style={{ background: "#151c28", color: "var(--text)", border: "1px solid var(--line)", borderRadius: 10, padding: 8 }} />
+            <button className="send-btn" style={{ width: "auto", height: 40, fontWeight: 800 }} onClick={sendPoll}>Send poll</button>
+          </div>}
+          <div style={{ display: "flex", gap: 10, padding: "4px 14px", fontSize: 12, alignItems: "center", flexWrap: "wrap" }}>
+            <button onClick={() => setShowPoll(!showPoll)}>📊 Poll</button>
+            <label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={silent} onChange={e => setSilent(e.target.checked)} /> 🔕 Silent send</label>
+            <label style={{ display: "flex", gap: 5, alignItems: "center" }}>⏰ Schedule <input type="datetime-local" value={scheduleAt} onChange={e => setScheduleAt(e.target.value)} aria-label="Schedule message" /></label>
+            {scheduled.length > 0 && <span style={{ color: "var(--muted)" }}>{scheduled.length} scheduled (sends while app open)</span>}
+          </div>
+          {room.type === "channel" && room.createdBy !== user.uid
+            ? <div style={{ padding: "12px 16px", color: "var(--muted)" }}>📢 Channel — only the admin can post.{!room.members.includes(user.uid) && <button onClick={() => joinRoom(room)} style={{ marginLeft: 8 }}>Join channel</button>}</div>
+            : <div className="composer">
+            <input ref={fileRef} type="file" accept="image/*,video/*,audio/*,application/pdf,text/plain,application/zip" style={{ display: "none" }} aria-label="Attach image, video or file" onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
+            <button aria-label="Attach image, video or file (max 25 MB)" title="Attach (max 25 MB)" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
+            <input value={text} maxLength={2000} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter") send(); }} placeholder={editing ? "Edit message..." : "Write a message..."} aria-label="Write a message" />
+            {text.trim() || editing
+              ? <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button>
+              : <button className="send-btn" onClick={toggleRecording} aria-label={recording ? "Stop and send voice note" : "Record voice note"} title="Voice note" style={recording ? { background: "#ff9a9a" } : undefined}>{recording ? <Square size={16} /> : <Mic size={17} />}</button>}
+          </div>}
+          <div className="composer-hint"><span>Enter to send{recording ? " · Recording voice note… tap stop to send" : ""}</span><span>Firestore real-time</span></div></div>
+      </div>
     </section>}
+
+    {callState && <div role="dialog" aria-label="Call" style={{ position: "fixed", inset: 0, background: "rgba(4,6,12,.92)", zIndex: 20, display: "grid", placeItems: "center" }}>
+      <div style={{ textAlign: "center", display: "grid", gap: 14, justifyItems: "center", padding: 20 }}>
+        <strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}</span>
+        <div style={{ display: "flex", gap: 12 }}>
+          <video ref={remoteVideoRef} autoPlay playsInline style={{ width: 320, maxWidth: "70vw", borderRadius: 16, background: "#111" }} />
+          <video ref={localVideoRef} autoPlay playsInline muted style={{ width: 120, borderRadius: 16, background: "#111" }} />
+        </div>
+        <div style={{ display: "flex", gap: 12 }}>
+          {callState.incoming && <button className="send-btn" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#57d6a0" }} onClick={acceptCall}>Accept</button>}
+          <button className="send-btn" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#ff9a9a" }} onClick={() => endCall(!!callState.incoming)}>{callState.incoming ? "Reject" : "End call"}</button>
+        </div>
+        <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 420 }}>WebRTC peer-to-peer with Firestore signalling (STUN only; some networks may need a TURN server).</span>
+      </div></div>}
+
+    <nav className="mobile-nav">
+      <button className={panel === "chats" ? "selected" : ""} onClick={() => setPanel("chats")}><MessageCircle />Chats</button>
+      <button className={panel === "contacts" ? "selected" : ""} onClick={() => setPanel("contacts")}><Users />Contacts</button>
+      <button className={panel === "status" ? "selected" : ""} onClick={() => setPanel("status")}><CircleDot />Status</button>
+      <button className={panel === "feed" ? "selected" : ""} onClick={() => setPanel("feed")}><Sparkles />Feed</button>
+      <button className={panel === "ai" ? "selected" : ""} onClick={() => setPanel("ai")}><Sparkles />AI</button>
+      <button className={panel === "settings" ? "selected" : ""} onClick={() => setPanel("settings")}><Settings />Settings</button>
+      <button onClick={logout}><LogOut />Logout</button>
+    </nav>
     {error && <div className="toast" role="alert"><Info size={15} />{error}<button onClick={() => setError("")}>×</button></div>}
     {notice && <div className="toast" role="status"><Info size={15} />{notice}<button onClick={() => setNotice("")}>×</button></div>}
   </main>;
