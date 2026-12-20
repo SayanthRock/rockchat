@@ -145,3 +145,14 @@ html[data-theme="light"] .toast{background:#172033;color:#fff;border-color:#2c3a
 /* Mobile chat list: hidden by default, ☰ All chats opens it as an overlay */
 .back-btn{display:none}
 @media(max-width:700px){.back-btn{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:12px}.wa-list.mobile-open{display:flex!important;position:fixed;inset:0;bottom:76px;width:100%!important;z-index:6;background:var(--panel,#0e131c)}}
+
+/* Story header/rings still clipped (screenshot 2026-12-21): light-theme
+   header button rule forced every header button to 42x42, squeezing the
+   "1 story" pill so its text overflowed below the header; ring tops were
+   cut by the rail's scroll box. */
+.home-header .ember-pill{width:auto;height:auto;min-height:38px;padding:8px 14px;border-radius:99px;display:inline-flex;align-items:center;gap:6px;overflow:visible}
+html[data-theme="light"] .home-header .ember-pill{width:auto;height:auto;background:linear-gradient(90deg,var(--ember),var(--ember2));color:#fff;border:0}
+.home-header{flex:none;overflow:visible}
+.home-scroll{flex:1;min-height:0;align-content:start}
+.story-rail{padding:14px 10px 12px;margin:0;align-items:start}
+.story-item{overflow:visible}
