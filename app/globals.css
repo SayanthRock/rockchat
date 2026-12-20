@@ -127,3 +127,17 @@ html[data-theme="light"] .message-meta{color:#5b6577}
 html[data-theme="light"] .message-meta button{background:#fff;color:#26314a;border:1px solid var(--line);border-radius:10px;min-width:34px;height:34px}
 html[data-theme="light"] .toast{background:#172033;color:#fff;border-color:#2c3a57}
 @media(max-width:700px){.header-search{width:104px}.toast{left:12px;right:12px;transform:none;max-width:none}}
+
+/* Home header + story rail clipping fix (screenshot): ring shadow was cut by
+   the scroll rail, and the "1 story" pill overflowed the header on phones. */
+.home-header{height:auto;min-height:70px;padding:10px 16px;flex-wrap:wrap;row-gap:8px}
+.home-header .brand-lockup{min-width:0;flex:1 1 auto}
+.home-header .contact-heading{min-width:0}
+.home-header .contact-heading strong,.home-header .contact-heading span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.home-header .ember-pill{flex:none;white-space:nowrap;max-width:100%}
+.home-scroll{overflow-x:hidden}
+.home-scroll>*{min-width:0}
+.home-note{overflow-wrap:anywhere}
+.story-rail{padding:10px 8px 12px;margin:-2px -4px 0;overflow-y:hidden;scroll-padding-inline:8px}
+.story-item{padding:2px;box-sizing:border-box}
+.story-ring{flex:none;box-sizing:border-box}
