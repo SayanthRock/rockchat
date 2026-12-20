@@ -1,0 +1,8 @@
+.gradle/
+build/
+app/build/
+local.properties
+# Owner downloads this from Firebase Console; never commit it.
+app/google-services.json
+*.keystore
+*.jks
