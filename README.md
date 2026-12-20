@@ -1,24 +1,56 @@
 # ROCK CHAT Web
 
-Premium responsive messaging with real Firebase Google Login and Firestore real-time messages.
+Premium responsive messaging UI starter for the ROCK CHAT ecosystem.
 
-## Implemented
-- Firebase Auth Google sign-in / sign-out (no fake login)
-- Firestore real-time room `rooms/lobby/messages` via onSnapshot, addDoc, serverTimestamp
-- Authenticated users only; secure `firestore.rules` (sender uid must match, no edit/delete)
-- Honest setup screen when Firebase env vars are missing
+## Current milestone
 
-## Setup (required before login works)
-1. Firebase Console: create/open project, add a **Web app**, copy its public web config.
-2. Authentication > Sign-in method > enable **Google**. Add your Vercel domain under Authentication > Settings > Authorized domains.
-3. Firestore Database > create database, then publish `firestore.rules` (Firestore > Rules).
-4. Vercel: import this GitHub repo (Next.js preset), add env vars from `.env.example` with the Web config values, then deploy/redeploy.
-5. Local: copy `.env.example` to `.env.local`, fill values, `npm install`, `npm run dev`.
+This repository contains a responsive Next.js chat-dashboard prototype with:
+- Desktop three-column messaging layout
+- Mobile conversation navigation
+- Searchable conversation list
+- Local message composer and in-memory message state
+- Contact details panel
+- Premium dark visual system
 
-Never put Firebase Admin / service-account private keys in browser env vars. The NEXT_PUBLIC_ web config is public by design; security comes from Auth + Firestore Rules.
+**Important:** This is a UI prototype, not a production messaging service. Messages are held in browser memory and are not synchronized or persisted. Authentication, Firestore, Storage, push notifications, calls, and end-to-end encryption are not implemented yet.
 
-## Build
+## Requirements
+
+- Node.js 20.9+
+- npm
+
+## Run locally
+
 ```bash
 npm install
+npm run dev
+```
+
+Open http://localhost:3000.
+
+## Build
+
+```bash
 npm run build
 ```
+
+## GitHub
+
+Create or use the `rockchat` repository and push this project.
+
+## Vercel
+
+Import the GitHub repository into Vercel. Framework preset: Next.js. Build command: `npm run build`.
+
+## Firebase next milestone
+
+1. Create a Firebase Web App in the existing ROCK CHAT Firebase project.
+2. Add its public web configuration to Vercel environment variables using `.env.example`.
+3. Implement Firebase Auth (Google provider) and Firestore repositories.
+4. Add Firestore Security Rules before enabling real user data.
+5. Add Storage rules before accepting uploads.
+
+Never put Firebase Admin credentials or service-account private keys in browser environment variables.
+
+## Phase 1
+Email login/sign-up, profiles/contacts, DM rooms, settings/privacy, block, delete own messages. Publish updated firestore.rules in Firebase Console after merge. See docs-PHASES.md for Storage/FCM/Android/CI blockers.
