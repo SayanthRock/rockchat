@@ -49,3 +49,13 @@
 - Banned users are blocked by rules everywhere (`signedIn()` excludes
   `bannedUsers/{uid}`) and see a banned screen; admins are exempt.
 - Admins still cannot read private profiles or ROCK AI history.
+
+## Verified console state (2026-12-20)
+- Plan: **Spark** (Storage + Cloud Functions blocked until Blaze).
+- Auth: **Email/Password + Google enabled**, 3 users, authorised domains OK.
+- Firestore: **no composite indexes yet** — deploy `firestore.indexes.json`
+  BEFORE publishing the new rules, otherwise the public/mine/audience status
+  queries fail with "index required". Console will also offer one-click index
+  creation from the error link.
+- FCM: HTTP v1 + Web Push VAPID configured; `functions/` sender uses Admin SDK
+  (FCM v1) and only needs Blaze to deploy.
