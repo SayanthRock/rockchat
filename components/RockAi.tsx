@@ -20,8 +20,8 @@ export default function RockAi({ user }: { user: User }) {
 
   useEffect(() => {
     if (!db) return;
-    const q = query(collection(db, "aiRooms", user.uid, "messages"), orderBy("createdAt", "asc"), limit(100));
-    return onSnapshot(q, (s) => setMsgs(s.docs.map((d) => ({ id: d.id, ...d.data() } as AiMsg))), () => {});
+    const q = query(collection(db, "aiRooms", user.uid, "messages"), orderBy("createdAt", "desc"), limit(100));
+    return onSnapshot(q, (s) => setMsgs(s.docs.map((d) => ({ id: d.id, ...d.data() } as AiMsg)).reverse()), () => {});
   }, [user.uid]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy, videoUrl]);
   useEffect(() => { api("/api/ai/status").then(setStatus).catch(() => setStatus(null)); // eslint-disable-next-line react-hooks/exhaustive-deps
