@@ -350,6 +350,11 @@ export default function Home() {
       setRoom({ id, title: p.displayName || "Direct message", type: "dm", members: [user.uid, p.uid] }); setPanel("chats");
     } catch (e) { fail(e, "Could not open DM"); }
   }
+  function openDmByUid(uid: string, name?: string) {
+    if (!user || uid === user.uid) return;
+    const p = profiles.find(x => x.uid === uid) || ({ uid, displayName: name || "Direct message" } as Profile);
+    void startDm(p);
+  }
   async function createGroup() {
     if (!db || !user) return;
     if (!groupTitle.trim() || groupSel.size === 0) { setError("Give the group a name and select at least one member."); return; }
@@ -698,7 +703,7 @@ export default function Home() {
         </div>
         {posts.length === 0 && <div className="empty-search">No posts yet.</div>}
         {posts.filter(post => !blocked.has(post.uid)).map(post => <article key={post.id} className="bubble" style={{ maxWidth: 560 }}>
-          <strong>{post.name}</strong>{(post as Post & { username?: string }).username && <span style={{ color: "var(--muted)" }}> @{(post as Post & { username?: string }).username}</span>}
+          <button onClick={() => openDmByUid(post.uid, post.name)} title="Open DM" style={{ fontWeight: 700, padding: 0 }}>{post.name}{(post as Post & { username?: string }).username && <span style={{ color: "var(--muted)", fontWeight: 400 }}> @{(post as Post & { username?: string }).username}</span>}</button>
           <div style={{ margin: "8px 0" }}>{post.text}</div>
           {post.imageUrl && (post.imageUrl.includes(".mp4") || post.imageUrl.includes("video") ? <video src={post.imageUrl} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={post.imageUrl} alt="Post" style={{ maxWidth: "100%", borderRadius: 12 }} />)}
           <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center" }}>
@@ -707,7 +712,7 @@ export default function Home() {
             <span className="message-meta">{fmtTime(post.createdAt)}</span>
             {post.uid === user.uid && db && <button aria-label="Delete post" onClick={() => deleteDoc(doc(db!, "posts", post.id)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}
           </div>
-          {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><strong>{c.name}</strong> {c.text} <span className="message-meta">{fmtTime(c.createdAt)}</span></div>)}
+          {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><button onClick={() => openDmByUid(c.uid, c.name)} title="Open DM" style={{ fontWeight: 700, padding: 0 }}>{c.name}</button> {c.text} <span className="message-meta">{fmtTime(c.createdAt)}</span></div>)}
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
             <input value={commentText[post.id] || ""} maxLength={500} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))} placeholder="Add a comment…" aria-label="Add a comment" style={{ flex: 1 }} onFocus={() => loadComments(post.id)} onKeyDown={e => { if (e.key === "Enter") addComment(post.id); }} />
             <button onClick={() => addComment(post.id)}>Comment</button>
@@ -730,7 +735,7 @@ export default function Home() {
         </div></div>}
         {statuses.length === 0 && <div className="empty-search">No status yet. Post the first one.</div>}
         {statuses.filter(s => !blocked.has(s.uid) && (!s.closeOnly || s.uid === user.uid || (s.audience || []).includes(user.uid))).map(s => <div key={s.id} className="bubble" style={{ maxWidth: 480 }}>
-          <strong>{s.name}</strong>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 11 }}> · Close friends</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
+          <button onClick={() => openDmByUid(s.uid, s.name)} title="Open DM" style={{ fontWeight: 700, padding: 0 }}>{s.name}</button>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 11 }}> · Close friends</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
           {s.mediaUrl && (/\.(mp4|webm|mov)(\?|%|$)/i.test(s.mediaUrl) ? <video src={s.mediaUrl} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={s.mediaUrl} alt="Story" style={{ maxWidth: "100%", borderRadius: 12 }} />)}
           <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={() => saveHighlight(s)}>⭐ Highlight</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={() => deleteDoc(doc(db!, "statuses", s.id)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}</span>
         </div>)}
@@ -910,7 +915,7 @@ export default function Home() {
             const readOthers = (m.readBy || []).filter(x => x !== user.uid).length;
             const reactionList = Object.values(m.reactions || {});
             return <div key={m.id} className={`message-row ${mine ? "mine" : ""}`}>
-              <div className="bubble-wrap">{!mine && <div className="message-meta">{m.senderName || "User"}</div>}
+              <div className="bubble-wrap">{!mine && <button className="message-meta" onClick={() => openDmByUid(m.senderId, m.senderName)} title="Open DM" style={{ padding: 0, textAlign: "left" }}>{m.senderName || "User"}</button>}
                 <div className="bubble">
                   {m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}>🔕 Silent</div>}
                   {m.replyTo && <div style={{ borderLeft: "3px solid var(--accent)", padding: "4px 8px", marginBottom: 6, opacity: .85, fontSize: 11 }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>}
