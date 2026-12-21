@@ -75,8 +75,15 @@ function AttachmentView({ attachment }: { attachment: Attachment }) {
     {resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>}
   </div>;
 }
+// Some Android pickers return an empty MIME type; infer from extension.
+function fileTypeOf(file: File): string {
+  if (file.type) return file.type;
+  const ext: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp", heic: "image/heic", heif: "image/heif", mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav", pdf: "application/pdf", txt: "text/plain", zip: "application/zip" };
+  return ext[file.name.split(".").pop()?.toLowerCase() || ""] || "";
+}
 async function compressImage(file: File, maxSide: number, square = false): Promise<Blob> {
-  if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+  const type = fileTypeOf(file);
+  if (!type.startsWith("image/") || type === "image/gif") return file;
   const bitmap = await createImageBitmap(file).catch(() => null);
   if (!bitmap) return file;
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
@@ -84,6 +91,7 @@ async function compressImage(file: File, maxSide: number, square = false): Promi
   const h = square ? maxSide : Math.max(1, Math.round(bitmap.height * scale));
   const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext("2d"); if (!ctx) return file;
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, h); // transparent PNG -> white, not black JPEG
   if (square) { const side = Math.min(bitmap.width, bitmap.height); ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, w, h); }
   else ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close();
@@ -419,9 +427,7 @@ export default function Home() {
   }
   async function uploadFile(file: File) {
     if (!db || !user) return;
-    // Some Android pickers return an empty MIME type; infer from extension.
-    const extType: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp", heic: "image/heic", heif: "image/heif", mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav", pdf: "application/pdf", txt: "text/plain", zip: "application/zip" };
-    const fileType = file.type || extType[file.name.split(".").pop()?.toLowerCase() || ""] || "";
+    const fileType = fileTypeOf(file);
     const okType = /^(image\/|video\/|audio\/|application\/pdf$|text\/plain$|application\/zip$|application\/x-zip-compressed$)/.test(fileType);
     if (!okType || fileType === "image/svg+xml") { setError("Only image (not SVG), video, audio, PDF, text or ZIP files are allowed."); return; }
     if (file.size > 25 * 1024 * 1024 && !fileType.startsWith("image/")) { setError("File is too large. Free upload is 5 MB; maximum with Storage is 25 MB."); return; }
@@ -437,7 +443,7 @@ export default function Home() {
       }
       const preparedType = prepared.type || fileType;
       const attachment = await uploadToStorage(prepared, preparedType === "image/jpeg" && fileType !== "image/jpeg" ? file.name.replace(/\.[^.]+$/, "") + ".jpg" : file.name, preparedType, { kind: "room", roomId: room.id });
-      await sendToRoom(room.id, { text: text.trim().slice(0, 2000), attachment, ...(replyTo ? { replyTo: { id: replyTo.id, text: replyTo.text.slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
+      await sendToRoom(room.id, { text: text.trim().slice(0, 2000), attachment, ...(replyTo ? { replyTo: { id: replyTo.id, text: (replyTo.text || "").slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
       setText(""); setReplyTo(null); setNotice("File shared.");
     } catch (e) { if (file.size > FREE_UPLOAD_MAX && !fileType.startsWith("image/")) setStorageDown(true); setError(friendlyStorageError(e)); }
     finally { if (fileRef.current) fileRef.current.value = ""; }
@@ -496,7 +502,7 @@ export default function Home() {
     }
     setText("");
     try {
-      await sendToRoom(room.id, { text: t.slice(0, 2000), ...(silent ? { silent: true } : {}), ...(replyTo ? { replyTo: { id: replyTo.id, text: replyTo.text.slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
+      await sendToRoom(room.id, { text: t.slice(0, 2000), ...(silent ? { silent: true } : {}), ...(replyTo ? { replyTo: { id: replyTo.id, text: (replyTo.text || "").slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
       setReplyTo(null); deleteDoc(doc(db, "rooms", room.id, "typing", user.uid)).catch(() => {});
     } catch (e) { fail(e, "Send failed"); setText(t); }
   }
@@ -549,7 +555,8 @@ export default function Home() {
   }
   async function uploadPhoto(file: File) {
     if (!db || !user) return;
-    if (!file.type.startsWith("image/")) { setError("Profile photo must be an image."); return; }
+    const photoType = fileTypeOf(file);
+    if (!photoType.startsWith("image/") || photoType === "image/svg+xml") { setError("Profile photo must be an image (not SVG)."); return; }
     try { const oldPhoto = myProfile?.photoURL; const prepared = await compressImage(file, 512, true); const a = await uploadToStorage(prepared, "profile-photo.jpg", prepared.type || "image/jpeg", { kind: "profile" }); setFormPhoto(a.url); await updateDoc(doc(db, "users", user.uid), { photoURL: a.url, updatedAt: serverTimestamp() }); if (oldPhoto && oldPhoto !== a.url) await deleteFirestoreUpload(oldPhoto); setNotice("Profile photo updated — free upload, no Blaze needed."); }
     catch (e) { setError(friendlyStorageError(e) + " Photo URL paste ചെയ്തും profile photo set ചെയ്യാം."); }
     finally { if (photoRef.current) photoRef.current.value = ""; }
@@ -601,7 +608,7 @@ export default function Home() {
       if (action === "deleteMe") await updateDoc(mref, { deletedFor: arrayUnion(user.uid) });
       else if (action === "deleteEveryone" && m.senderId === user.uid) { await updateDoc(mref, { text: "", attachment: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
       else if (action === "react") { const emojis = ["❤️", "👍", "😂", "😮", "🙏"]; const cur = m.reactions?.[user.uid]; const next = emojis[(emojis.indexOf(cur || "") + 1) % emojis.length]; await updateDoc(mref, { [`reactions.${user.uid}`]: next }); }
-      else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: m.text.slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
+      else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: (m.text || "").slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
     } catch (e) { fail(e, "Action failed (publish updated firestore.rules?)"); }
   }
   async function doForward(target: RoomInfo) {
@@ -681,7 +688,7 @@ export default function Home() {
     if (!postText.trim() && !imageFile) { setError("Write something or add a photo."); return; }
     try {
       let imageUrl = "";
-      if (imageFile) { const prepared = imageFile.type.startsWith("image/") ? await compressImage(imageFile, 1440) : imageFile; const a = await uploadToStorage(prepared, imageFile.name, prepared.type || imageFile.type, { kind: "feed" }); imageUrl = a.url; }
+      if (imageFile) { const ft = fileTypeOf(imageFile); if (!ft.startsWith("image/") || ft === "image/svg+xml") { setError("Feed photo must be an image (not SVG)."); return; } let prepared: Blob = await compressImage(imageFile, 1440); if (prepared.size > FREE_UPLOAD_MAX) prepared = await compressImage(imageFile, 1024); if (prepared.size > FREE_UPLOAD_MAX) { setError("Photo is too large even after compression. Try a smaller photo."); return; } const a = await uploadToStorage(prepared, imageFile.name, prepared.type || ft, { kind: "feed" }); imageUrl = a.url; }
       await addDoc(collection(db, "posts"), { uid: user.uid, name: myName(), username: myProfile?.username || "", text: postText.trim().slice(0, 1000), ...(imageUrl ? { imageUrl } : {}), likes: [], createdAt: serverTimestamp() });
       setPostText(""); setNotice("Posted to feed.");
     } catch (e) { setError(imageFile ? friendlyStorageError(e) + " Text post work ചെയ്യും." : "Post failed — try again."); }
@@ -706,10 +713,14 @@ export default function Home() {
   }
   async function storyPhoto(file: File) {
     if (!db || !user) return;
-    if (!/^(image\/|video\/)/.test(file.type) || file.type === "image/svg+xml") { setError("Story must be an image or video."); return; }
-    try { const prepared = file.type.startsWith("image/") ? await compressImage(file, 1440) : file;
+    const storyType = fileTypeOf(file);
+    if (!/^(image\/|video\/)/.test(storyType) || storyType === "image/svg+xml") { setError("Story must be an image or video."); return; }
+    if (storyType.startsWith("video/") && file.size > FREE_UPLOAD_MAX) { setError("Story video is over 5 MB — free upload limit is 5 MB; larger videos need Firebase Storage (Blaze). Try a shorter video."); return; }
+    try { let prepared: Blob = storyType.startsWith("image/") ? await compressImage(file, 1440) : file;
+      if (prepared.size > FREE_UPLOAD_MAX && storyType.startsWith("image/")) prepared = await compressImage(file, 1024);
+      if (prepared.size > FREE_UPLOAD_MAX) { setError("Story photo is too large even after compression. Try a smaller photo."); return; }
       const audience = closeOnly ? (myProfile?.closeFriends || []) : [];
-      const a = await uploadToStorage(prepared, file.name, prepared.type || file.type, { kind: "story", closeOnly, audience });
+      const a = await uploadToStorage(prepared, file.name, prepared.type || storyType, { kind: "story", closeOnly, audience });
       await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "📷 Story", mediaUrl: a.url, closeOnly, audience, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
       setStatusText(""); setNotice("Story posted for 24 hours — free upload, no Blaze needed."); }
     catch (e) { setError(friendlyStorageError(e) + " Text status work ചെയ്യും."); }
@@ -717,7 +728,7 @@ export default function Home() {
   }
   async function saveHighlight(s: StatusPost) {
     if (!db || !user) return;
-    try { await addDoc(collection(db, "highlights"), { uid: user.uid, title: "Highlights", text: s.text.slice(0, 300), ...(s.mediaUrl ? { mediaUrl: s.mediaUrl } : {}), closeOnly: !!s.closeOnly, audience: s.audience || [], createdAt: serverTimestamp() }); setNotice("Saved to Highlights."); }
+    try { await addDoc(collection(db, "highlights"), { uid: user.uid, title: "Highlights", text: (s.text || "").slice(0, 300), ...(s.mediaUrl ? { mediaUrl: s.mediaUrl } : {}), closeOnly: !!s.closeOnly, audience: s.audience || [], createdAt: serverTimestamp() }); setNotice("Saved to Highlights."); }
     catch (e) { fail(e, "Highlight failed"); }
   }
   // ---- WebRTC calls ----
@@ -819,7 +830,7 @@ export default function Home() {
     .filter(r => roomTitle(r).toLowerCase().includes(search.toLowerCase()) || (r.lastMessage || "").toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned) || (b.lastAt?.toMillis() || 0) - (a.lastAt?.toMillis() || 0));
   const visibleMsgs = msgs.filter(m => !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid))
-    .filter(m => !msgSearch || m.text.toLowerCase().includes(msgSearch.toLowerCase()));
+    .filter(m => !msgSearch || (m.text || "").toLowerCase().includes(msgSearch.toLowerCase()));
   const headerSub = typingNames.length ? `${typingNames.join(", ")} typing…`
     : room.type === "dm" ? lastSeenText(otherProfile)
     : room.type === "group" ? `${room.members.length} members`
@@ -926,7 +937,7 @@ export default function Home() {
           <button onClick={() => storyPhotoRef.current?.click()}>📷 Story photo/video (free, 5 MB)</button>
         </div>
         {highlights.length > 0 && <div><strong>Highlights</strong><div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-          {highlights.map(h => <span key={h.id} className="bubble" style={{ padding: "8px 12px" }}>⭐ {h.text.slice(0, 60)}</span>)}
+          {highlights.map(h => <span key={h.id} className="bubble" style={{ padding: "8px 12px" }}>⭐ {(h.text || "").slice(0, 60)}</span>)}
         </div></div>}
         {statuses.length === 0 && <div className="empty-search">No status yet. Post the first one.</div>}
         {viewableStories.map((s, si) => <div key={s.id} className="bubble" style={{ maxWidth: 480, cursor: "pointer" }} onClick={() => setStoryView(si)} title="Open story">
@@ -1037,7 +1048,7 @@ export default function Home() {
         <h3 style={{ margin: 0 }}>🔒 Admin access missing for this account</h3>
         <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0 }}>You are signed in, but this Google account is not an admin yet, so reports, users and moderation stay hidden. The owner must add this account in Firebase Console → Firestore → create <code>admins/{"{uid}"}</code> with the UID below (or set custom claim <code>admin: true</code>), then reload. Clients cannot grant admin — that keeps the app safe.</p>
         <p style={{ margin: 0 }}>Your UID: <code style={{ wordBreak: "break-all" }}>{user.uid}</code></p>
-        <button className="send-btn" style={{ width: "auto", height: 44, padding: "0 18px", fontWeight: 800, justifySelf: "start" }} onClick={() => { navigator.clipboard?.writeText(user.uid).then(() => setNotice("UID copied.")).catch(() => setError("Copy failed — select the UID text manually.")); }}>Copy my UID</button>
+        <button className="send-btn" style={{ width: "auto", height: 44, padding: "0 18px", fontWeight: 800, justifySelf: "start" }} onClick={() => { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(user.uid).then(() => setNotice("UID copied.")).catch(() => setError("Copy failed — select the UID text manually.")); else setError("Copy failed — select the UID text manually."); }}>Copy my UID</button>
       </div> : <div style={{ padding: 16, display: "grid", gap: 14, overflowY: "auto" }}>
         <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin access active. Everything below is live: counts first, then search, then each section with its actions.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -1073,13 +1084,13 @@ export default function Home() {
         </div>)}
         <h3 style={{ margin: 0 }}>⭕ Stories — delete or ban author</h3>
         {adminStatuses.filter(st => !adminSearch || `${st.name} ${st.text}`.toLowerCase().includes(adminSearch.toLowerCase())).slice(0, 30).map(st => <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ flex: 1 }}><strong>{st.name}</strong>: {st.text.slice(0, 100)}{st.closeOnly ? " · close friends" : ""}{st.mediaUrl ? " · media" : ""}</span>
+          <span style={{ flex: 1 }}><strong>{st.name}</strong>: {(st.text || "").slice(0, 100)}{st.closeOnly ? " · close friends" : ""}{st.mediaUrl ? " · media" : ""}</span>
           <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete story</button>
           <button onClick={() => adminBan(st.uid, true)}>Ban author</button>
         </div>)}
         <h3 style={{ margin: 0 }}>📰 Feed posts — delete</h3>
         {posts.slice(0, 20).map(p => <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}><strong>{p.name}</strong>: {p.text.slice(0, 100)}</span>
+          <span style={{ flex: 1 }}><strong>{p.name}</strong>: {(p.text || "").slice(0, 100)}</span>
           <button onClick={() => adminDelete(["posts", p.id], "Post")}>Delete</button>
         </div>)}
         <h3 style={{ margin: 0 }}>💬 Rooms / Groups / Channels / DMs — delete room, remove members</h3>
@@ -1092,7 +1103,7 @@ export default function Home() {
         </div>)}
         <h3 style={{ margin: 0 }}>💭 Feed comments</h3>
         {adminComments.slice(0, 20).map(c => <div key={`${c.postId}_${c.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}><strong>{c.name}</strong>: {c.text.slice(0, 100)}</span>
+          <span style={{ flex: 1 }}><strong>{c.name}</strong>: {(c.text || "").slice(0, 100)}</span>
           <button onClick={() => adminDelete(["posts", c.postId, "comments", c.id], "Comment")}>Delete</button>
         </div>)}
         <h3 style={{ margin: 0 }}>⭐ Highlights</h3>
@@ -1253,19 +1264,19 @@ export default function Home() {
     {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setError("")}>✕</button></div>}
     {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setNotice("")}>✕</button></div>}
   
-    {storyView !== null && viewableStories[storyView] && (() => { const s = viewableStories[storyView]; return <div role="dialog" aria-label={`Story by ${s.name}`} style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(0,0,0,.92)", display: "grid", placeItems: "center", padding: 16 }} onClick={() => setStoryView(null)}>
+    {storyView !== null && viewableStories.length > 0 && (() => { const idx = Math.min(storyView, viewableStories.length - 1); const s = viewableStories[idx]; return <div role="dialog" aria-label={`Story by ${s.name}`} style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(0,0,0,.92)", display: "grid", placeItems: "center", padding: 16 }} onClick={() => setStoryView(null)}>
       <div style={{ width: "min(480px,100%)", maxHeight: "92dvh", overflowY: "auto", background: "var(--panel,#141824)", borderRadius: 24, padding: 18, display: "grid", gap: 12 }} onClick={e => e.stopPropagation()}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <Avatar name={s.name} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar blue" />
-          <span style={{ flex: 1 }}><strong>{s.uid === user.uid ? "Your story" : s.name}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{fmtTime(s.createdAt)}{s.closeOnly ? " · Close friends" : ""} · {storyView + 1}/{viewableStories.length}</span></span>
+          <span style={{ flex: 1 }}><strong>{s.uid === user.uid ? "Your story" : s.name}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{fmtTime(s.createdAt)}{s.closeOnly ? " · Close friends" : ""} · {idx + 1}/{viewableStories.length}</span></span>
           <button aria-label="Close story" onClick={() => setStoryView(null)}><X size={20} /></button>
         </div>
         {s.mediaUrl && <ResolvedMedia url={s.mediaUrl} alt={`Story by ${s.name}`} />}
         {s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 17 }}>{s.text}</p>}
         <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
-          <button disabled={storyView === 0} onClick={() => setStoryView(storyView - 1)}>← Previous</button>
+          <button disabled={idx === 0} onClick={() => setStoryView(idx - 1)}>← Previous</button>
           {s.uid === user.uid && <button onClick={() => saveHighlight(s)}>⭐ Highlight</button>}
-          <button disabled={storyView >= viewableStories.length - 1} onClick={() => setStoryView(storyView + 1)}>Next →</button>
+          <button disabled={idx >= viewableStories.length - 1} onClick={() => setStoryView(idx + 1)}>Next →</button>
         </div>
       </div></div>; })()}
 </main>;
