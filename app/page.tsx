@@ -150,8 +150,10 @@ export default function Home() {
   // Admin = custom claim `admin:true` OR admins/{uid} doc (created in Console/Admin SDK only).
   useEffect(() => {
     if (!db || !user) { setIsAdmin(false); setBanned(false); return; }
-    user.getIdTokenResult().then(r => { if (r.claims.admin === true) setIsAdmin(true); }).catch(() => {});
-    const u1 = onSnapshot(doc(db, "admins", user.uid), s => { if (s.exists()) setIsAdmin(true); }, () => {});
+    let claimAdmin = false, docAdmin = false;
+    const syncAdmin = () => setIsAdmin(claimAdmin || docAdmin);
+    user.getIdTokenResult().then(r => { claimAdmin = r.claims.admin === true; syncAdmin(); }).catch(() => {});
+    const u1 = onSnapshot(doc(db, "admins", user.uid), s => { docAdmin = s.exists(); syncAdmin(); }, () => {});
     const u2 = onSnapshot(doc(db, "bannedUsers", user.uid), s => setBanned(s.exists()), () => {});
     return () => { u1(); u2(); };
   }, [user]);
@@ -242,6 +244,7 @@ export default function Home() {
     return onSnapshot(collection(db, "rooms", room.id, "typing"), s => setTypingNames(s.docs.filter(d => d.id !== user.uid && Date.now() - ((d.data().at as Timestamp | undefined)?.toMillis() || 0) < 7000).map(d => d.data().name || "Someone")), () => {});
   }, [user, room.id]);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sendingScheduledRef = useRef<Set<string>>(new Set());
   const lastTypingWrite = useRef(0);
   function onType(v: string) {
     setText(v); if (!db || !user) return;
@@ -653,8 +656,9 @@ export default function Home() {
   useEffect(() => {
     if (!db || !user) return;
     const iv = setInterval(() => {
-      scheduled.filter(x => x.sendAt && x.sendAt.toMillis() <= Date.now()).forEach(async x => {
-        try { await sendToRoom(x.roomId, { text: x.text }); await deleteDoc(doc(db!, "users", user.uid, "scheduled", x.id)); setNotice("Scheduled message sent."); } catch { /* retry next tick */ }
+      scheduled.filter(x => x.sendAt && x.sendAt.toMillis() <= Date.now() && !sendingScheduledRef.current.has(x.id)).forEach(async x => {
+        sendingScheduledRef.current.add(x.id);
+        try { await sendToRoom(x.roomId, { text: x.text }); await deleteDoc(doc(db!, "users", user.uid, "scheduled", x.id)); setNotice("Scheduled message sent."); } catch { /* retry next tick */ } finally { sendingScheduledRef.current.delete(x.id); }
       });
     }, 15000);
     return () => clearInterval(iv);
@@ -664,7 +668,7 @@ export default function Home() {
   // Incoming calls
   useEffect(() => {
     if (!db || !user) return;
-    return onSnapshot(query(collection(db, "calls"), where("callee", "==", user.uid), limit(20)), s => {
+    return onSnapshot(query(collection(db, "calls"), where("callee", "==", user.uid), orderBy("createdAt", "desc"), limit(20)), s => {
       const ringing = s.docs.map(d => ({ id: d.id, ...d.data() } as DocumentData & { id: string })).find(c => c.status === "ringing" && Date.now() - ((c.createdAt as Timestamp | undefined)?.toMillis() || 0) < 60000);
       if (ringing) setCallState(prev => prev?.id === ringing.id ? prev : { id: ringing.id, peerName: ringing.callerName || "Caller", video: !!ringing.video, status: "Incoming call", incoming: true });
     }, () => {});
