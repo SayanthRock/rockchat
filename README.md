@@ -11,7 +11,7 @@ Connect Beyond Limits — a real-time messaging platform for Web (Android sync v
 - WhatsApp-style: presence/last seen, typing, read receipts ✓✓, reply, reactions, edit, delete for me/everyone, forward, star, pin/archive/mute, search, status, voice notes, 1-1 WebRTC audio/video calls
 - Telegram-style: channels, @username, chat folders, polls, scheduled & silent messages
 - Instagram-style: stories, highlights, feed posts/reels, like/comment, follow, close friends
-- ✨ ROCK AI: chat / image / video modes (Malayalam + English), private history
+- ✨ ROCK AI: chat / image / video modes, all-languages replies, free-model picker (Gemini/Groq/OpenRouter/Cloudflare/SambaNova/Cohere/NVIDIA/Z.AI + no-key OVHcloud/Pollinations/LLM7), private history — see docs/AI.md
 - 👤 Profiles & contacts, block/unblock, ⚙️ Settings & Privacy, wallpaper/themes
 - 📎 Image/Video/File sharing via Firebase Storage (25 MB) — needs Storage enabled (Blaze plan)
 - 🔔 FCM push registration — needs `NEXT_PUBLIC_FIREBASE_VAPID_KEY`; sending needs a trusted server sender

@@ -76,3 +76,78 @@ Image: Gemini/OpenAI image are paid (free-tier quota is 0); ROCK AI falls back t
   including transliteration (Manglish/Hinglish) and mixed messages. The
   🌍 Reply language picker (Auto + 30 languages, native names) forces a
   reply language and persists in localStorage.
+
+## All free AI options (2026-12-21)
+
+ROCK AI now tries every genuinely free provider below. The 🤖 Model picker
+in the AI room lists them all; providers without a configured key show
+"disabled — needs free key", no-key providers always work. Picking a model
+tries it first, then falls back through the rest of the chain, so a limit
+on one provider does not break chat. The server only accepts the
+allowlisted `provider:model` values in `lib/ai-server.ts` — a client can
+never make it call an arbitrary paid model. Keys stay server-only in
+Vercel env; never send a key in chat or commit one.
+
+### Chat — keyed free tiers (add any/all in Vercel, then redeploy)
+
+| Provider | Env | Default model | Free limits (checked 2026-12-21) |
+|---|---|---|---|
+| Gemini | `GEMINI_API_KEY` | `gemini-3.5-flash-lite` | Free tier, per-project daily limits in AI Studio; free-tier prompts may be used to improve Google products |
+| Groq | `GROQ_API_KEY` | `openai/gpt-oss-120b` | ~30 RPM, 1,000 req/day, 8K tokens/min, 200K tokens/day |
+| OpenRouter | `OPENROUTER_API_KEY` | `openrouter/free` | `:free` models 20 RPM, 50 req/day (1,000/day after $10 lifetime credits) |
+| Cloudflare Workers AI | `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | 10,000 Neurons/day shared with image, resets 00:00 UTC; hard stop, no surprise bill on Workers Free |
+| Z.AI | `ZAI_API_KEY` | `glm-4.7-flash` | GLM Flash models priced $0; unpublished concurrency limits (often 1–2 at a time) |
+| SambaNova | `SAMBANOVA_API_KEY` | `gpt-oss-120b` | No payment method = free: 20 RPM, 20 req/day, 200K tokens/day per model; models marked Preview/evaluation |
+| Cohere | `COHERE_API_KEY` | `command-a-plus-05-2026` | Free trial key: 20 RPM, 1,000 calls/month total; trial keys are evaluation-only, not production/commercial |
+| NVIDIA NIM | `NVIDIA_API_KEY` | `nvidia/nemotron-3.5-lightning-30b-a3b` | Free Developer Program key (phone verification), ~40 RPM reported; prototyping only, inputs may be recorded to improve NVIDIA products |
+
+Model overrides: `GEMINI_MODEL`, `GROQ_MODEL`, `OPENROUTER_MODEL`,
+`CLOUDFLARE_MODEL`, `ZAI_MODEL`, `SAMBANOVA_MODEL`, `COHERE_MODEL`,
+`NVIDIA_MODEL` (picker choice wins over the env default).
+
+### Chat — no key needed (prompts go to that provider)
+
+| Provider | Model | Limits / honest catch |
+|---|---|---|
+| OVHcloud AI Endpoints | `gpt-oss-120b` / `gpt-oss-20b` / `Meta-Llama-3_3-70B-Instruct` | Anonymous 2 RPM per IP per model, EU-hosted; optional `OVH_API_KEY` (paid project) raises it |
+| Pollinations Classic | `openai-fast` | Legacy anonymous API, ~1 request/45s per IP, ~100 text replies/day; optional `POLLINATIONS_API_KEY` |
+| LLM7.io | `gpt-oss:20b` / `default` | Small unpublished free allowance, third-party gateway (prompts pass through it, provenance not guaranteed); optional `LLM7_API_KEY` |
+
+Auto order: Gemini → Groq → OpenRouter → Cloudflare → Z.AI → SambaNova →
+Cohere → NVIDIA → OVHcloud → Pollinations → LLM7 → OpenAI (paid, only if
+`OPENAI_API_KEY` is set). Each provider gets a 20s timeout.
+
+### Image
+
+- **Cloudflare FLUX.1 schnell** (`@cf/black-forest-labs/flux-1-schnell`) —
+  free within the same 10,000 Neurons/day pool (roughly 57–170 images/day
+  depending on size/steps; arithmetic from Cloudflare's published rates).
+- **Pollinations Sana** — no key, ≤768×768, small logo, ~1 image/45s per IP.
+- Gemini / OpenAI image — paid, only if their keys are configured.
+Auto order: Cloudflare → Gemini → OpenAI → Pollinations.
+
+### Video — honest limit
+
+No genuinely free recurring video API was found (checked 2026-12-21).
+Video stays Veo via `GEMINI_API_KEY` and needs a paid/billing-enabled key;
+the UI says so instead of faking a free option. Pollinations' keyed video
+runs on prepaid/quest "Pollen" credit, which is a one-off reward, not a
+free tier, so it is not wired as "free".
+
+### Not wired — no longer genuinely free (Dec 2026)
+
+- **Mistral** — free mode no longer includes API access (Nov 2026); API
+  calls return 402 without pay-as-you-go credits.
+- **Hugging Face Inference** — free accounts get no monthly inference
+  credits since Oct/Nov 2026; purchase required.
+- **GitHub Models** — fully retired 2026-07-30; inference endpoint gone.
+- **Cerebras** — no permanent free tier; one-time $5/30-day trial credit
+  requires adding a payment method.
+- **OpenAI / Anthropic** — no recurring free API tier (OpenAI remains an
+  optional paid fallback).
+
+### Languages
+
+Reply language picker now covers 59 languages plus Auto-detect: ROCK AI
+detects and mirrors the user's language/script, including transliteration
+(Manglish/Hinglish) and mixed messages, on every provider above.

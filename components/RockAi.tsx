@@ -11,7 +11,47 @@ type Mode = "chat" | "image" | "video";
 // Reply-language picker: Auto detects any language; the list covers major
 // world + Indian languages in their native names. AI replies in the chosen
 // language; UI text stays as-is.
-const LANGUAGES = ["Auto (detect language)","English","മലയാളം (Malayalam)","हिन्दी (Hindi)","தமிழ் (Tamil)","తెలుగు (Telugu)","ಕನ್ನಡ (Kannada)","বাংলা (Bengali)","मराठी (Marathi)","ਪੰਜਾਬੀ (Punjabi)","ગુજરાતી (Gujarati)","ଓଡ଼ିଆ (Odia)","অসমীয়া (Assamese)","اردو (Urdu)","العربية (Arabic)","Español (Spanish)","Français (French)","Deutsch (German)","Português (Portuguese)","Русский (Russian)","中文 (Chinese)","日本語 (Japanese)","한국어 (Korean)","Italiano (Italian)","Türkçe (Turkish)","Bahasa Indonesia","Tiếng Việt (Vietnamese)","ไทย (Thai)","فارسی (Persian)","Kiswahili (Swahili)"];
+const LANGUAGES = ["Auto (detect language)","English","മലയാളം (Malayalam)","हिन्दी (Hindi)","தமிழ் (Tamil)","తెలుగు (Telugu)","ಕನ್ನಡ (Kannada)","বাংলা (Bengali)","मराठी (Marathi)","ਪੰਜਾਬੀ (Punjabi)","ગુજરાતી (Gujarati)","ଓଡ଼ିଆ (Odia)","অসমীয়া (Assamese)","اردو (Urdu)","العربية (Arabic)","Español (Spanish)","Français (French)","Deutsch (German)","Português (Portuguese)","Русский (Russian)","中文 (Chinese)","日本語 (Japanese)","한국어 (Korean)","Italiano (Italian)","Türkçe (Turkish)","Bahasa Indonesia","Tiếng Việt (Vietnamese)","ไทย (Thai)","فارسی (Persian)","Kiswahili (Swahili)","සිංහල (Sinhala)","नेपाली (Nepali)","پښتو (Pashto)","سنڌي (Sindhi)","कोंकणी (Konkani)","മലയാളം Manglish","Hinglish","Nederlands (Dutch)","Polski (Polish)","Українська (Ukrainian)","Ελληνικά (Greek)","Čeština (Czech)","Svenska (Swedish)","Dansk (Danish)","Suomi (Finnish)","Magyar (Hungarian)","Română (Romanian)","Български (Bulgarian)","Hrvatski (Croatian)","Српски (Serbian)","Bahasa Melayu (Malay)","Filipino (Tagalog)","isiZulu (Zulu)","አማርኛ (Amharic)","မြန်မာ (Burmese)","ខ្មែរ (Khmer)","ລາວ (Lao)","ქართული (Georgian)","Հայերեն (Armenian)","עברית (Hebrew)"];
+
+// Model picker catalog — mirrors the server allowlist in lib/ai-server.ts.
+// Options whose provider has no key configured are shown disabled
+// ("needs free key"); no-key providers always work (tight limits).
+const CHAT_MODELS: { value: string; label: string; provider: string }[] = [
+  { value: "auto", label: "✨ Auto — best free available", provider: "auto" },
+  { value: "gemini:gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (free)", provider: "gemini" },
+  { value: "gemini:gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite (free)", provider: "gemini" },
+  { value: "groq:openai/gpt-oss-120b", label: "Groq GPT-OSS 120B (free)", provider: "groq" },
+  { value: "groq:openai/gpt-oss-20b", label: "Groq GPT-OSS 20B (free)", provider: "groq" },
+  { value: "groq:qwen/qwen3.8-27b", label: "Groq Qwen 3.8 27B (free)", provider: "groq" },
+  { value: "openrouter:openrouter/free", label: "OpenRouter Free router", provider: "openrouter" },
+  { value: "openrouter:google/gemma-4-31b-it:free", label: "OpenRouter Gemma 4 31B (free)", provider: "openrouter" },
+  { value: "openrouter:nvidia/nemotron-3.5-lightning:free", label: "OpenRouter Nemotron Lightning (free)", provider: "openrouter" },
+  { value: "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast", label: "Cloudflare Llama 3.3 70B (free)", provider: "cloudflare" },
+  { value: "cloudflare:@cf/openai/gpt-oss-120b", label: "Cloudflare GPT-OSS 120B (free)", provider: "cloudflare" },
+  { value: "cloudflare:@cf/openai/gpt-oss-20b", label: "Cloudflare GPT-OSS 20B (free)", provider: "cloudflare" },
+  { value: "zai:glm-4.7-flash", label: "Z.AI GLM-4.7 Flash (free)", provider: "zai" },
+  { value: "zai:glm-4.5-flash", label: "Z.AI GLM-4.5 Flash (free)", provider: "zai" },
+  { value: "sambanova:gpt-oss-120b", label: "SambaNova GPT-OSS 120B (free)", provider: "sambanova" },
+  { value: "sambanova:gemma-4-31B-it", label: "SambaNova Gemma 4 31B (free)", provider: "sambanova" },
+  { value: "cohere:command-a-plus-05-2026", label: "Cohere Command A+ (trial)", provider: "cohere" },
+  { value: "cohere:command-a-03-2025", label: "Cohere Command A (trial)", provider: "cohere" },
+  { value: "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b", label: "NVIDIA Nemotron Lightning (free)", provider: "nvidia" },
+  { value: "nvidia:minimaxai/minimax-m3.1-flash", label: "NVIDIA MiniMax M3.1 Flash (free)", provider: "nvidia" },
+  { value: "nvidia:z-ai/glm-5.3-flash", label: "NVIDIA GLM-5.3 Flash (free)", provider: "nvidia" },
+  { value: "ovh:gpt-oss-120b", label: "OVHcloud GPT-OSS 120B (no key)", provider: "ovh" },
+  { value: "ovh:gpt-oss-20b", label: "OVHcloud GPT-OSS 20B (no key)", provider: "ovh" },
+  { value: "ovh:Meta-Llama-3_3-70B-Instruct", label: "OVHcloud Llama 3.3 70B (no key)", provider: "ovh" },
+  { value: "pollinations:openai-fast", label: "Pollinations (no key)", provider: "pollinations" },
+  { value: "llm7:gpt-oss:20b", label: "LLM7 GPT-OSS 20B (no key)", provider: "llm7" },
+  { value: "llm7:default", label: "LLM7 Default (no key)", provider: "llm7" },
+];
+const IMAGE_MODELS: { value: string; label: string; provider: string }[] = [
+  { value: "auto", label: "✨ Auto — best free available", provider: "auto" },
+  { value: "cloudflare:@cf/black-forest-labs/flux-1-schnell", label: "Cloudflare FLUX.1 schnell (free)", provider: "cloudflare" },
+  { value: "pollinations:sana", label: "Pollinations Sana (no key)", provider: "pollinations" },
+  { value: "gemini:gemini-3.1-flash-lite-image", label: "Gemini Image (paid)", provider: "gemini" },
+  { value: "openai:gpt-image-1", label: "OpenAI Image (paid)", provider: "openai" },
+];
 
 export default function RockAi({ user }: { user: User }) {
   const [msgs, setMsgs] = useState<AiMsg[]>([]);
@@ -21,7 +61,9 @@ export default function RockAi({ user }: { user: User }) {
   const [error, setError] = useState(""); const [bannerOff, setBannerOff] = useState(false);
   const [videoUrl, setVideoUrl] = useState("");
   const [language, setLanguage] = useState(() => { try { return localStorage.getItem("rock-ai-language") || LANGUAGES[0]; } catch { return LANGUAGES[0]; } });
-  const [status, setStatus] = useState<{chat:boolean;image:boolean;video:boolean;freeChat:boolean}|null>(null);
+  const [chatModel, setChatModel] = useState(() => { try { return localStorage.getItem("rock-ai-chat-model") || "auto"; } catch { return "auto"; } });
+  const [imageModel, setImageModel] = useState(() => { try { return localStorage.getItem("rock-ai-image-model") || "auto"; } catch { return "auto"; } });
+  const [status, setStatus] = useState<{chat:boolean;image:boolean;video:boolean;freeChat:boolean;providers?:Record<string,boolean>}|null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -62,12 +104,12 @@ export default function RockAi({ user }: { user: User }) {
       if (mode === "chat") {
         setBusy("ROCK AI is thinking…");
         const history = [...msgs.slice(-10).map((m) => ({ role: m.senderId === "rock-ai" ? "assistant" : "user", text: m.text })), { role: "user", text: prompt }];
-        const data = await api("/api/ai", { method: "POST", body: JSON.stringify({ messages: history, language }) });
+        const data = await api("/api/ai", { method: "POST", body: JSON.stringify({ messages: history, language, model: chatModel }) });
         await save("rock-ai", data.text);
         if (!db) setMsgs((m) => [...m, { id: `local-${Date.now()}`, text: data.text, senderId: "rock-ai" }]);
       } else if (mode === "image") {
         setBusy("ROCK AI is creating your image…");
-        const data = await api("/api/ai/image", { method: "POST", body: JSON.stringify({ prompt }) });
+        const data = await api("/api/ai/image", { method: "POST", body: JSON.stringify({ prompt, model: imageModel }) });
         setMsgs((m) => [...m, { id: `img-${Date.now()}`, text: prompt, senderId: "rock-ai", imageUrl: data.dataUrl }]);
         await save("rock-ai", `🖼️ Image created for: ${prompt}`);
       } else {
@@ -118,8 +160,20 @@ export default function RockAi({ user }: { user: User }) {
           {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
         </select></label></div>
 
+      <div style={{ padding: "8px 16px 0", display: "flex", gap: 12, flexWrap: "wrap" }}>
+        {mode !== "video" && <label style={{ fontSize: 13, color: "var(--muted)" }}>🤖 Model{" "}
+          <select aria-label="ROCK AI model" value={mode === "image" ? imageModel : chatModel}
+            onChange={(e) => { const v = e.target.value; if (mode === "image") { setImageModel(v); try { localStorage.setItem("rock-ai-image-model", v); } catch {} } else { setChatModel(v); try { localStorage.setItem("rock-ai-chat-model", v); } catch {} } }}
+            style={{ maxWidth: "75vw", padding: "6px 8px", borderRadius: 10 }}>
+            {(mode === "image" ? IMAGE_MODELS : CHAT_MODELS).map((m) => {
+              const ready = m.provider === "auto" || !status?.providers || status.providers[m.provider];
+              return <option key={m.value} value={m.value} disabled={!ready}>{m.label}{ready ? "" : " — needs free key"}</option>;
+            })}
+          </select></label>}
+        {mode === "video" && <span style={{ fontSize: 13, color: "var(--muted)" }}>🎬 Video: Veo (paid) — no free video API is claimed</span>}
+      </div>
       {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI is not set up yet. Free API key (Gemini / Groq / OpenRouter) Vercel-ൽ add ചെയ്ത് redeploy ചെയ്താൽ chat work ചെയ്യും. Key chat-ൽ അയക്കരുത് — Vercel Environment Variables-ൽ മാത്രം. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
-      {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image ✓ (free) · Video {status.video ? "✓ (paid Veo)" : "— needs Gemini key"}</div>}
+      {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image ✓ (free) · Video {status.video ? "✓ (paid Veo)" : "— needs Gemini key"}{status.providers ? ` · ${Object.values(status.providers).filter(Boolean).length} providers ready` : ""}</div>}
       <div className="message-area">
         {msgs.length === 0 && !busy && (
           <div className="empty-search">👋 ഞാൻ ROCK AI. എന്തും ചോദിക്കൂ, image ഉണ്ടാക്കാം, video-യും try ചെയ്യാം.<br />Ask me anything, create an image, or try a video.
