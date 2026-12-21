@@ -77,7 +77,10 @@ service cloud.firestore {
       match /scheduled/{schedId} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
         allow create: if signedIn() && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['roomId','text','sendAt']);
+          && request.resource.data.keys().hasOnly(['roomId','text','e2ee','sendAt'])
+          && (!('e2ee' in request.resource.data) || (request.resource.data.e2ee.keys().hasOnly(['v','iv','ct'])
+            && request.resource.data.e2ee.v is number && request.resource.data.e2ee.iv is string
+            && request.resource.data.e2ee.ct is string && request.resource.data.e2ee.ct.size() <= 8000));
         allow update: if false;
       }
       match /starred/{starId} {
