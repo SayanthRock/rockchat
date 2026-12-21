@@ -34,6 +34,18 @@ async function resolveUpload(url: string): Promise<{ url: string; type: string; 
   task.catch(() => uploadCache.delete(id));
   return task;
 }
+
+async function deleteFirestoreUpload(url?: string) {
+  const id = firestoreUploadId(url);
+  if (!id || !db) return;
+  try {
+    const metaSnap = await getDoc(doc(db, "uploads", id));
+    const count = metaSnap.exists() ? Number((metaSnap.data() as { chunkCount?: number }).chunkCount || 0) : 0;
+    for (let i = 0; i < count; i++) await deleteDoc(doc(db, "uploads", id, "chunks", String(i).padStart(2, "0"))).catch(() => {});
+    await deleteDoc(doc(db, "uploads", id)).catch(() => {});
+    uploadCache.delete(id);
+  } catch { /* best-effort quota cleanup */ }
+}
 function useResolvedUpload(url?: string) {
   const [resolved, setResolved] = useState<{ url: string; type: string; name: string } | null>(url && !firestoreUploadId(url) ? { url, type: /\.(mp4|webm|mov)(\?|$)/i.test(url) ? "video/mp4" : "image/jpeg", name: "file" } : null);
   useEffect(() => { let live = true; if (!url) { setResolved(null); return; } resolveUpload(url).then(r => { if (live) setResolved(r); }).catch(() => { if (live) setResolved(null); }); return () => { live = false; }; }, [url]);
@@ -541,7 +553,7 @@ export default function Home() {
   async function uploadPhoto(file: File) {
     if (!db || !user) return;
     if (!file.type.startsWith("image/")) { setError("Profile photo must be an image."); return; }
-    try { const prepared = await compressImage(file, 512, true); const a = await uploadToStorage(prepared, "profile-photo.jpg", prepared.type || "image/jpeg", { kind: "profile" }); setFormPhoto(a.url); await updateDoc(doc(db, "users", user.uid), { photoURL: a.url, updatedAt: serverTimestamp() }); setNotice("Profile photo updated — free upload, no Blaze needed."); }
+    try { const oldPhoto = myProfile?.photoURL; const prepared = await compressImage(file, 512, true); const a = await uploadToStorage(prepared, "profile-photo.jpg", prepared.type || "image/jpeg", { kind: "profile" }); setFormPhoto(a.url); await updateDoc(doc(db, "users", user.uid), { photoURL: a.url, updatedAt: serverTimestamp() }); if (oldPhoto && oldPhoto !== a.url) await deleteFirestoreUpload(oldPhoto); setNotice("Profile photo updated — free upload, no Blaze needed."); }
     catch (e) { setError(friendlyStorageError(e) + " Photo URL paste ചെയ്തും profile photo set ചെയ്യാം."); }
     finally { if (photoRef.current) photoRef.current.value = ""; }
   }
@@ -590,7 +602,7 @@ export default function Home() {
     const mref = doc(db, "rooms", room.id, "messages", m.id);
     try {
       if (action === "deleteMe") await updateDoc(mref, { deletedFor: arrayUnion(user.uid) });
-      else if (action === "deleteEveryone" && m.senderId === user.uid) await updateDoc(mref, { text: "", attachment: deleteField(), deletedEveryone: true });
+      else if (action === "deleteEveryone" && m.senderId === user.uid) { await updateDoc(mref, { text: "", attachment: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
       else if (action === "react") { const emojis = ["❤️", "👍", "😂", "😮", "🙏"]; const cur = m.reactions?.[user.uid]; const next = emojis[(emojis.indexOf(cur || "") + 1) % emojis.length]; await updateDoc(mref, { [`reactions.${user.uid}`]: next }); }
       else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: m.text.slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
     } catch (e) { fail(e, "Action failed (publish updated firestore.rules?)"); }
@@ -901,7 +913,7 @@ export default function Home() {
             <button aria-label="Like post" onClick={() => likePost(post)}>{(post.likes || []).includes(user.uid) ? "❤️" : "🤍"} {(post.likes || []).length}</button>
             <button onClick={() => loadComments(post.id)}>💬 Comments</button>
             <span className="message-meta">{fmtTime(post.createdAt)}</span>
-            {post.uid === user.uid && db && <button aria-label="Delete post" onClick={() => deleteDoc(doc(db!, "posts", post.id)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}
+            {post.uid === user.uid && db && <button aria-label="Delete post" onClick={() => deleteDoc(doc(db!, "posts", post.id)).then(() => deleteFirestoreUpload(post.imageUrl)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}
           </div>
           {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><button onClick={() => openDmByUid(c.uid, c.name)} title="Open DM" style={{ fontWeight: 700, padding: 0 }}>{c.name}</button> {c.text} <span className="message-meta">{fmtTime(c.createdAt)}</span></div>)}
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
