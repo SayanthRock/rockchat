@@ -252,3 +252,28 @@ html[data-theme="light"] .chat-row-menu-pop select{background:#fff}
 .avatar,.mini-avatar{overflow:hidden}
 .avatar img,.mini-avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .avatar i{z-index:1}
+
+/* Lobby/chat screenshot fix (2026-12-21): sender name was a wide grey
+   browser-default button bar with low-contrast text, reactions sat inline
+   overlapping the message text, and every dark bubble was the same blue so
+   own vs others was unclear. Sender name is now a compact transparent
+   label (still taps through to DM), reactions sit on their own line under
+   the text, others' bubbles are neutral violet glass and own messages keep
+   the ember gradient. All message actions preserved. */
+.message-row{width:fit-content;max-width:min(82%,640px)}
+.message-row.mine{margin-left:auto}
+.bubble-wrap{min-width:0;max-width:100%}
+.bubble-wrap>button.message-meta{align-self:flex-start;width:auto;background:transparent;border:0;color:#d8ccff;font-size:12px;font-weight:700;padding:2px 4px;border-radius:10px}
+.bubble-wrap>button.message-meta:hover{background:rgba(255,255,255,.09)}
+html[data-theme="dark"] .bubble{background:linear-gradient(145deg,rgba(255,255,255,.10),rgba(255,255,255,.05));border-color:rgba(255,255,255,.16);color:#f4f1ff}
+html[data-theme="dark"] .mine .bubble{background:linear-gradient(145deg,var(--ember),var(--ember2));border-color:rgba(255,255,255,.22);color:#fff}
+.reaction-pill{display:flex;width:fit-content;margin-top:8px;background:rgba(0,0,0,.30);border:1px solid rgba(255,255,255,.16)}
+.message-meta{gap:5px;font-size:10px}
+.message-meta button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);border-radius:9px;min-width:32px;height:28px;display:grid;place-items:center;color:inherit;padding:0 6px}
+.header-tools button{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.15);color:var(--text)}
+.composer-wrap button:not(.send-btn){background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:6px 10px;color:var(--text)}
+html[data-theme="light"] .bubble-wrap>button.message-meta{color:#4c3a9e}
+html[data-theme="light"] .bubble-wrap>button.message-meta:hover{background:rgba(76,58,158,.08)}
+html[data-theme="light"] .reaction-pill{background:rgba(20,26,38,.07);border-color:var(--line)}
+html[data-theme="light"] .composer-wrap button:not(.send-btn){background:#eef1f8;border-color:var(--line)}
+@media(max-width:700px){.message-row{max-width:92%}}
