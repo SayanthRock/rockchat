@@ -106,9 +106,46 @@ function friendlyStorageError(e: unknown): string {
   if (code.includes("permission-denied")) return "📎 Upload permission ഇല്ല / Upload permission denied — latest firestore.rules Firebase Console-ൽ publish ചെയ്ത് reload ചെയ്യൂ.";
   return STORAGE_UNAVAILABLE_MSG;
 }
+
+// ---- End-to-end encryption for 1-1 DM text (WebCrypto ECDH P-256 + AES-GCM).
+// Private key stays on this device (localStorage, per account); only the
+// public key is published on the public profile. Firestore stores ciphertext.
+type E2eeBlob = { v: number; iv: string; ct: string };
+const b64 = (buf: ArrayBuffer | Uint8Array) => { const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf); let out = ""; bytes.forEach(b => { out += String.fromCharCode(b); }); return btoa(out); };
+const unb64 = (str: string) => Uint8Array.from(atob(str), c => c.charCodeAt(0));
+async function ownE2eeKeys(uid: string): Promise<{ priv: JsonWebKey; pub: JsonWebKey }> {
+  const storeKey = `rock-e2ee-${uid}`;
+  try { const saved = JSON.parse(localStorage.getItem(storeKey) || "null"); if (saved?.priv && saved?.pub) return saved; } catch {}
+  const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
+  const keys = { priv: await crypto.subtle.exportKey("jwk", pair.privateKey), pub: await crypto.subtle.exportKey("jwk", pair.publicKey) };
+  try { localStorage.setItem(storeKey, JSON.stringify(keys)); } catch {}
+  return keys;
+}
+const e2eeKeyCache = new Map<string, Promise<CryptoKey>>();
+function sharedE2eeKey(uid: string, peerPub: JsonWebKey): Promise<CryptoKey> {
+  const cacheKey = `${uid}:${peerPub.x}:${peerPub.y}`;
+  if (!e2eeKeyCache.has(cacheKey)) e2eeKeyCache.set(cacheKey, (async () => {
+    const { priv } = await ownE2eeKeys(uid);
+    const privateKey = await crypto.subtle.importKey("jwk", priv, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
+    const publicKey = await crypto.subtle.importKey("jwk", peerPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
+    return crypto.subtle.deriveKey({ name: "ECDH", public: publicKey }, privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  })());
+  return e2eeKeyCache.get(cacheKey)!;
+}
+async function encryptDmText(uid: string, peerPub: JsonWebKey, text: string): Promise<E2eeBlob> {
+  const key = await sharedE2eeKey(uid, peerPub);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text));
+  return { v: 1, iv: b64(iv), ct: b64(ct) };
+}
+async function decryptDmText(uid: string, peerPub: JsonWebKey, blob: E2eeBlob): Promise<string> {
+  const key = await sharedE2eeKey(uid, peerPub);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(blob.iv) }, key, unb64(blob.ct));
+  return new TextDecoder().decode(plain);
+}
 type ReplyRef = { id: string; text: string; senderName: string };
-type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; poll?: { question: string; options: string[]; votes?: Record<string, number> }; createdAt?: Timestamp | null };
-type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean } };
+type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
+type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string };
 type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
@@ -143,7 +180,7 @@ function lastSeenText(p?: Profile | null) {
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(!firebaseConfigured);
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [msgs, setMsgs] = useState<Msg[]>([]); const [rawMsgs, setRawMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState(""); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
   const [profiles, setProfiles] = useState<Profile[]>([]); const [myProfile, setMyProfile] = useState<Profile | null>(null);
   const [room, setRoom] = useState<RoomInfo>({ id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] });
@@ -283,9 +320,10 @@ export default function Home() {
       for (const k of ["email", "blocked", "fcmTokens", "following", "closeFriends", "wallpaper", "notifPrefs"]) if (k in d) priv[k] = d[k];
       if (user.email && !priv.email) priv.email = user.email;
       if (Object.keys(priv).length) await setDoc(pref, priv, { merge: true });
-      const publicKeys = ["displayName", "photoURL", "bio", "online", "lastSeen", "username", "createdAt", "updatedAt"];
+      const publicKeys = ["displayName", "photoURL", "bio", "online", "lastSeen", "username", "createdAt", "updatedAt", "e2eePublicKey"];
       const legacy = Object.keys(d).filter(k => !publicKeys.includes(k));
       if (legacy.length) await updateDoc(uref, Object.fromEntries([...legacy.map(k => [k, deleteField()]), ["updatedAt", serverTimestamp()]]));
+      try { const { pub } = await ownE2eeKeys(user.uid); const existing = (snap.data() || {}).e2eePublicKey as JsonWebKey | undefined; if (!existing || existing.x !== pub.x || existing.y !== pub.y) await updateDoc(uref, { e2eePublicKey: pub, updatedAt: serverTimestamp() }); } catch {}
     }).catch(e => fail(e, "Profile failed"));
     const beat = () => updateDoc(uref, { online: document.visibilityState === "visible", lastSeen: serverTimestamp() }).catch(() => {});
     beat(); const iv = setInterval(beat, 30000);
@@ -325,10 +363,26 @@ export default function Home() {
     return () => { u1(); u2(); u3(); u4a(); u4b(); u4c(); u5(); u6(); u7a(); u7b(); u7c(); u8(); };
   }, [user]);
   useEffect(() => {
-    if (!db || !user) { setMsgs([]); return; }
+    if (!db || !user) { setRawMsgs([]); setMsgs([]); return; }
     const q = query(collection(db, "rooms", room.id, "messages"), orderBy("createdAt", "desc"), limit(300));
-    return onSnapshot(q, s => setMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg)).reverse()), e => fail(e, "Could not load messages"));
+    return onSnapshot(q, s => setRawMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg)).reverse()), e => fail(e, "Could not load messages"));
   }, [user, room.id]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!user || room.type !== "dm") { if (!cancelled) setMsgs(rawMsgs); return; }
+      const peerUid = room.members.find(m => m !== user.uid);
+      const peerPub = profiles.find(p => p.uid === peerUid)?.e2eePublicKey;
+      const out = await Promise.all(rawMsgs.map(async m => {
+        if (!m.e2ee) return m;
+        if (!peerPub) return { ...m, text: "🔒 Encrypted message (waiting for key…)" };
+        try { return { ...m, text: await decryptDmText(user.uid, peerPub, m.e2ee) }; }
+        catch { return { ...m, text: "🔒 Encrypted message (cannot decrypt on this device)" }; }
+      }));
+      if (!cancelled) setMsgs(out);
+    })();
+    return () => { cancelled = true; };
+  }, [rawMsgs, profiles, user, room]);
   // Typing indicator
   useEffect(() => {
     if (!db || !user) return;
@@ -365,8 +419,20 @@ export default function Home() {
   const myName = () => myProfile?.displayName || user?.displayName || "ROCK CHAT user";
   async function sendToRoom(roomId: string, payload: DocumentData) {
     if (!db || !user) return;
-    await addDoc(collection(db, "rooms", roomId, "messages"), { senderId: user.uid, senderName: myName(), senderPhoto: myProfile?.photoURL || user.photoURL || "", readBy: [user.uid], createdAt: serverTimestamp(), ...payload });
-    if (roomId !== "lobby") updateDoc(doc(db, "rooms", roomId), { lastMessage: String(payload.text || payload.attachment?.name || "Attachment").slice(0, 120), lastAt: serverTimestamp() }).catch(() => {});
+    const target = room.id === roomId ? room : myRooms.find(r => r.id === roomId);
+    let finalPayload = payload; let preview = String(payload.text || payload.attachment?.name || "Attachment");
+    if (target?.type === "dm" && typeof payload.text === "string" && payload.text && !payload.poll) {
+      const peerUid = target.members.find(m => m !== user.uid);
+      const peerPub = profiles.find(p => p.uid === peerUid)?.e2eePublicKey;
+      if (!peerPub) throw new Error("🔒 End-to-end encryption: മറ്റേയാൾ പുതിയ version ഒരിക്കൽ തുറക്കണം / The other person must open the updated ROCK CHAT once so their encryption key is ready. Message not sent unencrypted.");
+      const e2ee = await encryptDmText(user.uid, peerPub, payload.text);
+      const quote = payload.replyTo as ReplyRef | undefined;
+      const safeQuote = quote && !((quote.text || "").startsWith("Story:") || quote.text === "Story photo/video") ? { ...quote, text: "🔒" } : quote;
+      finalPayload = { ...payload, text: "🔒", e2ee, ...(safeQuote ? { replyTo: safeQuote } : {}) };
+      preview = "🔒 Encrypted message";
+    }
+    await addDoc(collection(db, "rooms", roomId, "messages"), { senderId: user.uid, senderName: myName(), senderPhoto: myProfile?.photoURL || user.photoURL || "", readBy: [user.uid], createdAt: serverTimestamp(), ...finalPayload });
+    if (roomId !== "lobby") updateDoc(doc(db, "rooms", roomId), { lastMessage: preview.slice(0, 120), lastAt: serverTimestamp() }).catch(() => {});
   }
   async function enableNotifications() {
     if (!app || !db || !user) return;
@@ -492,7 +558,15 @@ export default function Home() {
     const t = text.trim(); if (!t || !db || !user) return;
     if (editing) {
       if (!claimAction("send")) return;
-      try { await updateDoc(doc(db, "rooms", room.id, "messages", editing.id), { text: t.slice(0, 2000), editedAt: serverTimestamp(), editHistory: arrayUnion(editing.text || "") }); setEditing(null); setText(""); }
+      try {
+        if (room.type === "dm") {
+          const peerPub = profiles.find(p => p.uid === room.members.find(m => m !== user.uid))?.e2eePublicKey;
+          if (!peerPub) throw new Error("🔒 End-to-end encryption key ready അല്ല / Encryption key not ready yet.");
+          const e2ee = await encryptDmText(user.uid, peerPub, t.slice(0, 2000));
+          await updateDoc(doc(db, "rooms", room.id, "messages", editing.id), { text: "🔒", e2ee, editedAt: serverTimestamp(), editHistory: arrayUnion("🔒") });
+        } else await updateDoc(doc(db, "rooms", room.id, "messages", editing.id), { text: t.slice(0, 2000), editedAt: serverTimestamp(), editHistory: arrayUnion(editing.text || "") });
+        setEditing(null); setText("");
+      }
       catch (e) { fail(e, "Edit failed"); } finally { releaseAction("send"); }
       return;
     }
@@ -634,7 +708,7 @@ export default function Home() {
       if (action === "deleteMe") await updateDoc(mref, { deletedFor: arrayUnion(user.uid) });
       else if (action === "deleteEveryone" && m.senderId === user.uid) { await updateDoc(mref, { text: "", attachment: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
       else if (action === "react") { const emojis = ["❤️", "👍", "😂", "😮", "🙏"]; const cur = m.reactions?.[user.uid]; const next = emojis[(emojis.indexOf(cur || "") + 1) % emojis.length]; await updateDoc(mref, { [`reactions.${user.uid}`]: next }); }
-      else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: (m.text || "").slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
+      else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: m.e2ee ? "🔒 Encrypted message" : (m.text || "").slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
     } catch (e) { fail(e, "Action failed (publish updated firestore.rules?)"); }
   }
   async function doForward(target: RoomInfo) {
@@ -1198,7 +1272,7 @@ export default function Home() {
           <button onClick={addMember} disabled={!addSel}>Add</button>
         </div>}
         <div className="message-area" style={resolvedTheme === "dark" && WALLPAPERS[myProfile?.wallpaper || "default"] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"] } : undefined}>
-          <div className="encryption-note"><ShieldCheck size={14} /> Authenticated Firestore room. Not end-to-end encrypted.</div>
+          <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "🔒 End-to-end encrypted text messages in this DM. Attachments, story quotes and old messages are not encrypted." : "Authenticated Firestore room. Not end-to-end encrypted."}</div>
           {visibleMsgs.length === 0 && <div className="empty-search">No messages yet. Send the first one.</div>}
           {visibleMsgs.map(m => {
             const mine = m.senderId === user.uid;
