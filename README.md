@@ -13,7 +13,8 @@ Connect Beyond Limits — a real-time messaging platform for Web (Android sync v
 - Instagram-style: stories, highlights, feed posts/reels, like/comment, follow, close friends
 - ✨ ROCK AI: chat / image / video modes, all-languages replies, free-model picker (Gemini/Groq/OpenRouter/Cloudflare/SambaNova/Cohere/NVIDIA/Z.AI + no-key OVHcloud/Pollinations/LLM7), private history — see docs/AI.md
 - 👤 Profiles & contacts, block/unblock, ⚙️ Settings & Privacy, wallpaper/themes
-- 📎 Image/Video/File sharing via Firebase Storage (25 MB) — needs Storage enabled (Blaze plan)
+- 📎 Image/Video/File sharing — free upload up to 5 MB via Firestore chunks (no Blaze), larger up to 25 MB via Firebase Storage (Blaze plan)
+- 🖼️ Real profile photo beside names in chat header/list, contacts, stories and feed (initials fallback)
 - 🔔 FCM push registration — needs `NEXT_PUBLIC_FIREBASE_VAPID_KEY`; sending needs a trusted server sender
 
 Honest limits: messages are **not end-to-end encrypted**. Scheduled messages send while the app is open. Calls use STUN only (some networks may need TURN).

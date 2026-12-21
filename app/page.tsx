@@ -8,17 +8,82 @@ import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, githubProvider, missingConfig, vapidKey } from "../lib/firebase";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string };
-const STORAGE_UNAVAILABLE_MSG = "📎 Upload ഇപ്പോൾ work ചെയ്യില്ല / Uploads aren't available yet. Firebase Storage (Blaze plan) enable ചെയ്തിട്ടില്ല — text messages, polls, calls എല്ലാം work ചെയ്യും. Owner: Firebase Console → Storage → Blaze upgrade ചെയ്ത് storage.rules publish ചെയ്യൂ, എന്നിട്ട് page reload ചെയ്യൂ.";
+type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
+const FREE_UPLOAD_MAX = 5 * 1024 * 1024;
+const UPLOAD_CHUNK_CHARS = 700000;
+const uploadCache = new Map<string, Promise<{ url: string; type: string; name: string }>>();
+function firestoreUploadId(url?: string) { return url?.startsWith("firestore-upload:") ? url.slice("firestore-upload:".length) : ""; }
+async function resolveUpload(url: string): Promise<{ url: string; type: string; name: string }> {
+  const id = firestoreUploadId(url);
+  if (!id) return { url, type: /\.(mp4|webm|mov)(\?|$)/i.test(url) ? "video/mp4" : "image/jpeg", name: "file" };
+  const cached = uploadCache.get(id); if (cached) return cached;
+  const task = (async () => {
+    if (!db) throw new Error("Firebase not configured");
+    const metaSnap = await getDoc(doc(db, "uploads", id));
+    if (!metaSnap.exists()) throw new Error("Upload not found");
+    const meta = metaSnap.data() as { type?: string; name?: string; chunkCount?: number };
+    const chunkSnap = await getDocs(query(collection(db, "uploads", id, "chunks"), orderBy("index", "asc")));
+    const chunks = chunkSnap.docs.map(d => d.data() as { index: number; data: string }).sort((a, b) => a.index - b.index);
+    if (!chunks.length || chunks.length !== meta.chunkCount) throw new Error("Upload is incomplete");
+    const parts: Uint8Array[] = [];
+    for (const chunk of chunks) { const bin = atob(chunk.data); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); parts.push(bytes); }
+    const blob = new Blob(parts as BlobPart[], { type: meta.type || "application/octet-stream" });
+    return { url: URL.createObjectURL(blob), type: meta.type || blob.type, name: meta.name || "file" };
+  })();
+  uploadCache.set(id, task);
+  task.catch(() => uploadCache.delete(id));
+  return task;
+}
+function useResolvedUpload(url?: string) {
+  const [resolved, setResolved] = useState<{ url: string; type: string; name: string } | null>(url && !firestoreUploadId(url) ? { url, type: /\.(mp4|webm|mov)(\?|$)/i.test(url) ? "video/mp4" : "image/jpeg", name: "file" } : null);
+  useEffect(() => { let live = true; if (!url) { setResolved(null); return; } resolveUpload(url).then(r => { if (live) setResolved(r); }).catch(() => { if (live) setResolved(null); }); return () => { live = false; }; }, [url]);
+  return resolved;
+}
+function Avatar({ name, photo, className = "avatar blue", online, badge }: { name: string; photo?: string; className?: string; online?: boolean; badge?: React.ReactNode }) {
+  const resolved = useResolvedUpload(photo);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [resolved?.url]);
+  return <span className={className}>{resolved?.url && !failed ? <img src={resolved.url} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : (name || "U").slice(0, 2).toUpperCase()}{online && <i />}{badge}</span>;
+}
+function ResolvedMedia({ url, alt }: { url: string; alt: string }) {
+  const resolved = useResolvedUpload(url);
+  if (!resolved) return <span style={{ color: "var(--muted)", fontSize: 12 }}>Loading media…</span>;
+  return resolved.type.startsWith("video/") ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={resolved.url} alt={alt} referrerPolicy="no-referrer" style={{ maxWidth: "100%", borderRadius: 12 }} />;
+}
+function AttachmentView({ attachment }: { attachment: Attachment }) {
+  const resolved = useResolvedUpload(attachment.url);
+  return <div style={{ display: "grid", gap: 6 }}>
+    {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
+    {attachment.type.startsWith("video/") && (resolved ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading video…</span>)}
+    {attachment.type.startsWith("audio/") && (resolved ? <audio src={resolved.url} controls style={{ maxWidth: "100%" }} /> : <span>Loading audio…</span>)}
+    {resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>}
+  </div>;
+}
+async function compressImage(file: File, maxSide: number, square = false): Promise<Blob> {
+  if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (!bitmap) return file;
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const w = square ? maxSide : Math.max(1, Math.round(bitmap.width * scale));
+  const h = square ? maxSide : Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext("2d"); if (!ctx) return file;
+  if (square) { const side = Math.min(bitmap.width, bitmap.height); ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, w, h); }
+  else ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close();
+  return await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b || file), "image/jpeg", 0.85));
+}
+const STORAGE_UNAVAILABLE_MSG = "📎 Free upload 5 MB വരെ work ചെയ്യും / Free uploads work up to 5 MB. അതിലും വലിയ file-ന് Firebase Storage (Blaze) വേണം / Larger files need Firebase Storage (Blaze).";
 function friendlyStorageError(e: unknown): string {
   const code = (e as { code?: string })?.code || "";
   if (code.includes("quota")) return "📎 Storage full ആണ് / Storage quota is full. Text messages still work — owner, please check Firebase Storage usage.";
   if (code.includes("canceled")) return "Upload cancelled / Upload നിർത്തി.";
   if (code.includes("unauthenticated")) return "Login വീണ്ടും ചെയ്യൂ / Please log in again, then try the upload.";
-  // storage/unknown, unauthorized, retry-limit etc. on Spark = Storage not provisioned (Blaze)
+  if (code.includes("permission-denied")) return "📎 Upload permission ഇല്ല / Upload permission denied — latest firestore.rules Firebase Console-ൽ publish ചെയ്ത് reload ചെയ്യൂ.";
   return STORAGE_UNAVAILABLE_MSG;
 }
 type ReplyRef = { id: string; text: string; senderName: string };
-type Msg = { id: string; text: string; senderId: string; senderName?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; poll?: { question: string; options: string[]; votes?: Record<string, number> }; createdAt?: Timestamp | null };
+type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; poll?: { question: string; options: string[]; votes?: Record<string, number> }; createdAt?: Timestamp | null };
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean } };
 type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string };
@@ -293,7 +358,7 @@ export default function Home() {
       setNotifState("Push notifications enabled on this device.");
     } catch (e) { setNotifState(e instanceof Error ? e.message : "Could not enable notifications"); }
   }
-  async function uploadToStorage(file: File | Blob, fileName: string, contentType: string): Promise<Attachment> {
+  async function uploadViaStorage(file: File | Blob, fileName: string, contentType: string): Promise<Attachment> {
     if (!storage || !user) throw new Error("Storage not configured");
     const safe = fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
     const path = `uploads/${user.uid}/${Date.now()}-${safe}`;
@@ -305,17 +370,49 @@ export default function Home() {
       return { name: fileName.slice(0, 200), url, type: contentType, size: file.size, path };
     } finally { setUploadPct(null); }
   }
+  // Free upload without Blaze/secrets: files up to 5 MB are split into
+  // base64 chunks in Firestore (Spark plan). Rules restrict reads to the
+  // room members / story audience / signed-in users for profile+feed.
+  // Larger files still try Firebase Storage (needs Blaze) up to 25 MB.
+  async function uploadToStorage(file: File | Blob, fileName: string, contentType: string, context: UploadContext = { kind: "feed" }): Promise<Attachment> {
+    if (!db || !user) throw new Error("Login required");
+    if (file.size > FREE_UPLOAD_MAX) return uploadViaStorage(file, fileName, contentType);
+    const buffer = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < buffer.length; i += 32768) binary += String.fromCharCode(...buffer.subarray(i, i + 32768));
+    const base64 = btoa(binary);
+    const chunks: string[] = [];
+    for (let i = 0; i < base64.length; i += UPLOAD_CHUNK_CHARS) chunks.push(base64.slice(i, i + UPLOAD_CHUNK_CHARS));
+    const meta: DocumentData = { uid: user.uid, name: fileName.slice(0, 200), type: contentType, size: file.size, chunkCount: chunks.length, context: context.kind, createdAt: serverTimestamp() };
+    if (context.kind === "room") meta.roomId = context.roomId;
+    if (context.kind === "story") { meta.closeOnly = context.closeOnly; meta.audience = context.audience; }
+    setUploadPct(0);
+    let uploadId = "";
+    try {
+      const metaRef = await addDoc(collection(db, "uploads"), meta);
+      uploadId = metaRef.id;
+      for (let i = 0; i < chunks.length; i++) {
+        await setDoc(doc(db, "uploads", uploadId, "chunks", String(i).padStart(2, "0")), { index: i, data: chunks[i] });
+        setUploadPct(Math.round(((i + 1) / chunks.length) * 100));
+      }
+      return { name: fileName.slice(0, 200), url: `firestore-upload:${uploadId}`, type: contentType, size: file.size, path: `uploads/${user.uid}/firestore/${uploadId}` };
+    } catch (e) {
+      if (uploadId) { for (let i = 0; i < chunks.length; i++) deleteDoc(doc(db, "uploads", uploadId, "chunks", String(i).padStart(2, "0"))).catch(() => {}); deleteDoc(doc(db, "uploads", uploadId)).catch(() => {}); }
+      throw e;
+    } finally { setUploadPct(null); }
+  }
   async function uploadFile(file: File) {
     if (!db || !user) return;
     const okType = /^(image\/|video\/|audio\/|application\/pdf$|text\/plain$|application\/zip$|application\/x-zip-compressed$)/.test(file.type);
-    if (!okType) { setError("Only image, video, audio, PDF, text or ZIP files are allowed."); return; }
-    if (file.size > 25 * 1024 * 1024) { setError("File is too large. Maximum size is 25 MB."); return; }
+    if (!okType || file.type === "image/svg+xml") { setError("Only image (not SVG), video, audio, PDF, text or ZIP files are allowed."); return; }
+    if (file.size > 25 * 1024 * 1024) { setError("File is too large. Free upload is 5 MB; maximum with Storage is 25 MB."); return; }
     setError("");
     try {
-      const attachment = await uploadToStorage(file, file.name, file.type);
+      const prepared = file.type.startsWith("image/") && file.size > FREE_UPLOAD_MAX ? await compressImage(file, 1920) : file;
+      const attachment = await uploadToStorage(prepared, prepared.type === "image/jpeg" && file.type !== "image/jpeg" ? file.name.replace(/\.[^.]+$/, "") + ".jpg" : file.name, prepared.type || file.type, { kind: "room", roomId: room.id });
       await sendToRoom(room.id, { text: text.trim().slice(0, 2000), attachment, ...(replyTo ? { replyTo: { id: replyTo.id, text: replyTo.text.slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
       setText(""); setReplyTo(null); setNotice("File shared.");
-    } catch (e) { setStorageDown(true); setError(friendlyStorageError(e)); }
+    } catch (e) { if (file.size > FREE_UPLOAD_MAX) setStorageDown(true); setError(friendlyStorageError(e)); }
     finally { if (fileRef.current) fileRef.current.value = ""; }
   }
   // Voice notes (MediaRecorder -> Storage; honest error if Storage not enabled)
@@ -329,8 +426,8 @@ export default function Home() {
         stream.getTracks().forEach(t => t.stop()); setRecording(false);
         const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
         if (blob.size < 1000) { setError("Voice note too short."); return; }
-        try { const attachment = await uploadToStorage(blob, "voice-note.webm", blob.type.split(";")[0]); await sendToRoom(room.id, { text: "", attachment }); setNotice("Voice note sent."); }
-        catch (e) { setStorageDown(true); setError(friendlyStorageError(e)); }
+        try { const attachment = await uploadToStorage(blob, "voice-note.webm", blob.type.split(";")[0], { kind: "room", roomId: room.id }); await sendToRoom(room.id, { text: "", attachment }); setNotice("Voice note sent."); }
+        catch (e) { if (blob.size > FREE_UPLOAD_MAX) setStorageDown(true); setError(friendlyStorageError(e)); }
       };
       recorderRef.current = rec; rec.start(); setRecording(true);
     } catch { setError("Microphone permission denied or not available."); }
@@ -435,7 +532,7 @@ export default function Home() {
   async function saveSettings() {
     if (!db || !user || !auth?.currentUser) return; setError("");
     try {
-      await updateProfile(auth.currentUser, { displayName: formName.trim() || null, photoURL: formPhoto.trim() || null });
+      await updateProfile(auth.currentUser, { displayName: formName.trim() || null, ...(/^https?:\/\//.test(formPhoto.trim()) || !formPhoto.trim() ? { photoURL: formPhoto.trim() || null } : {}) });
       await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { ...(user.email ? { email: user.email } : {}), uiLanguage: uiLang, bgKind, bgColor1, bgColor2, bgImageUrl: bgImageUrl.trim().slice(0, 500), updatedAt: serverTimestamp() }, { merge: true });
       setNotice("Settings saved.");
@@ -444,8 +541,8 @@ export default function Home() {
   async function uploadPhoto(file: File) {
     if (!db || !user) return;
     if (!file.type.startsWith("image/")) { setError("Profile photo must be an image."); return; }
-    try { const a = await uploadToStorage(file, "profile-photo", file.type); setFormPhoto(a.url); await updateDoc(doc(db, "users", user.uid), { photoURL: a.url, updatedAt: serverTimestamp() }); setNotice("Profile photo updated."); }
-    catch (e) { setStorageDown(true); setError(friendlyStorageError(e) + " Photo URL paste ചെയ്തും profile photo set ചെയ്യാം."); }
+    try { const prepared = await compressImage(file, 512, true); const a = await uploadToStorage(prepared, "profile-photo.jpg", prepared.type || "image/jpeg", { kind: "profile" }); setFormPhoto(a.url); await updateDoc(doc(db, "users", user.uid), { photoURL: a.url, updatedAt: serverTimestamp() }); setNotice("Profile photo updated — free upload, no Blaze needed."); }
+    catch (e) { setError(friendlyStorageError(e) + " Photo URL paste ചെയ്തും profile photo set ചെയ്യാം."); }
     finally { if (photoRef.current) photoRef.current.value = ""; }
   }
   async function adminBan(uid: string, ban: boolean) {
@@ -500,7 +597,14 @@ export default function Home() {
   }
   async function doForward(target: RoomInfo) {
     if (!forwardMsg) return;
-    try { await sendToRoom(target.id, { text: forwardMsg.text, forwarded: true, ...(forwardMsg.attachment ? { attachment: forwardMsg.attachment } : {}) }); setForwardMsg(null); setNotice(`Forwarded to ${roomTitle(target)}.`); }
+    try {
+      let attachment = forwardMsg.attachment;
+      if (attachment && firestoreUploadId(attachment.url)) {
+        const resolved = await resolveUpload(attachment.url);
+        const blob = await (await fetch(resolved.url)).blob();
+        attachment = await uploadToStorage(blob, attachment.name, attachment.type, { kind: "room", roomId: target.id });
+      }
+      await sendToRoom(target.id, { text: forwardMsg.text, forwarded: true, ...(attachment ? { attachment } : {}) }); setForwardMsg(null); setNotice(`Forwarded to ${roomTitle(target)}.`); }
     catch (e) { fail(e, "Forward failed"); }
   }
   async function postStatus() {
@@ -568,10 +672,10 @@ export default function Home() {
     if (!postText.trim() && !imageFile) { setError("Write something or add a photo."); return; }
     try {
       let imageUrl = "";
-      if (imageFile) { const a = await uploadToStorage(imageFile, imageFile.name, imageFile.type); imageUrl = a.url; }
+      if (imageFile) { const prepared = imageFile.type.startsWith("image/") ? await compressImage(imageFile, 1440) : imageFile; const a = await uploadToStorage(prepared, imageFile.name, prepared.type || imageFile.type, { kind: "feed" }); imageUrl = a.url; }
       await addDoc(collection(db, "posts"), { uid: user.uid, name: myName(), username: myProfile?.username || "", text: postText.trim().slice(0, 1000), ...(imageUrl ? { imageUrl } : {}), likes: [], createdAt: serverTimestamp() });
       setPostText(""); setNotice("Posted to feed.");
-    } catch (e) { if (imageFile) setStorageDown(true); setError(imageFile ? friendlyStorageError(e) + " Text post work ചെയ്യും." : "Post failed — try again."); }
+    } catch (e) { setError(imageFile ? friendlyStorageError(e) + " Text post work ചെയ്യും." : "Post failed — try again."); }
     finally { if (postPhotoRef.current) postPhotoRef.current.value = ""; }
   }
   async function likePost(post: Post) {
@@ -591,10 +695,13 @@ export default function Home() {
   }
   async function storyPhoto(file: File) {
     if (!db || !user) return;
-    try { const a = await uploadToStorage(file, file.name, file.type);
-      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "📷 Story", mediaUrl: a.url, closeOnly, audience: closeOnly ? (myProfile?.closeFriends || []) : [], createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
-      setStatusText(""); setNotice("Story posted for 24 hours."); }
-    catch (e) { setStorageDown(true); setError(friendlyStorageError(e) + " Text status work ചെയ്യും."); }
+    if (!/^(image\/|video\/)/.test(file.type) || file.type === "image/svg+xml") { setError("Story must be an image or video."); return; }
+    try { const prepared = file.type.startsWith("image/") ? await compressImage(file, 1440) : file;
+      const audience = closeOnly ? (myProfile?.closeFriends || []) : [];
+      const a = await uploadToStorage(prepared, file.name, prepared.type || file.type, { kind: "story", closeOnly, audience });
+      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "📷 Story", mediaUrl: a.url, closeOnly, audience, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
+      setStatusText(""); setNotice("Story posted for 24 hours — free upload, no Blaze needed."); }
+    catch (e) { setError(friendlyStorageError(e) + " Text status work ചെയ്യും."); }
     finally { if (storyPhotoRef.current) storyPhotoRef.current.value = ""; }
   }
   async function saveHighlight(s: StatusPost) {
@@ -725,6 +832,8 @@ export default function Home() {
   const onlineCount = profiles.filter(x => x.online).length + 1;
   const storyPeople = [...new Map(statuses.filter(x => x.uid !== user.uid && !blocked.has(x.uid)).map(x => [x.uid, x])).values()];
   const visibleStories = statuses.filter(x => !blocked.has(x.uid)).length;
+  const roomProfile = (r: RoomInfo) => r.type === "dm" ? profiles.find(p => p.uid === r.members.find(m => m !== user.uid)) : r.type === "saved" ? myProfile || undefined : undefined;
+  const roomPhoto = (r: RoomInfo) => roomProfile(r)?.photoURL || (r.type === "saved" ? user.photoURL || undefined : undefined);
   const railBtn = (p: typeof panel, label: string, icon: React.ReactNode) => (
     <button className={`rail-btn ${panel === p ? "selected" : ""}`} aria-label={label} title={label} onClick={() => setPanel(p)} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}>{icon}<span>{label}</span></button>
   );
@@ -742,21 +851,21 @@ export default function Home() {
       {isAdmin && railBtn("admin", t.admin, <ShieldCheck />)}
       <div className="rail-spacer" />
       <button className="rail-btn" aria-label="Logout" title="Logout" onClick={logout} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}><LogOut /><span>{t.logout}</span></button>
-      <div className="mini-avatar" title={myName()}>{myName().slice(0, 2).toUpperCase()}</div></aside>
+      <span title={myName()}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="mini-avatar" /></span></aside>
 
     {panel === "home" && <section className="conversation-panel home-panel">
       <header className="conversation-header home-header"><div className="brand-lockup"><span className="flame-badge"><Flame size={20} /></span><div className="contact-heading"><strong>ROCK CHAT</strong><span>{onlineCount} {t.onlineNow}</span></div></div>
         <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button></header>
       <div className="home-scroll">
         <div className="story-rail" aria-label="Stories">
-          <button className="story-item" onClick={() => setPanel("status")}><span className="story-ring add">{(myProfile?.photoURL || user.photoURL) ? <img src={myProfile?.photoURL || user.photoURL || ""} alt="" /> : myName().slice(0,2).toUpperCase()}<i>+</i></span><span>{t.yourStory}</span></button>
-          {storyPeople.map(x => <button key={x.id} className="story-item" onClick={() => setPanel("status")}><span className="story-ring">{x.name.slice(0,2).toUpperCase()}</span><span>{x.name.split(" ")[0]}</span></button>)}
+          <button className="story-item" onClick={() => setPanel("status")}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-ring add" badge={<i>+</i>} /><span>{t.yourStory}</span></button>
+          {storyPeople.map(x => <button key={x.id} className="story-item" onClick={() => setPanel("status")}><Avatar name={x.name} photo={profiles.find(p => p.uid === x.uid)?.photoURL} className="story-ring" /><span>{x.name.split(" ")[0]}</span></button>)}
           {visibleStories === 0 && <p className="home-note">{t.noStories}</p>}
         </div>
         <h2 className="home-title">{t.personal}</h2>
         {personalRooms.length === 0 && <div className="glass-card home-note">{t.noPersonal}</div>}
         {personalRooms.slice(0,8).map(r => <button key={r.id} className="conversation glass-row" onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setPanel("chats"); }}>
-          <span className="avatar ember">{roomTitle(r).slice(0,2).toUpperCase()}</span>
+          <Avatar name={roomTitle(r)} photo={roomPhoto(r)} className="avatar ember" online={roomProfile(r)?.online} />
           <span className="conversation-copy"><strong>{roomTitle(r)}</strong><span>{r.lastMessage || lastSeenText(profiles.find(x => x.uid === r.members.find(m => m !== user.uid)))}</span></span>
           {r.lastAt && <time className="home-time">{fmtTime(r.lastAt)}</time>}</button>)}
         <h2 className="home-title">{t.explore}</h2>
@@ -781,13 +890,13 @@ export default function Home() {
           <input value={postText} maxLength={1000} onChange={e => setPostText(e.target.value)} placeholder="Write a post…" aria-label="Write a post" style={{ flex: 1, minWidth: 200 }} />
           <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={() => createPost()}>Post</button>
           <input ref={postPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Post photo or reel" onChange={e => { const f = e.target.files?.[0]; if (f) createPost(f); }} />
-          <button onClick={() => postPhotoRef.current?.click()}>📷 Photo / Reel (Storage)</button>
+          <button onClick={() => postPhotoRef.current?.click()}>📷 Photo / Reel (free, 5 MB)</button>
         </div>
         {posts.length === 0 && <div className="empty-search">No posts yet.</div>}
         {posts.filter(post => !blocked.has(post.uid)).map(post => <article key={post.id} className="bubble" style={{ maxWidth: 560 }}>
-          <button onClick={() => openDmByUid(post.uid, post.name)} title="Open DM" style={{ fontWeight: 700, padding: 0 }}>{post.name}{(post as Post & { username?: string }).username && <span style={{ color: "var(--muted)", fontWeight: 400 }}> @{(post as Post & { username?: string }).username}</span>}</button>
+          <button onClick={() => openDmByUid(post.uid, post.name)} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center" }}><Avatar name={post.name} photo={profiles.find(p => p.uid === post.uid)?.photoURL || (post.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{post.name}{(post as Post & { username?: string }).username && <span style={{ color: "var(--muted)", fontWeight: 400 }}> @{(post as Post & { username?: string }).username}</span>}</button>
           <div style={{ margin: "8px 0" }}>{post.text}</div>
-          {post.imageUrl && (post.imageUrl.includes(".mp4") || post.imageUrl.includes("video") ? <video src={post.imageUrl} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={post.imageUrl} alt="Post" style={{ maxWidth: "100%", borderRadius: 12 }} />)}
+          {post.imageUrl && <ResolvedMedia url={post.imageUrl} alt="Post" />}
           <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center" }}>
             <button aria-label="Like post" onClick={() => likePost(post)}>{(post.likes || []).includes(user.uid) ? "❤️" : "🤍"} {(post.likes || []).length}</button>
             <button onClick={() => loadComments(post.id)}>💬 Comments</button>
@@ -810,15 +919,15 @@ export default function Home() {
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12 }}><input type="checkbox" checked={closeOnly} onChange={e => setCloseOnly(e.target.checked)} /> Close friends only</label>
           <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
-          <button onClick={() => storyPhotoRef.current?.click()}>📷 Story photo/video (Storage)</button>
+          <button onClick={() => storyPhotoRef.current?.click()}>📷 Story photo/video (free, 5 MB)</button>
         </div>
         {highlights.length > 0 && <div><strong>Highlights</strong><div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
           {highlights.map(h => <span key={h.id} className="bubble" style={{ padding: "8px 12px" }}>⭐ {h.text.slice(0, 60)}</span>)}
         </div></div>}
         {statuses.length === 0 && <div className="empty-search">No status yet. Post the first one.</div>}
         {statuses.filter(s => !blocked.has(s.uid) && (!s.closeOnly || s.uid === user.uid || (s.audience || []).includes(user.uid))).map(s => <div key={s.id} className="bubble" style={{ maxWidth: 480 }}>
-          <button onClick={() => openDmByUid(s.uid, s.name)} title="Open DM" style={{ fontWeight: 700, padding: 0 }}>{s.name}</button>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 11 }}> · Close friends</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
-          {s.mediaUrl && (/\.(mp4|webm|mov)(\?|%|$)/i.test(s.mediaUrl) ? <video src={s.mediaUrl} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={s.mediaUrl} alt="Story" style={{ maxWidth: "100%", borderRadius: 12 }} />)}
+          <button onClick={() => openDmByUid(s.uid, s.name)} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center" }}><Avatar name={s.name} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{s.name}</button>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 11 }}> · Close friends</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
+          {s.mediaUrl && <ResolvedMedia url={s.mediaUrl} alt="Story" />}
           <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={() => saveHighlight(s)}>⭐ Highlight</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={() => deleteDoc(doc(db!, "statuses", s.id)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}</span>
         </div>)}
       </div></section>}
@@ -850,7 +959,7 @@ export default function Home() {
         <h3 style={{ margin: "10px 0 0" }}>People</h3>
         {visibleProfiles.length === 0 && <div className="empty-search">No other users yet. Ask a friend to sign in once, then they will appear here.</div>}
         {visibleProfiles.map(p => <div key={p.uid} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <button className="conversation" style={{ flex: 1 }} onClick={() => startDm(p)}><span className="avatar lavender">{(p.displayName || "U").slice(0, 2).toUpperCase()}{p.online && <i />}</span><span className="conversation-copy"><strong>{p.displayName || "ROCK CHAT user"}</strong><span>{p.username ? `@${p.username} · ` : ""}{lastSeenText(p)}{p.bio ? ` · ${p.bio}` : ""}</span></span></button>
+          <button className="conversation" style={{ flex: 1 }} onClick={() => startDm(p)}><Avatar name={p.displayName || "U"} photo={p.photoURL} className="avatar lavender" online={p.online} /><span className="conversation-copy"><strong>{p.displayName || "ROCK CHAT user"}</strong><span>{p.username ? `@${p.username} · ` : ""}{lastSeenText(p)}{p.bio ? ` · ${p.bio}` : ""}</span></span></button>
           <button onClick={() => toggleFollow(p.uid)}>{(myProfile?.following || []).includes(p.uid) ? "Following" : "Follow"}</button>
           <button onClick={() => toggleCloseFriend(p.uid)} title="Close friends">{(myProfile?.closeFriends || []).includes(p.uid) ? "★ Close" : "☆ Close"}</button>
           <button onClick={() => reportUser(p.uid)} title="Report user">Report</button>
@@ -862,7 +971,7 @@ export default function Home() {
       <header className="conversation-header"><div className="contact-heading"><strong>{t.settingsPrivacy}</strong><span>{t.privateAccount}</span></div></header>
       <div className="profile-page">
         <div className="profile-hero">
-          <span className="story-ring profile-ring">{(formPhoto || user.photoURL) ? <img src={formPhoto || user.photoURL || ""} alt="Profile" /> : myName().slice(0,2).toUpperCase()}</span>
+          <Avatar name={myName()} photo={formPhoto || user.photoURL || undefined} className="story-ring profile-ring" />
           <strong className="profile-name">🔥 {myName()}</strong><span className="profile-handle">{myProfile?.username ? `@${myProfile.username}` : "Google / Email account"}</span>{myProfile?.bio && <span className="profile-bio">{myProfile.bio}</span>}
           <div className="profile-progress" role="progressbar" aria-valuenow={profilePct} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completeness"><i style={{ width: `${profilePct}%` }} /></div>
           <span>{t.profile} {profilePct}% {t.complete}</span>
@@ -872,7 +981,7 @@ export default function Home() {
         <label>{t.username}<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button className="profile-btn" onClick={saveUsername}>{t.setUsername}</button></span></label>
         <label>{t.photoUrl}<input aria-label="Photo URL" value={formPhoto} onChange={e => setFormPhoto(e.target.value)} placeholder="https://…" /></label>
         <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload profile photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); }} />
-        <button className="profile-btn profile-btn-wide" onClick={() => photoRef.current?.click()}>📷 Upload profile photo (needs Storage/Blaze)</button>
+        <button className="profile-btn profile-btn-wide" onClick={() => photoRef.current?.click()}>📷 Upload profile photo (free, no Blaze)</button>
         <label>{t.bio}<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
         <p className="profile-note">{t.emailPrivate}</p></section>
         <section className="profile-section"><h3>{t.appearance}</h3>
@@ -997,7 +1106,7 @@ export default function Home() {
           {chatList.length === 0 && <div className="empty-search">{showArchived ? "No archived chats." : "No chats match."}</div>}
           {chatList.map(r => <div key={r.id} className="chat-row">
             <button className={`conversation ${room.id === r.id ? "active" : ""}`} onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setMobileList(false); }}>
-              <span className="avatar blue">{roomTitle(r).slice(0, 2).toUpperCase()}</span>
+              <Avatar name={roomTitle(r)} photo={roomPhoto(r)} className="avatar blue" online={roomProfile(r)?.online} />
               <span className="conversation-copy">
                 <span className="chat-row-top"><strong>{prefs[r.id]?.pinned ? "📌 " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " 🔕" : ""}</strong>
                 {r.lastAt && <time>{fmtTime(r.lastAt)}</time>}</span>
@@ -1021,7 +1130,7 @@ export default function Home() {
       </div>
 
       <div className="conversation-panel" style={{ flex: 1, minWidth: 0 }}>
-        <header className="conversation-header"><button className="back-btn" aria-label="All chats" title="All chats" onClick={() => setMobileList(true)}>☰</button><span className="avatar small blue">{room.title.slice(0, 2).toUpperCase()}<i /></span>
+        <header className="conversation-header"><button className="back-btn" aria-label="All chats" title="All chats" onClick={() => setMobileList(true)}>☰</button><Avatar name={room.title} photo={roomPhoto(room)} className="avatar small blue" online={room.type === "dm" ? otherProfile?.online : room.type === "lobby"} />
           <div className="contact-heading"><strong>{room.title}</strong><span>{headerSub}</span></div>
           <span className="header-tools">
             {showMsgSearch && <input autoFocus value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search" aria-label="Search messages" className="header-search" />}
@@ -1046,17 +1155,12 @@ export default function Home() {
             const readOthers = (m.readBy || []).filter(x => x !== user.uid).length;
             const reactionList = Object.values(m.reactions || {});
             return <div key={m.id} className={`message-row ${mine ? "mine" : ""}`}>
-              <div className="bubble-wrap">{!mine && <button className="message-meta" onClick={() => openDmByUid(m.senderId, m.senderName)} title="Open DM" style={{ padding: 0, textAlign: "left" }}>{m.senderName || "User"}</button>}
+              <div className="bubble-wrap">{!mine && <button className="message-meta" onClick={() => openDmByUid(m.senderId, m.senderName)} title="Open DM" style={{ padding: 0, textAlign: "left", display: "inline-flex", gap: 6, alignItems: "center" }}><Avatar name={m.senderName || "User"} photo={profiles.find(p => p.uid === m.senderId)?.photoURL || m.senderPhoto} className="avatar tiny blue" />{m.senderName || "User"}</button>}
                 <div className="bubble">
                   {m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}>🔕 Silent</div>}
                   {m.replyTo && <div style={{ borderLeft: "3px solid var(--accent)", padding: "4px 8px", marginBottom: 6, opacity: .85, fontSize: 11 }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>}
                   {m.deletedEveryone ? <em style={{ opacity: .7 }}>🚫 This message was deleted</em> : m.text}
-                  {m.attachment && !m.deletedEveryone && <div style={{ marginTop: m.text ? 8 : 0, display: "grid", gap: 6 }}>
-                    {m.attachment.type.startsWith("image/") && <img src={m.attachment.url} alt={m.attachment.name} style={{ maxWidth: "100%", borderRadius: 12 }} />}
-                    {m.attachment.type.startsWith("video/") && <video src={m.attachment.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} />}
-                    {m.attachment.type.startsWith("audio/") && <audio src={m.attachment.url} controls style={{ maxWidth: "100%" }} />}
-                    <a href={m.attachment.url} target="_blank" rel="noreferrer" download={m.attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {m.attachment.name} ({(m.attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a>
-                  </div>}
+{m.attachment && !m.deletedEveryone && <div style={{ marginTop: m.text ? 8 : 0 }}><AttachmentView attachment={m.attachment} /></div>}
                   {m.poll && <div style={{ display: "grid", gap: 6, marginTop: 8, minWidth: 200 }}>
                     {m.poll.options.map((opt, i) => { const votes = Object.values(m.poll?.votes || {}); const n = votes.filter(v => v === i).length; const pct = votes.length ? Math.round((n / votes.length) * 100) : 0;
                       return <button key={i} onClick={() => vote(m, i)} style={{ textAlign: "left", border: "1px solid var(--line)", borderRadius: 10, padding: "7px 10px", background: `linear-gradient(90deg, rgba(139,167,255,.35) ${pct}%, transparent ${pct}%)` }}>
@@ -1095,7 +1199,7 @@ export default function Home() {
             <textarea value={pollOpts} onChange={e => setPollOpts(e.target.value)} aria-label="Poll options, one per line" rows={3} style={{ background: "#151c28", color: "var(--text)", border: "1px solid var(--line)", borderRadius: 10, padding: 8 }} />
             <button className="send-btn" style={{ width: "auto", height: 40, fontWeight: 800 }} onClick={sendPoll}>Send poll</button>
           </div>}
-          {storageDown && <div role="status" className="storage-note">📎 Uploads off / Upload ഇപ്പോൾ ഇല്ല — Storage (Blaze) enable ചെയ്തിട്ടില്ല. Text work ചെയ്യും. <button onClick={() => setStorageDown(false)}>Retry upload</button></div>}
+          {storageDown && <div role="status" className="storage-note">📎 Free upload 5 MB വരെ work ചെയ്യും. വലിയ file-ന് Storage (Blaze) വേണം. <button onClick={() => setStorageDown(false)}>OK</button></div>}
           <div style={{ display: "flex", gap: 10, padding: "4px 14px", fontSize: 12, alignItems: "center", flexWrap: "wrap" }}>
             <button onClick={() => setShowPoll(!showPoll)}>📊 Poll</button>
             <label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={silent} onChange={e => setSilent(e.target.checked)} /> 🔕 Silent send</label>
@@ -1106,7 +1210,7 @@ export default function Home() {
             ? <div style={{ padding: "12px 16px", color: "var(--muted)" }}>📢 Channel — only the admin can post.{!room.members.includes(user.uid) && <button onClick={() => joinRoom(room)} style={{ marginLeft: 8 }}>Join channel</button>}</div>
             : <div className="composer">
             <input ref={fileRef} type="file" accept="image/*,video/*,audio/*,application/pdf,text/plain,application/zip" style={{ display: "none" }} aria-label="Attach image, video or file" onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
-            <button aria-label="Attach image, video or file (max 25 MB)" title={storageDown ? "Upload unavailable — Storage/Blaze not enabled yet" : "Attach (max 25 MB)"} onClick={() => storageDown ? setError(STORAGE_UNAVAILABLE_MSG) : fileRef.current?.click()} disabled={uploadPct !== null} aria-disabled={storageDown} style={storageDown ? { opacity: .45 } : undefined}><Paperclip size={18} /></button>
+            <button aria-label="Attach image, video or file (free up to 5 MB)" title="Attach — free up to 5 MB, larger needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
             <input value={text} maxLength={2000} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter") send(); }} placeholder={editing ? "Edit message..." : "Write a message..."} aria-label="Write a message" />
             {text.trim() || editing
               ? <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button>
