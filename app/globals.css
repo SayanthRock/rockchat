@@ -208,3 +208,17 @@ html[data-theme="light"] .profile-btn-primary{color:#fff;background:linear-gradi
 html[data-custom-bg="1"] body,html[data-custom-bg="1"] .app-shell,html[data-custom-bg="1"] .conversation-panel{background:var(--app-bg)!important;background-size:cover!important;background-position:center!important}
 html[data-custom-bg="1"] .rail,html[data-custom-bg="1"] .chat-list,html[data-custom-bg="1"] .mobile-nav{background:rgba(10,12,20,.55)!important;backdrop-filter:blur(14px)}
 html[data-theme="light"][data-custom-bg="1"] .rail,html[data-theme="light"][data-custom-bg="1"] .chat-list,html[data-theme="light"][data-custom-bg="1"] .mobile-nav{background:rgba(255,255,255,.55)!important}
+
+/* Profile hero clipped (screenshot 2026-12-21): .profile-page is a grid
+   inside the fixed-height flex conversation panel, so its rows shrank to
+   fit the viewport and .profile-hero (overflow:hidden) cut the avatar,
+   name, handle, progress and stats - only the top arc showed. Same root
+   cause/fix as .home-scroll: flex column, children never shrink, the page
+   itself scrolls. All profile options preserved. */
+.profile-page{display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
+.profile-page>*{flex:none;min-width:0}
+.profile-hero{flex:none;min-height:min-content}
+.profile-hero>*{flex:none;min-width:0}
+.profile-ring{flex:none}
+.profile-name,.profile-handle,.profile-bio{max-width:100%}
+@media(max-width:700px){.profile-hero{padding:26px 16px 20px}.profile-ring{width:96px;height:96px}}
