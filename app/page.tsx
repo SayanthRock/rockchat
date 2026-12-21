@@ -250,7 +250,7 @@ export default function Home() {
   const [adminSearch, setAdminSearch] = useState("");
   const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }[]>([]);
   const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
-  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState("");
+  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [msgLimit, setMsgLimit] = useState(300); const [seenRooms, setSeenRooms] = useState<Record<string, number>>({}); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState("");
   const [recording, setRecording] = useState(false); const recorderRef = useRef<MediaRecorder | null>(null); const chunksRef = useRef<Blob[]>([]);
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
@@ -392,9 +392,14 @@ export default function Home() {
   }, [user]);
   useEffect(() => {
     if (!db || !user) { setRawMsgs([]); setMsgs([]); return; }
-    const q = query(collection(db, "rooms", room.id, "messages"), orderBy("createdAt", "desc"), limit(300));
+    const q = query(collection(db, "rooms", room.id, "messages"), orderBy("createdAt", "desc"), limit(msgLimit));
     return onSnapshot(q, s => setRawMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg)).reverse()), e => fail(e, "Could not load messages"));
-  }, [user, room.id]);
+  }, [user, room.id, msgLimit]);
+  // Long-term use: reset history window + restore this room draft + mark seen.
+  useEffect(() => { setMsgLimit(300); try { setText(localStorage.getItem(`rockchat-draft-${room.id}`) || ""); } catch {} }, [room.id]);
+  useEffect(() => { try { const raw = localStorage.getItem("rockchat-seen-rooms"); if (raw) setSeenRooms(JSON.parse(raw)); } catch {} }, []);
+  useEffect(() => { if (!myRooms.length) return; try { if (!localStorage.getItem("rockchat-seen-rooms")) { const base: Record<string, number> = {}; myRooms.forEach(r => { base[r.id] = Date.now(); }); localStorage.setItem("rockchat-seen-rooms", JSON.stringify(base)); setSeenRooms(base); } } catch {} }, [myRooms]);
+  useEffect(() => { const now = Date.now(); setSeenRooms(prev => { const next = { ...prev, [room.id]: now }; try { localStorage.setItem("rockchat-seen-rooms", JSON.stringify(next)); } catch {} return next; }); }, [room.id, msgs.length]);
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -420,7 +425,7 @@ export default function Home() {
   const sendingScheduledRef = useRef<Set<string>>(new Set());
   const lastTypingWrite = useRef(0);
   function onType(v: string) {
-    setText(v); if (!db || !user) return;
+    setText(v); try { if (v) localStorage.setItem(`rockchat-draft-${room.id}`, v); else localStorage.removeItem(`rockchat-draft-${room.id}`); } catch {} if (!db || !user) return;
     if (Date.now() - lastTypingWrite.current > 2500) { lastTypingWrite.current = Date.now();
       setDoc(doc(db, "rooms", room.id, "typing", user.uid), { name: myProfile?.displayName || user.displayName || "User", at: serverTimestamp() }).catch(() => {}); }
     if (typingTimer.current) clearTimeout(typingTimer.current);
@@ -432,7 +437,7 @@ export default function Home() {
     msgs.filter(m => m.senderId !== user.uid && !(m.readBy || []).includes(user.uid)).slice(0, 40)
       .forEach(m => updateDoc(doc(db!, "rooms", room.id, "messages", m.id), { readBy: arrayUnion(user.uid) }).catch(() => {}));
   }, [msgs, user, room.id, panel]);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, panel]);
+  const lastMsgIdRef = useRef(""); useEffect(() => { const lastId = msgs[msgs.length - 1]?.id || ""; if (lastId && lastId !== lastMsgIdRef.current) { lastMsgIdRef.current = lastId; endRef.current?.scrollIntoView({ behavior: "smooth" }); } }, [msgs, panel]);
   useEffect(() => {
     if (!app || !user || !vapidKey || typeof window === "undefined" || !("serviceWorker" in navigator)) return;
     let unsub = () => {};
@@ -612,12 +617,12 @@ export default function Home() {
           schedE2ee = await encryptDmText(user.uid, peerPub, schedText); schedText = "🔒";
         }
         await addDoc(collection(db, "users", user.uid, "scheduled"), { roomId: room.id, text: schedText, ...(schedE2ee ? { e2ee: schedE2ee } : {}), sendAt: Timestamp.fromMillis(when) });
-        setText(""); setScheduleAt(""); setNotice("Scheduled. It sends when ROCK CHAT is open at that time (no server sender yet).");
+        setText(""); try { localStorage.removeItem(`rockchat-draft-${room.id}`); } catch {} setScheduleAt(""); setNotice("Scheduled. It sends when ROCK CHAT is open at that time (no server sender yet).");
       }
       catch (e) { fail(e, "Schedule failed"); } finally { releaseAction("send"); }
       return;
     }
-    setText("");
+    setText(""); try { localStorage.removeItem(`rockchat-draft-${room.id}`); } catch {}
     try {
       await sendToRoom(room.id, { text: t.slice(0, 2000), ...(silent ? { silent: true } : {}), ...(replyTo ? { replyTo: { id: replyTo.id, text: (replyTo.text || "").slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
       setReplyTo(null); deleteDoc(doc(db, "rooms", room.id, "typing", user.uid)).catch(() => {});
@@ -1283,7 +1288,7 @@ export default function Home() {
               <span className="conversation-copy">
                 <span className="chat-row-top"><strong>{prefs[r.id]?.pinned ? "📌 " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " 🔕" : ""}</strong>
                 {r.lastAt && <time>{fmtTime(r.lastAt)}</time>}</span>
-                <span className="chat-row-preview">{r.lastMessage || (r.type === "group" ? `${r.members.length} members` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in")}</span>
+                <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? "🔵 " : ""}{(typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? `✏️ Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastMessage || (r.type === "group" ? `${r.members.length} members` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in"))}</span>
               </span>
             </button>
             <details className="chat-row-menu">
@@ -1322,12 +1327,17 @@ export default function Home() {
         </div>}
         <div className="message-area" style={resolvedTheme === "dark" && WALLPAPERS[myProfile?.wallpaper || "default"] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"] } : undefined}>
           <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "🔒 End-to-end encrypted text messages in this DM. Attachments, story quotes and old messages are not encrypted." : "Authenticated Firestore room. Not end-to-end encrypted."}</div>
+          {rawMsgs.length >= msgLimit && <button type="button" className="profile-btn" style={{ alignSelf: "center", margin: "8px auto" }} onClick={() => setMsgLimit(n => n + 300)}>⬆ Load older messages / പഴയ messages</button>}
           {visibleMsgs.length === 0 && <div className="empty-search">No messages yet. Send the first one.</div>}
-          {visibleMsgs.map(m => {
+          {visibleMsgs.map((m, mi) => {
             const mine = m.senderId === user.uid;
             const readOthers = (m.readBy || []).filter(x => x !== user.uid).length;
             const reactionList = Object.values(m.reactions || {});
-            return <div key={m.id} className={`message-row ${mine ? "mine" : ""}`}>
+            const dayKey = m.createdAt ? m.createdAt.toDate().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "";
+            const prevDayKey = mi > 0 && visibleMsgs[mi - 1].createdAt ? visibleMsgs[mi - 1].createdAt!.toDate().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "";
+            const todayKey = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
+            const yKey = new Date(Date.now() - 86400000).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
+            return <div key={m.id} style={{ display: "contents" }}>{dayKey && dayKey !== prevDayKey && <div style={{ alignSelf: "center", margin: "10px auto 4px", padding: "3px 12px", borderRadius: 999, background: "rgba(127,127,127,.22)", fontSize: 11, fontWeight: 700 }}>{dayKey === todayKey ? "Today" : dayKey === yKey ? "Yesterday" : dayKey}</div>}<div className={`message-row ${mine ? "mine" : ""}`}>
               <div className="bubble-wrap">{!mine && <button className="message-meta" onClick={() => openDmByUid(m.senderId, m.senderName)} title="Open DM" style={{ padding: 0, textAlign: "left", display: "inline-flex", gap: 6, alignItems: "center" }}><Avatar name={m.senderName || "User"} photo={profiles.find(p => p.uid === m.senderId)?.photoURL || m.senderPhoto} className="avatar tiny blue" />{m.senderName || "User"}</button>}
                 <div className="bubble">
                   {m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}>🔕 Silent</div>}
@@ -1354,7 +1364,7 @@ export default function Home() {
                     <button aria-label="Delete for me" title="Delete for me" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
                     {mine && <button aria-label="Delete for everyone" title="Delete for everyone" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
                   </>}
-                </div></div></div>;
+                </div></div></div></div>;
           })}
           <div ref={endRef} /></div>
         {forwardMsg && <div style={{ padding: "10px 16px", borderTop: "1px solid var(--line)", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
