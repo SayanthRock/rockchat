@@ -45,10 +45,10 @@ service cloud.firestore {
       match /private/{docId} {
         allow read, delete: if signedIn() && request.auth.uid == uid && docId == 'profile';
         allow create: if signedIn() && request.auth.uid == uid && docId == 'profile'
-          && request.resource.data.keys().hasOnly(['email','blocked','fcmTokens','following','closeFriends','wallpaper','notifPrefs','updatedAt']);
+          && request.resource.data.keys().hasOnly(['email','blocked','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
         allow update: if signedIn() && request.auth.uid == uid && docId == 'profile'
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['email','blocked','fcmTokens','following','closeFriends','wallpaper','notifPrefs','updatedAt']);
+               .hasOnly(['email','blocked','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
       }
       // Per-user chat options + starred messages: owner only.
       match /chatPrefs/{roomId} {
