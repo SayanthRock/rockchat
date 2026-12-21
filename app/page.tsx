@@ -19,7 +19,7 @@ function friendlyStorageError(e: unknown): string {
 }
 type ReplyRef = { id: string; text: string; senderName: string };
 type Msg = { id: string; text: string; senderId: string; senderName?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; poll?: { question: string; options: string[]; votes?: Record<string, number> }; createdAt?: Timestamp | null };
-type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean } };
+type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean } };
 type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string };
 type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
@@ -28,6 +28,19 @@ type Comment = { id: string; uid: string; name: string; text: string; createdAt?
 const WALLPAPERS: Record<string, string> = {
   default: "", midnight: "linear-gradient(160deg,#0b1026,#101a33)", forest: "linear-gradient(160deg,#071a12,#0d2b1d)",
   sunset: "linear-gradient(160deg,#2b1020,#3a1c12)", ocean: "linear-gradient(160deg,#06202e,#0a3049)", plain: "#0b0e14",
+};
+type UiLang = "en"|"ml"|"hi"|"ta"|"te"|"kn";
+const UI_LANGS: {code: UiLang; label: string}[] = [
+  {code:"en",label:"English"},{code:"ml",label:"മലയാളം"},{code:"hi",label:"हिन्दी"},
+  {code:"ta",label:"தமிழ்"},{code:"te",label:"తెలుగు"},{code:"kn",label:"ಕನ್ನಡ"},
+];
+const STR: Record<UiLang, Record<string,string>> = {
+ en:{home:"Home",chats:"Chats",chat:"Chat",contacts:"Contacts",status:"Status",feed:"Feed",settings:"Settings",profile:"Profile",logout:"Logout",admin:"Admin",personal:"Personal messages",explore:"Explore",lobby:"Lobby",onlineNow:"online now",yourStory:"Your story",noStories:"No stories yet — tap Your story to post one.",noPersonal:"No personal messages yet. Open Contacts and tap a person to start one.",settingsPrivacy:"Settings & Privacy",privateAccount:"🔒 Private account",editProfile:"✏️ Edit profile",displayName:"Display name",username:"Username (@handle)",setUsername:"Set username",photoUrl:"Photo URL",bio:"Bio",appearance:"🎨 Appearance",themeMode:"Theme mode",system:"System",dark:"Dark",light:"Light",themeColour:"Theme colour",appLogo:"App logo (Settings only)",chatWallpaper:"Chat wallpaper / theme",themeBackground:"Theme background (whole app)",bgDefault:"Default",bgColour:"Colour",bgGradient:"Gradient",bgImage:"Image URL",bgImageUrl:"Background image URL (https)",removeBg:"Remove background",language:"🌍 Language",appLanguage:"App language",saveSettings:"Save settings",notifications:"🔔 Notifications",blockedUsers:"🚫 Blocked users",noBlocked:"No one blocked.",unblock:"Unblock",complete:"complete",personalChats:"Personal chats",stories:"Stories",posts:"Posts",emailPrivate:"🔒 Your email is private — it is never shown in Contacts."},
+ ml:{home:"ഹോം",chats:"ചാറ്റുകൾ",chat:"ചാറ്റ്",contacts:"കോൺടാക്ടുകൾ",status:"സ്റ്റാറ്റസ്",feed:"ഫീഡ്",settings:"സെറ്റിംഗ്സ്",profile:"പ്രൊഫൈൽ",logout:"ലോഗൗട്ട്",admin:"അഡ്മിൻ",personal:"വ്യക്തിഗത സന്ദേശങ്ങൾ",explore:"കണ്ടെത്തൂ",lobby:"ലോബി",onlineNow:"ഇപ്പോൾ ഓൺലൈൻ",yourStory:"നിങ്ങളുടെ സ്റ്റോറി",noStories:"സ്റ്റോറികൾ ഇല്ല — പോസ്റ്റ് ചെയ്യാൻ Your story തൊടൂ.",noPersonal:"വ്യക്തിഗത സന്ദേശങ്ങൾ ഇല്ല. Contacts തുറന്ന് ഒരാളെ തൊടൂ.",settingsPrivacy:"സെറ്റിംഗ്സും സ്വകാര്യതയും",privateAccount:"🔒 സ്വകാര്യ അക്കൗണ്ട്",editProfile:"✏️ പ്രൊഫൈൽ എഡിറ്റ് ചെയ്യൂ",displayName:"പ്രദർശന പേര്",username:"യൂസർനെയിം (@handle)",setUsername:"യൂസർനെയിം സെറ്റ് ചെയ്യൂ",photoUrl:"ഫോട്ടോ URL",bio:"ബയോ",appearance:"🎨 രൂപം",themeMode:"തീം മോഡ്",system:"സിസ്റ്റം",dark:"ഡാർക്ക്",light:"ലൈറ്റ്",themeColour:"തീം നിറം",appLogo:"ആപ്പ് ലോഗോ (സെറ്റിംഗ്സിൽ മാത്രം)",chatWallpaper:"ചാറ്റ് വാൾപേപ്പർ / തീം",themeBackground:"തീം പശ്ചാത്തലം (മുഴുവൻ ആപ്പ്)",bgDefault:"ഡിഫോൾട്ട്",bgColour:"നിറം",bgGradient:"ഗ്രേഡിയന്റ്",bgImage:"ചിത്ര URL",bgImageUrl:"പശ്ചാത്തല ചിത്ര URL (https)",removeBg:"പശ്ചാത്തലം നീക്കൂ",language:"🌍 ഭാഷ",appLanguage:"ആപ്പ് ഭാഷ",saveSettings:"സെറ്റിംഗ്സ് സേവ് ചെയ്യൂ",notifications:"🔔 അറിയിപ്പുകൾ",blockedUsers:"🚫 ബ്ലോക്ക് ചെയ്തവർ",noBlocked:"ആരെയും ബ്ലോക്ക് ചെയ്തിട്ടില്ല.",unblock:"അൺബ്ലോക്ക്",complete:"പൂർത്തിയായി",personalChats:"വ്യക്തിഗത ചാറ്റുകൾ",stories:"സ്റ്റോറികൾ",posts:"പോസ്റ്റുകൾ",emailPrivate:"🔒 നിങ്ങളുടെ ഇമെയിൽ സ്വകാര്യമാണ് — Contacts-ൽ കാണിക്കില്ല."},
+ hi:{home:"होम",chats:"चैट",chat:"चैट",contacts:"संपर्क",status:"स्टेटस",feed:"फ़ीड",settings:"सेटिंग्स",profile:"प्रोफ़ाइल",logout:"लॉगआउट",admin:"एडमिन",personal:"निजी संदेश",explore:"खोजें",lobby:"लॉबी",onlineNow:"अभी ऑनलाइन",yourStory:"आपकी स्टोरी",noStories:"अभी कोई स्टोरी नहीं।",noPersonal:"अभी कोई निजी संदेश नहीं। Contacts खोलें।",settingsPrivacy:"सेटिंग्स और गोपनीयता",privateAccount:"🔒 निजी खाता",editProfile:"✏️ प्रोफ़ाइल संपादित करें",displayName:"प्रदर्शन नाम",username:"उपयोगकर्ता नाम (@handle)",setUsername:"उपयोगकर्ता नाम सेट करें",photoUrl:"फ़ोटो URL",bio:"बायो",appearance:"🎨 रूप",themeMode:"थीम मोड",system:"सिस्टम",dark:"डार्क",light:"लाइट",themeColour:"थीम रंग",appLogo:"ऐप लोगो (केवल सेटिंग्स)",chatWallpaper:"चैट वॉलपेपर / थीम",themeBackground:"थीम पृष्ठभूमि (पूरा ऐप)",bgDefault:"डिफ़ॉल्ट",bgColour:"रंग",bgGradient:"ग्रेडिएंट",bgImage:"छवि URL",bgImageUrl:"पृष्ठभूमि छवि URL (https)",removeBg:"पृष्ठभूमि हटाएँ",language:"🌍 भाषा",appLanguage:"ऐप भाषा",saveSettings:"सेटिंग्स सहेजें",notifications:"🔔 सूचनाएँ",blockedUsers:"🚫 ब्लॉक किए गए",noBlocked:"कोई ब्लॉक नहीं है।",unblock:"अनब्लॉक",complete:"पूर्ण",personalChats:"निजी चैट",stories:"स्टोरी",posts:"पोस्ट",emailPrivate:"🔒 आपका ईमेल निजी है।"},
+ ta:{home:"முகப்பு",chats:"அரட்டைகள்",chat:"அரட்டை",contacts:"தொடர்புகள்",status:"நிலை",feed:"ஊட்டம்",settings:"அமைப்புகள்",profile:"சுயவிவரம்",logout:"வெளியேறு",admin:"நிர்வாகி",personal:"தனிப்பட்ட செய்திகள்",explore:"ஆராயுங்கள்",lobby:"லாபி",onlineNow:"இப்போது ஆன்லைன்",yourStory:"உங்கள் கதை",noStories:"இன்னும் கதைகள் இல்லை.",noPersonal:"தனிப்பட்ட செய்திகள் இல்லை. Contacts திறக்கவும்.",settingsPrivacy:"அமைப்புகள் & தனியுரிமை",privateAccount:"🔒 தனிப்பட்ட கணக்கு",editProfile:"✏️ சுயவிவரத்தைத் திருத்து",displayName:"காட்சிப் பெயர்",username:"பயனர் பெயர் (@handle)",setUsername:"பயனர் பெயரை அமை",photoUrl:"புகைப்பட URL",bio:"சுயவிவரக் குறிப்பு",appearance:"🎨 தோற்றம்",themeMode:"தீம் பயன்முறை",system:"கணினி",dark:"இருண்ட",light:"ஒளி",themeColour:"தீம் நிறம்",appLogo:"ஆப் லோகோ (அமைப்புகளில் மட்டும்)",chatWallpaper:"அரட்டை வால்பேப்பர் / தீம்",themeBackground:"தீம் பின்னணி (முழு ஆப்)",bgDefault:"இயல்புநிலை",bgColour:"நிறம்",bgGradient:"சாய்வு",bgImage:"பட URL",bgImageUrl:"பின்னணி பட URL (https)",removeBg:"பின்னணியை நீக்கு",language:"🌍 மொழி",appLanguage:"ஆப் மொழி",saveSettings:"அமைப்புகளைச் சேமி",notifications:"🔔 அறிவிப்புகள்",blockedUsers:"🚫 தடுக்கப்பட்டவர்கள்",noBlocked:"யாரும் தடுக்கப்படவில்லை.",unblock:"தடை நீக்கு",complete:"முடிந்தது",personalChats:"தனிப்பட்ட அரட்டைகள்",stories:"கதைகள்",posts:"பதிவுகள்",emailPrivate:"🔒 உங்கள் மின்னஞ்சல் தனிப்பட்டது."},
+ te:{home:"హోమ్",chats:"చాట్‌లు",chat:"చాట్",contacts:"కాంటాక్ట్‌లు",status:"స్టేటస్",feed:"ఫీడ్",settings:"సెట్టింగ్‌లు",profile:"ప్రొఫైల్",logout:"లాగౌట్",admin:"అడ్మిన్",personal:"వ్యక్తిగత సందేశాలు",explore:"అన్వేషించండి",lobby:"లాబీ",onlineNow:"ఇప్పుడు ఆన్‌లైన్",yourStory:"మీ స్టోరీ",noStories:"ఇంకా స్టోరీలు లేవు.",noPersonal:"వ్యక్తిగత సందేశాలు లేవు. Contacts తెరవండి.",settingsPrivacy:"సెట్టింగ్‌లు & గోప్యత",privateAccount:"🔒 ప్రైవేట్ ఖాతా",editProfile:"✏️ ప్రొఫైల్ సవరించండి",displayName:"ప్రదర్శన పేరు",username:"వినియోగదారు పేరు (@handle)",setUsername:"వినియోగదారు పేరు సెట్ చేయండి",photoUrl:"ఫోటో URL",bio:"బయో",appearance:"🎨 రూపం",themeMode:"థీమ్ మోడ్",system:"సిస్టమ్",dark:"డార్క్",light:"లైట్",themeColour:"థీమ్ రంగు",appLogo:"యాప్ లోగో (సెట్టింగ్‌లలో మాత్రమే)",chatWallpaper:"చాట్ వాల్‌పేపర్ / థీమ్",themeBackground:"థీమ్ నేపథ్యం (మొత్తం యాప్)",bgDefault:"డిఫాల్ట్",bgColour:"రంగు",bgGradient:"గ్రేడియంట్",bgImage:"చిత్ర URL",bgImageUrl:"నేపథ్య చిత్ర URL (https)",removeBg:"నేపథ్యం తీసివేయండి",language:"🌍 భాష",appLanguage:"యాప్ భాష",saveSettings:"సెట్టింగ్‌లు సేవ్ చేయండి",notifications:"🔔 నోటిఫికేషన్‌లు",blockedUsers:"🚫 బ్లాక్ చేసినవారు",noBlocked:"ఎవరూ బ్లాక్ చేయలేదు.",unblock:"అన్‌బ్లాక్",complete:"పూర్తయింది",personalChats:"వ్యక్తిగత చాట్‌లు",stories:"స్టోరీలు",posts:"పోస్ట్‌లు",emailPrivate:"🔒 మీ ఇమెయిల్ ప్రైవేట్."},
+ kn:{home:"ಹೋಮ್",chats:"ಚಾಟ್‌ಗಳು",chat:"ಚಾಟ್",contacts:"ಸಂಪರ್ಕಗಳು",status:"ಸ್ಟೇಟಸ್",feed:"ಫೀಡ್",settings:"ಸೆಟ್ಟಿಂಗ್‌ಗಳು",profile:"ಪ್ರೊಫೈಲ್",logout:"ಲಾಗೌಟ್",admin:"ಅಡ್ಮಿನ್",personal:"ವೈಯಕ್ತಿಕ ಸಂದೇಶಗಳು",explore:"ಅನ್ವೇಷಿಸಿ",lobby:"ಲಾಬಿ",onlineNow:"ಈಗ ಆನ್‌ಲೈನ್",yourStory:"ನಿಮ್ಮ ಸ್ಟೋರಿ",noStories:"ಇನ್ನೂ ಸ್ಟೋರಿಗಳಿಲ್ಲ.",noPersonal:"ವೈಯಕ್ತಿಕ ಸಂದೇಶಗಳಿಲ್ಲ. Contacts ತೆರೆಯಿರಿ.",settingsPrivacy:"ಸೆಟ್ಟಿಂಗ್‌ಗಳು & ಗೌಪ್ಯತೆ",privateAccount:"🔒 ಖಾಸಗಿ ಖಾತೆ",editProfile:"✏️ ಪ್ರೊಫೈಲ್ ಸಂಪಾದಿಸಿ",displayName:"ಪ್ರದರ್ಶನ ಹೆಸರು",username:"ಬಳಕೆದಾರ ಹೆಸರು (@handle)",setUsername:"ಬಳಕೆದಾರ ಹೆಸರು ಹೊಂದಿಸಿ",photoUrl:"ಫೋಟೋ URL",bio:"ಬಯೋ",appearance:"🎨 ನೋಟ",themeMode:"ಥೀಮ್ ಮೋಡ್",system:"ಸಿಸ್ಟಮ್",dark:"ಡಾರ್ಕ್",light:"ಲೈಟ್",themeColour:"ಥೀಮ್ ಬಣ್ಣ",appLogo:"ಆಪ್ ಲೋಗೋ (ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಮಾತ್ರ)",chatWallpaper:"ಚಾಟ್ ವಾಲ್‌ಪೇಪರ್ / ಥೀಮ್",themeBackground:"ಥೀಮ್ ಹಿನ್ನೆಲೆ (ಇಡೀ ಆಪ್)",bgDefault:"ಡಿಫಾಲ್ಟ್",bgColour:"ಬಣ್ಣ",bgGradient:"ಗ್ರೇಡಿಯಂಟ್",bgImage:"ಚಿತ್ರ URL",bgImageUrl:"ಹಿನ್ನೆಲೆ ಚಿತ್ರ URL (https)",removeBg:"ಹಿನ್ನೆಲೆ ತೆಗೆದುಹಾಕಿ",language:"🌍 ಭಾಷೆ",appLanguage:"ಆಪ್ ಭಾಷೆ",saveSettings:"ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಉಳಿಸಿ",notifications:"🔔 ಅಧಿಸೂಚನೆಗಳು",blockedUsers:"🚫 ಬ್ಲಾಕ್ ಮಾಡಿದವರು",noBlocked:"ಯಾರನ್ನೂ ಬ್ಲಾಕ್ ಮಾಡಿಲ್ಲ.",unblock:"ಅನ್‌ಬ್ಲಾಕ್",complete:"ಪೂರ್ಣ",personalChats:"ವೈಯಕ್ತಿಕ ಚಾಟ್‌ಗಳು",stories:"ಸ್ಟೋರಿಗಳು",posts:"ಪೋಸ್ಟ್‌ಗಳು",emailPrivate:"🔒 ನಿಮ್ಮ ಇಮೇಲ್ ಖಾಸಗಿ."},
 };
 const fmtTime = (t?: Timestamp | null) => t?.toDate().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }) || "";
 function lastSeenText(p?: Profile | null) {
@@ -53,6 +66,9 @@ export default function Home() {
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
+  const [uiLang, setUiLang] = useState<UiLang>("en"); const t = STR[uiLang];
+  const [bgKind, setBgKind] = useState<"default"|"colour"|"gradient"|"image">("default");
+  const [bgColor1, setBgColor1] = useState("#241047"); const [bgColor2, setBgColor2] = useState("#0b3b4d"); const [bgImageUrl, setBgImageUrl] = useState("");
   const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "settings" | "ai" | "status" | "feed" | "admin">("home");
   const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showMsgSearch, setShowMsgSearch] = useState(false); const [showArchived, setShowArchived] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); 
@@ -85,6 +101,11 @@ export default function Home() {
     const savedMode = localStorage.getItem("rockchat-theme") as typeof themeMode | null;
     const savedAccent = localStorage.getItem("rockchat-accent"); const savedLogo = localStorage.getItem("rockchat-logo");
     if (savedMode) setThemeMode(savedMode); if (savedAccent) setAccent(savedAccent); if (savedLogo) setLogoMark(savedLogo);
+    const sl = localStorage.getItem("rockchat-ui-lang") as UiLang | null; if (sl && STR[sl]) setUiLang(sl);
+    const bk = localStorage.getItem("rockchat-bg-kind"); if (bk === "colour" || bk === "gradient" || bk === "image") setBgKind(bk);
+    const b1 = localStorage.getItem("rockchat-bg-1"); if (b1) setBgColor1(b1);
+    const b2 = localStorage.getItem("rockchat-bg-2"); if (b2) setBgColor2(b2);
+    const bi = localStorage.getItem("rockchat-bg-image"); if (bi) setBgImageUrl(bi);
   }, []);
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: light)");
@@ -92,6 +113,30 @@ export default function Home() {
     apply(); localStorage.setItem("rockchat-theme", themeMode); localStorage.setItem("rockchat-accent", accent); localStorage.setItem("rockchat-logo", logoMark);
     mq.addEventListener("change", apply); return () => mq.removeEventListener("change", apply);
   }, [themeMode, accent, logoMark]);
+  useEffect(() => {
+    document.documentElement.lang = uiLang; localStorage.setItem("rockchat-ui-lang", uiLang);
+    localStorage.setItem("rockchat-bg-kind", bgKind); localStorage.setItem("rockchat-bg-1", bgColor1);
+    localStorage.setItem("rockchat-bg-2", bgColor2); localStorage.setItem("rockchat-bg-image", bgImageUrl);
+    const root = document.documentElement;
+    const safeImage = /^https:\/\/[^\s"'()]+$/i.test(bgImageUrl.trim());
+    const bg = bgKind === "colour" ? bgColor1
+      : bgKind === "gradient" ? `linear-gradient(160deg, ${bgColor1}, ${bgColor2})`
+      : bgKind === "image" && safeImage ? `linear-gradient(rgba(5,8,16,.45),rgba(5,8,16,.45)), url("${bgImageUrl.trim()}") center / cover no-repeat`
+      : "";
+    if (bg) { root.dataset.customBg = "1"; root.style.setProperty("--app-bg", bg); }
+    else { delete root.dataset.customBg; root.style.removeProperty("--app-bg"); }
+  }, [uiLang, bgKind, bgColor1, bgColor2, bgImageUrl]);
+  // Restore language/background saved in private profile (other devices), once.
+  const prefsInitRef = useRef(false);
+  useEffect(() => {
+    if (prefsInitRef.current || !myProfile) return;
+    if (myProfile.uiLanguage && STR[myProfile.uiLanguage as UiLang]) { prefsInitRef.current = true; setUiLang(myProfile.uiLanguage as UiLang); }
+    if (myProfile.bgKind === "colour" || myProfile.bgKind === "gradient" || myProfile.bgKind === "image") setBgKind(myProfile.bgKind);
+    if (myProfile.bgColor1) setBgColor1(myProfile.bgColor1);
+    if (myProfile.bgColor2) setBgColor2(myProfile.bgColor2);
+    if (myProfile.bgImageUrl) setBgImageUrl(myProfile.bgImageUrl);
+    if (myProfile.uiLanguage || myProfile.bgKind) prefsInitRef.current = true;
+  }, [myProfile]);
   const blocked = useMemo(() => new Set(myProfile?.blocked || []), [myProfile]);
   const otherUid = room.type === "dm" ? room.members.find(m => m !== user?.uid) : undefined;
   const otherProfile = profiles.find(p => p.uid === otherUid);
@@ -374,7 +419,7 @@ export default function Home() {
     try {
       await updateProfile(auth.currentUser, { displayName: formName.trim() || null, photoURL: formPhoto.trim() || null });
       await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
-      if (user.email) await setDoc(doc(db, "users", user.uid, "private", "profile"), { email: user.email, updatedAt: serverTimestamp() }, { merge: true });
+      await setDoc(doc(db, "users", user.uid, "private", "profile"), { ...(user.email ? { email: user.email } : {}), uiLanguage: uiLang, bgKind, bgColor1, bgColor2, bgImageUrl: bgImageUrl.trim().slice(0, 500), updatedAt: serverTimestamp() }, { merge: true });
       setNotice("Settings saved.");
     } catch (e) { fail(e, "Save failed"); }
   }
@@ -654,38 +699,38 @@ export default function Home() {
 
   return <main className="app-shell" style={{ gridTemplateColumns: "76px 1fr" }}>
     <aside className="rail"><button className="brand-mark" aria-label="ROCK CHAT home" title="Home" onClick={() => setPanel("home")}><span>{logoMark}</span></button>
-      {railBtn("home", "Home", <HomeIcon />)}
-      {railBtn("chats", "Chats", <MessageCircle />)}
-      {railBtn("contacts", "Contacts", <Users />)}
-      {railBtn("status", "Status", <CircleDot />)}
-      {railBtn("feed", "Feed", <Sparkles />)}
+      {railBtn("home", t.home, <HomeIcon />)}
+      {railBtn("chats", t.chats, <MessageCircle />)}
+      {railBtn("contacts", t.contacts, <Users />)}
+      {railBtn("status", t.status, <CircleDot />)}
+      {railBtn("feed", t.feed, <Sparkles />)}
       {railBtn("ai", "ROCK AI", <Sparkles />)}
-      {railBtn("settings", "Settings", <Settings />)}
-      {isAdmin && railBtn("admin", "Admin", <ShieldCheck />)}
+      {railBtn("settings", t.settings, <Settings />)}
+      {isAdmin && railBtn("admin", t.admin, <ShieldCheck />)}
       <div className="rail-spacer" />
-      <button className="rail-btn" aria-label="Logout" title="Logout" onClick={logout} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}><LogOut /><span>Logout</span></button>
+      <button className="rail-btn" aria-label="Logout" title="Logout" onClick={logout} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}><LogOut /><span>{t.logout}</span></button>
       <div className="mini-avatar" title={myName()}>{myName().slice(0, 2).toUpperCase()}</div></aside>
 
     {panel === "home" && <section className="conversation-panel home-panel">
-      <header className="conversation-header home-header"><div className="brand-lockup"><span className="flame-badge"><Flame size={20} /></span><div className="contact-heading"><strong>ROCK CHAT</strong><span>{onlineCount} online now</span></div></div>
+      <header className="conversation-header home-header"><div className="brand-lockup"><span className="flame-badge"><Flame size={20} /></span><div className="contact-heading"><strong>ROCK CHAT</strong><span>{onlineCount} {t.onlineNow}</span></div></div>
         <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button></header>
       <div className="home-scroll">
         <div className="story-rail" aria-label="Stories">
-          <button className="story-item" onClick={() => setPanel("status")}><span className="story-ring add">{(myProfile?.photoURL || user.photoURL) ? <img src={myProfile?.photoURL || user.photoURL || ""} alt="" /> : myName().slice(0,2).toUpperCase()}<i>+</i></span><span>Your story</span></button>
+          <button className="story-item" onClick={() => setPanel("status")}><span className="story-ring add">{(myProfile?.photoURL || user.photoURL) ? <img src={myProfile?.photoURL || user.photoURL || ""} alt="" /> : myName().slice(0,2).toUpperCase()}<i>+</i></span><span>{t.yourStory}</span></button>
           {storyPeople.map(x => <button key={x.id} className="story-item" onClick={() => setPanel("status")}><span className="story-ring">{x.name.slice(0,2).toUpperCase()}</span><span>{x.name.split(" ")[0]}</span></button>)}
-          {visibleStories === 0 && <p className="home-note">No stories yet — tap Your story to post one.</p>}
+          {visibleStories === 0 && <p className="home-note">{t.noStories}</p>}
         </div>
-        <h2 className="home-title">Personal messages</h2>
-        {personalRooms.length === 0 && <div className="glass-card home-note">No personal messages yet. Open Contacts and tap a person to start one.</div>}
+        <h2 className="home-title">{t.personal}</h2>
+        {personalRooms.length === 0 && <div className="glass-card home-note">{t.noPersonal}</div>}
         {personalRooms.slice(0,8).map(r => <button key={r.id} className="conversation glass-row" onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setPanel("chats"); }}>
           <span className="avatar ember">{roomTitle(r).slice(0,2).toUpperCase()}</span>
           <span className="conversation-copy"><strong>{roomTitle(r)}</strong><span>{r.lastMessage || lastSeenText(profiles.find(x => x.uid === r.members.find(m => m !== user.uid)))}</span></span>
           {r.lastAt && <time className="home-time">{fmtTime(r.lastAt)}</time>}</button>)}
-        <h2 className="home-title">Explore</h2>
+        <h2 className="home-title">{t.explore}</h2>
         <div className="home-grid">
-          <button className="glass-card" onClick={() => { setRoom(lobby); setPanel("chats"); }}><MessageCircle /><strong>Lobby</strong><span>Everyone signed in</span></button>
-          <button className="glass-card" onClick={() => setPanel("contacts")}><Users /><strong>Contacts</strong><span>People, groups, channels</span></button>
-          <button className="glass-card" onClick={() => setPanel("feed")}><Sparkles /><strong>Feed</strong><span>Posts and reels</span></button>
+          <button className="glass-card" onClick={() => { setRoom(lobby); setPanel("chats"); }}><MessageCircle /><strong>{t.lobby}</strong><span>Everyone signed in</span></button>
+          <button className="glass-card" onClick={() => setPanel("contacts")}><Users /><strong>{t.contacts}</strong><span>People, groups, channels</span></button>
+          <button className="glass-card" onClick={() => setPanel("feed")}><Sparkles /><strong>{t.feed}</strong><span>Posts and reels</span></button>
           <button className="glass-card" onClick={() => setPanel("ai")}><Sparkles /><strong>ROCK AI</strong><span>Chat, image, video</span></button>
         </div>
       </div></section>}
@@ -778,50 +823,62 @@ export default function Home() {
       </div></section>}
 
     {panel === "settings" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>Settings &amp; Privacy</strong><span>🔒 Private account</span></div></header>
+      <header className="conversation-header"><div className="contact-heading"><strong>{t.settingsPrivacy}</strong><span>{t.privateAccount}</span></div></header>
       <div className="profile-page">
         <div className="profile-hero">
           <span className="story-ring profile-ring">{(formPhoto || user.photoURL) ? <img src={formPhoto || user.photoURL || ""} alt="Profile" /> : myName().slice(0,2).toUpperCase()}</span>
           <strong className="profile-name">🔥 {myName()}</strong><span className="profile-handle">{myProfile?.username ? `@${myProfile.username}` : "Google / Email account"}</span>{myProfile?.bio && <span className="profile-bio">{myProfile.bio}</span>}
           <div className="profile-progress" role="progressbar" aria-valuenow={profilePct} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completeness"><i style={{ width: `${profilePct}%` }} /></div>
-          <span>Profile {profilePct}% complete</span>
-          <div className="profile-stats"><span><strong>{personalRooms.length}</strong>Personal chats</span><span><strong>{myStories}</strong>Stories</span><span><strong>{myPosts}</strong>Posts</span></div>
+          <span>{t.profile} {profilePct}% {t.complete}</span>
+          <div className="profile-stats"><span><strong>{personalRooms.length}</strong>{t.personalChats}</span><span><strong>{myStories}</strong>{t.stories}</span><span><strong>{myPosts}</strong>{t.posts}</span></div>
         </div>
-        <section className="profile-section"><h3>✏️ Edit profile</h3><label>Display name<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
-        <label>Username (@handle)<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button className="profile-btn" onClick={saveUsername}>Set username</button></span></label>
-        <label>Photo URL<input aria-label="Photo URL" value={formPhoto} onChange={e => setFormPhoto(e.target.value)} placeholder="https://…" /></label>
+        <section className="profile-section"><h3>{t.editProfile}</h3><label>{t.displayName}<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
+        <label>{t.username}<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button className="profile-btn" onClick={saveUsername}>{t.setUsername}</button></span></label>
+        <label>{t.photoUrl}<input aria-label="Photo URL" value={formPhoto} onChange={e => setFormPhoto(e.target.value)} placeholder="https://…" /></label>
         <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload profile photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); }} />
         <button className="profile-btn profile-btn-wide" onClick={() => photoRef.current?.click()}>📷 Upload profile photo (needs Storage/Blaze)</button>
-        <label>Bio<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
-        <p className="profile-note">🔒 Your email is private — it is never shown in Contacts.</p></section>
-        <section className="profile-section"><h3>🎨 Appearance</h3>
-        <label>Theme mode
-          <span className="theme-mode-row">{(["system","dark","light"] as const).map(m => <button key={m} type="button" aria-pressed={themeMode===m} className={`ai-mode-btn ${themeMode===m?"active":""}`} onClick={() => setThemeMode(m)}>{m==="system"?"System":m==="dark"?"Dark":"Light"}</button>)}</span>
+        <label>{t.bio}<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
+        <p className="profile-note">{t.emailPrivate}</p></section>
+        <section className="profile-section"><h3>{t.appearance}</h3>
+        <label>{t.themeMode}
+          <span className="theme-mode-row">{(["system","dark","light"] as const).map(m => <button key={m} type="button" aria-pressed={themeMode===m} className={`ai-mode-btn ${themeMode===m?"active":""}`} onClick={() => setThemeMode(m)}>{m==="system"?t.system:m==="dark"?t.dark:t.light}</button>)}</span>
         </label>
-        <label>Theme colour
+        <label>{t.themeColour}
           <span className="theme-mode-row">{["#8ba7ff","#57d6a0","#ff9a9a","#ffc46b","#c792ff","#4dd0e1"].map(c => <button key={c} type="button" aria-label={`Theme colour ${c}`} aria-pressed={accent===c} className="accent-swatch" style={{background:c}} onClick={() => setAccent(c)} />)}
           <input type="color" aria-label="Custom theme colour" value={accent} onChange={e => setAccent(e.target.value)} /></span>
         </label>
-        <label>App logo (Settings only)
+        <label>{t.appLogo}
           <span className="theme-mode-row">{["R","⚡","💬","🔥","★"].map(l => <button key={l} type="button" aria-pressed={logoMark===l} className={`ai-mode-btn ${logoMark===l?"active":""}`} onClick={() => setLogoMark(l)}>{l}</button>)}</span>
         </label>
-        <label>Chat wallpaper / theme
+        <label>{t.chatWallpaper}
           <select aria-label="Chat wallpaper" value={myProfile?.wallpaper || "default"} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { wallpaper: e.target.value, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Wallpaper failed"))} style={{ display: "block", marginTop: 6 }}>
             {Object.keys(WALLPAPERS).map(k => <option key={k} value={k}>{k}</option>)}
           </select></label>
-        <button className="profile-btn profile-btn-primary" onClick={saveSettings}>Save settings</button></section>
-        <section className="profile-section"><h3>🔔 Notifications</h3>
+        <label>{t.themeBackground}
+          <span className="theme-mode-row">{([["default",t.bgDefault],["colour",t.bgColour],["gradient",t.bgGradient],["image",t.bgImage]] as const).map(([k,label]) => <button key={k} type="button" aria-pressed={bgKind===k} className={`ai-mode-btn ${bgKind===k?"active":""}`} onClick={() => setBgKind(k)}>{label}</button>)}</span>
+        </label>
+        {(bgKind === "colour" || bgKind === "gradient") && <label>{t.bgColour} 1 <input type="color" aria-label="Background colour 1" value={bgColor1} onChange={e => setBgColor1(e.target.value)} /></label>}
+        {bgKind === "gradient" && <label>{t.bgColour} 2 <input type="color" aria-label="Background colour 2" value={bgColor2} onChange={e => setBgColor2(e.target.value)} /></label>}
+        {bgKind === "image" && <label>{t.bgImageUrl}<input aria-label="Background image URL" value={bgImageUrl} onChange={e => setBgImageUrl(e.target.value)} placeholder="https://…" maxLength={500} /></label>}
+        {bgKind !== "default" && <button type="button" className="profile-btn" onClick={() => { setBgKind("default"); setBgImageUrl(""); }}>{t.removeBg}</button>}
+        <h3>{t.language}</h3>
+        <label>{t.appLanguage}
+          <select aria-label="App language" value={uiLang} onChange={e => setUiLang(e.target.value as UiLang)} style={{ display: "block", marginTop: 6 }}>
+            {UI_LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
+          </select></label>
+        <button className="profile-btn profile-btn-primary" onClick={saveSettings}>{t.saveSettings}</button></section>
+        <section className="profile-section"><h3>{t.notifications}</h3>
         {(["messages", "groups", "status"] as const).map(k => <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", textTransform: "capitalize" }}>
           <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { notifPrefs: { ...(myProfile?.notifPrefs || {}), [k]: e.target.checked }, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Notification setting failed"))} /> {k} notifications</label>)}
         <button className="profile-btn profile-btn-primary" onClick={enableNotifications}><Bell size={16} /> Enable push on this device</button>
         {notifState && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{notifState}</p>}
         {!vapidKey && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Setup needed: NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set yet.</p>}
         </section>
-        <section className="profile-section"><h3>🚫 Blocked users</h3>
-        {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>No one blocked.</p>}
-        {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button className="profile-btn" onClick={() => toggleBlock(uid, false)}>Unblock</button></div>; })}
+        <section className="profile-section"><h3>{t.blockedUsers}</h3>
+        {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>{t.noBlocked}</p>}
+        {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button className="profile-btn" onClick={() => toggleBlock(uid, false)}>{t.unblock}</button></div>; })}
         </section>
-        <button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> Logout</button>
+        <button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
         <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. Messages are not end-to-end encrypted.</p>
       </div></section>}
 
@@ -1001,10 +1058,10 @@ export default function Home() {
       </div></div>}
 
     <nav className="mobile-nav" aria-label="Main">
-      <button className={panel === "home" ? "selected" : ""} onClick={() => setPanel("home")}><HomeIcon />Home</button>
-      <button className={panel === "chats" || panel === "contacts" || panel === "status" || panel === "feed" ? "selected" : ""} onClick={() => setPanel("chats")}><MessageCircle />Chat</button>
+      <button className={panel === "home" ? "selected" : ""} onClick={() => setPanel("home")}><HomeIcon />{t.home}</button>
+      <button className={panel === "chats" || panel === "contacts" || panel === "status" || panel === "feed" ? "selected" : ""} onClick={() => setPanel("chats")}><MessageCircle />{t.chat}</button>
       <button className={panel === "ai" ? "selected" : ""} onClick={() => setPanel("ai")}><Sparkles />AI</button>
-      <button className={panel === "settings" ? "selected" : ""} onClick={() => setPanel("settings")}><CircleUserRound />Profile</button>
+      <button className={panel === "settings" ? "selected" : ""} onClick={() => setPanel("settings")}><CircleUserRound />{t.profile}</button>
     </nav>
     {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setError("")}>✕</button></div>}
     {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setNotice("")}>✕</button></div>}
