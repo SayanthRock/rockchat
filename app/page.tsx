@@ -143,6 +143,34 @@ async function decryptDmText(uid: string, peerPub: JsonWebKey, blob: E2eeBlob): 
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(blob.iv) }, key, unb64(blob.ct));
   return new TextDecoder().decode(plain);
 }
+// Passphrase-encrypted key backup: export on this device, restore on a new
+// phone/browser so older encrypted DMs stay readable. The backup code is
+// useless without the passphrase (PBKDF2 + AES-GCM); never send it to anyone.
+async function backupKeyFromPassphrase(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function exportE2eeBackup(uid: string, passphrase: string): Promise<string> {
+  const keys = await ownE2eeKeys(uid);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await backupKeyFromPassphrase(passphrase, salt);
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(keys)));
+  return b64(new TextEncoder().encode(JSON.stringify({ v: 1, salt: b64(salt), iv: b64(iv), ct: b64(ct) })));
+}
+async function importE2eeBackup(uid: string, passphrase: string, code: string): Promise<JsonWebKey> {
+  const data = JSON.parse(new TextDecoder().decode(unb64(code.trim()))) as { v?: number; salt: string; iv: string; ct: string };
+  if (data.v !== 1 || !data.salt || !data.iv || !data.ct) throw new Error("Backup code ശരിയല്ല / That backup code is not valid.");
+  const key = await backupKeyFromPassphrase(passphrase, unb64(data.salt));
+  let plain: ArrayBuffer;
+  try { plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(data.iv) }, key, unb64(data.ct)); }
+  catch { throw new Error("Passphrase അല്ലെങ്കിൽ backup code തെറ്റാണ് / Wrong passphrase or backup code."); }
+  const keys = JSON.parse(new TextDecoder().decode(plain)) as { priv?: JsonWebKey; pub?: JsonWebKey };
+  if (!keys.priv?.d || !keys.pub?.x || !keys.pub?.y) throw new Error("Backup code ശരിയല്ല / That backup code is not valid.");
+  localStorage.setItem(`rock-e2ee-${uid}`, JSON.stringify(keys));
+  [...e2eeKeyCache.keys()].filter(k => k.startsWith(`${uid}:`)).forEach(k => e2eeKeyCache.delete(k));
+  return keys.pub;
+}
 type ReplyRef = { id: string; text: string; senderName: string };
 type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
@@ -220,9 +248,9 @@ export default function Home() {
   const [adminComments, setAdminComments] = useState<(Comment & { postId: string })[]>([]);
   const [adminHighlights, setAdminHighlights] = useState<{ id: string; uid: string; title: string; text: string }[]>([]);
   const [adminSearch, setAdminSearch] = useState("");
-  const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; sendAt?: Timestamp | null }[]>([]);
+  const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }[]>([]);
   const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
-  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState("");
+  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState("");
   const [recording, setRecording] = useState(false); const recorderRef = useRef<MediaRecorder | null>(null); const chunksRef = useRef<Blob[]>([]);
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
@@ -350,7 +378,7 @@ export default function Home() {
     const u4a = statusQuery("public", query(collection(db, "statuses"), where("closeOnly", "==", false), orderBy("createdAt", "desc"), limit(50)));
     const u4b = statusQuery("mine", query(collection(db, "statuses"), where("uid", "==", user.uid), orderBy("createdAt", "desc"), limit(50)));
     const u4c = statusQuery("close", query(collection(db, "statuses"), where("audience", "array-contains", user.uid), orderBy("createdAt", "desc"), limit(50)));
-    const u5 = onSnapshot(collection(db, "users", user.uid, "scheduled"), s2 => setScheduled(s2.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; roomId: string; text: string; sendAt?: Timestamp | null }))), () => {});
+    const u5 = onSnapshot(collection(db, "users", user.uid, "scheduled"), s2 => setScheduled(s2.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }))), () => {});
     const u6 = onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(50)), s2 => setPosts(s2.docs.map(d => ({ id: d.id, ...d.data() } as Post))), () => {});
     const u8 = onSnapshot(query(collection(db, "rooms"), where("type", "==", "channel"), limit(50)), s2 => setChannels(s2.docs.map(d => { const x = d.data(); return { id: d.id, type: "channel", members: x.members || [], title: x.title || "Channel", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt } as RoomInfo; })), () => {});
     // Highlights: split like statuses — an unfiltered query cannot prove the
@@ -421,7 +449,8 @@ export default function Home() {
     if (!db || !user) return;
     const target = room.id === roomId ? room : myRooms.find(r => r.id === roomId);
     let finalPayload = payload; let preview = String(payload.text || payload.attachment?.name || "Attachment");
-    if (target?.type === "dm" && typeof payload.text === "string" && payload.text && !payload.poll) {
+    if (target?.type === "dm" && payload.e2ee) preview = "🔒 Encrypted message";
+    else if (target?.type === "dm" && typeof payload.text === "string" && payload.text && !payload.poll) {
       const peerUid = target.members.find(m => m !== user.uid);
       const peerPub = profiles.find(p => p.uid === peerUid)?.e2eePublicKey;
       if (!peerPub) throw new Error("🔒 End-to-end encryption: മറ്റേയാൾ പുതിയ version ഒരിക്കൽ തുറക്കണം / The other person must open the updated ROCK CHAT once so their encryption key is ready. Message not sent unencrypted.");
@@ -574,7 +603,17 @@ export default function Home() {
       const when = new Date(scheduleAt).getTime();
       if (!when || when <= Date.now()) { setError("Pick a future date/time to schedule."); return; }
       if (!claimAction("send")) return;
-      try { await addDoc(collection(db, "users", user.uid, "scheduled"), { roomId: room.id, text: t.slice(0, 2000), sendAt: Timestamp.fromMillis(when) }); setText(""); setScheduleAt(""); setNotice("Scheduled. It sends when ROCK CHAT is open at that time (no server sender yet)."); }
+      try {
+        // DM scheduled text is encrypted now, not stored as plaintext.
+        let schedText = t.slice(0, 2000); let schedE2ee: E2eeBlob | undefined;
+        if (room.type === "dm") {
+          const peerPub = profiles.find(p => p.uid === room.members.find(m => m !== user.uid))?.e2eePublicKey;
+          if (!peerPub) throw new Error("🔒 End-to-end encryption: മറ്റേയാൾ പുതിയ version ഒരിക്കൽ തുറക്കണം / The other person must open the updated ROCK CHAT once so their encryption key is ready. Message not scheduled unencrypted.");
+          schedE2ee = await encryptDmText(user.uid, peerPub, schedText); schedText = "🔒";
+        }
+        await addDoc(collection(db, "users", user.uid, "scheduled"), { roomId: room.id, text: schedText, ...(schedE2ee ? { e2ee: schedE2ee } : {}), sendAt: Timestamp.fromMillis(when) });
+        setText(""); setScheduleAt(""); setNotice("Scheduled. It sends when ROCK CHAT is open at that time (no server sender yet).");
+      }
       catch (e) { fail(e, "Schedule failed"); } finally { releaseAction("send"); }
       return;
     }
@@ -895,7 +934,7 @@ export default function Home() {
     const iv = setInterval(() => {
       scheduled.filter(x => x.sendAt && x.sendAt.toMillis() <= Date.now() && !sendingScheduledRef.current.has(x.id)).forEach(async x => {
         sendingScheduledRef.current.add(x.id);
-        try { await sendToRoom(x.roomId, { text: x.text }); await deleteDoc(doc(db!, "users", user.uid, "scheduled", x.id)); setNotice("Scheduled message sent."); } catch { /* retry next tick */ } finally { sendingScheduledRef.current.delete(x.id); }
+        try { await sendToRoom(x.roomId, { text: x.text, ...(x.e2ee ? { e2ee: x.e2ee } : {}) }); await deleteDoc(doc(db!, "users", user.uid, "scheduled", x.id)); setNotice("Scheduled message sent."); } catch { /* retry next tick */ } finally { sendingScheduledRef.current.delete(x.id); }
       });
     }, 15000);
     return () => clearInterval(iv);
@@ -1137,12 +1176,22 @@ export default function Home() {
         {notifState && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{notifState}</p>}
         {!vapidKey && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Setup needed: NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set yet.</p>}
         </section>
+        <section className="profile-section"><h3>🔒 Encryption key backup</h3>
+        <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>1-1 DM text is end-to-end encrypted. Your key lives only on this device — create a backup code now, keep it safe with its passphrase, and restore it on a new phone/browser so old encrypted DMs stay readable. Never share the code or passphrase with anyone.</p>
+        <label>Backup passphrase (min 8 characters)<input type="password" aria-label="Encryption backup passphrase" value={backupPass} onChange={e => setBackupPass(e.target.value)} autoComplete="new-password" /></label>
+        <button type="button" className="profile-btn" onClick={async () => { if (backupPass.length < 8) { setBackupMsg("Passphrase കുറഞ്ഞത് 8 characters വേണം / Passphrase must be at least 8 characters."); return; } try { setBackupCode(await exportE2eeBackup(user.uid, backupPass)); setBackupMsg("✅ Backup code ready — copy it and keep it safe. Anyone with code + passphrase can read your encrypted DMs."); } catch (e) { setBackupMsg(e instanceof Error ? e.message : "Backup failed."); } }}>Create backup code</button>
+        {backupCode && <><textarea aria-label="Encryption backup code" readOnly value={backupCode} rows={4} style={{ width: "100%", wordBreak: "break-all" }} />
+        <button type="button" className="profile-btn" onClick={() => { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(backupCode).then(() => setBackupMsg("✅ Backup code copied — store it somewhere safe, not in chat.")).catch(() => setBackupMsg("Copy failed — select the code text manually.")); else setBackupMsg("Copy failed — select the code text manually."); }}>Copy backup code</button></>}
+        <label>Restore on this device — paste backup code<textarea aria-label="Restore encryption backup code" value={restoreCode} onChange={e => setRestoreCode(e.target.value)} rows={3} style={{ width: "100%", wordBreak: "break-all" }} placeholder="Paste backup code…" /></label>
+        <button type="button" className="profile-btn" onClick={async () => { if (!restoreCode.trim() || backupPass.length < 8) { setBackupMsg("Backup code-ഉം passphrase-ഉം വേണം / Enter the backup code and its passphrase."); return; } try { const pub = await importE2eeBackup(user.uid, backupPass, restoreCode); if (db) await updateDoc(doc(db, "users", user.uid), { e2eePublicKey: pub, updatedAt: serverTimestamp() }).catch(() => {}); setRestoreCode(""); setBackupMsg("✅ Key restored on this device. Reload ROCK CHAT, then old encrypted DMs should open."); } catch (e) { setBackupMsg(e instanceof Error ? e.message : "Restore failed."); } }}>Restore key on this device</button>
+        {backupMsg && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{backupMsg}</p>}
+        </section>
         <section className="profile-section"><h3>{t.blockedUsers}</h3>
         {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>{t.noBlocked}</p>}
         {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button className="profile-btn" onClick={() => toggleBlock(uid, false)}>{t.unblock}</button></div>; })}
         </section>
         <button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
-        <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. Messages are not end-to-end encrypted.</p>
+        <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. 1-1 DM text is end-to-end encrypted; Lobby, groups, channels, attachments and old messages are not.</p>
       </div></section>}
 
     {panel === "admin" && <section className="conversation-panel">
