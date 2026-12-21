@@ -8,10 +8,10 @@ export async function POST(req: Request) {
   try {
     const uid = await requireUser(req);
     rateLimit(uid, "image", 5);
-    const body = (await req.json().catch(() => ({}))) as { prompt?: string };
+    const body = (await req.json().catch(() => ({}))) as { prompt?: string; model?: string };
     const prompt = String(body.prompt || "").trim().slice(0, 2000);
     if (!prompt) return NextResponse.json({ error: "Describe the image first." }, { status: 400 });
-    const result = await aiImage(prompt);
+    const result = await aiImage(prompt, typeof body.model === "string" ? body.model.slice(0, 120) : undefined);
     return NextResponse.json(result);
   } catch (e) {
     if (e instanceof AiError) return NextResponse.json({ error: e.message }, { status: e.status });
