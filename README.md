@@ -6,7 +6,7 @@ Connect Beyond Limits — a real-time messaging platform for Web (Android sync v
 
 ## What works
 
-- 🔐 Firebase Authentication — Google & Email/Password login, sign-up, password reset, logout
+- 🔐 Firebase Authentication — Google login only, logout
 - 💬 Firestore real-time messaging — lobby, DMs, groups, channels, Saved Messages
 - WhatsApp-style: presence/last seen, typing, read receipts ✓✓, reply, reactions, edit, delete for me/everyone, forward, star, pin/archive/mute, search, status, voice notes, 1-1 WebRTC audio/video calls
 - Telegram-style: channels, @username, chat folders, polls, scheduled & silent messages

@@ -1,5 +1,5 @@
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider, GithubAuthProvider, type Auth } from "firebase/auth";
+import { getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
 import { getStorage, type FirebaseStorage } from "firebase/storage";
 export const firebaseConfig = {
@@ -20,4 +20,3 @@ if (firebaseConfigured) {
 }
 export { app, auth, db, storage };
 export const googleProvider = new GoogleAuthProvider();
-export const githubProvider = new GithubAuthProvider();

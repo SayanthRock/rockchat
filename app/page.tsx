@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Sparkles, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, CircleDot, Check, CheckCheck, Home as HomeIcon, Flame, CircleUserRound } from "lucide-react";
 import RockAi from "../components/RockAi";
-import { onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, type User } from "firebase/auth";
+import { onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
-import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, githubProvider, missingConfig, vapidKey } from "../lib/firebase";
+import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string };
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
@@ -47,23 +47,27 @@ async function deleteFirestoreUpload(url?: string) {
   } catch { /* best-effort quota cleanup */ }
 }
 function useResolvedUpload(url?: string) {
-  const [resolved, setResolved] = useState<{ url: string; type: string; name: string } | null>(url && !firestoreUploadId(url) ? { url, type: /\.(mp4|webm|mov)(\?|$)/i.test(url) ? "video/mp4" : "image/jpeg", name: "file" } : null);
-  useEffect(() => { let live = true; if (!url) { setResolved(null); return; } resolveUpload(url).then(r => { if (live) setResolved(r); }).catch(() => { if (live) setResolved(null); }); return () => { live = false; }; }, [url]);
+  const [resolved, setResolved] = useState<{ url: string; type: string; name: string } | null | "error">(url && !firestoreUploadId(url) ? { url, type: /\.(mp4|webm|mov)(\?|$)/i.test(url) ? "video/mp4" : "image/jpeg", name: "file" } : null);
+  useEffect(() => { let live = true; if (!url) { setResolved(null); return; } setResolved(firestoreUploadId(url) ? null : { url, type: /\.(mp4|webm|mov)(\?|$)/i.test(url) ? "video/mp4" : "image/jpeg", name: "file" }); resolveUpload(url).then(r => { if (live) setResolved(r); }).catch(() => { if (live) setResolved("error"); }); return () => { live = false; }; }, [url]);
   return resolved;
 }
 function Avatar({ name, photo, className = "avatar blue", online, badge }: { name: string; photo?: string; className?: string; online?: boolean; badge?: React.ReactNode }) {
-  const resolved = useResolvedUpload(photo);
+  const resolvedRaw = useResolvedUpload(photo);
+  const resolved = resolvedRaw === "error" ? null : resolvedRaw;
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [resolved?.url]);
   return <span className={className}>{resolved?.url && !failed ? <img src={resolved.url} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : (name || "U").slice(0, 2).toUpperCase()}{online && <i />}{badge}</span>;
 }
 function ResolvedMedia({ url, alt }: { url: string; alt: string }) {
   const resolved = useResolvedUpload(url);
+  if (resolved === "error") return <span style={{ color: "var(--muted)", fontSize: 12 }}>Media unavailable / മീഡിയ ലഭ്യമല്ല</span>;
   if (!resolved) return <span style={{ color: "var(--muted)", fontSize: 12 }}>Loading media…</span>;
   return resolved.type.startsWith("video/") ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={resolved.url} alt={alt} referrerPolicy="no-referrer" style={{ maxWidth: "100%", borderRadius: 12 }} />;
 }
 function AttachmentView({ attachment }: { attachment: Attachment }) {
-  const resolved = useResolvedUpload(attachment.url);
+  const resolvedRaw = useResolvedUpload(attachment.url);
+  const resolved = resolvedRaw === "error" ? null : resolvedRaw;
+  if (resolvedRaw === "error") return <span style={{ color: "var(--muted)", fontSize: 12 }}>📎 {attachment.name} — unavailable / ലഭ്യമല്ല</span>;
   return <div style={{ display: "grid", gap: 6 }}>
     {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
     {attachment.type.startsWith("video/") && (resolved ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading video…</span>)}
@@ -133,8 +137,6 @@ export default function Home() {
   const [ready, setReady] = useState(!firebaseConfigured);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState(""); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
-  const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [name, setName] = useState("");
-  const [mode, setMode] = useState<"login" | "signup">("login");
   const [profiles, setProfiles] = useState<Profile[]>([]); const [myProfile, setMyProfile] = useState<Profile | null>(null);
   const [room, setRoom] = useState<RoomInfo>({ id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] });
   const [myRooms, setMyRooms] = useState<RoomInfo[]>([]);
@@ -177,6 +179,7 @@ export default function Home() {
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
+  const callUnsubsRef = useRef<(() => void)[]>([]);
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const savedMode = localStorage.getItem("rockchat-theme") as typeof themeMode | null;
@@ -448,12 +451,7 @@ export default function Home() {
     const code = (e as { code?: string })?.code || "";
     const msg = code.includes("operation-not-allowed") ? "ഈ login രീതി enable ചെയ്തിട്ടില്ല / This login method is not enabled yet — owner: Firebase Console → Authentication → Sign-in method-ൽ enable ചെയ്യൂ."
       : code.includes("unauthorized-domain") ? "ഈ domain Firebase-ൽ authorised അല്ല / This domain is not authorised in Firebase — owner: Authentication → Settings → Authorized domains-ൽ ഈ Vercel domain add ചെയ്യൂ."
-      : code.includes("invalid-credential") || code.includes("wrong-password") || code.includes("user-not-found") ? "Email അല്ലെങ്കിൽ password തെറ്റാണ് / Wrong email or password."
-      : code.includes("email-already-in-use") ? "ഈ email-ന് account ഉണ്ട് — Login ചെയ്യൂ / Account already exists for this email — please log in."
-      : code.includes("weak-password") ? "Password 6+ characters വേണം / Password must be at least 6 characters."
-      : code.includes("invalid-email") ? "ശരിയായ email നൽകൂ / Enter a valid email."
       : code.includes("network-request-failed") ? "Network പ്രശ്നം / Network problem — connection check ചെയ്ത് വീണ്ടും try ചെയ്യൂ."
-      : code.includes("account-exists-with-different-credential") ? "ഈ email മറ്റൊരു login രീതിയിൽ ഉണ്ട് / This email already uses another login method — ആ രീതിയിൽ login ചെയ്യൂ."
       : code.includes("popup-closed") || code.includes("cancelled-popup") ? "Login window അടഞ്ഞു / Login window was closed — വീണ്ടും try ചെയ്യൂ."
       : e instanceof Error ? e.message : fallback;
     setError(msg);
@@ -466,19 +464,6 @@ export default function Home() {
       authFail(e, `${label} login failed`); }
   }
   async function googleLogin() { await providerLogin(googleProvider, "Google"); }
-  async function githubLogin() { await providerLogin(githubProvider, "GitHub"); }
-  async function emailAuth() {
-    if (!auth) return; setError("");
-    if (!email.trim() || !password) { setError("Email-ഉം password-ഉം നൽകൂ / Enter email and password."); return; }
-    try {
-      if (mode === "signup") { const cred = await createUserWithEmailAndPassword(auth, email.trim(), password); if (name.trim()) await updateProfile(cred.user, { displayName: name.trim() }); }
-      else await signInWithEmailAndPassword(auth, email.trim(), password);
-    } catch (e) { authFail(e, "Email login failed"); }
-  }
-  async function resetPassword() {
-    if (!auth || !email.trim()) { setError("Enter your email first, then tap Forgot password."); return; }
-    try { await sendPasswordResetEmail(auth, email.trim()); setNotice("Password reset email sent."); } catch (e) { authFail(e, "Reset failed"); }
-  }
   async function logout() {
     if (db && user) await updateDoc(doc(db, "users", user.uid), { online: false, lastSeen: serverTimestamp() }).catch(() => {});
     if (auth) await signOut(auth);
@@ -695,9 +680,11 @@ export default function Home() {
     const liked = (post.likes || []).includes(user.uid);
     try { await updateDoc(doc(db, "posts", post.id), { likes: liked ? arrayRemove(user.uid) : arrayUnion(user.uid) }); } catch (e) { fail(e, "Like failed"); }
   }
+  const commentUnsubsRef = useRef<Record<string, () => void>>({});
+  useEffect(() => () => { Object.values(commentUnsubsRef.current).forEach(u => u()); commentUnsubsRef.current = {}; }, [user?.uid]);
   function loadComments(postId: string) {
-    if (!db || comments[postId]) return;
-    onSnapshot(query(collection(db, "posts", postId, "comments"), orderBy("createdAt", "asc"), limit(100)),
+    if (!db || commentUnsubsRef.current[postId]) return;
+    commentUnsubsRef.current[postId] = onSnapshot(query(collection(db, "posts", postId, "comments"), orderBy("createdAt", "asc"), limit(100)),
       s => setComments(prev => ({ ...prev, [postId]: s.docs.map(d => ({ id: d.id, ...d.data() } as Comment)) })), () => {});
   }
   async function addComment(postId: string) {
@@ -723,6 +710,7 @@ export default function Home() {
   }
   // ---- WebRTC calls ----
   const cleanupCall = useCallback(() => {
+    callUnsubsRef.current.forEach(u => u()); callUnsubsRef.current = [];
     pcRef.current?.close(); pcRef.current = null;
     localStreamRef.current?.getTracks().forEach(t => t.stop()); localStreamRef.current = null;
   }, []);
@@ -751,12 +739,12 @@ export default function Home() {
       const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
       await setDoc(callRef, { caller: user.uid, callerName: myName(), callee: otherUid, roomId: room.id, video, status: "ringing", offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
       setCallState({ id: callRef.id, peerName: otherProfile?.displayName || room.title, video, status: "Calling…" });
-      const unsubC = watchCandidates(callRef.id, "callee");
-      const unsub = onSnapshot(callRef, async s => {
+      callUnsubsRef.current.push(watchCandidates(callRef.id, "callee"));
+      callUnsubsRef.current.push(onSnapshot(callRef, async s => {
         const d = s.data(); if (!d) return;
-        if (d.answer && pc.signalingState !== "stable") { await pc.setRemoteDescription(new RTCSessionDescription(d.answer)).catch(() => {}); setCallState(c => c && { ...c, status: "Connected" }); }
-        if (d.status === "rejected" || d.status === "ended") { setNotice(d.status === "rejected" ? "Call declined." : "Call ended."); cleanupCall(); setCallState(null); unsub(); unsubC(); }
-      });
+        if (d.answer && pc.signalingState !== "stable") { await pc.setRemoteDescription(new RTCSessionDescription(d.answer)).catch(() => {}); setCallState(c => c && c.id === callRef.id ? { ...c, status: "Connected" } : c); }
+        if (d.status === "rejected" || d.status === "ended") { setNotice(d.status === "rejected" ? "Call declined." : "Call ended."); cleanupCall(); setCallState(null); }
+      }));
     } catch (e) { cleanupCall(); setCallState(null); fail(e, "Call failed (camera/mic permission?)"); }
   }
   async function acceptCall() {
@@ -767,9 +755,9 @@ export default function Home() {
       await pc.setRemoteDescription(new RTCSessionDescription(d.offer));
       const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
       await updateDoc(doc(db, "calls", callState.id), { answer: { type: answer.type, sdp: answer.sdp }, status: "connected" });
-      watchCandidates(callState.id, "caller");
+      callUnsubsRef.current.push(watchCandidates(callState.id, "caller"));
       setCallState({ ...callState, status: "Connected", incoming: false });
-      onSnapshot(doc(db, "calls", callState.id), s => { if (s.data()?.status === "ended") { cleanupCall(); setCallState(null); setNotice("Call ended."); } });
+      callUnsubsRef.current.push(onSnapshot(doc(db, "calls", callState.id), s => { if (s.data()?.status === "ended") { cleanupCall(); setCallState(null); setNotice("Call ended."); } }));
     } catch (e) { cleanupCall(); fail(e, "Could not accept call"); }
   }
   async function endCall(reject = false) {
@@ -793,29 +781,19 @@ export default function Home() {
     if (!db || !user) return;
     return onSnapshot(query(collection(db, "calls"), where("callee", "==", user.uid), orderBy("createdAt", "desc"), limit(20)), s => {
       const ringing = s.docs.map(d => ({ id: d.id, ...d.data() } as DocumentData & { id: string })).find(c => c.status === "ringing" && Date.now() - ((c.createdAt as Timestamp | undefined)?.toMillis() || 0) < 60000);
-      if (ringing) setCallState(prev => prev?.id === ringing.id ? prev : { id: ringing.id, peerName: ringing.callerName || "Caller", video: !!ringing.video, status: "Incoming call", incoming: true });
+      if (ringing) setCallState(prev => prev ? prev : { id: ringing.id, peerName: ringing.callerName || "Caller", video: !!ringing.video, status: "Incoming call", incoming: true });
     }, () => {});
   }, [user]);
 
-  if (!firebaseConfigured) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 560, padding: 32 }}><div className="brand-mark"><span>R</span></div><h1>ROCK CHAT setup needed</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Firebase is not connected yet. Add the Firebase Web App config in Vercel Environment Variables, enable Google + Email/Password in Firebase Authentication, publish firestore.rules, then redeploy.</p><p style={{ color: "var(--muted)" }}>Missing: {missingConfig.join(", ")}</p></div></main>;
+  if (!firebaseConfigured) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 560, padding: 32 }}><div className="brand-mark"><span>R</span></div><h1>ROCK CHAT setup needed</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Firebase is not connected yet. Add the Firebase Web App config in Vercel Environment Variables, enable Google in Firebase Authentication, publish firestore.rules, then redeploy.</p><p style={{ color: "var(--muted)" }}>Missing: {missingConfig.join(", ")}</p></div></main>;
   if (!ready) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>Loading ROCK CHAT…</main>;
   if (!user) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
     <div style={{ maxWidth: 460, width: "100%", padding: 32, textAlign: "center" }}>
       <div className="brand-mark" style={{ margin: "0 auto 20px" }}><span>R</span></div>
-      <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Login with Google, GitHub or Email to use real-time messaging, calls, status and ROCK AI.</p>
+      <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Login with Google to use real-time messaging, calls, status and ROCK AI.</p>
       {error && <p role="alert" style={{ color: "#ff9a9a" }}>{error}</p>}{notice && <p role="status" style={{ color: "#9fe8b1" }}>{notice}</p>}
       <div style={{ display: "grid", gap: 10, justifyItems: "center" }}>
-      <button className="send-btn" style={{ width: "auto", padding: "0 22px", height: 48, fontWeight: 800 }} onClick={googleLogin}>Login with Google</button>
-      <button className="send-btn" style={{ width: "auto", padding: "0 22px", height: 48, fontWeight: 800, background: "#24292f", color: "#fff" }} onClick={githubLogin}>Login with GitHub</button></div>
-      <div style={{ margin: "22px 0", color: "var(--muted)" }}>or email login</div>
-      <div style={{ display: "grid", gap: 10, textAlign: "left" }}>
-        {mode === "signup" && <input aria-label="Display name" placeholder="Display name" value={name} onChange={e => setName(e.target.value)} />}
-        <input aria-label="Email" type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
-        <input aria-label="Password" type="password" placeholder="Password (6+ characters)" value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => { if (e.key === "Enter") emailAuth(); }} />
-        <button className="send-btn" style={{ width: "auto", height: 46, fontWeight: 800 }} onClick={emailAuth}>{mode === "signup" ? "Create account" : "Login with Email"}</button>
-        <button onClick={() => setMode(mode === "signup" ? "login" : "signup")}>{mode === "signup" ? "Already have an account? Login" : "New here? Create account"}</button>
-        {mode === "login" && <button onClick={resetPassword}>Forgot password?</button>}
-      </div></div></main>;
+      <button className="send-btn" style={{ width: "auto", padding: "0 22px", height: 48, fontWeight: 800 }} onClick={googleLogin}>Login with Google</button></div></div></main>;
 
   if (banned && !isAdmin) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
     <div style={{ maxWidth: 480, padding: 32, textAlign: "center" }}><h1>🚫 Account banned</h1>
