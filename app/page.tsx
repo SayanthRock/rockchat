@@ -859,7 +859,7 @@ export default function Home() {
     : room.type === "group" ? `${room.members.length} members`
     : room.type === "channel" ? `${room.members.length} subscribers`
     : room.type === "saved" ? "Private · only you"
-    : `Real-time · signed in as ${myName()}`;
+    : "Real-time · Everyone signed in";
   const profileChecks = [myProfile?.displayName, myProfile?.username, myProfile?.photoURL || user.photoURL, myProfile?.bio, myProfile?.wallpaper];
   const profilePct = Math.round((profileChecks.filter(Boolean).length / profileChecks.length) * 100);
   const myStories = statuses.filter(x => x.uid === user.uid).length;
@@ -1179,8 +1179,8 @@ export default function Home() {
           <span className="header-tools">
             {showMsgSearch && <input autoFocus value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search" aria-label="Search messages" className="header-search" />}
             <button aria-label={showMsgSearch ? "Close search" : "Search messages"} title="Search messages" onClick={() => { setShowMsgSearch(v => !v); if (showMsgSearch) setMsgSearch(""); }}>{showMsgSearch ? <X size={17} /> : <Search size={17} />}</button>
-            <button aria-label="Voice call" title="Voice call (DM)" onClick={() => startCall(false)}><Phone size={17} /></button>
-            <button aria-label="Video call" title="Video call (DM)" onClick={() => startCall(true)}><Video size={18} /></button>
+            {room.type === "dm" && <><button aria-label="Voice call" title="Voice call" onClick={() => startCall(false)}><Phone size={17} /></button>
+            <button aria-label="Video call" title="Video call" onClick={() => startCall(true)}><Video size={18} /></button></>}
           </span>
         </header>
         {room.type === "group" && <div style={{ padding: "8px 16px", display: "flex", gap: 8, alignItems: "center", borderBottom: "1px solid var(--line)", fontSize: 12 }}>
