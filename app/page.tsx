@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Sparkles, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, CircleDot, Check, CheckCheck, Home as HomeIcon, Flame, CircleUserRound } from "lucide-react";
 import RockAi from "../components/RockAi";
-import { onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, type User } from "firebase/auth";
+import { onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
-import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, githubProvider, missingConfig, vapidKey } from "../lib/firebase";
+import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string };
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
@@ -47,23 +47,27 @@ async function deleteFirestoreUpload(url?: string) {
   } catch { /* best-effort quota cleanup */ }
 }
 function useResolvedUpload(url?: string) {
-  const [resolved, setResolved] = useState<{ url: string; type: string; name: string } | null>(url && !firestoreUploadId(url) ? { url, type: /\.(mp4|webm|mov)(\?|$)/i.test(url) ? "video/mp4" : "image/jpeg", name: "file" } : null);
-  useEffect(() => { let live = true; if (!url) { setResolved(null); return; } resolveUpload(url).then(r => { if (live) setResolved(r); }).catch(() => { if (live) setResolved(null); }); return () => { live = false; }; }, [url]);
+  const [resolved, setResolved] = useState<{ url: string; type: string; name: string } | null | "error">(url && !firestoreUploadId(url) ? { url, type: /\.(mp4|webm|mov)(\?|$)/i.test(url) ? "video/mp4" : "image/jpeg", name: "file" } : null);
+  useEffect(() => { let live = true; if (!url) { setResolved(null); return; } setResolved(firestoreUploadId(url) ? null : { url, type: /\.(mp4|webm|mov)(\?|$)/i.test(url) ? "video/mp4" : "image/jpeg", name: "file" }); resolveUpload(url).then(r => { if (live) setResolved(r); }).catch(() => { if (live) setResolved("error"); }); return () => { live = false; }; }, [url]);
   return resolved;
 }
 function Avatar({ name, photo, className = "avatar blue", online, badge }: { name: string; photo?: string; className?: string; online?: boolean; badge?: React.ReactNode }) {
-  const resolved = useResolvedUpload(photo);
+  const resolvedRaw = useResolvedUpload(photo);
+  const resolved = resolvedRaw === "error" ? null : resolvedRaw;
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [resolved?.url]);
   return <span className={className}>{resolved?.url && !failed ? <img src={resolved.url} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : (name || "U").slice(0, 2).toUpperCase()}{online && <i />}{badge}</span>;
 }
 function ResolvedMedia({ url, alt }: { url: string; alt: string }) {
   const resolved = useResolvedUpload(url);
+  if (resolved === "error") return <span style={{ color: "var(--muted)", fontSize: 12 }}>Media unavailable / മീഡിയ ലഭ്യമല്ല</span>;
   if (!resolved) return <span style={{ color: "var(--muted)", fontSize: 12 }}>Loading media…</span>;
   return resolved.type.startsWith("video/") ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={resolved.url} alt={alt} referrerPolicy="no-referrer" style={{ maxWidth: "100%", borderRadius: 12 }} />;
 }
 function AttachmentView({ attachment }: { attachment: Attachment }) {
-  const resolved = useResolvedUpload(attachment.url);
+  const resolvedRaw = useResolvedUpload(attachment.url);
+  const resolved = resolvedRaw === "error" ? null : resolvedRaw;
+  if (resolvedRaw === "error") return <span style={{ color: "var(--muted)", fontSize: 12 }}>📎 {attachment.name} — unavailable / ലഭ്യമല്ല</span>;
   return <div style={{ display: "grid", gap: 6 }}>
     {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
     {attachment.type.startsWith("video/") && (resolved ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading video…</span>)}
@@ -133,14 +137,13 @@ export default function Home() {
   const [ready, setReady] = useState(!firebaseConfigured);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState(""); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
-  const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [name, setName] = useState("");
-  const [mode, setMode] = useState<"login" | "signup">("login");
   const [profiles, setProfiles] = useState<Profile[]>([]); const [myProfile, setMyProfile] = useState<Profile | null>(null);
   const [room, setRoom] = useState<RoomInfo>({ id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] });
   const [myRooms, setMyRooms] = useState<RoomInfo[]>([]);
   const [prefs, setPrefs] = useState<Record<string, Pref>>({});
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
+  const [storyView, setStoryView] = useState<number | null>(null);
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
   const [uiLang, setUiLang] = useState<UiLang>("en"); const t = STR[uiLang];
@@ -177,6 +180,7 @@ export default function Home() {
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
+  const callUnsubsRef = useRef<(() => void)[]>([]);
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const savedMode = localStorage.getItem("rockchat-theme") as typeof themeMode | null;
@@ -415,16 +419,27 @@ export default function Home() {
   }
   async function uploadFile(file: File) {
     if (!db || !user) return;
-    const okType = /^(image\/|video\/|audio\/|application\/pdf$|text\/plain$|application\/zip$|application\/x-zip-compressed$)/.test(file.type);
-    if (!okType || file.type === "image/svg+xml") { setError("Only image (not SVG), video, audio, PDF, text or ZIP files are allowed."); return; }
-    if (file.size > 25 * 1024 * 1024) { setError("File is too large. Free upload is 5 MB; maximum with Storage is 25 MB."); return; }
+    // Some Android pickers return an empty MIME type; infer from extension.
+    const extType: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp", heic: "image/heic", heif: "image/heif", mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav", pdf: "application/pdf", txt: "text/plain", zip: "application/zip" };
+    const fileType = file.type || extType[file.name.split(".").pop()?.toLowerCase() || ""] || "";
+    const okType = /^(image\/|video\/|audio\/|application\/pdf$|text\/plain$|application\/zip$|application\/x-zip-compressed$)/.test(fileType);
+    if (!okType || fileType === "image/svg+xml") { setError("Only image (not SVG), video, audio, PDF, text or ZIP files are allowed."); return; }
+    if (file.size > 25 * 1024 * 1024 && !fileType.startsWith("image/")) { setError("File is too large. Free upload is 5 MB; maximum with Storage is 25 MB."); return; }
     setError("");
     try {
-      const prepared = file.type.startsWith("image/") && file.size > FREE_UPLOAD_MAX ? await compressImage(file, 1920) : file;
-      const attachment = await uploadToStorage(prepared, prepared.type === "image/jpeg" && file.type !== "image/jpeg" ? file.name.replace(/\.[^.]+$/, "") + ".jpg" : file.name, prepared.type || file.type, { kind: "room", roomId: room.id });
+      // Always compress photos so phone photos fit the free 5 MB upload
+      // instead of failing on Firebase Storage/Blaze.
+      let prepared: Blob = file;
+      if (fileType.startsWith("image/") && fileType !== "image/gif") {
+        prepared = await compressImage(file, 1600);
+        if (prepared.size > FREE_UPLOAD_MAX) prepared = await compressImage(file, 1024);
+        if (prepared.size > FREE_UPLOAD_MAX) { setError("Photo is too large even after compression. Try a smaller photo."); return; }
+      }
+      const preparedType = prepared.type || fileType;
+      const attachment = await uploadToStorage(prepared, preparedType === "image/jpeg" && fileType !== "image/jpeg" ? file.name.replace(/\.[^.]+$/, "") + ".jpg" : file.name, preparedType, { kind: "room", roomId: room.id });
       await sendToRoom(room.id, { text: text.trim().slice(0, 2000), attachment, ...(replyTo ? { replyTo: { id: replyTo.id, text: replyTo.text.slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
       setText(""); setReplyTo(null); setNotice("File shared.");
-    } catch (e) { if (file.size > FREE_UPLOAD_MAX) setStorageDown(true); setError(friendlyStorageError(e)); }
+    } catch (e) { if (file.size > FREE_UPLOAD_MAX && !fileType.startsWith("image/")) setStorageDown(true); setError(friendlyStorageError(e)); }
     finally { if (fileRef.current) fileRef.current.value = ""; }
   }
   // Voice notes (MediaRecorder -> Storage; honest error if Storage not enabled)
@@ -448,12 +463,7 @@ export default function Home() {
     const code = (e as { code?: string })?.code || "";
     const msg = code.includes("operation-not-allowed") ? "ഈ login രീതി enable ചെയ്തിട്ടില്ല / This login method is not enabled yet — owner: Firebase Console → Authentication → Sign-in method-ൽ enable ചെയ്യൂ."
       : code.includes("unauthorized-domain") ? "ഈ domain Firebase-ൽ authorised അല്ല / This domain is not authorised in Firebase — owner: Authentication → Settings → Authorized domains-ൽ ഈ Vercel domain add ചെയ്യൂ."
-      : code.includes("invalid-credential") || code.includes("wrong-password") || code.includes("user-not-found") ? "Email അല്ലെങ്കിൽ password തെറ്റാണ് / Wrong email or password."
-      : code.includes("email-already-in-use") ? "ഈ email-ന് account ഉണ്ട് — Login ചെയ്യൂ / Account already exists for this email — please log in."
-      : code.includes("weak-password") ? "Password 6+ characters വേണം / Password must be at least 6 characters."
-      : code.includes("invalid-email") ? "ശരിയായ email നൽകൂ / Enter a valid email."
       : code.includes("network-request-failed") ? "Network പ്രശ്നം / Network problem — connection check ചെയ്ത് വീണ്ടും try ചെയ്യൂ."
-      : code.includes("account-exists-with-different-credential") ? "ഈ email മറ്റൊരു login രീതിയിൽ ഉണ്ട് / This email already uses another login method — ആ രീതിയിൽ login ചെയ്യൂ."
       : code.includes("popup-closed") || code.includes("cancelled-popup") ? "Login window അടഞ്ഞു / Login window was closed — വീണ്ടും try ചെയ്യൂ."
       : e instanceof Error ? e.message : fallback;
     setError(msg);
@@ -466,19 +476,6 @@ export default function Home() {
       authFail(e, `${label} login failed`); }
   }
   async function googleLogin() { await providerLogin(googleProvider, "Google"); }
-  async function githubLogin() { await providerLogin(githubProvider, "GitHub"); }
-  async function emailAuth() {
-    if (!auth) return; setError("");
-    if (!email.trim() || !password) { setError("Email-ഉം password-ഉം നൽകൂ / Enter email and password."); return; }
-    try {
-      if (mode === "signup") { const cred = await createUserWithEmailAndPassword(auth, email.trim(), password); if (name.trim()) await updateProfile(cred.user, { displayName: name.trim() }); }
-      else await signInWithEmailAndPassword(auth, email.trim(), password);
-    } catch (e) { authFail(e, "Email login failed"); }
-  }
-  async function resetPassword() {
-    if (!auth || !email.trim()) { setError("Enter your email first, then tap Forgot password."); return; }
-    try { await sendPasswordResetEmail(auth, email.trim()); setNotice("Password reset email sent."); } catch (e) { authFail(e, "Reset failed"); }
-  }
   async function logout() {
     if (db && user) await updateDoc(doc(db, "users", user.uid), { online: false, lastSeen: serverTimestamp() }).catch(() => {});
     if (auth) await signOut(auth);
@@ -695,9 +692,11 @@ export default function Home() {
     const liked = (post.likes || []).includes(user.uid);
     try { await updateDoc(doc(db, "posts", post.id), { likes: liked ? arrayRemove(user.uid) : arrayUnion(user.uid) }); } catch (e) { fail(e, "Like failed"); }
   }
+  const commentUnsubsRef = useRef<Record<string, () => void>>({});
+  useEffect(() => () => { Object.values(commentUnsubsRef.current).forEach(u => u()); commentUnsubsRef.current = {}; }, [user?.uid]);
   function loadComments(postId: string) {
-    if (!db || comments[postId]) return;
-    onSnapshot(query(collection(db, "posts", postId, "comments"), orderBy("createdAt", "asc"), limit(100)),
+    if (!db || commentUnsubsRef.current[postId]) return;
+    commentUnsubsRef.current[postId] = onSnapshot(query(collection(db, "posts", postId, "comments"), orderBy("createdAt", "asc"), limit(100)),
       s => setComments(prev => ({ ...prev, [postId]: s.docs.map(d => ({ id: d.id, ...d.data() } as Comment)) })), () => {});
   }
   async function addComment(postId: string) {
@@ -723,6 +722,7 @@ export default function Home() {
   }
   // ---- WebRTC calls ----
   const cleanupCall = useCallback(() => {
+    callUnsubsRef.current.forEach(u => u()); callUnsubsRef.current = [];
     pcRef.current?.close(); pcRef.current = null;
     localStreamRef.current?.getTracks().forEach(t => t.stop()); localStreamRef.current = null;
   }, []);
@@ -751,12 +751,12 @@ export default function Home() {
       const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
       await setDoc(callRef, { caller: user.uid, callerName: myName(), callee: otherUid, roomId: room.id, video, status: "ringing", offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
       setCallState({ id: callRef.id, peerName: otherProfile?.displayName || room.title, video, status: "Calling…" });
-      const unsubC = watchCandidates(callRef.id, "callee");
-      const unsub = onSnapshot(callRef, async s => {
+      callUnsubsRef.current.push(watchCandidates(callRef.id, "callee"));
+      callUnsubsRef.current.push(onSnapshot(callRef, async s => {
         const d = s.data(); if (!d) return;
-        if (d.answer && pc.signalingState !== "stable") { await pc.setRemoteDescription(new RTCSessionDescription(d.answer)).catch(() => {}); setCallState(c => c && { ...c, status: "Connected" }); }
-        if (d.status === "rejected" || d.status === "ended") { setNotice(d.status === "rejected" ? "Call declined." : "Call ended."); cleanupCall(); setCallState(null); unsub(); unsubC(); }
-      });
+        if (d.answer && pc.signalingState !== "stable") { await pc.setRemoteDescription(new RTCSessionDescription(d.answer)).catch(() => {}); setCallState(c => c && c.id === callRef.id ? { ...c, status: "Connected" } : c); }
+        if (d.status === "rejected" || d.status === "ended") { setNotice(d.status === "rejected" ? "Call declined." : "Call ended."); cleanupCall(); setCallState(null); }
+      }));
     } catch (e) { cleanupCall(); setCallState(null); fail(e, "Call failed (camera/mic permission?)"); }
   }
   async function acceptCall() {
@@ -767,9 +767,9 @@ export default function Home() {
       await pc.setRemoteDescription(new RTCSessionDescription(d.offer));
       const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
       await updateDoc(doc(db, "calls", callState.id), { answer: { type: answer.type, sdp: answer.sdp }, status: "connected" });
-      watchCandidates(callState.id, "caller");
+      callUnsubsRef.current.push(watchCandidates(callState.id, "caller"));
       setCallState({ ...callState, status: "Connected", incoming: false });
-      onSnapshot(doc(db, "calls", callState.id), s => { if (s.data()?.status === "ended") { cleanupCall(); setCallState(null); setNotice("Call ended."); } });
+      callUnsubsRef.current.push(onSnapshot(doc(db, "calls", callState.id), s => { if (s.data()?.status === "ended") { cleanupCall(); setCallState(null); setNotice("Call ended."); } }));
     } catch (e) { cleanupCall(); fail(e, "Could not accept call"); }
   }
   async function endCall(reject = false) {
@@ -793,29 +793,19 @@ export default function Home() {
     if (!db || !user) return;
     return onSnapshot(query(collection(db, "calls"), where("callee", "==", user.uid), orderBy("createdAt", "desc"), limit(20)), s => {
       const ringing = s.docs.map(d => ({ id: d.id, ...d.data() } as DocumentData & { id: string })).find(c => c.status === "ringing" && Date.now() - ((c.createdAt as Timestamp | undefined)?.toMillis() || 0) < 60000);
-      if (ringing) setCallState(prev => prev?.id === ringing.id ? prev : { id: ringing.id, peerName: ringing.callerName || "Caller", video: !!ringing.video, status: "Incoming call", incoming: true });
+      if (ringing) setCallState(prev => prev ? prev : { id: ringing.id, peerName: ringing.callerName || "Caller", video: !!ringing.video, status: "Incoming call", incoming: true });
     }, () => {});
   }, [user]);
 
-  if (!firebaseConfigured) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 560, padding: 32 }}><div className="brand-mark"><span>R</span></div><h1>ROCK CHAT setup needed</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Firebase is not connected yet. Add the Firebase Web App config in Vercel Environment Variables, enable Google + Email/Password in Firebase Authentication, publish firestore.rules, then redeploy.</p><p style={{ color: "var(--muted)" }}>Missing: {missingConfig.join(", ")}</p></div></main>;
+  if (!firebaseConfigured) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 560, padding: 32 }}><div className="brand-mark"><span>R</span></div><h1>ROCK CHAT setup needed</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Firebase is not connected yet. Add the Firebase Web App config in Vercel Environment Variables, enable Google in Firebase Authentication, publish firestore.rules, then redeploy.</p><p style={{ color: "var(--muted)" }}>Missing: {missingConfig.join(", ")}</p></div></main>;
   if (!ready) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>Loading ROCK CHAT…</main>;
   if (!user) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
     <div style={{ maxWidth: 460, width: "100%", padding: 32, textAlign: "center" }}>
       <div className="brand-mark" style={{ margin: "0 auto 20px" }}><span>R</span></div>
-      <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Login with Google, GitHub or Email to use real-time messaging, calls, status and ROCK AI.</p>
+      <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Login with Google to use real-time messaging, calls, status and ROCK AI.</p>
       {error && <p role="alert" style={{ color: "#ff9a9a" }}>{error}</p>}{notice && <p role="status" style={{ color: "#9fe8b1" }}>{notice}</p>}
       <div style={{ display: "grid", gap: 10, justifyItems: "center" }}>
-      <button className="send-btn" style={{ width: "auto", padding: "0 22px", height: 48, fontWeight: 800 }} onClick={googleLogin}>Login with Google</button>
-      <button className="send-btn" style={{ width: "auto", padding: "0 22px", height: 48, fontWeight: 800, background: "#24292f", color: "#fff" }} onClick={githubLogin}>Login with GitHub</button></div>
-      <div style={{ margin: "22px 0", color: "var(--muted)" }}>or email login</div>
-      <div style={{ display: "grid", gap: 10, textAlign: "left" }}>
-        {mode === "signup" && <input aria-label="Display name" placeholder="Display name" value={name} onChange={e => setName(e.target.value)} />}
-        <input aria-label="Email" type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
-        <input aria-label="Password" type="password" placeholder="Password (6+ characters)" value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => { if (e.key === "Enter") emailAuth(); }} />
-        <button className="send-btn" style={{ width: "auto", height: 46, fontWeight: 800 }} onClick={emailAuth}>{mode === "signup" ? "Create account" : "Login with Email"}</button>
-        <button onClick={() => setMode(mode === "signup" ? "login" : "signup")}>{mode === "signup" ? "Already have an account? Login" : "New here? Create account"}</button>
-        {mode === "login" && <button onClick={resetPassword}>Forgot password?</button>}
-      </div></div></main>;
+      <button className="send-btn" style={{ width: "auto", padding: "0 22px", height: 48, fontWeight: 800 }} onClick={googleLogin}>Login with Google</button></div></div></main>;
 
   if (banned && !isAdmin) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
     <div style={{ maxWidth: 480, padding: 32, textAlign: "center" }}><h1>🚫 Account banned</h1>
@@ -844,6 +834,8 @@ export default function Home() {
   const onlineCount = profiles.filter(x => x.online).length + 1;
   const storyPeople = [...new Map(statuses.filter(x => x.uid !== user.uid && !blocked.has(x.uid)).map(x => [x.uid, x])).values()];
   const visibleStories = statuses.filter(x => !blocked.has(x.uid)).length;
+  const viewableStories = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid)));
+  const openStory = (uid: string) => { const i = viewableStories.findIndex(x => x.uid === uid); if (i >= 0) setStoryView(i); else setPanel("status"); };
   const roomProfile = (r: RoomInfo) => r.type === "dm" ? profiles.find(p => p.uid === r.members.find(m => m !== user.uid)) : r.type === "saved" ? myProfile || undefined : undefined;
   const roomPhoto = (r: RoomInfo) => roomProfile(r)?.photoURL || (r.type === "saved" ? user.photoURL || undefined : undefined);
   const railBtn = (p: typeof panel, label: string, icon: React.ReactNode) => (
@@ -860,7 +852,7 @@ export default function Home() {
       {railBtn("feed", t.feed, <Sparkles />)}
       {railBtn("ai", "ROCK AI", <Sparkles />)}
       {railBtn("settings", t.settings, <Settings />)}
-      {isAdmin && railBtn("admin", t.admin, <ShieldCheck />)}
+      {railBtn("admin", t.admin, <ShieldCheck />)}
       <div className="rail-spacer" />
       <button className="rail-btn" aria-label="Logout" title="Logout" onClick={logout} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}><LogOut /><span>{t.logout}</span></button>
       <span title={myName()}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="mini-avatar" /></span></aside>
@@ -870,8 +862,8 @@ export default function Home() {
         <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button></header>
       <div className="home-scroll">
         <div className="story-rail" aria-label="Stories">
-          <button className="story-item" onClick={() => setPanel("status")}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-ring add" badge={<i>+</i>} /><span>{t.yourStory}</span></button>
-          {storyPeople.map(x => <button key={x.id} className="story-item" onClick={() => setPanel("status")}><Avatar name={x.name} photo={profiles.find(p => p.uid === x.uid)?.photoURL} className="story-ring" /><span>{x.name.split(" ")[0]}</span></button>)}
+          <button className="story-item" onClick={() => myStories > 0 ? openStory(user.uid) : setPanel("status")}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-ring add" badge={<i>+</i>} /><span>{t.yourStory}{myStories > 0 ? ` (${myStories})` : ""}</span></button>
+          {storyPeople.map(x => <button key={x.id} className="story-item" onClick={() => openStory(x.uid)}><Avatar name={x.name} photo={profiles.find(p => p.uid === x.uid)?.photoURL} className="story-ring" /><span>{x.name.split(" ")[0]}</span></button>)}
           {visibleStories === 0 && <p className="home-note">{t.noStories}</p>}
         </div>
         <h2 className="home-title">{t.personal}</h2>
@@ -888,7 +880,7 @@ export default function Home() {
           <button className="glass-card" onClick={() => setPanel("ai")}><Sparkles /><strong>ROCK AI</strong><span>Chat, image, video</span></button>
           <button className="glass-card" onClick={() => setPanel("status")}><CircleDot /><strong>{t.status}</strong><span>Stories, highlights, close friends</span></button>
           <button className="glass-card" onClick={openSaved}><Star /><strong>Saved Messages</strong><span>Your private cloud notes</span></button>
-          {isAdmin && <button className="glass-card" onClick={() => setPanel("admin")}><ShieldCheck /><strong>{t.admin}</strong><span>Reports, users, moderation</span></button>}
+          <button className="glass-card" onClick={() => setPanel("admin")}><ShieldCheck /><strong>{t.admin}</strong><span>{isAdmin ? "Reports, users, moderation" : "Admin access check"}</span></button>
         </div>
       </div></section>}
 
@@ -937,7 +929,7 @@ export default function Home() {
           {highlights.map(h => <span key={h.id} className="bubble" style={{ padding: "8px 12px" }}>⭐ {h.text.slice(0, 60)}</span>)}
         </div></div>}
         {statuses.length === 0 && <div className="empty-search">No status yet. Post the first one.</div>}
-        {statuses.filter(s => !blocked.has(s.uid) && (!s.closeOnly || s.uid === user.uid || (s.audience || []).includes(user.uid))).map(s => <div key={s.id} className="bubble" style={{ maxWidth: 480 }}>
+        {viewableStories.map((s, si) => <div key={s.id} className="bubble" style={{ maxWidth: 480, cursor: "pointer" }} onClick={() => setStoryView(si)} title="Open story">
           <button onClick={() => openDmByUid(s.uid, s.name)} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center" }}><Avatar name={s.name} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{s.name}</button>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 11 }}> · Close friends</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
           {s.mediaUrl && <ResolvedMedia url={s.mediaUrl} alt="Story" />}
           <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={() => saveHighlight(s)}>⭐ Highlight</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={() => deleteDoc(doc(db!, "statuses", s.id)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}</span>
@@ -1039,9 +1031,15 @@ export default function Home() {
         <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. Messages are not end-to-end encrypted.</p>
       </div></section>}
 
-    {panel === "admin" && isAdmin && <section className="conversation-panel">
+    {panel === "admin" && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>👑 Admin Panel</strong><span>Admin-only · enforced by Firestore rules, not just UI</span></div></header>
-      <div style={{ padding: 16, display: "grid", gap: 14, overflowY: "auto" }}>
+      {!isAdmin ? <div style={{ padding: 20, display: "grid", gap: 12, maxWidth: 560 }}>
+        <h3 style={{ margin: 0 }}>🔒 Admin access missing for this account</h3>
+        <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0 }}>You are signed in, but this Google account is not an admin yet, so reports, users and moderation stay hidden. The owner must add this account in Firebase Console → Firestore → create <code>admins/{"{uid}"}</code> with the UID below (or set custom claim <code>admin: true</code>), then reload. Clients cannot grant admin — that keeps the app safe.</p>
+        <p style={{ margin: 0 }}>Your UID: <code style={{ wordBreak: "break-all" }}>{user.uid}</code></p>
+        <button className="send-btn" style={{ width: "auto", height: 44, padding: "0 18px", fontWeight: 800, justifySelf: "start" }} onClick={() => { navigator.clipboard?.writeText(user.uid).then(() => setNotice("UID copied.")).catch(() => setError("Copy failed — select the UID text manually.")); }}>Copy my UID</button>
+      </div> : <div style={{ padding: 16, display: "grid", gap: 14, overflowY: "auto" }}>
+        <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin access active. Everything below is live: counts first, then search, then each section with its actions.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <span className="bubble" style={{ padding: "10px 14px" }}>👥 Users: <strong>{profiles.length + 1}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>💬 Messages (recent): <strong>{adminMsgs.length}</strong></span>
@@ -1054,37 +1052,37 @@ export default function Home() {
           <span className="bubble" style={{ padding: "10px 14px" }}>⭐ Highlights: <strong>{adminHighlights.length}</strong></span>
         </div>
         <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder="Search users, rooms, messages, posts…" aria-label="Search admin panel" /></div>
-        <h3 style={{ margin: 0 }}>🚨 Reports</h3>
+        <h3 style={{ margin: 0 }}>🚨 Reports — ban or dismiss</h3>
         {adminReports.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No reports.</p>}
         {adminReports.map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>{profiles.find(x => x.uid === r.reportedUid)?.displayName || r.reportedUid} · {r.reason || "report"}</span>
           <button onClick={() => adminBan(r.reportedUid, true)}>Ban user</button>
           <button onClick={() => adminDelete(["reports", r.id], "Report")}>Dismiss</button>
         </div>)}
-        <h3 style={{ margin: 0 }}>👥 Users</h3>
+        <h3 style={{ margin: 0 }}>👥 Users — ban, reset or delete profile</h3>
         {profiles.filter(u => !adminSearch || `${u.displayName || ""} ${u.username || ""} ${u.uid}`.toLowerCase().includes(adminSearch.toLowerCase())).map(u => <div key={u.uid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>{u.displayName || "User"}{u.username ? ` @${u.username}` : ""} {u.online ? "· online" : ""}{adminBans.has(u.uid) ? " · 🚫 banned" : ""}</span>
           <button onClick={() => adminBan(u.uid, !adminBans.has(u.uid))}>{adminBans.has(u.uid) ? "Unban" : "Ban"}</button>
           <button onClick={() => adminResetProfile(u)}>Reset profile</button>
           <button onClick={() => adminDelete(["users", u.uid], "Public profile")}>Delete profile</button>
         </div>)}
-        <h3 style={{ margin: 0 }}>💬 Recent messages</h3>
+        <h3 style={{ margin: 0 }}>💬 Recent messages — delete</h3>
         {adminMsgs.slice(0, 20).map(m => <div key={`${m.roomId}_${m.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ flex: 1 }}><strong>{m.senderName || m.senderId}</strong>: {(m.text || "(attachment)").slice(0, 100)}</span>
           <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>Delete</button>
         </div>)}
-        <h3 style={{ margin: 0 }}>⭕ Stories</h3>
+        <h3 style={{ margin: 0 }}>⭕ Stories — delete or ban author</h3>
         {adminStatuses.filter(st => !adminSearch || `${st.name} ${st.text}`.toLowerCase().includes(adminSearch.toLowerCase())).slice(0, 30).map(st => <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}><strong>{st.name}</strong>: {st.text.slice(0, 100)}{st.closeOnly ? " · close friends" : ""}{st.mediaUrl ? " · media" : ""}</span>
           <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete story</button>
           <button onClick={() => adminBan(st.uid, true)}>Ban author</button>
         </div>)}
-        <h3 style={{ margin: 0 }}>📰 Feed posts</h3>
+        <h3 style={{ margin: 0 }}>📰 Feed posts — delete</h3>
         {posts.slice(0, 20).map(p => <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ flex: 1 }}><strong>{p.name}</strong>: {p.text.slice(0, 100)}</span>
           <button onClick={() => adminDelete(["posts", p.id], "Post")}>Delete</button>
         </div>)}
-        <h3 style={{ margin: 0 }}>💬 Rooms / Groups / Channels / DMs</h3>
+        <h3 style={{ margin: 0 }}>💬 Rooms / Groups / Channels / DMs — delete room, remove members</h3>
         {adminRooms.filter(r => !adminSearch || `${r.title || ""} ${r.type} ${r.id}`.toLowerCase().includes(adminSearch.toLowerCase())).slice(0, 30).map(r => <div key={r.id} style={{ display: "grid", gap: 6 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <span style={{ flex: 1 }}><strong>{r.title || r.id}</strong> · {r.type} · {r.members?.length || 0} members</span>
@@ -1103,7 +1101,7 @@ export default function Home() {
           <button onClick={() => adminDelete(["highlights", h.id], "Highlight")}>Delete</button>
         </div>)}
                 <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Deleting a room removes the room document; its old messages stay in Firestore but no one can open the room. Admins cannot read private profiles (email, FCM tokens, blocked/close-friends lists) or ROCK AI history — those stay owner-only in rules. Make an admin in Firebase Console: create <code>admins/{"{uid}"}</code> or set custom claim <code>admin: true</code>.</p>
-      </div></section>}
+      </div>}</section>}
 
     {panel === "chats" && <section style={{ display: "flex", minWidth: 0 }}>
       <div className={`wa-list ${mobileList ? "mobile-open" : ""}`} style={{ width: 300, flex: "none", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", minHeight: 0 }}>
@@ -1254,5 +1252,21 @@ export default function Home() {
     </nav>
     {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setError("")}>✕</button></div>}
     {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setNotice("")}>✕</button></div>}
-  </main>;
+  
+    {storyView !== null && viewableStories[storyView] && (() => { const s = viewableStories[storyView]; return <div role="dialog" aria-label={`Story by ${s.name}`} style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(0,0,0,.92)", display: "grid", placeItems: "center", padding: 16 }} onClick={() => setStoryView(null)}>
+      <div style={{ width: "min(480px,100%)", maxHeight: "92dvh", overflowY: "auto", background: "var(--panel,#141824)", borderRadius: 24, padding: 18, display: "grid", gap: 12 }} onClick={e => e.stopPropagation()}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Avatar name={s.name} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar blue" />
+          <span style={{ flex: 1 }}><strong>{s.uid === user.uid ? "Your story" : s.name}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{fmtTime(s.createdAt)}{s.closeOnly ? " · Close friends" : ""} · {storyView + 1}/{viewableStories.length}</span></span>
+          <button aria-label="Close story" onClick={() => setStoryView(null)}><X size={20} /></button>
+        </div>
+        {s.mediaUrl && <ResolvedMedia url={s.mediaUrl} alt={`Story by ${s.name}`} />}
+        {s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 17 }}>{s.text}</p>}
+        <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
+          <button disabled={storyView === 0} onClick={() => setStoryView(storyView - 1)}>← Previous</button>
+          {s.uid === user.uid && <button onClick={() => saveHighlight(s)}>⭐ Highlight</button>}
+          <button disabled={storyView >= viewableStories.length - 1} onClick={() => setStoryView(storyView + 1)}>Next →</button>
+        </div>
+      </div></div>; })()}
+</main>;
 }
