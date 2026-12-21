@@ -152,7 +152,7 @@ export default function Home() {
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
   const [storyView, setStoryView] = useState<number | null>(null);
-  const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState("");
+  const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const storyReplyBusyRef = useRef(false);
   useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); }, [storyView]);
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
@@ -491,7 +491,7 @@ export default function Home() {
   async function send() {
     const t = text.trim(); if (!t || !db || !user) return;
     if (editing) {
-      try { await updateDoc(doc(db, "rooms", room.id, "messages", editing.id), { text: t.slice(0, 2000), editedAt: serverTimestamp(), editHistory: arrayUnion(editing.text) }); setEditing(null); setText(""); }
+      try { await updateDoc(doc(db, "rooms", room.id, "messages", editing.id), { text: t.slice(0, 2000), editedAt: serverTimestamp(), editHistory: arrayUnion(editing.text || "") }); setEditing(null); setText(""); }
       catch (e) { fail(e, "Edit failed"); }
       return;
     }
@@ -534,8 +534,8 @@ export default function Home() {
   }
   async function sendStoryReply(s: StatusPost, raw: string) {
     const reply = raw.trim().slice(0, 1000);
-    if (!reply || !db || !user || s.uid === user.uid || storyReplyBusy) return;
-    setStoryReplyBusy(true); setError("");
+    if (!reply || !db || !user || s.uid === user.uid || storyReplyBusyRef.current) return;
+    storyReplyBusyRef.current = true; setStoryReplyBusy(true); setError("");
     try {
       const author = profiles.find(p => p.uid === s.uid) || ({ uid: s.uid, displayName: s.name } as Profile);
       const roomId = await ensureDmRoom(author);
@@ -546,7 +546,7 @@ export default function Home() {
       setStoryReplyText(""); setStoryReplySentId(s.id);
       setNotice(`Story reply DM-ലേക്ക് അയച്ചു ✅ / Story reply sent to ${s.name}'s DM.`);
     } catch (e) { fail(e, "Story reply failed"); }
-    finally { setStoryReplyBusy(false); }
+    finally { storyReplyBusyRef.current = false; setStoryReplyBusy(false); }
   }
   function openDmByUid(uid: string, name?: string) {
     if (!user || uid === user.uid) return;
@@ -643,7 +643,7 @@ export default function Home() {
         const blob = await (await fetch(resolved.url)).blob();
         attachment = await uploadToStorage(blob, attachment.name, attachment.type, { kind: "room", roomId: target.id });
       }
-      await sendToRoom(target.id, { text: forwardMsg.text, forwarded: true, ...(attachment ? { attachment } : {}) }); setForwardMsg(null); setNotice(`Forwarded to ${roomTitle(target)}.`); }
+      await sendToRoom(target.id, { text: forwardMsg.text || "", forwarded: true, ...(attachment ? { attachment } : {}) }); setForwardMsg(null); setNotice(`Forwarded to ${roomTitle(target)}.`); }
     catch (e) { fail(e, "Forward failed"); }
   }
   async function postStatus() {
@@ -897,7 +897,7 @@ export default function Home() {
       <div className="home-scroll">
         <div className="story-rail" aria-label="Stories">
           <button className="story-item" onClick={() => myStories > 0 ? openStory(user.uid) : setPanel("status")}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-ring add" badge={<i>+</i>} /><span>{t.yourStory}{myStories > 0 ? ` (${myStories})` : ""}</span></button>
-          {storyPeople.map(x => <button key={x.id} className="story-item" onClick={() => openStory(x.uid)}><Avatar name={x.name} photo={profiles.find(p => p.uid === x.uid)?.photoURL} className="story-ring" /><span>{x.name.split(" ")[0]}</span></button>)}
+          {storyPeople.map(x => <button key={x.id} className="story-item" onClick={() => openStory(x.uid)}><Avatar name={x.name} photo={profiles.find(p => p.uid === x.uid)?.photoURL} className="story-ring" /><span>{(x.name || "User").split(" ")[0]}</span></button>)}
           {visibleStories === 0 && <p className="home-note">{t.noStories}</p>}
         </div>
         <h2 className="home-title">{t.personal}</h2>
@@ -964,9 +964,9 @@ export default function Home() {
         </div></div>}
         {statuses.length === 0 && <div className="empty-search">No status yet. Post the first one.</div>}
         {viewableStories.map((s, si) => <div key={s.id} className="bubble" style={{ maxWidth: 480, cursor: "pointer" }} onClick={() => setStoryView(si)} title="Open story">
-          <button onClick={() => openDmByUid(s.uid, s.name)} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center" }}><Avatar name={s.name} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{s.name}</button>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 11 }}> · Close friends</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
+          <button onClick={e => { e.stopPropagation(); openDmByUid(s.uid, s.name); }} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center", background: "transparent", border: 0, color: "inherit" }}><Avatar name={s.name || "User"} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{s.name}</button>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 11 }}> · Close friends</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
           {s.mediaUrl && <ResolvedMedia url={s.mediaUrl} alt="Story" />}
-          <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={() => saveHighlight(s)}>⭐ Highlight</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={() => deleteDoc(doc(db!, "statuses", s.id)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}</span>
+          <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={e => { e.stopPropagation(); saveHighlight(s); }}>⭐ Highlight</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={e => { e.stopPropagation(); deleteDoc(doc(db!, "statuses", s.id)).catch(err => fail(err, "Delete failed")); }}><Trash2 size={13} /></button>}</span>
         </div>)}
       </div></section>}
 
@@ -1221,7 +1221,7 @@ export default function Home() {
                     <button aria-label="React" title="React" onClick={() => msgAction(m, "react")}>❤️</button>
                     <button aria-label="Star" title="Star" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
                     <button aria-label="Forward" title="Forward" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>
-                    {mine && <button aria-label="Edit" title="Edit" onClick={() => { setEditing(m); setText(m.text); setReplyTo(null); }}><Pencil size={13} /></button>}
+                    {mine && <button aria-label="Edit" title="Edit" onClick={() => { setEditing(m); setText(m.text || ""); setReplyTo(null); }}><Pencil size={13} /></button>}
                     <button aria-label="Delete for me" title="Delete for me" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
                     {mine && <button aria-label="Delete for everyone" title="Delete for everyone" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
                   </>}
@@ -1235,7 +1235,7 @@ export default function Home() {
         </div>}
         <div className="composer-wrap">
           {(replyTo || editing) && <div style={{ padding: "6px 14px", color: "var(--muted)", fontSize: 12, display: "flex", gap: 8 }}>
-            <span>{editing ? "Editing message" : `Replying to ${replyTo?.senderName || "User"}: ${replyTo?.text.slice(0, 80)}`}</span>
+            <span>{editing ? "Editing message" : `Replying to ${replyTo?.senderName || "User"}: ${(replyTo?.text || "").slice(0, 80)}`}</span>
             <button aria-label="Cancel" onClick={() => { setReplyTo(null); setEditing(null); setText(""); }}><X size={13} /></button></div>}
           {uploadPct !== null && <div role="status" style={{ padding: "6px 14px", color: "var(--muted)" }}>Uploading… {uploadPct}%<div style={{ height: 6, background: "rgba(255,255,255,.12)", borderRadius: 99 }}><div style={{ height: 6, width: `${uploadPct}%`, background: "var(--accent, #6ea8fe)", borderRadius: 99 }} /></div></div>}
           {showPoll && <div style={{ display: "grid", gap: 8, padding: "8px 14px" }}>
