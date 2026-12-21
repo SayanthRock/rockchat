@@ -151,3 +151,18 @@ free tier, so it is not wired as "free".
 Reply language picker now covers 59 languages plus Auto-detect: ROCK AI
 detects and mirrors the user's language/script, including transliteration
 (Manglish/Hinglish) and mixed messages, on every provider above.
+
+## Voice (free, browser)
+
+- 🎤 **Voice typing** in the ROCK AI composer uses the browser Web Speech
+  API (`SpeechRecognition`) — free, no key, no server. Language follows the
+  reply-language picker (Malayalam `ml-IN` included); Auto uses the device
+  language. Works in Chrome/Android Chrome; browsers without it (some
+  Safari/Firefox) show an honest fallback message and typing still works.
+  Mic permission must be allowed in the browser.
+- 🔊 **Voice reply** toggle + per-reply listen button use
+  `speechSynthesis` with a device voice matching the reply language where
+  available. If the device has no voice for that language, the browser
+  default voice is used; if speech synthesis is unsupported, an honest
+  message is shown. Nothing is uploaded by ROCK CHAT for voice; browser
+  speech recognition may use the browser vendor's service.
