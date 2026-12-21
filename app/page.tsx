@@ -987,21 +987,27 @@ export default function Home() {
         </div>
         <div style={{ overflowY: "auto", flex: 1 }}>
           {chatList.length === 0 && <div className="empty-search">{showArchived ? "No archived chats." : "No chats match."}</div>}
-          {chatList.map(r => <div key={r.id} style={{ display: "flex", alignItems: "center" }}>
-            <button className={`conversation ${room.id === r.id ? "active" : ""}`} style={{ flex: 1, minWidth: 0 }} onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setMobileList(false); }}>
+          {chatList.map(r => <div key={r.id} className="chat-row">
+            <button className={`conversation ${room.id === r.id ? "active" : ""}`} onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setMobileList(false); }}>
               <span className="avatar blue">{roomTitle(r).slice(0, 2).toUpperCase()}</span>
-              <span className="conversation-copy"><strong>{prefs[r.id]?.pinned ? "📌 " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " 🔕" : ""}</strong>
-                <span>{r.lastMessage || (r.type === "group" ? `${r.members.length} members` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in")}</span></span>
-              {r.lastAt && <time style={{ fontSize: 10, color: "var(--muted)" }}>{fmtTime(r.lastAt)}</time>}
+              <span className="conversation-copy">
+                <span className="chat-row-top"><strong>{prefs[r.id]?.pinned ? "📌 " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " 🔕" : ""}</strong>
+                {r.lastAt && <time>{fmtTime(r.lastAt)}</time>}</span>
+                <span className="chat-row-preview">{r.lastMessage || (r.type === "group" ? `${r.members.length} members` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in")}</span>
+              </span>
             </button>
-            <span style={{ display: "grid" }}>
-              <button aria-label={prefs[r.id]?.pinned ? "Unpin chat" : "Pin chat"} title="Pin" onClick={() => setPref(r.id, { pinned: !prefs[r.id]?.pinned })}><Pin size={13} /></button>
-              <button aria-label={prefs[r.id]?.muted ? "Unmute chat" : "Mute chat"} title="Mute" onClick={() => setPref(r.id, { muted: !prefs[r.id]?.muted })}><VolumeX size={13} /></button>
-              <button aria-label={prefs[r.id]?.archived ? "Unarchive chat" : "Archive chat"} title="Archive" onClick={() => setPref(r.id, { archived: !prefs[r.id]?.archived })}><Archive size={13} /></button>
-              <select aria-label="Chat folder" title="Folder" value={prefs[r.id]?.folder || ""} onChange={e => setPref(r.id, { folder: e.target.value })} style={{ fontSize: 10, padding: 2 }}>
-                <option value="">Folder…</option><option value="Work">Work</option><option value="Family">Family</option>
-              </select>
-            </span>
+            <details className="chat-row-menu">
+              <summary aria-label={`Chat options for ${roomTitle(r)}`} title="Chat options">⋯</summary>
+              <div className="chat-row-menu-pop">
+              <button aria-label={prefs[r.id]?.pinned ? "Unpin chat" : "Pin chat"} onClick={e => { setPref(r.id, { pinned: !prefs[r.id]?.pinned }); (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}><Pin size={14} /> {prefs[r.id]?.pinned ? "Unpin" : "Pin"}</button>
+              <button aria-label={prefs[r.id]?.muted ? "Unmute chat" : "Mute chat"} onClick={e => { setPref(r.id, { muted: !prefs[r.id]?.muted }); (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}><VolumeX size={14} /> {prefs[r.id]?.muted ? "Unmute" : "Mute"}</button>
+              <button aria-label={prefs[r.id]?.archived ? "Unarchive chat" : "Archive chat"} onClick={e => { setPref(r.id, { archived: !prefs[r.id]?.archived }); (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}><Archive size={14} /> {prefs[r.id]?.archived ? "Unarchive" : "Archive"}</button>
+              <label>Folder
+              <select aria-label="Chat folder" title="Folder" value={prefs[r.id]?.folder || ""} onChange={e => setPref(r.id, { folder: e.target.value })}>
+                <option value="">No folder</option><option value="Work">Work</option><option value="Family">Family</option>
+              </select></label>
+              </div>
+            </details>
           </div>)}
         </div>
       </div>
