@@ -42,7 +42,7 @@ service cloud.firestore {
       allow read: if signedIn();
       // Public profile only. Private fields live in users/{uid}/private/profile.
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt']);
+        && request.resource.data.keys().hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']);
       // Update by affected keys, not resulting keys: presence/settings must
       // still work on a legacy doc that still holds private fields, and the
       // migration update (deleting every non-public key) must be allowed.
@@ -54,9 +54,9 @@ service cloud.firestore {
              .hasOnly(['displayName','photoURL','bio','username','updatedAt']);
       allow update: if signedIn() && request.auth.uid == uid
         && (request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt'])
+              .hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey'])
             || request.resource.data.keys()
-              .hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt']));
+              .hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']));
       allow delete: if isAdmin() && request.auth.uid != uid;
       match /private/{docId} {
         allow read, delete: if signedIn() && request.auth.uid == uid && docId == 'profile';
@@ -191,12 +191,15 @@ service cloud.firestore {
             && request.resource.data.attachment.path is string
             && (request.resource.data.attachment.path.matches('uploads/' + request.auth.uid + '/.*')
               || request.resource.data.get('forwarded', false) == true)))
-          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','createdAt']);
+          && (!('e2ee' in request.resource.data) || (request.resource.data.e2ee.keys().hasOnly(['v','iv','ct'])
+            && request.resource.data.e2ee.v is number && request.resource.data.e2ee.iv is string
+            && request.resource.data.e2ee.ct is string && request.resource.data.e2ee.ct.size() <= 8000))
+          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','createdAt']);
         // Sender: edit / delete-for-everyone. Any member: read receipts, reactions, delete-for-me.
         allow update: if signedIn() && isMember(roomId)
           && request.resource.data.senderId == resource.data.senderId
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['text','attachment','deletedEveryone','editedAt','editHistory','readBy','reactions','deletedFor','poll'])
+               .hasOnly(['text','attachment','deletedEveryone','editedAt','editHistory','readBy','reactions','deletedFor','poll','e2ee'])
           && (resource.data.senderId == request.auth.uid
               || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy','reactions','deletedFor','poll'])
                 && ownListToggle(resource.data.get('readBy', []), request.resource.data.get('readBy', []))
