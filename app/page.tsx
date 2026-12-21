@@ -89,6 +89,10 @@ export default function Home() {
   const [adminBans, setAdminBans] = useState<Set<string>>(new Set());
   const [adminMsgs, setAdminMsgs] = useState<(Msg & { roomId: string })[]>([]);
   const [adminStatuses, setAdminStatuses] = useState<StatusPost[]>([]);
+  const [adminRooms, setAdminRooms] = useState<RoomInfo[]>([]);
+  const [adminComments, setAdminComments] = useState<(Comment & { postId: string })[]>([]);
+  const [adminHighlights, setAdminHighlights] = useState<{ id: string; uid: string; title: string; text: string }[]>([]);
+  const [adminSearch, setAdminSearch] = useState("");
   const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; sendAt?: Timestamp | null }[]>([]);
   const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
   const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState("");
@@ -157,14 +161,22 @@ export default function Home() {
     const u2 = onSnapshot(collection(db, "bannedUsers"), s => setAdminBans(new Set(s.docs.map(d => d.id))), () => {});
     // No collectionGroup query: it also matches private aiRooms/messages, which
     // rules rightly deny, failing the whole query. Read rooms, then each room.
-    const u3 = onSnapshot(query(collection(db, "rooms"), limit(20)), async s => {
+    const u3 = onSnapshot(query(collection(db, "rooms"), limit(50)), async s => {
+      setAdminRooms(s.docs.map(d => ({ id: d.id, title: "", type: "group", members: [], ...d.data() } as RoomInfo)));
       const perRoom = await Promise.all(s.docs.map(async r => {
         try { const ms = await getDocs(query(collection(db!, "rooms", r.id, "messages"), orderBy("createdAt", "desc"), limit(5))); return ms.docs.map(d => ({ id: d.id, roomId: r.id, ...d.data() } as Msg & { roomId: string })); } catch { return []; }
       }));
       setAdminMsgs(perRoom.flat().sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)).slice(0, 50));
     }, () => {});
     const u4 = onSnapshot(query(collection(db, "statuses"), orderBy("createdAt", "desc"), limit(50)), s => setAdminStatuses(s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as StatusPost))), () => {});
-    return () => { u1(); u2(); u3(); u4(); };
+    const u5 = onSnapshot(query(collection(db, "highlights"), orderBy("createdAt", "desc"), limit(50)), s => setAdminHighlights(s.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; uid: string; title: string; text: string }))), () => {});
+    const u6 = onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(20)), async s => {
+      const perPost = await Promise.all(s.docs.map(async post => {
+        try { const cs = await getDocs(query(collection(db!, "posts", post.id, "comments"), orderBy("createdAt", "desc"), limit(5))); return cs.docs.map(d => ({ id: d.id, postId: post.id, ...d.data() } as Comment & { postId: string })); } catch { return []; }
+      }));
+      setAdminComments(perPost.flat().slice(0, 50));
+    }, () => {});
+    return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
   }, [user, isAdmin]);
   // Profile + presence (online / last seen)
   useEffect(() => {
@@ -442,6 +454,19 @@ export default function Home() {
     if (!db || !isAdmin) return;
     try { await deleteDoc(doc(db, path[0], ...path.slice(1))); setNotice(`${label} deleted.`); }
     catch (e) { fail(e, `Delete ${label} failed`); }
+  }
+  async function adminRemoveMember(roomId: string, uid: string) {
+    if (!db || !isAdmin) return;
+    try { await updateDoc(doc(db, "rooms", roomId), { members: arrayRemove(uid) }); setNotice("Member removed by admin."); }
+    catch (e) { fail(e, "Remove member failed (publish updated firestore.rules?)"); }
+  }
+  async function adminResetProfile(u: Profile) {
+    if (!db || !isAdmin) return;
+    try {
+      if (u.username) await deleteDoc(doc(db, "usernames", u.username));
+      await updateDoc(doc(db, "users", u.uid), { username: "", photoURL: "", bio: "", updatedAt: serverTimestamp() });
+      setNotice("Profile reset (username/photo/bio cleared). Account still exists — ban to block access.");
+    } catch (e) { fail(e, "Profile reset failed (publish updated firestore.rules?)"); }
   }
   async function reportUser(uid: string) {
     if (!db || !user) return;
@@ -895,7 +920,11 @@ export default function Home() {
           <span className="bubble" style={{ padding: "10px 14px" }}>🚨 Reports: <strong>{adminReports.length}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>📰 Feed posts: <strong>{posts.length}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>🚫 Banned: <strong>{adminBans.size}</strong></span>
+          <span className="bubble" style={{ padding: "10px 14px" }}>💬 Rooms/groups/channels: <strong>{adminRooms.length}</strong></span>
+          <span className="bubble" style={{ padding: "10px 14px" }}>💭 Comments: <strong>{adminComments.length}</strong></span>
+          <span className="bubble" style={{ padding: "10px 14px" }}>⭐ Highlights: <strong>{adminHighlights.length}</strong></span>
         </div>
+        <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder="Search users, rooms, messages, posts…" aria-label="Search admin panel" /></div>
         <h3 style={{ margin: 0 }}>🚨 Reports</h3>
         {adminReports.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No reports.</p>}
         {adminReports.map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -904,9 +933,11 @@ export default function Home() {
           <button onClick={() => adminDelete(["reports", r.id], "Report")}>Dismiss</button>
         </div>)}
         <h3 style={{ margin: 0 }}>👥 Users</h3>
-        {profiles.map(u => <div key={u.uid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        {profiles.filter(u => !adminSearch || `${u.displayName || ""} ${u.username || ""} ${u.uid}`.toLowerCase().includes(adminSearch.toLowerCase())).map(u => <div key={u.uid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>{u.displayName || "User"}{u.username ? ` @${u.username}` : ""} {u.online ? "· online" : ""}{adminBans.has(u.uid) ? " · 🚫 banned" : ""}</span>
           <button onClick={() => adminBan(u.uid, !adminBans.has(u.uid))}>{adminBans.has(u.uid) ? "Unban" : "Ban"}</button>
+          <button onClick={() => adminResetProfile(u)}>Reset profile</button>
+          <button onClick={() => adminDelete(["users", u.uid], "Public profile")}>Delete profile</button>
         </div>)}
         <h3 style={{ margin: 0 }}>💬 Recent messages</h3>
         {adminMsgs.slice(0, 20).map(m => <div key={`${m.roomId}_${m.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -914,16 +945,35 @@ export default function Home() {
           <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>Delete</button>
         </div>)}
         <h3 style={{ margin: 0 }}>⭕ Stories</h3>
-        {adminStatuses.slice(0, 20).map(st => <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}><strong>{st.name}</strong>: {st.text.slice(0, 100)}{st.closeOnly ? " · close friends" : ""}</span>
-          <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete</button>
+        {adminStatuses.filter(st => !adminSearch || `${st.name} ${st.text}`.toLowerCase().includes(adminSearch.toLowerCase())).slice(0, 30).map(st => <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <span style={{ flex: 1 }}><strong>{st.name}</strong>: {st.text.slice(0, 100)}{st.closeOnly ? " · close friends" : ""}{st.mediaUrl ? " · media" : ""}</span>
+          <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete story</button>
+          <button onClick={() => adminBan(st.uid, true)}>Ban author</button>
         </div>)}
         <h3 style={{ margin: 0 }}>📰 Feed posts</h3>
         {posts.slice(0, 20).map(p => <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ flex: 1 }}><strong>{p.name}</strong>: {p.text.slice(0, 100)}</span>
           <button onClick={() => adminDelete(["posts", p.id], "Post")}>Delete</button>
         </div>)}
-                <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Admins cannot read private profiles (email, FCM tokens, blocked/close-friends lists) or ROCK AI history — those stay owner-only in rules. Make an admin in Firebase Console: create <code>admins/{"{uid}"}</code> or set custom claim <code>admin: true</code>.</p>
+        <h3 style={{ margin: 0 }}>💬 Rooms / Groups / Channels / DMs</h3>
+        {adminRooms.filter(r => !adminSearch || `${r.title || ""} ${r.type} ${r.id}`.toLowerCase().includes(adminSearch.toLowerCase())).slice(0, 30).map(r => <div key={r.id} style={{ display: "grid", gap: 6 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <span style={{ flex: 1 }}><strong>{r.title || r.id}</strong> · {r.type} · {r.members?.length || 0} members</span>
+            {r.id !== "lobby" && <button onClick={() => adminDelete(["rooms", r.id], "Room")}>Delete room</button>}
+          </div>
+          {(r.members || []).length > 1 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{(r.members || []).map(uid => <button key={uid} style={{ fontSize: 11 }} onClick={() => adminRemoveMember(r.id, uid)}>Remove {profiles.find(x => x.uid === uid)?.displayName || uid.slice(0, 8)}</button>)}</div>}
+        </div>)}
+        <h3 style={{ margin: 0 }}>💭 Feed comments</h3>
+        {adminComments.slice(0, 20).map(c => <div key={`${c.postId}_${c.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <span style={{ flex: 1 }}><strong>{c.name}</strong>: {c.text.slice(0, 100)}</span>
+          <button onClick={() => adminDelete(["posts", c.postId, "comments", c.id], "Comment")}>Delete</button>
+        </div>)}
+        <h3 style={{ margin: 0 }}>⭐ Highlights</h3>
+        {adminHighlights.slice(0, 20).map(h => <div key={h.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <span style={{ flex: 1 }}><strong>{h.title}</strong>: {(h.text || "").slice(0, 100)}</span>
+          <button onClick={() => adminDelete(["highlights", h.id], "Highlight")}>Delete</button>
+        </div>)}
+                <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Deleting a room removes the room document; its old messages stay in Firestore but no one can open the room. Admins cannot read private profiles (email, FCM tokens, blocked/close-friends lists) or ROCK AI history — those stay owner-only in rules. Make an admin in Firebase Console: create <code>admins/{"{uid}"}</code> or set custom claim <code>admin: true</code>.</p>
       </div></section>}
 
     {panel === "chats" && <section style={{ display: "flex", minWidth: 0 }}>
