@@ -23,6 +23,7 @@ before(async () => {
     await setDoc(doc(db, "rooms/dm1"), { members: ["alice", "bob"] }); // legacy DM: no type/createdBy
     await setDoc(doc(db, "rooms/chan1"), { type: "channel", members: ["alice"], createdBy: "alice", title: "Chan" });
     await setDoc(doc(db, "rooms/chan1/messages/m1"), { text: "hi", senderId: "alice" });
+    await setDoc(doc(db, "rooms/dmPrivate"), { type: "dm", members: ["alice", "bob"], createdBy: "alice" });
     await setDoc(doc(db, "statuses/s2"), { uid: "alice", name: "Alice", text: "pub", closeOnly: false, audience: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
     await setDoc(doc(db, "highlights/h1"), { uid: "alice", title: "H", text: "pub", closeOnly: false, audience: [] });
     await setDoc(doc(db, "statuses/s1"), { uid: "alice", name: "Alice", text: "hi", closeOnly: true, audience: ["bob"], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
@@ -82,4 +83,17 @@ test("split status/highlight queries are provable", async () => {
   await assertSucceeds(getDocs(query(collection(bob, "statuses"), where("closeOnly", "==", false))));
   await assertSucceeds(getDocs(query(collection(bob, "statuses"), where("audience", "array-contains", "bob"))));
   await assertSucceeds(getDocs(query(collection(bob, "highlights"), where("closeOnly", "==", false))));
+});
+
+test("opening a new DM: get on absent room succeeds, existing private DM stays member-only", async () => {
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  // The Lobby permission toast: tapping a sender name getDoc()s a DM room
+  // that does not exist yet; resource.data on the missing doc denied it.
+  const snap = await assertSucceeds(getDoc(doc(bob, "rooms/alice_bob")));
+  assert.equal(snap.exists(), false);
+  await assertSucceeds(getDoc(doc(bob, "rooms/saved_bob")));
+  await assertFails(getDoc(doc(mallory, "rooms/dmPrivate")));
+  // Lobby send for a non-admin signed-in user.
+  await assertSucceeds(addDoc(collection(bob, "rooms/lobby/messages"), { text: "hi lobby", senderId: "bob", senderName: "Bob", senderPhoto: "", readBy: ["bob"], createdAt: serverTimestamp() }));
 });

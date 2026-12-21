@@ -144,7 +144,7 @@ export default function Home() {
   const blocked = useMemo(() => new Set(myProfile?.blocked || []), [myProfile]);
   const otherUid = room.type === "dm" ? room.members.find(m => m !== user?.uid) : undefined;
   const otherProfile = profiles.find(p => p.uid === otherUid);
-  const fail = (e: unknown, fallback: string) => { const code = (e as { code?: string })?.code || ""; setError(code.includes("permission-denied") ? "Permission error / അനുമതി പ്രശ്നം — latest firestore.rules Firebase Console-ൽ publish ചെയ്ത് reload ചെയ്യൂ. / Publish the latest firestore.rules in Firebase Console, then reload." : e instanceof Error ? e.message : fallback); };
+  const fail = (e: unknown, fallback: string) => { const code = (e as { code?: string })?.code || ""; setError(code.includes("permission-denied") ? `Permission error (${fallback}) / അനുമതി പ്രശ്നം — latest firestore.rules Firebase Console-ൽ publish ചെയ്ത് reload ചെയ്യൂ. / Publish the latest firestore.rules in Firebase Console, then reload.` : e instanceof Error ? e.message : fallback); };
 
   useEffect(() => { if (!auth) return; return onAuthStateChanged(auth, u => { setUser(u); setReady(true); }); }, []);
   // Admin = custom claim `admin:true` OR admins/{uid} doc (created in Console/Admin SDK only).
@@ -405,8 +405,11 @@ export default function Home() {
     if (blocked.has(p.uid)) { setError("You blocked this user. Unblock in Settings to message."); return; }
     const id = [user.uid, p.uid].sort().join("_");
     try {
-      const existing = await getDoc(doc(db, "rooms", id));
-      if (!existing.exists()) await setDoc(doc(db, "rooms", id), { type: "dm", members: [user.uid, p.uid], createdBy: user.uid, createdAt: serverTimestamp() });
+      // Older published rules denied getDoc on a not-yet-created room
+      // (resource.data on a missing doc); fall back to creating it.
+      let exists = false;
+      try { exists = (await getDoc(doc(db, "rooms", id))).exists(); } catch { exists = false; }
+      if (!exists) { try { await setDoc(doc(db, "rooms", id), { type: "dm", members: [user.uid, p.uid], createdBy: user.uid, createdAt: serverTimestamp() }); } catch (e) { if (!((e as { code?: string })?.code || "").includes("permission-denied")) throw e; /* room may already exist unreadable under old rules; opening it still lets member message rules decide */ } }
       setRoom({ id, title: p.displayName || "Direct message", type: "dm", members: [user.uid, p.uid] }); setPanel("chats");
     } catch (e) { fail(e, "Could not open DM"); }
   }
@@ -521,7 +524,8 @@ export default function Home() {
   async function openSaved() {
     if (!db || !user) return;
     const id = `saved_${user.uid}`;
-    try { const existing = await getDoc(doc(db, "rooms", id)); if (!existing.exists()) await setDoc(doc(db, "rooms", id), { type: "saved", title: "Saved Messages", members: [user.uid], createdBy: user.uid, createdAt: serverTimestamp() });
+    try { let exists = false; try { exists = (await getDoc(doc(db, "rooms", id))).exists(); } catch { exists = false; }
+      if (!exists) { try { await setDoc(doc(db, "rooms", id), { type: "saved", title: "Saved Messages", members: [user.uid], createdBy: user.uid, createdAt: serverTimestamp() }); } catch (e) { if (!((e as { code?: string })?.code || "").includes("permission-denied")) throw e; } }
       setRoom({ id, title: "Saved Messages", type: "saved", members: [user.uid], createdBy: user.uid }); setPanel("chats"); }
     catch (e) { fail(e, "Saved Messages failed"); }
   }
