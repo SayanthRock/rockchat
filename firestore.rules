@@ -36,12 +36,16 @@ service cloud.firestore {
       // migration update (deleting every non-public key) must be allowed.
       // Setting a private field is still rejected (not in the public list,
       // and the migration branch requires a public-only resulting doc).
+      // Admin moderation: reset public username/photo/bio/displayName only.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['displayName','photoURL','bio','username','updatedAt']);
       allow update: if signedIn() && request.auth.uid == uid
         && (request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt'])
             || request.resource.data.keys()
               .hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt']));
-      allow delete: if false;
+      allow delete: if isAdmin() && request.auth.uid != uid;
       match /private/{docId} {
         allow read, delete: if signedIn() && request.auth.uid == uid && docId == 'profile';
         allow create: if signedIn() && request.auth.uid == uid && docId == 'profile'
@@ -118,6 +122,14 @@ service cloud.firestore {
           || (request.resource.data.type == 'saved' && request.resource.data.members.size() == 1))
         && request.resource.data.keys().hasOnly(['type','members','title','createdBy','createdAt','lastMessage','lastAt']);
       // Members may add members / update title / last-message preview; type is immutable.
+      // Admin full control: rename / remove members (type + creator immutable).
+      allow update: if isAdmin()
+        && request.resource.data.get('type', '') == resource.data.get('type', '')
+        && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
+        && request.resource.data.members.size() >= 1
+        && request.resource.data.members.size() <= 100
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['members','title','lastMessage','lastAt']);
       allow update: if signedIn() && (
         // Self-join a discoverable channel: only append own uid to members.
         (resource.data.type == 'channel' && !(request.auth.uid in resource.data.members)
@@ -135,7 +147,7 @@ service cloud.firestore {
         && request.resource.data.members.size() <= 100
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['members','title','createdBy','lastMessage','lastAt']);
-      allow delete: if false;
+      allow delete: if isAdmin() && roomId != 'lobby';
       match /typing/{uid} {
         allow read: if signedIn() && (isMember(roomId) || isChannel(roomId));
         allow create, update: if signedIn() && request.auth.uid == uid && isMember(roomId)
