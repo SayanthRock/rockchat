@@ -247,3 +247,8 @@ html[data-theme="light"][data-custom-bg="1"] .rail,html[data-theme="light"][data
 .chat-row-menu-pop select{width:100%;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--panel,#10141c);color:var(--text);font-size:13px}
 html[data-theme="light"] .chat-row-menu-pop{background:#fff;box-shadow:0 18px 44px rgba(30,35,70,.18)}
 html[data-theme="light"] .chat-row-menu-pop select{background:#fff}
+
+/* Real profile photos beside names (photoURL or free Firestore upload). */
+.avatar,.mini-avatar{overflow:hidden}
+.avatar img,.mini-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.avatar i{z-index:1}

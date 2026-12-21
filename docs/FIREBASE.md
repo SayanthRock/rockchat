@@ -10,6 +10,15 @@
 - `reports/{id}` — signed-in create; no client read (console/Admin review only).
 - `statuses` / `highlights` — `closeOnly` + `audience[]` snapshot enforced in rules;
   client queries public / mine / audience separately (rules are not filters).
+- `uploads/{id}` + `uploads/{id}/chunks/{nn}` — **free upload without Blaze**:
+  files up to 5 MB split into base64 chunks in Firestore (Spark plan).
+  Read scope by context: room members (channel preview included), story
+  audience snapshot, any signed-in user for profile/feed photos. Type
+  allowlist (no SVG/HTML), 5 MB / 10-chunk cap enforced in rules.
+  Profile/story/feed images are compressed in the browser first.
+  Larger files (up to 25 MB) still try Firebase Storage, which needs Blaze.
+  Firestore free quota still applies (storage/reads/writes), and deleting a
+  message/story does not yet delete its upload chunks.
 - Channels are discoverable (read) and self-joinable (append own uid only);
   messages still require membership, channel posting is admin-only.
 - Reactions / readBy / deletedFor / poll votes / post likes: a member can only
@@ -27,7 +36,7 @@
 1. Publish rules + indexes: `firebase deploy --only firestore:rules,firestore:indexes,storage`
    (or paste `firestore.rules` in Console). **Publish after this PR merges and Vercel deploys**,
    so old clients are not broken by the public-field restriction.
-2. Blaze is still required for Storage uploads and Cloud Functions deploy
+2. Blaze is still required for Storage uploads over 5 MB and Cloud Functions deploy
    (`firebase deploy --only functions`). Project is on Spark until billing succeeds.
 3. After deploy, two-account test: private fields invisible, close-friends status,
    channel join, username claim, push notification.
@@ -51,7 +60,7 @@
 - Admins still cannot read private profiles or ROCK AI history.
 
 ## Verified console state (2026-12-20)
-- Plan: **Spark** (Storage + Cloud Functions blocked until Blaze).
+- Plan: **Spark** (free Firestore uploads up to 5 MB work; Storage + Cloud Functions blocked until Blaze).
 - Auth: **Email/Password + Google enabled**, 3 users, authorised domains OK.
 - Firestore: **no composite indexes yet** — deploy `firestore.indexes.json`
   BEFORE publishing the new rules, otherwise the public/mine/audience status

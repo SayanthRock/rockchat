@@ -26,6 +26,18 @@ service cloud.firestore {
       return roomId == 'lobby' || (exists(/databases/$(database)/documents/rooms/$(roomId))
         && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('members', []));
     }
+    function canUploadRoom(roomId) {
+      return isMember(roomId)
+        && (roomId == 'lobby'
+          || get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') != 'channel'
+          || get(/databases/$(database)/documents/rooms/$(roomId)).data.get('createdBy', '') == request.auth.uid);
+    }
+    function canReadUpload(data) {
+      return signedIn() && (isAdmin() || data.uid == request.auth.uid
+        || data.context == 'profile' || data.context == 'feed'
+        || (data.context == 'room' && (isMember(data.roomId) || isChannel(data.roomId)))
+        || (data.context == 'story' && canSeeAudience(data)));
+    }
     match /users/{uid} {
       allow read: if signedIn();
       // Public profile only. Private fields live in users/{uid}/private/profile.
@@ -274,6 +286,43 @@ service cloud.firestore {
           && request.resource.data.text.size() <= 8000
           && request.resource.data.keys().hasOnly(['text','senderId','createdAt']);
         allow update: if false;
+      }
+    }
+    // Free uploads without Blaze: <=5 MB files split into base64 chunks.
+    // Metadata context decides who may read: room members (channel preview
+    // included), story audience, or any signed-in user for profile/feed.
+    match /uploads/{uploadId} {
+      allow read: if canReadUpload(resource.data);
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() <= 200
+        && request.resource.data.type is string
+        && request.resource.data.type.matches('image/.*|video/.*|audio/.*|application/pdf|text/plain|application/zip|application/x-zip-compressed')
+        && request.resource.data.type != 'image/svg+xml'
+        && request.resource.data.size is number
+        && request.resource.data.size > 0 && request.resource.data.size <= 5242880
+        && request.resource.data.chunkCount is int
+        && request.resource.data.chunkCount >= 1 && request.resource.data.chunkCount <= 10
+        && request.resource.data.keys().hasOnly(['uid','name','type','size','chunkCount','context','roomId','closeOnly','audience','createdAt'])
+        && ((request.resource.data.context == 'room' && canUploadRoom(request.resource.data.roomId))
+          || request.resource.data.context == 'profile'
+          || request.resource.data.context == 'feed'
+          || (request.resource.data.context == 'story'
+            && request.resource.data.get('audience', []).size() <= 500));
+      allow update: if false;
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      match /chunks/{chunkId} {
+        allow read: if canReadUpload(get(/databases/$(database)/documents/uploads/$(uploadId)).data);
+        allow create: if signedIn()
+          && get(/databases/$(database)/documents/uploads/$(uploadId)).data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['index','data'])
+          && request.resource.data.index is int
+          && request.resource.data.index >= 0
+          && request.resource.data.index < get(/databases/$(database)/documents/uploads/$(uploadId)).data.chunkCount
+          && chunkId.matches('[0-9][0-9]')
+          && request.resource.data.data is string
+          && request.resource.data.data.size() <= 700000;
+        allow update: if false;
+        allow delete: if signedIn() && (get(/databases/$(database)/documents/uploads/$(uploadId)).data.uid == request.auth.uid || isAdmin());
       }
     }
     match /{document=**} { allow read, write: if false; }
