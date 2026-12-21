@@ -54,7 +54,7 @@ export default function Home() {
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
   const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "settings" | "ai" | "status" | "feed" | "admin">("home");
-  const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showArchived, setShowArchived] = useState(false);
+  const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showMsgSearch, setShowMsgSearch] = useState(false); const [showArchived, setShowArchived] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); 
   const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
   const [typingNames, setTypingNames] = useState<string[]>([]);
@@ -887,8 +887,9 @@ export default function Home() {
       <div className="conversation-panel" style={{ flex: 1, minWidth: 0 }}>
         <header className="conversation-header"><button className="back-btn" aria-label="All chats" title="All chats" onClick={() => setMobileList(true)}>☰</button><span className="avatar small blue">{room.title.slice(0, 2).toUpperCase()}<i /></span>
           <div className="contact-heading"><strong>{room.title}</strong><span>{headerSub}</span></div>
-          <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
-            <input value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search messages" aria-label="Search messages" className="header-search" />
+          <span className="header-tools">
+            {showMsgSearch && <input autoFocus value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search" aria-label="Search messages" className="header-search" />}
+            <button aria-label={showMsgSearch ? "Close search" : "Search messages"} title="Search messages" onClick={() => { setShowMsgSearch(v => !v); if (showMsgSearch) setMsgSearch(""); }}>{showMsgSearch ? <X size={17} /> : <Search size={17} />}</button>
             <button aria-label="Voice call" title="Voice call (DM)" onClick={() => startCall(false)}><Phone size={17} /></button>
             <button aria-label="Video call" title="Video call (DM)" onClick={() => startCall(true)}><Video size={18} /></button>
           </span>

@@ -193,3 +193,13 @@ html[data-theme="light"] .profile-btn-primary{color:#fff;background:linear-gradi
 .home-scroll>*{flex:none}
 .story-rail{min-height:112px;overflow-x:auto;overflow-y:visible;padding:14px 10px 10px;align-items:flex-start}
 .story-item{min-height:96px;align-content:start}
+
+/* Chat header: search is a small icon aside; title never clipped/squeezed */
+.conversation-header{min-height:70px;height:auto;padding-top:10px;padding-bottom:10px;overflow:hidden}
+.conversation-header .avatar,.conversation-header .back-btn{flex:none}
+.conversation-header .contact-heading{flex:1;min-width:0}
+.conversation-header .contact-heading strong,.conversation-header .contact-heading span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}
+.header-tools{margin-left:auto;display:flex;gap:6px;align-items:center;flex:none}
+.header-tools button{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:12px}
+.header-search{width:110px;height:38px;padding:8px 10px;border-radius:12px}
+@media(max-width:700px){.conversation-header{padding-left:10px;padding-right:10px;gap:8px}.header-search{width:92px}.header-tools{gap:4px}.header-tools button{width:36px;height:36px}}
