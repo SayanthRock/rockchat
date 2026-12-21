@@ -21,3 +21,15 @@ Veo paid only; FCM sender/Cloud Functions need Blaze; optional free AI keys
 absent except Gemini (no-key fallbacks work); Android not compiled/device-tested;
 signed-in two-account phone test still needed. No firestore.rules change, so no
 rules publish needed for this PR.
+
+## Also in this PR (owner follow-ups, same evening)
+- Story viewer: tap Your story / any person / any status item to open it full
+  screen with photo/video/text, name, time, Previous/Next through everyone's
+  viewable stories (close-friends rules still enforced).
+- DM photo upload fix: phone photos are always compressed (1600px, then
+  1024px) to fit the free 5 MB Firestore upload instead of failing on
+  Storage/Blaze; empty Android MIME types are inferred from the extension.
+- Admin access clear UI: Admin entry always visible (rail + Home Explore).
+  Non-admins see exactly why access is missing, their UID and a Copy button;
+  admins see counts, search and labelled sections. Admin is still granted
+  only in Firebase Console (admins/{uid} or claim), never from the client.
