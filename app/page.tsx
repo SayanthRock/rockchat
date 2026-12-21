@@ -146,7 +146,7 @@ async function decryptDmText(uid: string, peerPub: JsonWebKey, blob: E2eeBlob): 
 // Passphrase-encrypted key backup: export on this device, restore on a new
 // phone/browser so older encrypted DMs stay readable. The backup code is
 // useless without the passphrase (PBKDF2 + AES-GCM); never send it to anyone.
-async function backupKeyFromPassphrase(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
+async function backupKeyFromPassphrase(passphrase: string, salt: BufferSource): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
