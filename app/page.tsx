@@ -152,6 +152,8 @@ export default function Home() {
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
   const [storyView, setStoryView] = useState<number | null>(null);
+  const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState("");
+  useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); }, [storyView]);
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
   const [uiLang, setUiLang] = useState<UiLang>("en"); const t = STR[uiLang];
@@ -512,18 +514,39 @@ export default function Home() {
     const o = profiles.find(p => p.uid === r.members.find(m => m !== user?.uid));
     return o?.displayName || "Direct message";
   }
-  async function startDm(p: Profile) {
-    if (!db || !user) return;
-    if (blocked.has(p.uid)) { setError("You blocked this user. Unblock in Settings to message."); return; }
+  async function ensureDmRoom(p: Profile): Promise<string | null> {
+    if (!db || !user) return null;
+    if (blocked.has(p.uid)) { setError("You blocked this user. Unblock in Settings to message."); return null; }
     const id = [user.uid, p.uid].sort().join("_");
+    // Older published rules denied getDoc on a not-yet-created room
+    // (resource.data on a missing doc); fall back to creating it.
+    let exists = false;
+    try { exists = (await getDoc(doc(db, "rooms", id))).exists(); } catch { exists = false; }
+    if (!exists) { try { await setDoc(doc(db, "rooms", id), { type: "dm", members: [user.uid, p.uid], createdBy: user.uid, createdAt: serverTimestamp() }); } catch (e) { if (!((e as { code?: string })?.code || "").includes("permission-denied")) throw e; /* room may already exist unreadable under old rules; opening it still lets member message rules decide */ } }
+    return id;
+  }
+  async function startDm(p: Profile) {
+    if (!user) return;
     try {
-      // Older published rules denied getDoc on a not-yet-created room
-      // (resource.data on a missing doc); fall back to creating it.
-      let exists = false;
-      try { exists = (await getDoc(doc(db, "rooms", id))).exists(); } catch { exists = false; }
-      if (!exists) { try { await setDoc(doc(db, "rooms", id), { type: "dm", members: [user.uid, p.uid], createdBy: user.uid, createdAt: serverTimestamp() }); } catch (e) { if (!((e as { code?: string })?.code || "").includes("permission-denied")) throw e; /* room may already exist unreadable under old rules; opening it still lets member message rules decide */ } }
-      setRoom({ id, title: p.displayName || "Direct message", type: "dm", members: [user.uid, p.uid] }); setPanel("chats");
+      const id = await ensureDmRoom(p);
+      if (id) { setRoom({ id, title: p.displayName || "Direct message", type: "dm", members: [user.uid, p.uid] }); setPanel("chats"); }
     } catch (e) { fail(e, "Could not open DM"); }
+  }
+  async function sendStoryReply(s: StatusPost, raw: string) {
+    const reply = raw.trim().slice(0, 1000);
+    if (!reply || !db || !user || s.uid === user.uid || storyReplyBusy) return;
+    setStoryReplyBusy(true); setError("");
+    try {
+      const author = profiles.find(p => p.uid === s.uid) || ({ uid: s.uid, displayName: s.name } as Profile);
+      const roomId = await ensureDmRoom(author);
+      if (!roomId) return;
+      // Reuse the existing replyTo quote field: no firestore.rules change or
+      // republish is needed, and the DM shows which story was replied to.
+      await sendToRoom(roomId, { text: reply, replyTo: { id: s.id, text: (s.text ? `Story: ${s.text}` : "Story photo/video").slice(0, 200), senderName: s.name || "User" } });
+      setStoryReplyText(""); setStoryReplySentId(s.id);
+      setNotice(`Story reply DM-ലേക്ക് അയച്ചു ✅ / Story reply sent to ${s.name}'s DM.`);
+    } catch (e) { fail(e, "Story reply failed"); }
+    finally { setStoryReplyBusy(false); }
   }
   function openDmByUid(uid: string, name?: string) {
     if (!user || uid === user.uid) return;
@@ -1273,6 +1296,17 @@ export default function Home() {
         </div>
         {s.mediaUrl && <ResolvedMedia url={s.mediaUrl} alt={`Story by ${s.name}`} />}
         {s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 17 }}>{s.text}</p>}
+        {s.uid !== user.uid && <div style={{ display: "grid", gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+          <div style={{ display: "flex", gap: 6, justifyContent: "space-between" }} aria-label="Quick emoji story reply">
+            {["❤️", "😂", "😮", "😢", "👏", "🔥"].map(emoji => <button key={emoji} disabled={storyReplyBusy} aria-label={`Send ${emoji} to ${s.name}'s DM`} title={`Send ${emoji} to DM`} onClick={() => sendStoryReply(s, emoji)} style={{ fontSize: 24, lineHeight: 1, padding: "6px 8px", borderRadius: 999 }}>{emoji}</button>)}
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input value={storyReplyText} maxLength={1000} disabled={storyReplyBusy} onChange={e => setStoryReplyText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") sendStoryReply(s, storyReplyText); }} placeholder={`Reply to ${s.name}… / മറുപടി എഴുതൂ…`} aria-label={`Reply to ${s.name}'s story`} style={{ flex: 1, minWidth: 0 }} />
+            <button className="send-btn" disabled={storyReplyBusy || !storyReplyText.trim()} aria-label="Send story reply to DM" title="Send to DM" onClick={() => sendStoryReply(s, storyReplyText)}><Send size={17} /></button>
+          </div>
+          {storyReplyBusy && <span role="status" style={{ color: "var(--muted)", fontSize: 12 }}>DM-ലേക്ക് അയക്കുന്നു… / Sending to DM…</span>}
+          {storyReplySentId === s.id && <span role="status" style={{ color: "#57d6a0", fontSize: 12 }}>✅ DM-ലേക്ക് അയച്ചു / Sent to DM <button onClick={() => { setStoryView(null); openDmByUid(s.uid, s.name); }} style={{ marginLeft: 6 }}>Open DM</button></span>}
+        </div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
           <button disabled={idx === 0} onClick={() => setStoryView(idx - 1)}>← Previous</button>
           {s.uid === user.uid && <button onClick={() => saveHighlight(s)}>⭐ Highlight</button>}
