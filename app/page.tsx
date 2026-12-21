@@ -641,6 +641,7 @@ export default function Home() {
   const personalRooms = myRooms.filter(r => r.type === "dm");
   const onlineCount = profiles.filter(x => x.online).length + 1;
   const storyPeople = [...new Map(statuses.filter(x => x.uid !== user.uid && !blocked.has(x.uid)).map(x => [x.uid, x])).values()];
+  const visibleStories = statuses.filter(x => !blocked.has(x.uid)).length;
   const railBtn = (p: typeof panel, label: string, icon: React.ReactNode) => (
     <button className={`rail-btn ${panel === p ? "selected" : ""}`} aria-label={label} title={label} onClick={() => setPanel(p)} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}>{icon}<span>{label}</span></button>
   );
@@ -662,12 +663,12 @@ export default function Home() {
 
     {panel === "home" && <section className="conversation-panel home-panel">
       <header className="conversation-header home-header"><div className="brand-lockup"><span className="flame-badge"><Flame size={20} /></span><div className="contact-heading"><strong>ROCK CHAT</strong><span>{onlineCount} online now</span></div></div>
-        <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {myStories} {myStories === 1 ? "story" : "stories"}</button></header>
+        <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button></header>
       <div className="home-scroll">
         <div className="story-rail" aria-label="Stories">
           <button className="story-item" onClick={() => setPanel("status")}><span className="story-ring add">{(myProfile?.photoURL || user.photoURL) ? <img src={myProfile?.photoURL || user.photoURL || ""} alt="" /> : myName().slice(0,2).toUpperCase()}<i>+</i></span><span>Your story</span></button>
           {storyPeople.map(x => <button key={x.id} className="story-item" onClick={() => setPanel("status")}><span className="story-ring">{x.name.slice(0,2).toUpperCase()}</span><span>{x.name.split(" ")[0]}</span></button>)}
-          {storyPeople.length === 0 && <p className="home-note">No stories yet — tap Your story to post one.</p>}
+          {visibleStories === 0 && <p className="home-note">No stories yet — tap Your story to post one.</p>}
         </div>
         <h2 className="home-title">Personal messages</h2>
         {personalRooms.length === 0 && <div className="glass-card home-note">No personal messages yet. Open Contacts and tap a person to start one.</div>}
