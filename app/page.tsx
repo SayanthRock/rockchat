@@ -893,6 +893,7 @@ export default function Home() {
           <span className="bubble" style={{ padding: "10px 14px" }}>💬 Messages (recent): <strong>{adminMsgs.length}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>⭕ Stories: <strong>{adminStatuses.length}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>🚨 Reports: <strong>{adminReports.length}</strong></span>
+          <span className="bubble" style={{ padding: "10px 14px" }}>📰 Feed posts: <strong>{posts.length}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>🚫 Banned: <strong>{adminBans.size}</strong></span>
         </div>
         <h3 style={{ margin: 0 }}>🚨 Reports</h3>
@@ -917,7 +918,12 @@ export default function Home() {
           <span style={{ flex: 1 }}><strong>{st.name}</strong>: {st.text.slice(0, 100)}{st.closeOnly ? " · close friends" : ""}</span>
           <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete</button>
         </div>)}
-        <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Admins cannot read private profiles (email, FCM tokens, blocked/close-friends lists) or ROCK AI history — those stay owner-only in rules. Make an admin in Firebase Console: create <code>admins/{"{uid}"}</code> or set custom claim <code>admin: true</code>.</p>
+        <h3 style={{ margin: 0 }}>📰 Feed posts</h3>
+        {posts.slice(0, 20).map(p => <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <span style={{ flex: 1 }}><strong>{p.name}</strong>: {p.text.slice(0, 100)}</span>
+          <button onClick={() => adminDelete(["posts", p.id], "Post")}>Delete</button>
+        </div>)}
+                <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Admins cannot read private profiles (email, FCM tokens, blocked/close-friends lists) or ROCK AI history — those stay owner-only in rules. Make an admin in Firebase Console: create <code>admins/{"{uid}"}</code> or set custom claim <code>admin: true</code>.</p>
       </div></section>}
 
     {panel === "chats" && <section style={{ display: "flex", minWidth: 0 }}>
