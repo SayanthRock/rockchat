@@ -152,7 +152,7 @@ export default function Home() {
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
   const [storyView, setStoryView] = useState<number | null>(null);
-  const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const storyReplyBusyRef = useRef(false);
+  const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const storyReplyBusyRef = useRef(false); const busyActionsRef = useRef<Set<string>>(new Set()); const claimAction = (k: string) => { if (busyActionsRef.current.has(k)) return false; busyActionsRef.current.add(k); return true; }; const releaseAction = (k: string) => busyActionsRef.current.delete(k);
   useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); }, [storyView]);
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
@@ -491,15 +491,17 @@ export default function Home() {
   async function send() {
     const t = text.trim(); if (!t || !db || !user) return;
     if (editing) {
+      if (!claimAction("send")) return;
       try { await updateDoc(doc(db, "rooms", room.id, "messages", editing.id), { text: t.slice(0, 2000), editedAt: serverTimestamp(), editHistory: arrayUnion(editing.text || "") }); setEditing(null); setText(""); }
-      catch (e) { fail(e, "Edit failed"); }
+      catch (e) { fail(e, "Edit failed"); } finally { releaseAction("send"); }
       return;
     }
     if (scheduleAt) {
       const when = new Date(scheduleAt).getTime();
       if (!when || when <= Date.now()) { setError("Pick a future date/time to schedule."); return; }
+      if (!claimAction("send")) return;
       try { await addDoc(collection(db, "users", user.uid, "scheduled"), { roomId: room.id, text: t.slice(0, 2000), sendAt: Timestamp.fromMillis(when) }); setText(""); setScheduleAt(""); setNotice("Scheduled. It sends when ROCK CHAT is open at that time (no server sender yet)."); }
-      catch (e) { fail(e, "Schedule failed"); }
+      catch (e) { fail(e, "Schedule failed"); } finally { releaseAction("send"); }
       return;
     }
     setText("");
@@ -556,15 +558,16 @@ export default function Home() {
   async function createGroup() {
     if (!db || !user) return;
     if (!groupTitle.trim() || groupSel.size === 0) { setError("Give the group a name and select at least one member."); return; }
+    if (!claimAction("group")) return;
     try {
       const members = [user.uid, ...groupSel];
       const r = await addDoc(collection(db, "rooms"), { type: "group", title: groupTitle.trim().slice(0, 80), members, createdBy: user.uid, createdAt: serverTimestamp(), lastMessage: "Group created", lastAt: serverTimestamp() });
       setRoom({ id: r.id, title: groupTitle.trim(), type: "group", members }); setGroupTitle(""); setGroupSel(new Set()); setPanel("chats"); setNotice("Group created.");
-    } catch (e) { fail(e, "Group creation failed"); }
+    } catch (e) { fail(e, "Group creation failed"); } finally { releaseAction("group"); }
   }
   async function addMember() {
     if (!db || !user || !addSel || room.type !== "group") return;
-    try { await updateDoc(doc(db, "rooms", room.id), { members: arrayUnion(addSel) }); setRoom({ ...room, members: [...room.members, addSel] }); setAddSel(""); setNotice("Member added."); }
+    try { await updateDoc(doc(db, "rooms", room.id), { members: arrayUnion(addSel) }); setRoom({ ...room, members: room.members.includes(addSel) ? room.members : [...room.members, addSel] }); setAddSel(""); setNotice("Member added."); }
     catch (e) { fail(e, "Add member failed"); }
   }
   async function saveSettings() {
@@ -647,21 +650,22 @@ export default function Home() {
     catch (e) { fail(e, "Forward failed"); }
   }
   async function postStatus() {
-    if (!db || !user || !statusText.trim()) return;
+    if (!db || !user || !statusText.trim() || !claimAction("status")) return;
     try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300), closeOnly, audience: closeOnly ? (myProfile?.closeFriends || []) : [], createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setNotice("Status posted for 24 hours."); }
-    catch (e) { fail(e, "Status failed (publish updated firestore.rules?)"); }
+    catch (e) { fail(e, "Status failed (publish updated firestore.rules?)"); } finally { releaseAction("status"); }
   }
 
   async function createChannel() {
     if (!db || !user || !channelTitle.trim()) { setError("Give the channel a name."); return; }
+    if (!claimAction("channel")) return;
     try {
       const r = await addDoc(collection(db, "rooms"), { type: "channel", title: channelTitle.trim().slice(0, 80), members: [user.uid], createdBy: user.uid, createdAt: serverTimestamp(), lastMessage: "Channel created", lastAt: serverTimestamp() });
       setRoom({ id: r.id, title: channelTitle.trim(), type: "channel", members: [user.uid], createdBy: user.uid }); setChannelTitle(""); setPanel("chats"); setNotice("Channel created. Only you (admin) can post; others join to read.");
-    } catch (e) { fail(e, "Channel creation failed"); }
+    } catch (e) { fail(e, "Channel creation failed"); } finally { releaseAction("channel"); }
   }
   async function joinRoom(r: RoomInfo) {
     if (!db || !user) return;
-    try { await updateDoc(doc(db, "rooms", r.id), { members: arrayUnion(user.uid) }); setRoom({ ...r, members: [...r.members, user.uid], title: roomTitle(r) }); setPanel("chats"); }
+    try { await updateDoc(doc(db, "rooms", r.id), { members: arrayUnion(user.uid) }); setRoom({ ...r, members: r.members.includes(user.uid) ? r.members : [...r.members, user.uid], title: roomTitle(r) }); setPanel("chats"); }
     catch (e) { fail(e, "Join failed"); }
   }
   async function openSaved() {
@@ -689,8 +693,9 @@ export default function Home() {
   async function sendPoll() {
     const options = pollOpts.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 10);
     if (!pollQ.trim() || options.length < 2) { setError("Poll needs a question and at least 2 options (one per line)."); return; }
+    if (!claimAction("poll")) return;
     try { await sendToRoom(room.id, { text: `📊 ${pollQ.trim().slice(0, 300)}`, poll: { question: pollQ.trim().slice(0, 300), options, votes: {} } }); setPollQ(""); setShowPoll(false); }
-    catch (e) { fail(e, "Poll failed"); }
+    catch (e) { fail(e, "Poll failed"); } finally { releaseAction("poll"); }
   }
   async function vote(m: Msg, idx: number) {
     if (!db || !user) return;
@@ -709,13 +714,14 @@ export default function Home() {
   async function createPost(imageFile?: File) {
     if (!db || !user) return;
     if (!postText.trim() && !imageFile) { setError("Write something or add a photo."); return; }
+    if (!claimAction("post")) return;
     try {
       let imageUrl = "";
       if (imageFile) { const ft = fileTypeOf(imageFile); if (!ft.startsWith("image/") || ft === "image/svg+xml") { setError("Feed photo must be an image (not SVG)."); return; } let prepared: Blob = await compressImage(imageFile, 1440); if (prepared.size > FREE_UPLOAD_MAX) prepared = await compressImage(imageFile, 1024); if (prepared.size > FREE_UPLOAD_MAX) { setError("Photo is too large even after compression. Try a smaller photo."); return; } const a = await uploadToStorage(prepared, imageFile.name, prepared.type || ft, { kind: "feed" }); imageUrl = a.url; }
       await addDoc(collection(db, "posts"), { uid: user.uid, name: myName(), username: myProfile?.username || "", text: postText.trim().slice(0, 1000), ...(imageUrl ? { imageUrl } : {}), likes: [], createdAt: serverTimestamp() });
       setPostText(""); setNotice("Posted to feed.");
     } catch (e) { setError(imageFile ? friendlyStorageError(e) + " Text post work ചെയ്യും." : "Post failed — try again."); }
-    finally { if (postPhotoRef.current) postPhotoRef.current.value = ""; }
+    finally { releaseAction("post"); if (postPhotoRef.current) postPhotoRef.current.value = ""; }
   }
   async function likePost(post: Post) {
     if (!db || !user) return;
@@ -730,9 +736,9 @@ export default function Home() {
       s => setComments(prev => ({ ...prev, [postId]: s.docs.map(d => ({ id: d.id, ...d.data() } as Comment)) })), () => {});
   }
   async function addComment(postId: string) {
-    if (!db || !user || !commentText[postId]?.trim()) return;
+    if (!db || !user || !commentText[postId]?.trim() || !claimAction(`comment:${postId}`)) return;
     try { await addDoc(collection(db, "posts", postId, "comments"), { uid: user.uid, name: myName(), text: commentText[postId].trim().slice(0, 500), createdAt: serverTimestamp() }); setCommentText(prev => ({ ...prev, [postId]: "" })); }
-    catch (e) { fail(e, "Comment failed"); }
+    catch (e) { fail(e, "Comment failed"); } finally { releaseAction(`comment:${postId}`); }
   }
   async function storyPhoto(file: File) {
     if (!db || !user) return;
@@ -750,9 +756,9 @@ export default function Home() {
     finally { if (storyPhotoRef.current) storyPhotoRef.current.value = ""; }
   }
   async function saveHighlight(s: StatusPost) {
-    if (!db || !user) return;
+    if (!db || !user || !claimAction(`highlight:${s.id}`)) return;
     try { await addDoc(collection(db, "highlights"), { uid: user.uid, title: "Highlights", text: (s.text || "").slice(0, 300), ...(s.mediaUrl ? { mediaUrl: s.mediaUrl } : {}), closeOnly: !!s.closeOnly, audience: s.audience || [], createdAt: serverTimestamp() }); setNotice("Saved to Highlights."); }
-    catch (e) { fail(e, "Highlight failed"); }
+    catch (e) { fail(e, "Highlight failed"); } finally { releaseAction(`highlight:${s.id}`); }
   }
   // ---- WebRTC calls ----
   const cleanupCall = useCallback(() => {
