@@ -5,6 +5,21 @@ import type { User } from "firebase/auth";
 import { addDoc, collection, limit, onSnapshot, orderBy, query, serverTimestamp, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
 
+// AI replies must read like a real chat message: no emojis, no markdown stars.
+export function cleanAiText(text: string): string {
+  return (text || "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/\*([^*\n]+)\*/g, "$1")
+    .replace(/`{1,3}([^`]*)`{1,3}/g, "$1")
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 type AiMsg = { id: string; text: string; senderId: string; imageUrl?: string; mode?: Mode; createdAt?: Timestamp | null };
 type Mode = "chat" | "image" | "video";
 
@@ -215,7 +230,7 @@ export default function RockAi({ user }: { user: User }) {
         setBusy("ROCK AI is creating your image…");
         const data = await api("/api/ai/image", { method: "POST", body: JSON.stringify({ prompt, model: imageModel }) });
         setMsgs((m) => [...m, { id: `img-${Date.now()}`, text: prompt, senderId: "rock-ai", imageUrl: data.dataUrl }]);
-        await save("rock-ai", `🖼️ Image created for: ${prompt}`);
+        await save("rock-ai", `Image created for: ${prompt}`);
       } else {
         setBusy("ROCK AI video started. This can take a few minutes…");
         const job = await api("/api/ai/video", { method: "POST", body: JSON.stringify({ prompt, aspectRatio: "9:16" }) });
@@ -227,7 +242,7 @@ export default function RockAi({ user }: { user: User }) {
             const res = await fetch(state.videoUrl, { headers: { authorization: `Bearer ${token}` } });
             if (!res.ok) throw new Error("Video finished but download failed. Try again.");
             setVideoUrl(URL.createObjectURL(await res.blob()));
-            await save("rock-ai", `🎬 Video created for: ${prompt}`);
+            await save("rock-ai", `Video created for: ${prompt}`);
             break;
           }
           if (i === 59) throw new Error("Video is taking too long. Try again later.");
@@ -288,7 +303,7 @@ export default function RockAi({ user }: { user: User }) {
       {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image ✓ (free) · Video {status.video ? "✓ (paid Veo)" : "— needs Gemini key"}{status.providers ? ` · ${Object.values(status.providers).filter(Boolean).length} providers ready` : ""}</div>}
       <div className="message-area">
         {visibleMsgs.length === 0 && !busy && (
-          <div className="empty-search">👋 ഞാൻ ROCK AI. എന്തും ചോദിക്കൂ, image ഉണ്ടാക്കാം, video-യും try ചെയ്യാം.<br />Ask me anything, create an image, or try a video.
+          <div className="empty-search">ഞാൻ ROCK AI. ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്. എന്തും ചോദിക്കൂ, image ഉണ്ടാക്കാം, video-യും try ചെയ്യാം.<br />Ask me anything, create an image, or try a video.
             <div className="ai-quick-row">{["ഒരു ചെറിയ കഥ പറയൂ","Explain photosynthesis simply","Write a birthday wish"].map(q => <button key={q} className="ai-quick-btn" onClick={() => setText(q)}>{q}</button>)}</div>
           </div>
         )}
@@ -297,11 +312,11 @@ export default function RockAi({ user }: { user: User }) {
             <div className="bubble-wrap">
               {m.senderId === "rock-ai" && <div className="message-meta">ROCK AI{" "}
                 <button aria-label={speakingId === m.id ? "Stop speaking" : "Listen to this reply"} title="Listen / കേൾക്കൂ"
-                  onClick={() => speak(m.text, m.id)}
+                  onClick={() => speak(cleanAiText(m.text), m.id)}
                   style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", padding: 2, verticalAlign: "middle" }}>
                   {speakingId === m.id ? <Square size={13} /> : <Volume2 size={13} />}
                 </button></div>}
-              <div className="bubble" style={{ whiteSpace: "pre-wrap" }}>{m.text}
+              <div className="bubble" style={{ whiteSpace: "pre-wrap" }}>{m.senderId === "rock-ai" ? cleanAiText(m.text) : m.text}
                 {m.imageUrl && <a href={m.imageUrl} download="rock-ai-image.png" className="ai-download">Download image</a>}{m.imageUrl && <img src={m.imageUrl} alt={m.text} style={{ display: "block", maxWidth: "100%", borderRadius: 12, marginTop: 8 }} />}
               </div>
             </div>
