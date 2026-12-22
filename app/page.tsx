@@ -255,7 +255,7 @@ export default function Home() {
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
-  const [muted, setMuted] = useState(false); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
+  const [muted, setMuted] = useState(false); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const ringRef = useRef<{ ctx: AudioContext; iv: ReturnType<typeof setInterval> } | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
   const callUnsubsRef = useRef<(() => void)[]>([]);
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -890,7 +890,7 @@ export default function Home() {
   // ---- WebRTC calls ----
   const cleanupCall = useCallback(() => {
     callUnsubsRef.current.forEach(u => u()); callUnsubsRef.current = [];
-    iceQueueRef.current = []; remoteSetRef.current = false; setMuted(false); setCamOff(false); setCallSecs(0);
+    if (ringRef.current) { clearInterval(ringRef.current.iv); ringRef.current.ctx.close().catch(() => {}); ringRef.current = null; } iceQueueRef.current = []; remoteSetRef.current = false; setMuted(false); setCamOff(false); setCallSecs(0);
     pcRef.current?.close(); pcRef.current = null;
     localStreamRef.current?.getTracks().forEach(t => t.stop()); localStreamRef.current = null;
   }, []);
@@ -924,6 +924,7 @@ export default function Home() {
       const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
       await setDoc(callRef, { caller: user.uid, callerName: myName(), callee: otherUid, roomId: room.id, video, status: "ringing", offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
       setCallState({ id: callRef.id, peerName: otherProfile?.displayName || room.title, video, status: "Calling…" });
+      sendToRoom(room.id, { text: video ? "📹 Video call വിളിച്ചു" : "📞 Voice call വിളിച്ചു" }).catch(() => {});
       callUnsubsRef.current.push(watchCandidates(callRef.id, "callee"));
       callUnsubsRef.current.push(onSnapshot(callRef, async s => {
         const d = s.data(); if (!d) return;
@@ -963,6 +964,7 @@ export default function Home() {
   useEffect(() => { if (callState && localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current; }, [callState]);
   useEffect(() => { if (!callState || callState.status !== "Connected") return; const iv = setInterval(() => setCallSecs(x => x + 1), 1000); return () => clearInterval(iv); }, [callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!callState || callState.incoming || callState.status !== "Calling…") return; const id = callState.id; const tm = setTimeout(() => { if (db) updateDoc(doc(db, "calls", id), { status: "ended" }).catch(() => {}); cleanupCall(); setCallState(null); setNotice("No answer — call ended."); }, 45000); return () => clearTimeout(tm); }, [callState?.id, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const ringing = !!callState && (callState.incoming || callState.status === "Calling…"); if (!ringing || ringRef.current) return; try { const ctx = new AudioContext(); const beep = () => { const o = ctx.createOscillator(); const g = ctx.createGain(); o.frequency.value = callState?.incoming ? 880 : 440; g.gain.setValueAtTime(0.08, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.7); o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.75); }; beep(); const iv = setInterval(beep, 2000); ringRef.current = { ctx, iv }; } catch { /* sound blocked until user tap */ } return () => { if (ringRef.current) { clearInterval(ringRef.current.iv); ringRef.current.ctx.close().catch(() => {}); ringRef.current = null; } }; }, [callState?.incoming, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   // Incoming calls
   useEffect(() => {
     if (!db || !user) return;
