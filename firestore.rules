@@ -140,33 +140,59 @@ service cloud.firestore {
           || (request.resource.data.type == 'group' && request.resource.data.members.size() >= 2 && request.resource.data.members.size() <= 100)
           || (request.resource.data.type == 'channel' && request.resource.data.members.size() == 1)
           || (request.resource.data.type == 'saved' && request.resource.data.members.size() == 1))
-        && request.resource.data.keys().hasOnly(['type','members','title','createdBy','createdAt','lastMessage','lastAt']);
-      // Members may add members / update title / last-message preview; type is immutable.
-      // Admin full control: rename / remove members (type + creator immutable).
-      allow update: if isAdmin()
-        && request.resource.data.get('type', '') == resource.data.get('type', '')
-        && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
-        && request.resource.data.members.size() >= 1
-        && request.resource.data.members.size() <= 100
+        && request.resource.data.keys().hasOnly(['type','members','admins','title','description','photoURL','createdBy','createdAt','lastMessage','lastAt'])
+        && request.resource.data.get('admins', [request.auth.uid]).hasOnly(request.resource.data.members)
+        && (request.resource.data.type != 'group' || request.auth.uid in request.resource.data.get('admins', []));
+      // Group edit/photo/members: creator or group admins only.
+      // Admin roles (admins list): creator only. Global admin: full control.
+      // Any member may update last-message preview; channel self-join kept.
+      function isGroupAdmin() {
+        return resource.data.get('type', '') == 'group'
+          && (request.auth.uid == resource.data.get('createdBy', '')
+              || request.auth.uid in resource.data.get('admins', []));
+      }
+      function roomImmutable() {
+        return request.resource.data.get('type', '') == resource.data.get('type', '')
+          && (request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
+              || (!('createdBy' in resource.data) && request.resource.data.createdBy == request.auth.uid))
+          && request.resource.data.members.size() >= 1
+          && request.resource.data.members.size() <= 100;
+      }
+      allow update: if isAdmin() && roomImmutable()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['members','title','lastMessage','lastAt']);
-      allow update: if signedIn() && (
+             .hasOnly(['members','admins','title','description','photoURL','createdBy','lastMessage','lastAt']);
+      allow update: if signedIn() && roomImmutable() && (
+        // Last-message preview by any member (all room types).
+        (request.auth.uid in resource.data.members
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['lastMessage','lastAt','createdBy']))
         // Self-join a discoverable channel: only append own uid to members.
-        (resource.data.type == 'channel' && !(request.auth.uid in resource.data.members)
+        || (resource.data.type == 'channel' && !(request.auth.uid in resource.data.members)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
           && request.resource.data.members.size() == resource.data.members.size() + 1
           && request.auth.uid in request.resource.data.members
           && resource.data.members.toSet().difference(request.resource.data.members.toSet()).size() == 0)
-        || request.auth.uid in resource.data.members)
-        && request.resource.data.get('type', '') == resource.data.get('type', '')
-        // Legacy DM rooms have no createdBy: get() with a default avoids an
-        // evaluation error denying every lastMessage/member update.
-        && (request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
-            || (!('createdBy' in resource.data) && request.resource.data.createdBy == request.auth.uid))
-        && request.resource.data.members.size() >= 1
-        && request.resource.data.members.size() <= 100
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['members','title','createdBy','lastMessage','lastAt']);
+        // Group creator/admins: edit name/description/photo, add/remove members.
+        // Creator cannot be removed; admins list unchanged here.
+        || (isGroupAdmin()
+          && resource.data.get('createdBy', '') in request.resource.data.members
+          && request.resource.data.get('admins', []).toSet().difference(resource.data.get('admins', []).toSet()).size() == 0
+          && request.resource.data.get('admins', []).hasOnly(request.resource.data.members)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['members','admins','title','description','photoURL','lastMessage','lastAt']))
+        // Group creator only: promote/demote group admins (admins must be members).
+        || (resource.data.get('type', '') == 'group'
+          && request.auth.uid == resource.data.get('createdBy', '')
+          && request.resource.data.members == resource.data.members
+          && request.resource.data.get('admins', []).hasOnly(request.resource.data.members)
+          && request.auth.uid in request.resource.data.get('admins', [])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['admins']))
+        // Channel creator: edit own channel title/description/photo.
+        || (resource.data.get('type', '') == 'channel'
+          && request.auth.uid == resource.data.get('createdBy', '')
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['members','title','description','photoURL','lastMessage','lastAt']))
+      );
       allow delete: if isAdmin() && roomId != 'lobby';
       match /typing/{uid} {
         allow read: if signedIn() && (isMember(roomId) || isChannel(roomId));

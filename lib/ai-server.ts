@@ -62,7 +62,7 @@ export function setupError() {
 export function friendlyAiError(msg: string, kind: "chat" | "image" | "video" = "chat"): string {
   if (/quota|resource_exhausted|rate|429|402|limit.*0|free tier/i.test(msg))
     return kind === "image"
-      ? "🖼️ Image free limit കഴിഞ്ഞു / Image free limit reached — കുറച്ച് കഴിഞ്ഞ് try ചെയ്യൂ. Gemini image paid ആണ്, free fallback-ഉം limit ആയി."
+      ? "ചിത്രം ഉണ്ടാക്കാൻ പറ്റിയില്ല. Free image limit കഴിഞ്ഞിരിക്കാം — 1 minute കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. / Image free limit reached, try again in a minute."
       : "🤖 AI free limit കഴിഞ്ഞു / Free AI limit reached — കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ.";
   if (/not found|not supported|no longer available|404/i.test(msg))
     return kind === "video"
@@ -277,8 +277,8 @@ export async function aiImage(prompt: string, selection?: string): Promise<{ dat
       id: "pollinations", ready: true,
       run: async () => {
         const seed = Math.floor(Math.random() * 1_000_000);
-        const res = await fetch(`https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 500))}?width=768&height=768&seed=${seed}&nologo=true`, {
-          headers: { accept: "image/*" }, signal: AbortSignal.timeout(60_000),
+        const res = await fetch(`https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 500))}?width=1024&height=1024&seed=${seed}&nologo=true`, {
+          headers: { accept: "image/*" }, signal: AbortSignal.timeout(45_000),
         });
         const type = res.headers.get("content-type") || "";
         if (!res.ok || !type.startsWith("image/")) throw new Error(`Pollinations ${res.status} quota`);
@@ -289,9 +289,14 @@ export async function aiImage(prompt: string, selection?: string): Promise<{ dat
     },
   ];
   const ready = attempts.filter((a) => a.ready);
+  // Free-first: Auto must NOT try paid Gemini/OpenAI first (quota error +
+  // timeout used to eat the whole request before the free fallback ran,
+  // so image creation looked broken). Paid providers run only when the
+  // user explicitly picks them; free Pollinations/Cloudflare always run.
+  const freeOrder = ["pollinations", "cloudflare"];
   const ordered = chosen
-    ? [...ready.filter((a) => a.id === chosen.provider), ...ready.filter((a) => a.id !== chosen.provider)]
-    : ready;
+    ? [...ready.filter((a) => a.id === chosen.provider), ...ready.filter((a) => freeOrder.includes(a.id) && a.id !== chosen.provider)]
+    : freeOrder.map((id) => ready.find((a) => a.id === id)).filter((a): a is typeof ready[number] => Boolean(a));
   for (const a of ordered) {
     const model = chosen && a.id === chosen.provider ? chosen.model
       : a.id === "gemini" ? env("GEMINI_IMAGE_MODEL") || IMAGE_MODELS.gemini[0]

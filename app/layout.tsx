@@ -5,7 +5,9 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 
 export const metadata: Metadata = {
   title: "ROCK CHAT — Connect Beyond Limits",
-  description: "A premium communication experience by ROCK CHAT."
+  description: "Chat, call, story and ROCK AI — free, for everyone.",
+  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  manifest: "/manifest.webmanifest"
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
