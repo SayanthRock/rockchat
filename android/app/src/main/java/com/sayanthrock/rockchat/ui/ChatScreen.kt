@@ -74,7 +74,7 @@ fun ChatScreen(
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("‹ Back") }
+            TextButton(onClick = onBack) { Text("‹ പിന്നോട്ട്") }
             Column(Modifier.weight(1f)) {
                 Text(
                     state.room?.let { Logic.roomTitle(it, me.uid, emptyMap()) } ?: "Chat",
@@ -85,18 +85,18 @@ fun ChatScreen(
                         color = MaterialTheme.colorScheme.primary)
                 }
             }
-            TextButton(onClick = { vm.loadOlder(roomId) }) { Text("Older") }
+            TextButton(onClick = { vm.loadOlder(roomId) }) { Text("പഴയത്") }
         }
 
         state.error?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-                TextButton(onClick = { vm.clearError() }) { Text("Dismiss") }
+                TextButton(onClick = { vm.clearError() }) { Text("അടയ്ക്കൂ") }
             }
         }
         state.uploadFraction?.let { fraction ->
             LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-            Text("Uploading… ${(fraction * 100).toInt()}%")
+            Text("Upload ചെയ്യുന്നു… ${(fraction * 100).toInt()}%")
         }
 
         Box(Modifier.weight(1f)) {
@@ -121,18 +121,18 @@ fun ChatScreen(
         replyTo?.let { target ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Replying to ${target.senderName}: ${target.text.take(60)}",
+                    "Reply:  ${target.senderName}: ${target.text.take(60)}",
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall
                 )
-                TextButton(onClick = { replyTo = null }) { Text("Cancel") }
+                TextButton(onClick = { replyTo = null }) { Text("വേണ്ട") }
             }
         }
 
         Row(verticalAlignment = Alignment.Bottom) {
             OutlinedButton(onClick = {
                 picker.launch(arrayOf("image/*", "video/*", "audio/*", "application/pdf", "text/plain"))
-            }) { Text("Attach") }
+            }) { Text("📎") }
             Spacer(Modifier.padding(horizontal = 4.dp))
             OutlinedTextField(
                 value = draft,
@@ -140,7 +140,7 @@ fun ChatScreen(
                     draft = it
                     vm.typing(roomId, me.uid, it.isNotBlank())
                 },
-                label = { Text("Message") },
+                label = { Text("സന്ദേശം") },
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.padding(horizontal = 4.dp))
@@ -153,7 +153,7 @@ fun ChatScreen(
                     }
                 },
                 enabled = !state.sending
-            ) { Text("Send") }
+            ) { Text("➤") }
         }
     }
 
@@ -164,7 +164,7 @@ fun ChatScreen(
             text = {
                 Column {
                     TextButton(onClick = { replyTo = message; actionFor = null }) {
-                        Text("Reply")
+                        Text("↩ Reply")
                     }
                     Row {
                         listOf("❤️", "👍", "😂", "😮", "🙏", "🔥").forEach { emoji ->
@@ -176,19 +176,19 @@ fun ChatScreen(
                     }
                     if (message.senderId == me.uid && !message.deletedEveryone) {
                         TextButton(onClick = { editing = message; actionFor = null }) {
-                            Text("Edit")
+                            Text("✏️ Edit")
                         }
                         TextButton(onClick = {
                             vm.deleteEveryone(roomId, message.id); actionFor = null
-                        }) { Text("Delete for everyone") }
+                        }) { Text("എല്ലാവർക്കും delete") }
                     }
                     TextButton(onClick = {
                         vm.deleteForMe(roomId, message.id, me.uid); actionFor = null
-                    }) { Text("Delete for me") }
+                    }) { Text("എനിക്ക് delete") }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { actionFor = null }) { Text("Close") }
+                TextButton(onClick = { actionFor = null }) { Text("അടയ്ക്കൂ") }
             }
         )
     }
@@ -197,17 +197,17 @@ fun ChatScreen(
         var text by remember(message.id) { mutableStateOf(message.text) }
         AlertDialog(
             onDismissRequest = { editing = null },
-            title = { Text("Edit message") },
+            title = { Text("സന്ദേശം edit ചെയ്യൂ") },
             text = {
-                OutlinedTextField(text, { text = it }, label = { Text("Message") })
+                OutlinedTextField(text, { text = it }, label = { Text("സന്ദേശം") })
             },
             confirmButton = {
                 TextButton(onClick = {
                     vm.edit(roomId, message.id, text); editing = null
-                }) { Text("Save") }
+                }) { Text("Save ചെയ്യൂ") }
             },
             dismissButton = {
-                TextButton(onClick = { editing = null }) { Text("Cancel") }
+                TextButton(onClick = { editing = null }) { Text("വേണ്ട") }
             }
         )
     }

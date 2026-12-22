@@ -6,10 +6,25 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -18,9 +33,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.sayanthrock.rockchat.data.UserProfile
+import com.sayanthrock.rockchat.ui.AiScreen
 import com.sayanthrock.rockchat.ui.AuthScreen
+import com.sayanthrock.rockchat.ui.HomeScreen
+import com.sayanthrock.rockchat.ui.StoriesScreen
 import com.sayanthrock.rockchat.ui.AuthViewModel
 import com.sayanthrock.rockchat.ui.ChatScreen
 import com.sayanthrock.rockchat.ui.ChatViewModel
@@ -34,7 +53,10 @@ import com.sayanthrock.rockchat.ui.RoomsViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 sealed interface Destination {
+    data object Home : Destination
     data object Rooms : Destination
+    data object Stories : Destination
+    data object Ai : Destination
     data class Chat(val roomId: String) : Destination
     data object Profile : Destination
     data object Notifications : Destination
@@ -55,7 +77,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             RockChatTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    RockChatRoot(startRoom)
+                    if (FirebaseSetup.isConfigured(this@MainActivity)) {
+                        RockChatRoot(startRoom)
+                    } else {
+                        SetupPendingScreen()
+                    }
                 }
             }
         }
@@ -68,7 +94,7 @@ private fun RockChatRoot(startRoomId: String?) {
     val authState by authVm.state.collectAsState()
     var destination by remember {
         mutableStateOf<Destination>(
-            if (startRoomId != null) Destination.Chat(startRoomId) else Destination.Rooms
+            if (startRoomId != null) Destination.Chat(startRoomId) else Destination.Home
         )
     }
 
@@ -86,44 +112,124 @@ private fun RockChatRoot(startRoomId: String?) {
                 displayName = user.displayName ?: "",
                 photoURL = user.photoUrl?.toString() ?: ""
             )
-            when (val dest = destination) {
-                Destination.Rooms -> {
-                    val roomsVm: RoomsViewModel = hiltViewModel()
-                    RoomsScreen(
-                        uid = user.uid,
-                        vm = roomsVm,
-                        onOpenRoom = { destination = Destination.Chat(it) },
-                        onProfile = { destination = Destination.Profile },
-                        onNotifications = { destination = Destination.Notifications }
-                    )
+            val dest = destination
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    when (dest) {
+                        Destination.Home -> {
+                            val roomsVm: RoomsViewModel = hiltViewModel()
+                            HomeScreen(
+                                profile = me, vm = roomsVm,
+                                onOpenRoom = { destination = Destination.Chat(it) },
+                                onTab = { tab ->
+                                    destination = when (tab) {
+                                        "chats" -> Destination.Rooms
+                                        "stories" -> Destination.Stories
+                                        "ai" -> Destination.Ai
+                                        else -> Destination.Profile
+                                    }
+                                }
+                            )
+                        }
+                        Destination.Rooms -> {
+                            val roomsVm: RoomsViewModel = hiltViewModel()
+                            RoomsScreen(
+                                uid = user.uid, vm = roomsVm,
+                                onOpenRoom = { destination = Destination.Chat(it) },
+                                onProfile = { destination = Destination.Profile },
+                                onNotifications = { destination = Destination.Notifications }
+                            )
+                        }
+                        Destination.Stories -> StoriesScreen(me)
+                        Destination.Ai -> AiScreen()
+                        is Destination.Chat -> {
+                            val chatVm: ChatViewModel = hiltViewModel()
+                            ChatScreen(
+                                roomId = dest.roomId, me = me, vm = chatVm,
+                                onBack = { destination = Destination.Rooms }
+                            )
+                        }
+                        Destination.Profile -> {
+                            val profileVm: ProfileViewModel = hiltViewModel()
+                            ProfileScreen(
+                                profile = me, vm = profileVm,
+                                onBack = { destination = Destination.Home },
+                                onSignOut = { authVm.signOut() }
+                            )
+                        }
+                        Destination.Notifications -> {
+                            val notificationsVm: NotificationsViewModel = hiltViewModel()
+                            NotificationsScreen(
+                                uid = user.uid, vm = notificationsVm,
+                                onBack = { destination = Destination.Rooms },
+                                onOpenRoom = { destination = Destination.Chat(it) }
+                            )
+                        }
+                    }
                 }
-                is Destination.Chat -> {
-                    val chatVm: ChatViewModel = hiltViewModel()
-                    ChatScreen(
-                        roomId = dest.roomId,
-                        me = me,
-                        vm = chatVm,
-                        onBack = { destination = Destination.Rooms }
-                    )
+                if (dest !is Destination.Chat) {
+                    BottomNav(dest) { destination = it }
                 }
-                Destination.Profile -> {
-                    val profileVm: ProfileViewModel = hiltViewModel()
-                    ProfileScreen(
-                        profile = me,
-                        vm = profileVm,
-                        onBack = { destination = Destination.Rooms },
-                        onSignOut = { authVm.signOut() }
-                    )
-                }
-                Destination.Notifications -> {
-                    val notificationsVm: NotificationsViewModel = hiltViewModel()
-                    NotificationsScreen(
-                        uid = user.uid,
-                        vm = notificationsVm,
-                        onBack = { destination = Destination.Rooms },
-                        onOpenRoom = { destination = Destination.Chat(it) }
-                    )
-                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun SetupPendingScreen() {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("ROCK CHAT", style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "App open ആയി ✅ Login setup ബാക്കിയുണ്ട്.",
+            style = MaterialTheme.typography.titleMedium
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Firebase setup കഴിഞ്ഞാൽ Google login ഇതിൽ work ആകും. " +
+                "അതുവരെ web app ഉപയോഗിക്കാം: rockchat-app.vercel.app"
+        )
+    }
+}
+
+
+@Composable
+private fun BottomNav(current: Destination, onSelect: (Destination) -> Unit) {
+    val tabs = listOf(
+        Triple(Destination.Home, "🏠", "ഹോം"),
+        Triple(Destination.Rooms, "💬", "ചാറ്റ്"),
+        Triple(Destination.Stories, "📸", "സ്റ്റോറി"),
+        Triple(Destination.Ai, "🤖", "AI"),
+        Triple(Destination.Profile, "👤", "പ്രൊഫൈൽ")
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color(0xFF162033))
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        tabs.forEach { (dest, emoji, label) ->
+            val selected = current == dest ||
+                (dest == Destination.Rooms && current == Destination.Notifications)
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
+                    .background(if (selected) Color(0xFF2E7CF6) else Color.Transparent)
+                    .clickable { onSelect(dest) }
+                    .padding(vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(emoji)
+                Text(
+                    label,
+                    color = if (selected) Color.White else Color(0xFF9FB0C3),
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    style = MaterialTheme.typography.labelSmall
+                )
             }
         }
     }
