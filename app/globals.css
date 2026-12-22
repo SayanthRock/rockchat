@@ -358,3 +358,19 @@ body{padding-bottom:0!important}
 .call-controls label{order:10;width:100%;justify-content:center}
 .call-controls label input{width:150px}
 @media(max-width:700px){.call-screen video.call-video-pip{width:92px!important;height:132px!important}}
+
+/* Full-check bug fixes 2026-12-22 */
+.mobile-nav button{min-width:0;flex:1 1 0;padding:4px 1px}
+.mobile-nav button span{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:9px;line-height:1.2}
+@media(max-width:700px){.mobile-nav{height:calc(68px + env(safe-area-inset-bottom));padding-left:2px;padding-right:2px}.mobile-nav svg{width:18px;height:18px}.conversation-panel,.chat-list{padding-bottom:calc(76px + env(safe-area-inset-bottom))}}
+.home-header{flex-wrap:wrap;row-gap:8px}
+.home-header .brand-lockup{min-width:0;flex:1 1 150px}
+.home-header .ember-pill{flex:none;white-space:nowrap}
+.home-title{overflow-wrap:anywhere}
+.search-box input{border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important}
+.search-box:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px rgba(139,167,255,.25)}
+.status-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding-bottom:calc(150px + env(safe-area-inset-bottom))!important;scrollbar-width:none}
+.status-scroll::-webkit-scrollbar{display:none;width:0;height:0}
+.status-scroll>*{flex:none;min-width:0}
+.story-thumb{display:block;width:100%;max-width:420px;aspect-ratio:16/10;overflow:hidden;border-radius:14px;background:var(--panel2,#151c28);margin:6px 0}
+.story-thumb-media{width:100%!important;height:100%!important;max-height:100%!important;object-fit:cover!important;display:block;background:transparent!important}
