@@ -27,5 +27,10 @@
     "eslint-config-next": "^15.1.0",
     "typescript": "^5.7.2",
     "@firebase/rules-unit-testing": "^4.0.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SayanthRock/rockchat"
   }
 }

@@ -43,3 +43,27 @@ Vercel (Next.js preset). Set every variable in `.env.example` in Vercel → Sett
 Publish `firestore.rules` and `storage.rules` in Firebase Console after every merge that changes them. Never put Firebase Admin credentials or service-account private keys in browser env vars or in this repo.
 
 See `docs/AUDIT.md` for the latest audit, known blockers and suggested repo description/topics.
+
+## Open source
+
+ROCK CHAT is **open source** under the [MIT License](LICENSE) — free for
+everyone to use, study, modify and share. Copyright (c) 2026 Sayanth S
+(SayanthRock).
+
+Repository: https://github.com/SayanthRock/rockchat
+Live app: https://rockchat-app.vercel.app
+
+### Contributing
+
+1. Fork the repo and create a branch from `main`.
+2. Copy `.env.example` to `.env.local` and fill in your own Firebase web
+   config. **Never commit secrets** — API keys, service-account files and
+   passwords belong in Vercel/Firebase environment settings only, never in
+   code, commits or issues.
+3. Run `npm install`, then `npm run lint` and `npm run build` before
+   opening a pull request.
+4. Keep existing options working, describe what you changed, and note how
+   you tested it (a phone test is the real verdict for signed-in flows).
+
+Issues and pull requests are welcome. Please do not post personal data,
+tokens or screenshots containing secrets in issues.

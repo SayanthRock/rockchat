@@ -1,12 +1,27 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Image as ImageIcon, Mic, Send, Sparkles, Square, Video, Volume2, VolumeX } from "lucide-react";
+import { Image as ImageIcon, Mic, Send, Sparkles, Square, Volume2, VolumeX } from "lucide-react";
 import type { User } from "firebase/auth";
 import { addDoc, collection, limit, onSnapshot, orderBy, query, serverTimestamp, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
 
+// AI replies must read like a real chat message: no emojis, no markdown stars.
+export function cleanAiText(text: string): string {
+  return (text || "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/\*([^*\n]+)\*/g, "$1")
+    .replace(/`{1,3}([^`]*)`{1,3}/g, "$1")
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 type AiMsg = { id: string; text: string; senderId: string; imageUrl?: string; mode?: Mode; createdAt?: Timestamp | null };
-type Mode = "chat" | "image" | "video";
+type Mode = "chat" | "image";
 
 // Reply-language picker: Auto detects any language; the list covers major
 // world + Indian languages in their native names. AI replies in the chosen
@@ -103,7 +118,6 @@ export default function RockAi({ user }: { user: User }) {
   const [mode, setMode] = useState<Mode>("chat");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState(""); const [bannerOff, setBannerOff] = useState(false);
-  const [videoUrl, setVideoUrl] = useState("");
   const [language, setLanguage] = useState(() => { try { return localStorage.getItem("rock-ai-language") || LANGUAGES[0]; } catch { return LANGUAGES[0]; } });
   const [chatModel, setChatModel] = useState(() => { try { return localStorage.getItem("rock-ai-chat-model") || "auto"; } catch { return "auto"; } });
   const [imageModel, setImageModel] = useState(() => { try { return localStorage.getItem("rock-ai-image-model") || "auto"; } catch { return "auto"; } });
@@ -120,7 +134,7 @@ export default function RockAi({ user }: { user: User }) {
     return onSnapshot(q, (s) => setMsgs(s.docs.map((d) => ({ id: d.id, ...d.data() } as AiMsg)).reverse()), () => {});
   }, [user.uid]);
   useEffect(() => () => { try { recRef.current?.stop(); } catch {} try { window.speechSynthesis?.cancel(); } catch {} }, []);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy, videoUrl]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
   useEffect(() => { api("/api/ai/status").then(setStatus).catch(() => setStatus(null)); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -201,7 +215,7 @@ export default function RockAi({ user }: { user: User }) {
   async function send() {
     const prompt = text.trim();
     if (!prompt || busy) return;
-    setText(""); setError(""); setVideoUrl(""); try { window.speechSynthesis?.cancel(); setSpeakingId(""); } catch {}
+    setText(""); setError(""); try { window.speechSynthesis?.cancel(); setSpeakingId(""); } catch {}
     await save(user.uid, prompt);
     try {
       if (mode === "chat") {
@@ -209,29 +223,13 @@ export default function RockAi({ user }: { user: User }) {
         const history = [...msgs.filter((m) => msgMode(m) === "chat").slice(-10).map((m) => ({ role: m.senderId === "rock-ai" ? "assistant" : "user", text: m.text })), { role: "user", text: prompt }];
         const data = await api("/api/ai", { method: "POST", body: JSON.stringify({ messages: history, language, model: chatModel }) });
         await save("rock-ai", data.text);
-        if (voiceReply && data.text) speak(data.text, "latest");
+        if (voiceReply && data.text) speak(cleanAiText(data.text), "latest");
         if (!db) setMsgs((m) => [...m, { id: `local-${Date.now()}`, text: data.text, senderId: "rock-ai" }]);
       } else if (mode === "image") {
         setBusy("ROCK AI is creating your image…");
         const data = await api("/api/ai/image", { method: "POST", body: JSON.stringify({ prompt, model: imageModel }) });
         setMsgs((m) => [...m, { id: `img-${Date.now()}`, text: prompt, senderId: "rock-ai", imageUrl: data.dataUrl }]);
-        await save("rock-ai", `🖼️ Image created for: ${prompt}`);
-      } else {
-        setBusy("ROCK AI video started. This can take a few minutes…");
-        const job = await api("/api/ai/video", { method: "POST", body: JSON.stringify({ prompt, aspectRatio: "9:16" }) });
-        for (let i = 0; i < 60; i++) {
-          await new Promise((r) => setTimeout(r, 10000));
-          const state = await api(`/api/ai/video?operation=${encodeURIComponent(job.operation)}`);
-          if (state.status === "done") {
-            const token = await user.getIdToken();
-            const res = await fetch(state.videoUrl, { headers: { authorization: `Bearer ${token}` } });
-            if (!res.ok) throw new Error("Video finished but download failed. Try again.");
-            setVideoUrl(URL.createObjectURL(await res.blob()));
-            await save("rock-ai", `🎬 Video created for: ${prompt}`);
-            break;
-          }
-          if (i === 59) throw new Error("Video is taking too long. Try again later.");
-        }
+        await save("rock-ai", `Image created for: ${prompt}`);
       }
     } catch (e) {
       const raw = e instanceof Error ? e.message : "";
@@ -242,26 +240,25 @@ export default function RockAi({ user }: { user: User }) {
     } finally { setBusy(""); }
   }
 
-  const msgMode = (m: AiMsg): Mode => m.mode || (m.imageUrl || m.text.startsWith("🖼️ Image created") ? "image" : m.text.startsWith("🎬 Video created") ? "video" : "chat");
+  const msgMode = (m: AiMsg): Mode => m.mode === "image" || m.imageUrl || m.text.startsWith("🖼️ Image created") || m.text.startsWith("Image created") ? "image" : "chat";
   const visibleMsgs = msgs.filter((m) => msgMode(m) === mode);
-  const placeholder = mode === "chat" ? "Ask ROCK AI anything… (any language 🌍)"
-    : mode === "image" ? "Describe the image to create…" : "Describe the video to create…";
+  const placeholder = mode === "chat" ? "Ask ROCK AI anything… / എന്തും ചോദിക്കൂ" : "Describe the image to create… / ചിത്രം വിവരിക്കൂ";
 
   return (
     <section className="conversation-panel">
       <header className="conversation-header">
         <span className="avatar small blue">AI<i /></span>
-        <div className="contact-heading"><strong>ROCK AI</strong><span>Chat · Image · Video — your private AI room</span></div>
+        <div className="contact-heading"><strong>ROCK AI</strong><span>Chat · Image — നിങ്ങളുടെ സ്വകാര്യ AI room</span></div>
       </header>
       <div style={{ display: "flex", gap: 8, padding: "10px 16px 0" }}>
-        {([["chat", Sparkles, "Chat"], ["image", ImageIcon, "Image"], ["video", Video, "Video"]] as const).map(([m, Icon, label]) => (
+        {([["chat", Sparkles, "Chat / ചാറ്റ്"], ["image", ImageIcon, "Image / ചിത്രം"]] as const).map(([m, Icon, label]) => (
           <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
             className={`ai-mode-btn ${mode === m ? "active" : ""}`}>
             <Icon size={15} /> {label}
           </button>
         ))}
       </div>
-      <div role="status" style={{ padding: "8px 16px 0", fontSize: 13, color: "var(--muted)" }}>{mode === "chat" ? "💬 Chat mode — text replies only, chat history below" : mode === "image" ? "🖼️ Image mode — type a description, image history below (separate from chat)" : "🎬 Video mode — type a description, video history below (separate from chat)"}</div>
+      <div role="status" style={{ padding: "8px 16px 0", fontSize: 13, color: "var(--muted)" }}>{mode === "chat" ? "Chat mode — സാധാരണ message പോലെ മറുപടി" : "Image mode — ചിത്രം വിവരിച്ച് എഴുതൂ, ചിത്രം ഉണ്ടാക്കാം"}</div>
       <div style={{ padding: "8px 16px 0" }}><label style={{ fontSize: 13, color: "var(--muted)" }}>🌍 Reply language{" "}
         <select aria-label="ROCK AI reply language" value={language} onChange={(e) => { setLanguage(e.target.value); try { localStorage.setItem("rock-ai-language", e.target.value); } catch {} }} style={{ maxWidth: "70%", padding: "6px 8px", borderRadius: 10 }}>
           {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
@@ -273,7 +270,7 @@ export default function RockAi({ user }: { user: User }) {
         </button></div>
 
       <div style={{ padding: "8px 16px 0", display: "flex", gap: 12, flexWrap: "wrap" }}>
-        {mode !== "video" && <label style={{ fontSize: 13, color: "var(--muted)" }}>🤖 Model{" "}
+        {<label style={{ fontSize: 13, color: "var(--muted)" }}>🤖 Model{" "}
           <select aria-label="ROCK AI model" value={mode === "image" ? imageModel : chatModel}
             onChange={(e) => { const v = e.target.value; if (mode === "image") { setImageModel(v); try { localStorage.setItem("rock-ai-image-model", v); } catch {} } else { setChatModel(v); try { localStorage.setItem("rock-ai-chat-model", v); } catch {} } }}
             style={{ maxWidth: "75vw", padding: "6px 8px", borderRadius: 10 }}>
@@ -282,13 +279,12 @@ export default function RockAi({ user }: { user: User }) {
               return <option key={m.value} value={m.value} disabled={!ready}>{m.label}{ready ? "" : " — needs free key"}</option>;
             })}
           </select></label>}
-        {mode === "video" && <span style={{ fontSize: 13, color: "var(--muted)" }}>🎬 Video: Veo (paid) — no free video API is claimed</span>}
       </div>
       {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI is not set up yet. Free API key (Gemini / Groq / OpenRouter) Vercel-ൽ add ചെയ്ത് redeploy ചെയ്താൽ chat work ചെയ്യും. Key chat-ൽ അയക്കരുത് — Vercel Environment Variables-ൽ മാത്രം. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
-      {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image ✓ (free) · Video {status.video ? "✓ (paid Veo)" : "— needs Gemini key"}{status.providers ? ` · ${Object.values(status.providers).filter(Boolean).length} providers ready` : ""}</div>}
+      {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image ✓ (free){status.providers ? ` · ${Object.values(status.providers).filter(Boolean).length} providers ready` : ""}</div>}
       <div className="message-area">
         {visibleMsgs.length === 0 && !busy && (
-          <div className="empty-search">👋 ഞാൻ ROCK AI. എന്തും ചോദിക്കൂ, image ഉണ്ടാക്കാം, video-യും try ചെയ്യാം.<br />Ask me anything, create an image, or try a video.
+          <div className="empty-search">ഞാൻ ROCK AI. ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്. എന്തും ചോദിക്കൂ, ചിത്രവും ഉണ്ടാക്കാം.<br />Ask me anything, or create an image.
             <div className="ai-quick-row">{["ഒരു ചെറിയ കഥ പറയൂ","Explain photosynthesis simply","Write a birthday wish"].map(q => <button key={q} className="ai-quick-btn" onClick={() => setText(q)}>{q}</button>)}</div>
           </div>
         )}
@@ -297,17 +293,16 @@ export default function RockAi({ user }: { user: User }) {
             <div className="bubble-wrap">
               {m.senderId === "rock-ai" && <div className="message-meta">ROCK AI{" "}
                 <button aria-label={speakingId === m.id ? "Stop speaking" : "Listen to this reply"} title="Listen / കേൾക്കൂ"
-                  onClick={() => speak(m.text, m.id)}
+                  onClick={() => speak(cleanAiText(m.text), m.id)}
                   style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", padding: 2, verticalAlign: "middle" }}>
                   {speakingId === m.id ? <Square size={13} /> : <Volume2 size={13} />}
                 </button></div>}
-              <div className="bubble" style={{ whiteSpace: "pre-wrap" }}>{m.text}
+              <div className="bubble" style={{ whiteSpace: "pre-wrap" }}>{m.senderId === "rock-ai" ? cleanAiText(m.text) : m.text}
                 {m.imageUrl && <a href={m.imageUrl} download="rock-ai-image.png" className="ai-download">Download image</a>}{m.imageUrl && <img src={m.imageUrl} alt={m.text} style={{ display: "block", maxWidth: "100%", borderRadius: 12, marginTop: 8 }} />}
               </div>
             </div>
           </div>
         ))}
-        {videoUrl && <video src={videoUrl} controls style={{ maxWidth: "100%", borderRadius: 12 }} />}
         {busy && <div role="status" style={{ padding: "8px 16px", color: "var(--muted)" }}>{busy}</div>}
         {error && <div role="alert" style={{ padding: "8px 16px", color: "#ff9a9a", lineHeight: 1.6 }}>{error}</div>}
         <div ref={endRef} />

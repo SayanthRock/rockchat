@@ -56,7 +56,7 @@ function Avatar({ name, photo, className = "avatar blue", online, badge }: { nam
   const resolved = resolvedRaw === "error" ? null : resolvedRaw;
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [resolved?.url]);
-  return <span className={className}>{resolved?.url && !failed ? <img src={resolved.url} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : (name || "U").slice(0, 2).toUpperCase()}{online && <i />}{badge}</span>;
+  return <span className={className}>{resolved?.url && !failed ? <img src={resolved.url} alt={name || "Profile photo"} referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : (name || "U").slice(0, 2).toUpperCase()}{online && <i />}{badge}</span>;
 }
 function ResolvedMedia({ url, alt, thumb = false }: { url: string; alt: string; thumb?: boolean }) {
   const resolved = useResolvedUpload(url);
@@ -189,8 +189,8 @@ const UI_LANGS: {code: UiLang; label: string}[] = [
   {code:"ta",label:"தமிழ்"},{code:"te",label:"తెలుగు"},{code:"kn",label:"ಕನ್ನಡ"},
 ];
 const STR: Record<UiLang, Record<string,string>> = {
- en:{home:"Home",chats:"Chats",chat:"Chat",contacts:"Contacts",status:"Status",feed:"Feed",settings:"Settings",profile:"Profile",logout:"Logout",admin:"Admin",personal:"Personal messages",explore:"Explore",lobby:"Lobby",onlineNow:"online now",yourStory:"Your story",noStories:"No stories yet — tap Your story to post one.",noPersonal:"No personal messages yet. Open Contacts and tap a person to start one.",settingsPrivacy:"Settings & Privacy",privateAccount:"🔒 Private account",editProfile:"✏️ Edit profile",displayName:"Display name",username:"Username (@handle)",setUsername:"Set username",photoUrl:"Photo URL",bio:"Bio",appearance:"🎨 Appearance",themeMode:"Theme mode",system:"System",dark:"Dark",light:"Light",themeColour:"Theme colour",appLogo:"App logo (Settings only)",chatWallpaper:"Chat wallpaper / theme",themeBackground:"Theme background (whole app)",bgDefault:"Default",bgColour:"Colour",bgGradient:"Gradient",bgImage:"Image URL",bgImageUrl:"Background image URL (https)",removeBg:"Remove background",language:"🌍 Language",appLanguage:"App language",saveSettings:"Save settings",notifications:"🔔 Notifications",blockedUsers:"🚫 Blocked users",noBlocked:"No one blocked.",unblock:"Unblock",complete:"complete",personalChats:"Personal chats",stories:"Stories",posts:"Posts",emailPrivate:"🔒 Your email is private — it is never shown in Contacts."},
- ml:{home:"ഹോം",chats:"ചാറ്റുകൾ",chat:"ചാറ്റ്",contacts:"കോൺടാക്ടുകൾ",status:"സ്റ്റാറ്റസ്",feed:"ഫീഡ്",settings:"സെറ്റിംഗ്സ്",profile:"പ്രൊഫൈൽ",logout:"ലോഗൗട്ട്",admin:"അഡ്മിൻ",personal:"വ്യക്തിഗത സന്ദേശങ്ങൾ",explore:"കണ്ടെത്തൂ",lobby:"ലോബി",onlineNow:"ഇപ്പോൾ ഓൺലൈൻ",yourStory:"നിങ്ങളുടെ സ്റ്റോറി",noStories:"സ്റ്റോറികൾ ഇല്ല — പോസ്റ്റ് ചെയ്യാൻ Your story തൊടൂ.",noPersonal:"വ്യക്തിഗത സന്ദേശങ്ങൾ ഇല്ല. Contacts തുറന്ന് ഒരാളെ തൊടൂ.",settingsPrivacy:"സെറ്റിംഗ്സും സ്വകാര്യതയും",privateAccount:"🔒 സ്വകാര്യ അക്കൗണ്ട്",editProfile:"✏️ പ്രൊഫൈൽ എഡിറ്റ് ചെയ്യൂ",displayName:"പ്രദർശന പേര്",username:"യൂസർനെയിം (@handle)",setUsername:"യൂസർനെയിം സെറ്റ് ചെയ്യൂ",photoUrl:"ഫോട്ടോ URL",bio:"ബയോ",appearance:"🎨 രൂപം",themeMode:"തീം മോഡ്",system:"സിസ്റ്റം",dark:"ഡാർക്ക്",light:"ലൈറ്റ്",themeColour:"തീം നിറം",appLogo:"ആപ്പ് ലോഗോ (സെറ്റിംഗ്സിൽ മാത്രം)",chatWallpaper:"ചാറ്റ് വാൾപേപ്പർ / തീം",themeBackground:"തീം പശ്ചാത്തലം (മുഴുവൻ ആപ്പ്)",bgDefault:"ഡിഫോൾട്ട്",bgColour:"നിറം",bgGradient:"ഗ്രേഡിയന്റ്",bgImage:"ചിത്ര URL",bgImageUrl:"പശ്ചാത്തല ചിത്ര URL (https)",removeBg:"പശ്ചാത്തലം നീക്കൂ",language:"🌍 ഭാഷ",appLanguage:"ആപ്പ് ഭാഷ",saveSettings:"സെറ്റിംഗ്സ് സേവ് ചെയ്യൂ",notifications:"🔔 അറിയിപ്പുകൾ",blockedUsers:"🚫 ബ്ലോക്ക് ചെയ്തവർ",noBlocked:"ആരെയും ബ്ലോക്ക് ചെയ്തിട്ടില്ല.",unblock:"അൺബ്ലോക്ക്",complete:"പൂർത്തിയായി",personalChats:"വ്യക്തിഗത ചാറ്റുകൾ",stories:"സ്റ്റോറികൾ",posts:"പോസ്റ്റുകൾ",emailPrivate:"🔒 നിങ്ങളുടെ ഇമെയിൽ സ്വകാര്യമാണ് — Contacts-ൽ കാണിക്കില്ല."},
+ en:{home:"Home",chats:"Chats",chat:"Chat",contacts:"Contacts",status:"Status",feed:"Feed",settings:"Settings",profile:"Profile",logout:"Logout",admin:"Admin",personal:"Personal messages",explore:"Explore",lobby:"Lobby",onlineNow:"online now",yourStory:"Your story",noStories:"No stories yet — tap Your story to post one.",noPersonal:"No personal messages yet. Open Contacts and tap a person to start one.",settingsPrivacy:"Settings & Privacy",privateAccount:"🔒 Private account",editProfile:"✏️ Edit profile",displayName:"Display name",username:"Username (@handle)",setUsername:"Set username",photoUrl:"Photo URL",bio:"Bio",appearance:"🎨 Appearance",themeMode:"Theme mode",system:"System",dark:"Dark",light:"Light",themeColour:"Theme colour",appLogo:"App logo (Settings only)",chatWallpaper:"Chat wallpaper / theme",themeBackground:"Theme background (whole app)",bgDefault:"Default",bgColour:"Colour",bgGradient:"Gradient",bgImage:"Image URL",bgImageUrl:"Background image URL (https)",removeBg:"Remove background",language:"🌍 Language",appLanguage:"App language",saveSettings:"Save settings",notifications:"🔔 Notifications",blockedUsers:"🚫 Blocked users",noBlocked:"No one blocked.",unblock:"Unblock",complete:"complete",personalChats:"Personal chats",stories:"Stories",posts:"Posts",emailPrivate:"🔒 Your email is private — it is never shown in Contacts.",chooseLanguage:"🌍 Choose your language / ഭാഷ തിരഞ്ഞെടുക്കൂ",loginGoogle:"Login with Google",loginHelp:"Chat, call, story and ROCK AI — free, for everyone.",welcome:"Welcome to ROCK CHAT",helpTitle:"👋 New here? Start in 4 easy steps",help1:"1. Tap Chats and open a person or the Lobby",help2:"2. Create a group from Chats → Create group",help3:"3. Tap Story to post a photo or text",help4:"4. Tap AI to ask ROCK AI anything",helpClose:"Hide help",openSource:"Open source on GitHub (MIT)",story:"Story",savedMessages:"Saved Messages",everyoneSignedIn:"Everyone signed in",adminPanel:"👑 Admin Panel",adminOnly:"Admin-only · enforced by Firestore rules, not just UI",searchAdmin:"Search users, rooms, messages, posts…",reports:"🚨 Reports — ban or dismiss",usersAdmin:"👥 Users — ban, reset or delete profile",recentMessages:"💬 Recent messages — delete",storiesAdmin:"⭕ Stories — delete or ban author",ban:"Ban",unban:"Unban",banUser:"Ban user",dismiss:"Dismiss",delete:"Delete",accept:"Accept",reject:"Reject",endCall:"End call",mute:"Mute",unmute:"Unmute",cameraOn:"Camera on",cameraOff:"Camera off",flipCamera:"Flip camera",shareScreen:"Share screen",speaker:"Speaker",earpiece:"Earpiece",fullScreen:"Full screen",voiceCall:"📞 Voice call",videoCall:"📹 Video call",messageDm:"💬 Message / DM",close:"Close",previous:"← Previous",next:"Next →",highlight:"⭐ Highlight"},
+ ml:{home:"ഹോം",chats:"ചാറ്റുകൾ",chat:"ചാറ്റ്",contacts:"കോൺടാക്ടുകൾ",status:"സ്റ്റാറ്റസ്",feed:"ഫീഡ്",settings:"സെറ്റിംഗ്സ്",profile:"പ്രൊഫൈൽ",logout:"ലോഗൗട്ട്",admin:"അഡ്മിൻ",personal:"വ്യക്തിഗത സന്ദേശങ്ങൾ",explore:"കണ്ടെത്തൂ",lobby:"ലോബി",onlineNow:"ഇപ്പോൾ ഓൺലൈൻ",yourStory:"നിങ്ങളുടെ സ്റ്റോറി",noStories:"സ്റ്റോറികൾ ഇല്ല — പോസ്റ്റ് ചെയ്യാൻ Your story തൊടൂ.",noPersonal:"വ്യക്തിഗത സന്ദേശങ്ങൾ ഇല്ല. Contacts തുറന്ന് ഒരാളെ തൊടൂ.",settingsPrivacy:"സെറ്റിംഗ്സും സ്വകാര്യതയും",privateAccount:"🔒 സ്വകാര്യ അക്കൗണ്ട്",editProfile:"✏️ പ്രൊഫൈൽ എഡിറ്റ് ചെയ്യൂ",displayName:"പ്രദർശന പേര്",username:"യൂസർനെയിം (@handle)",setUsername:"യൂസർനെയിം സെറ്റ് ചെയ്യൂ",photoUrl:"ഫോട്ടോ URL",bio:"ബയോ",appearance:"🎨 രൂപം",themeMode:"തീം മോഡ്",system:"സിസ്റ്റം",dark:"ഡാർക്ക്",light:"ലൈറ്റ്",themeColour:"തീം നിറം",appLogo:"ആപ്പ് ലോഗോ (സെറ്റിംഗ്സിൽ മാത്രം)",chatWallpaper:"ചാറ്റ് വാൾപേപ്പർ / തീം",themeBackground:"തീം പശ്ചാത്തലം (മുഴുവൻ ആപ്പ്)",bgDefault:"ഡിഫോൾട്ട്",bgColour:"നിറം",bgGradient:"ഗ്രേഡിയന്റ്",bgImage:"ചിത്ര URL",bgImageUrl:"പശ്ചാത്തല ചിത്ര URL (https)",removeBg:"പശ്ചാത്തലം നീക്കൂ",language:"🌍 ഭാഷ",appLanguage:"ആപ്പ് ഭാഷ",saveSettings:"സെറ്റിംഗ്സ് സേവ് ചെയ്യൂ",notifications:"🔔 അറിയിപ്പുകൾ",blockedUsers:"🚫 ബ്ലോക്ക് ചെയ്തവർ",noBlocked:"ആരെയും ബ്ലോക്ക് ചെയ്തിട്ടില്ല.",unblock:"അൺബ്ലോക്ക്",complete:"പൂർത്തിയായി",personalChats:"വ്യക്തിഗത ചാറ്റുകൾ",stories:"സ്റ്റോറികൾ",posts:"പോസ്റ്റുകൾ",emailPrivate:"🔒 നിങ്ങളുടെ ഇമെയിൽ സ്വകാര്യമാണ് — Contacts-ൽ കാണിക്കില്ല.",chooseLanguage:"🌍 ഭാഷ തിരഞ്ഞെടുക്കൂ / Choose your language",loginGoogle:"Google ഉപയോഗിച്ച് ലോഗിൻ ചെയ്യൂ",loginHelp:"ചാറ്റ്, കോൾ, സ്റ്റോറി, ROCK AI — എല്ലാവർക്കും സൗജന്യം.",welcome:"ROCK CHAT-ലേക്ക് സ്വാഗതം",helpTitle:"👋 പുതിയ ആളാണോ? 4 എളുപ്പ steps",help1:"1. ചാറ്റ് തൊട്ട് ഒരാളെയോ Lobby-യോ തുറക്കൂ",help2:"2. ചാറ്റിൽ നിന്ന് ഗ്രൂപ്പ് ഉണ്ടാക്കൂ",help3:"3. സ്റ്റോറി തൊട്ട് ഫോട്ടോയോ എഴുത്തോ പോസ്റ്റ് ചെയ്യൂ",help4:"4. AI തൊട്ട് ROCK AI-യോട് എന്തും ചോദിക്കൂ",helpClose:"സഹായം മറയ്ക്കൂ",openSource:"GitHub-ൽ Open source (MIT)",story:"സ്റ്റോറി",savedMessages:"സേവ് ചെയ്ത സന്ദേശങ്ങൾ",everyoneSignedIn:"ലോഗിൻ ചെയ്ത എല്ലാവരും",adminPanel:"👑 അഡ്മിൻ പാനൽ",adminOnly:"അഡ്മിൻ മാത്രം · Firestore rules കൊണ്ട് സുരക്ഷിതം",searchAdmin:"ഉപയോക്താക്കൾ, റൂമുകൾ, സന്ദേശങ്ങൾ തിരയൂ…",reports:"🚨 റിപ്പോർട്ടുകൾ — ബാൻ അല്ലെങ്കിൽ ഒഴിവാക്കൂ",usersAdmin:"👥 ഉപയോക്താക്കൾ — ബാൻ, റീസെറ്റ്, ഡിലീറ്റ്",recentMessages:"💬 സമീപ സന്ദേശങ്ങൾ — ഡിലീറ്റ്",storiesAdmin:"⭕ സ്റ്റോറികൾ — ഡിലീറ്റ് അല്ലെങ്കിൽ ബാൻ",ban:"ബാൻ",unban:"അൺബാൻ",banUser:"ഉപയോക്താവിനെ ബാൻ ചെയ്യൂ",dismiss:"ഒഴിവാക്കൂ",delete:"ഡിലീറ്റ്",accept:"സ്വീകരിക്കൂ",reject:"നിരസിക്കൂ",endCall:"കോൾ അവസാനിപ്പിക്കൂ",mute:"മ്യൂട്ട്",unmute:"അൺമ്യൂട്ട്",cameraOn:"ക്യാമറ ഓൺ",cameraOff:"ക്യാമറ ഓഫ്",flipCamera:"ക്യാമറ മാറ്റൂ",shareScreen:"സ്ക്രീൻ പങ്കിടൂ",speaker:"സ്പീക്കർ",earpiece:"ഇയർപീസ്",fullScreen:"ഫുൾ സ്ക്രീൻ",voiceCall:"📞 വോയ്സ് കോൾ",videoCall:"📹 വീഡിയോ കോൾ",messageDm:"💬 സന്ദേശം / DM",close:"അടയ്ക്കൂ",previous:"← മുമ്പത്തെ",next:"അടുത്തത് →",highlight:"⭐ ഹൈലൈറ്റ്"},
  hi:{home:"होम",chats:"चैट",chat:"चैट",contacts:"संपर्क",status:"स्टेटस",feed:"फ़ीड",settings:"सेटिंग्स",profile:"प्रोफ़ाइल",logout:"लॉगआउट",admin:"एडमिन",personal:"निजी संदेश",explore:"खोजें",lobby:"लॉबी",onlineNow:"अभी ऑनलाइन",yourStory:"आपकी स्टोरी",noStories:"अभी कोई स्टोरी नहीं।",noPersonal:"अभी कोई निजी संदेश नहीं। Contacts खोलें।",settingsPrivacy:"सेटिंग्स और गोपनीयता",privateAccount:"🔒 निजी खाता",editProfile:"✏️ प्रोफ़ाइल संपादित करें",displayName:"प्रदर्शन नाम",username:"उपयोगकर्ता नाम (@handle)",setUsername:"उपयोगकर्ता नाम सेट करें",photoUrl:"फ़ोटो URL",bio:"बायो",appearance:"🎨 रूप",themeMode:"थीम मोड",system:"सिस्टम",dark:"डार्क",light:"लाइट",themeColour:"थीम रंग",appLogo:"ऐप लोगो (केवल सेटिंग्स)",chatWallpaper:"चैट वॉलपेपर / थीम",themeBackground:"थीम पृष्ठभूमि (पूरा ऐप)",bgDefault:"डिफ़ॉल्ट",bgColour:"रंग",bgGradient:"ग्रेडिएंट",bgImage:"छवि URL",bgImageUrl:"पृष्ठभूमि छवि URL (https)",removeBg:"पृष्ठभूमि हटाएँ",language:"🌍 भाषा",appLanguage:"ऐप भाषा",saveSettings:"सेटिंग्स सहेजें",notifications:"🔔 सूचनाएँ",blockedUsers:"🚫 ब्लॉक किए गए",noBlocked:"कोई ब्लॉक नहीं है।",unblock:"अनब्लॉक",complete:"पूर्ण",personalChats:"निजी चैट",stories:"स्टोरी",posts:"पोस्ट",emailPrivate:"🔒 आपका ईमेल निजी है।"},
  ta:{home:"முகப்பு",chats:"அரட்டைகள்",chat:"அரட்டை",contacts:"தொடர்புகள்",status:"நிலை",feed:"ஊட்டம்",settings:"அமைப்புகள்",profile:"சுயவிவரம்",logout:"வெளியேறு",admin:"நிர்வாகி",personal:"தனிப்பட்ட செய்திகள்",explore:"ஆராயுங்கள்",lobby:"லாபி",onlineNow:"இப்போது ஆன்லைன்",yourStory:"உங்கள் கதை",noStories:"இன்னும் கதைகள் இல்லை.",noPersonal:"தனிப்பட்ட செய்திகள் இல்லை. Contacts திறக்கவும்.",settingsPrivacy:"அமைப்புகள் & தனியுரிமை",privateAccount:"🔒 தனிப்பட்ட கணக்கு",editProfile:"✏️ சுயவிவரத்தைத் திருத்து",displayName:"காட்சிப் பெயர்",username:"பயனர் பெயர் (@handle)",setUsername:"பயனர் பெயரை அமை",photoUrl:"புகைப்பட URL",bio:"சுயவிவரக் குறிப்பு",appearance:"🎨 தோற்றம்",themeMode:"தீம் பயன்முறை",system:"கணினி",dark:"இருண்ட",light:"ஒளி",themeColour:"தீம் நிறம்",appLogo:"ஆப் லோகோ (அமைப்புகளில் மட்டும்)",chatWallpaper:"அரட்டை வால்பேப்பர் / தீம்",themeBackground:"தீம் பின்னணி (முழு ஆப்)",bgDefault:"இயல்புநிலை",bgColour:"நிறம்",bgGradient:"சாய்வு",bgImage:"பட URL",bgImageUrl:"பின்னணி பட URL (https)",removeBg:"பின்னணியை நீக்கு",language:"🌍 மொழி",appLanguage:"ஆப் மொழி",saveSettings:"அமைப்புகளைச் சேமி",notifications:"🔔 அறிவிப்புகள்",blockedUsers:"🚫 தடுக்கப்பட்டவர்கள்",noBlocked:"யாரும் தடுக்கப்படவில்லை.",unblock:"தடை நீக்கு",complete:"முடிந்தது",personalChats:"தனிப்பட்ட அரட்டைகள்",stories:"கதைகள்",posts:"பதிவுகள்",emailPrivate:"🔒 உங்கள் மின்னஞ்சல் தனிப்பட்டது."},
  te:{home:"హోమ్",chats:"చాట్‌లు",chat:"చాట్",contacts:"కాంటాక్ట్‌లు",status:"స్టేటస్",feed:"ఫీడ్",settings:"సెట్టింగ్‌లు",profile:"ప్రొఫైల్",logout:"లాగౌట్",admin:"అడ్మిన్",personal:"వ్యక్తిగత సందేశాలు",explore:"అన్వేషించండి",lobby:"లాబీ",onlineNow:"ఇప్పుడు ఆన్‌లైన్",yourStory:"మీ స్టోరీ",noStories:"ఇంకా స్టోరీలు లేవు.",noPersonal:"వ్యక్తిగత సందేశాలు లేవు. Contacts తెరవండి.",settingsPrivacy:"సెట్టింగ్‌లు & గోప్యత",privateAccount:"🔒 ప్రైవేట్ ఖాతా",editProfile:"✏️ ప్రొఫైల్ సవరించండి",displayName:"ప్రదర్శన పేరు",username:"వినియోగదారు పేరు (@handle)",setUsername:"వినియోగదారు పేరు సెట్ చేయండి",photoUrl:"ఫోటో URL",bio:"బయో",appearance:"🎨 రూపం",themeMode:"థీమ్ మోడ్",system:"సిస్టమ్",dark:"డార్క్",light:"లైట్",themeColour:"థీమ్ రంగు",appLogo:"యాప్ లోగో (సెట్టింగ్‌లలో మాత్రమే)",chatWallpaper:"చాట్ వాల్‌పేపర్ / థీమ్",themeBackground:"థీమ్ నేపథ్యం (మొత్తం యాప్)",bgDefault:"డిఫాల్ట్",bgColour:"రంగు",bgGradient:"గ్రేడియంట్",bgImage:"చిత్ర URL",bgImageUrl:"నేపథ్య చిత్ర URL (https)",removeBg:"నేపథ్యం తీసివేయండి",language:"🌍 భాష",appLanguage:"యాప్ భాష",saveSettings:"సెట్టింగ్‌లు సేవ్ చేయండి",notifications:"🔔 నోటిఫికేషన్‌లు",blockedUsers:"🚫 బ్లాక్ చేసినవారు",noBlocked:"ఎవరూ బ్లాక్ చేయలేదు.",unblock:"అన్‌బ్లాక్",complete:"పూర్తయింది",personalChats:"వ్యక్తిగత చాట్‌లు",stories:"స్టోరీలు",posts:"పోస్ట్‌లు",emailPrivate:"🔒 మీ ఇమెయిల్ ప్రైవేట్."},
@@ -225,7 +225,7 @@ export default function Home() {
   useEffect(() => { if (storyView === null) return; window.history.pushState({ rockStory: true }, ""); const onPop = () => setStoryView(null); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, [storyView !== null]);
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); const logoMark = "R";
-  const [uiLang, setUiLang] = useState<UiLang>("en"); const t = STR[uiLang];
+  const [uiLang, setUiLang] = useState<UiLang>("en"); const t = { ...STR.en, ...STR[uiLang] }; const [showHelp, setShowHelp] = useState(true); const [loginBusy, setLoginBusy] = useState(false);
   const [bgKind, setBgKind] = useState<"default"|"colour"|"gradient"|"image">("default");
   const [bgColor1, setBgColor1] = useState("#241047"); const [bgColor2, setBgColor2] = useState("#0b3b4d"); const [bgImageUrl, setBgImageUrl] = useState("");
   const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "settings" | "profile" | "ai" | "status" | "feed" | "admin">("home");
@@ -595,11 +595,12 @@ export default function Home() {
     setError(msg);
   }
   async function providerLogin(provider: typeof googleProvider, label: string) {
-    if (!auth) return; setError("");
+    if (!auth || loginBusy) return; setError(""); setNotice(""); setLoginBusy(true);
     try { await signInWithPopup(auth, provider); }
     catch (e) { const code = (e as { code?: string })?.code || "";
       if (code.includes("popup-blocked")) { try { await signInWithRedirect(auth, provider); return; } catch (e2) { authFail(e2, `${label} login failed`); return; } }
       authFail(e, `${label} login failed`); }
+    finally { setLoginBusy(false); }
   }
   async function googleLogin() { await providerLogin(googleProvider, "Google"); }
   async function logout() {
@@ -1038,15 +1039,22 @@ export default function Home() {
     }, () => {});
   }, [user]);
 
+  const langPicker = <div className="lang-picker" role="group" aria-label={t.chooseLanguage}>
+    <strong>{t.chooseLanguage}</strong>
+    <div className="lang-row">{UI_LANGS.map(l => <button key={l.code} type="button" aria-pressed={uiLang === l.code} className={`lang-btn ${uiLang === l.code ? "active" : ""}`} onClick={() => setUiLang(l.code)}>{l.label}</button>)}</div>
+  </div>;
+  const openSourceLink = <p className="open-source-link"><a href="https://github.com/SayanthRock/rockchat" target="_blank" rel="noreferrer">💻 {t.openSource}</a></p>;
   if (!firebaseConfigured) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 560, padding: 32 }}><div className="brand-mark"><span>R</span></div><h1>ROCK CHAT setup needed</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Firebase is not connected yet. Add the Firebase Web App config in Vercel Environment Variables, enable Google in Firebase Authentication, publish firestore.rules, then redeploy.</p><p style={{ color: "var(--muted)" }}>Missing: {missingConfig.join(", ")}</p></div></main>;
-  if (!ready) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>Loading ROCK CHAT…</main>;
+  if (!ready) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><p role="status" style={{ fontSize: 17 }}>⏳ ROCK CHAT തുറക്കുന്നു… / Loading ROCK CHAT…</p></main>;
   if (!user) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
     <div style={{ maxWidth: 460, width: "100%", padding: 32, textAlign: "center" }}>
       <div className="brand-mark" style={{ margin: "0 auto 20px" }}><span>R</span></div>
-      <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Login with Google to use real-time messaging, calls, status and ROCK AI.</p>
+      <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>{t.welcome} · {t.loginHelp}</p>{langPicker}
       {error && <p role="alert" style={{ color: "#ff9a9a" }}>{error}</p>}{notice && <p role="status" style={{ color: "#9fe8b1" }}>{notice}</p>}
       <div style={{ display: "grid", gap: 10, justifyItems: "center" }}>
-      <button className="send-btn" style={{ width: "auto", padding: "0 22px", height: 48, fontWeight: 800 }} onClick={googleLogin}>Login with Google</button></div></div></main>;
+      <button className="send-btn" disabled={loginBusy} aria-busy={loginBusy} style={{ width: "100%", maxWidth: 360, padding: "0 26px", height: 58, minHeight: 58, fontWeight: 900, fontSize: 17, borderRadius: 18 }} onClick={googleLogin}>{loginBusy ? "⏳ ലോഗിൻ ചെയ്യുന്നു… / Logging in…" : `🔐 ${t.loginGoogle} / Login with Google`}</button>
+      <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0, fontSize: 14 }}>1. ഭാഷ തിരഞ്ഞെടുക്കൂ · 2. Google button തൊടൂ · 3. നിങ്ങളുടെ Google account തിരഞ്ഞെടുക്കൂ<br />Choose language, tap the Google button, pick your account. നിങ്ങളുടെ Gmail മറ്റുള്ളവർക്ക് കാണിക്കില്ല.</p>
+      </div>{openSourceLink}</div></main>;
 
   if (banned && !isAdmin) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
     <div style={{ maxWidth: 480, padding: 32, textAlign: "center" }}><h1>🚫 Account banned</h1>
@@ -1107,6 +1115,16 @@ export default function Home() {
       <header className="conversation-header home-header"><div className="brand-lockup"><span className="flame-badge"><Flame size={20} /></span><div className="contact-heading"><strong>ROCK CHAT</strong><span>{onlineCount} {t.onlineNow}</span></div></div>
         <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button></header>
       <div className="home-scroll">
+        {showHelp && <section className="glass-card help-card" aria-label={t.helpTitle}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}><strong>{t.helpTitle}</strong>
+          <button type="button" aria-label={t.helpClose} title={t.helpClose} onClick={() => setShowHelp(false)} style={{ minWidth: 44, minHeight: 44 }}>✕</button></div>
+          <ol className="help-steps"><li>{t.help1}</li><li>{t.help2}</li><li>{t.help3}</li><li>{t.help4}</li></ol>
+          <div className="help-actions">
+            <button type="button" onClick={() => { setPanel("chats"); setMobileList(true); }}>💬 {t.chats}</button>
+            <button type="button" onClick={() => setPanel("status")}>⭕ {t.story}</button>
+            <button type="button" onClick={() => setPanel("ai")}>🤖 ROCK AI</button>
+          </div>
+        </section>}
         <div className="story-rail" aria-label="Stories">
           <button className="story-item" onClick={() => myStories > 0 ? openStory(user.uid) : setPanel("status")}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-ring add" badge={<i>+</i>} /><span>{t.yourStory}{myStories > 0 ? ` (${myStories})` : ""}</span></button>
           {storyPeople.map(x => <button key={x.id} className="story-item" onClick={() => openStory(x.uid)}><Avatar name={x.name} photo={profiles.find(p => p.uid === x.uid)?.photoURL} className="story-ring" /><span>{(x.name || "User").split(" ")[0]}</span></button>)}
@@ -1120,12 +1138,12 @@ export default function Home() {
           {r.lastAt && <time className="home-time">{fmtTime(r.lastAt)}</time>}</button>)}
         <h2 className="home-title">{t.explore}</h2>
         <div className="home-grid">
-          <button className="glass-card" onClick={() => { setRoom(lobby); setPanel("chats"); }}><MessageCircle /><strong>{t.lobby}</strong><span>Everyone signed in</span></button>
+          <button className="glass-card" onClick={() => { setRoom(lobby); setPanel("chats"); }}><MessageCircle /><strong>{t.lobby}</strong><span>{t.everyoneSignedIn}</span></button>
           <button className="glass-card" onClick={() => setPanel("contacts")}><Users /><strong>{t.contacts}</strong><span>People, groups, channels</span></button>
           <button className="glass-card" onClick={() => setPanel("feed")}><Sparkles /><strong>{t.feed}</strong><span>Posts and reels</span></button>
-          <button className="glass-card" onClick={() => setPanel("ai")}><Sparkles /><strong>ROCK AI</strong><span>Chat, image, video</span></button>
+          <button className="glass-card" onClick={() => setPanel("ai")}><Sparkles /><strong>ROCK AI</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></button>
           <button className="glass-card" onClick={() => setPanel("status")}><CircleDot /><strong>{t.status}</strong><span>Stories, highlights, close friends</span></button>
-          <button className="glass-card" onClick={openSaved}><Star /><strong>Saved Messages</strong><span>Your private cloud notes</span></button>
+          <button className="glass-card" onClick={openSaved}><Star /><strong>{t.savedMessages}</strong><span>Your private cloud notes</span></button>
           <button className="glass-card" onClick={() => setPanel("admin")}><ShieldCheck /><strong>{t.admin}</strong><span>{isAdmin ? "Reports, users, moderation" : "Admin access check"}</span></button>
         </div>
       </div></section>}
@@ -1178,7 +1196,7 @@ export default function Home() {
         {viewableStories.map((s, si) => <div key={s.id} className="bubble" style={{ maxWidth: 480, cursor: "pointer" }} onClick={() => setStoryView(si)} title="Open story">
           <button onClick={e => { e.stopPropagation(); openDmByUid(s.uid, s.name); }} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center", background: "transparent", border: 0, color: "inherit" }}><Avatar name={s.name || "User"} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{s.name}</button>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 11 }}> · Close friends</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
           {s.mediaUrl && <span className="story-thumb"><ResolvedMedia url={s.mediaUrl} alt="Story" thumb /></span>}
-          <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={e => { e.stopPropagation(); saveHighlight(s); }}>⭐ Highlight</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={e => { e.stopPropagation(); deleteDoc(doc(db!, "statuses", s.id)).catch(err => fail(err, "Delete failed")); }}><Trash2 size={13} /></button>}</span>
+          <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={e => { e.stopPropagation(); saveHighlight(s); }}>{t.highlight}</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={e => { e.stopPropagation(); deleteDoc(doc(db!, "statuses", s.id)).catch(err => fail(err, "Delete failed")); }}><Trash2 size={13} /></button>}</span>
         </div>)}
       </div></section>}
 
@@ -1197,7 +1215,7 @@ export default function Home() {
           {!c.members.includes(user.uid) && <button onClick={() => joinRoom(c)}>Join</button>}
         </div>)}
         <h3 style={{ margin: "10px 0 0" }}>Bots</h3>
-        <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">🤖</span><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Working bot — chat, image, video</span></span></button>
+        <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">🤖</span><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></span></button>
         <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Third-party bots: no bot API yet — not faked. A BotFather-style token API is a future server step.</p>
         <h3 id="create-group" style={{ margin: "10px 0 0", scrollMarginTop: 16 }}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ <small style={{ color: "var(--muted)", fontSize: 12 }}>New group / Create group</small></h3>
         <input value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="Group name" aria-label="Group name" maxLength={80} />
@@ -1254,10 +1272,7 @@ export default function Home() {
         {bgKind === "image" && <label>{t.bgImageUrl}<input aria-label="Background image URL" value={bgImageUrl} onChange={e => setBgImageUrl(e.target.value)} placeholder="https://…" maxLength={500} /></label>}
         {bgKind !== "default" && <button type="button" className="profile-btn" onClick={() => { setBgKind("default"); setBgImageUrl(""); }}>{t.removeBg}</button>}
         <h3>{t.language}</h3>
-        <label>{t.appLanguage}
-          <select aria-label="App language" value={uiLang} onChange={e => setUiLang(e.target.value as UiLang)} style={{ display: "block", marginTop: 6 }}>
-            {UI_LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-          </select></label>
+        {langPicker}
         <button className="profile-btn profile-btn-primary" onClick={saveSettings}>{t.saveSettings}</button></section>
         <section className="profile-section"><h3>{t.notifications}</h3>
         {(["messages", "groups", "status"] as const).map(k => <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", textTransform: "capitalize" }}>
@@ -1280,12 +1295,12 @@ export default function Home() {
         {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>{t.noBlocked}</p>}
         {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button className="profile-btn" onClick={() => toggleBlock(uid, false)}>{t.unblock}</button></div>; })}
         </section>
-        <button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
+        {openSourceLink}<button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
         <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. 1-1 DM text is end-to-end encrypted; Lobby, groups, channels, attachments and old messages are not.</p>
       </div></section>}
 
     {panel === "admin" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>👑 Admin Panel</strong><span>Admin-only · enforced by Firestore rules, not just UI</span></div></header>
+      <header className="conversation-header"><div className="contact-heading"><strong>{t.adminPanel}</strong><span>{t.adminOnly}</span></div></header>
       {!adminChecked ? <div style={{ padding: 20 }}><p>⏳ Admin access check ചെയ്യുന്നു… / Checking admin access…</p></div> : !isAdmin ? <div className="admin-scroll" style={{ padding: 20, display: "grid", gap: 12, maxWidth: 560 }}>
         <h3 style={{ margin: 0 }}>🔒 Admin access missing for this account</h3>
         <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0 }}>You are signed in, but this Google account is not an admin yet, so reports, users and moderation stay hidden. The owner must add this account in Firebase Console → Firestore → create <code>admins/{"{uid}"}</code> with the UID below (or set custom claim <code>admin: true</code>), then reload. Clients cannot grant admin — that keeps the app safe.</p>
@@ -1304,28 +1319,28 @@ export default function Home() {
           <span className="bubble" style={{ padding: "10px 14px" }}>💭 Comments: <strong>{adminComments.length}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>⭐ Highlights: <strong>{adminHighlights.length}</strong></span>
         </div>
-        <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder="Search users, rooms, messages, posts…" aria-label="Search admin panel" /></div>
-        <h3 style={{ margin: 0 }}>🚨 Reports — ban or dismiss</h3>
+        <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder={t.searchAdmin} aria-label={t.searchAdmin} /></div>
+        <h3 style={{ margin: 0 }}>{t.reports}</h3>
         {adminReports.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No reports.</p>}
         {adminReports.filter(r => adminMatch(profiles.find(x => x.uid === r.reportedUid)?.displayName, r.reportedUid, r.reason)).map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>{profiles.find(x => x.uid === r.reportedUid)?.displayName || r.reportedUid} · {r.reason || "report"}</span>
-          <button onClick={() => adminBan(r.reportedUid, true)}>Ban user</button>
-          <button onClick={() => adminDelete(["reports", r.id], "Report")}>Dismiss</button>
+          <button onClick={() => adminBan(r.reportedUid, true)}>{t.banUser}</button>
+          <button onClick={() => adminDelete(["reports", r.id], "Report")}>{t.dismiss}</button>
         </div>)}
-        <h3 style={{ margin: 0 }}>👥 Users — ban, reset or delete profile</h3>
+        <h3 style={{ margin: 0 }}>{t.usersAdmin}</h3>
         {[{ uid: user.uid, displayName: myProfile?.displayName || myName(), username: myProfile?.username, photoURL: myProfile?.photoURL || user.photoURL || undefined, online: true } as Profile, ...profiles].filter(u => adminMatch(u.displayName, u.username, u.uid)).map(u => <div key={u.uid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <button onClick={() => setProfileView(u.uid)} title="Open profile" style={{ flex: 1, textAlign: "left", display: "flex", gap: 8, alignItems: "center", minHeight: 48 }}><Avatar name={u.displayName || "User"} photo={u.photoURL} className="avatar tiny blue" online={u.online} /><span>{u.displayName || "User"}{u.username ? ` @${u.username}` : ""} {u.online ? "· online" : ""}{adminBans.has(u.uid) ? " · 🚫 banned" : ""}</span></button>
           <button onClick={() => openDmByUid(u.uid, u.displayName)}>💬 DM</button>
-          <button onClick={() => adminBan(u.uid, !adminBans.has(u.uid))}>{adminBans.has(u.uid) ? "Unban" : "Ban"}</button>
+          <button onClick={() => adminBan(u.uid, !adminBans.has(u.uid))}>{adminBans.has(u.uid) ? t.unban : t.ban}</button>
           <button onClick={() => adminResetProfile(u)}>Reset profile</button>
-          <button onClick={() => adminDelete(["users", u.uid], "Public profile")}>Delete profile</button>
+          <button onClick={() => adminDelete(["users", u.uid], "Public profile")}>{t.delete} · {t.profile}</button>
         </div>)}
-        <h3 style={{ margin: 0 }}>💬 Recent messages — delete</h3>
+        <h3 style={{ margin: 0 }}>{t.recentMessages}</h3>
         {adminMsgs.filter(m => adminMatch(m.senderName, m.text, adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo)))).slice(0, 20).map(m => <div key={`${m.roomId}_${m.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ flex: 1 }}><strong>{m.senderName || "User"}</strong> <small>({adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo))})</small>: {(m.text || "(attachment)").slice(0, 100)} <small>🕐 {fmtTime(m.createdAt)} IST</small>{m.attachment?.url ? <> · <a href={m.attachment.url} target="_blank" rel="noreferrer">🖼️ Open file</a></> : null}</span>
-          <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>Delete</button>
+          <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>{t.delete}</button>
         </div>)}
-        <h3 style={{ margin: 0 }}>⭕ Stories — delete or ban author</h3>
+        <h3 style={{ margin: 0 }}>{t.storiesAdmin}</h3>
         {adminStatuses.filter(st => adminMatch(st.name, st.text)).slice(0, 30).map(st => <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}><strong>{st.name}</strong>: {(st.text || "").slice(0, 100)} <small>🕐 {fmtTime(st.createdAt)} IST</small>{st.closeOnly ? " · close friends" : ""}{st.mediaUrl ? <> · <a href={st.mediaUrl} target="_blank" rel="noreferrer">🖼️ Open photo/video</a></> : null}</span>
           <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete story</button>
@@ -1334,7 +1349,7 @@ export default function Home() {
         <h3 style={{ margin: 0 }}>📰 Feed posts — delete</h3>
         {posts.filter(p => adminMatch(p.name, p.text)).slice(0, 20).map(p => <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ flex: 1 }}><strong>{p.name}</strong>: {(p.text || "").slice(0, 100)} <small>🕐 {fmtTime(p.createdAt)} IST</small>{p.imageUrl ? <> · <a href={p.imageUrl} target="_blank" rel="noreferrer">🖼️ Open photo</a></> : null}</span>
-          <button onClick={() => adminDelete(["posts", p.id], "Post")}>Delete</button>
+          <button onClick={() => adminDelete(["posts", p.id], "Post")}>{t.delete}</button>
         </div>)}
         <h3 style={{ margin: 0 }}>💬 Rooms / Groups / Channels / DMs — delete room, remove members</h3>
         {adminRoomsDeduped.filter(r => adminMatch(adminRoomTitle(r), r.title, r.type)).slice(0, 30).map(r => <div key={r.id} style={{ display: "grid", gap: 6 }}>
@@ -1347,12 +1362,12 @@ export default function Home() {
         <h3 style={{ margin: 0 }}>💭 Feed comments</h3>
         {adminComments.filter(c => adminMatch(c.name, c.text)).slice(0, 20).map(c => <div key={`${c.postId}_${c.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ flex: 1 }}><strong>{c.name}</strong>: {(c.text || "").slice(0, 100)}</span>
-          <button onClick={() => adminDelete(["posts", c.postId, "comments", c.id], "Comment")}>Delete</button>
+          <button onClick={() => adminDelete(["posts", c.postId, "comments", c.id], "Comment")}>{t.delete}</button>
         </div>)}
         <h3 style={{ margin: 0 }}>⭐ Highlights</h3>
         {adminHighlights.filter(h => adminMatch(h.title, h.text)).slice(0, 20).map(h => <div key={h.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ flex: 1 }}><strong>{h.title}</strong>: {(h.text || "").slice(0, 100)}</span>
-          <button onClick={() => adminDelete(["highlights", h.id], "Highlight")}>Delete</button>
+          <button onClick={() => adminDelete(["highlights", h.id], "Highlight")}>{t.delete}</button>
         </div>)}
                 <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Deleting a room removes the room document; its old messages stay in Firestore but no one can open the room. Admins cannot read private profiles (email, FCM tokens, blocked/close-friends lists) or ROCK AI history — those stay owner-only in rules. Make an admin in Firebase Console: create <code>admins/{"{uid}"}</code> or set custom claim <code>admin: true</code>.</p>
       </div>}</section>}
@@ -1525,15 +1540,15 @@ export default function Home() {
       <div className="call-inner">
         <strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""}</span>
         <div className="call-controls">
-          {!callState.incoming && <><button className="send-btn call-ctl" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? "🔇" : "🎤"}</button>
-          {callState.video && <button className="send-btn call-ctl" aria-label={camOff ? "Camera on" : "Camera off"} title={camOff ? "Camera on" : "Camera off"} onClick={toggleCam}>{camOff ? "📷" : "🚫"}</button>}
-          {callState.video && <button className="send-btn call-ctl" aria-label="Flip camera" title="Flip camera" onClick={() => switchCamera()}>🔄</button>}
-          {callState.video && <button className="send-btn call-ctl" aria-label="Share screen" title="Share screen" onClick={shareScreen}>🖥️</button>}
-          <button className="send-btn call-ctl" aria-label={speaker ? "Speaker" : "Earpiece"} title={speaker ? "Speaker" : "Earpiece"} onClick={toggleSpeaker}>{speaker ? "🔊" : "🎧"}</button>
+          {!callState.incoming && <><button className="send-btn call-ctl" aria-label={muted ? t.unmute : t.mute} title={muted ? t.unmute : t.mute} onClick={toggleMute}>{muted ? "🔇" : "🎤"}</button>
+          {callState.video && <button className="send-btn call-ctl" aria-label={camOff ? t.cameraOn : t.cameraOff} title={camOff ? t.cameraOn : t.cameraOff} onClick={toggleCam}>{camOff ? "📷" : "🚫"}</button>}
+          {callState.video && <button className="send-btn call-ctl" aria-label={t.flipCamera} title={t.flipCamera} onClick={() => switchCamera()}>🔄</button>}
+          {callState.video && <button className="send-btn call-ctl" aria-label={t.shareScreen} title={t.shareScreen} onClick={shareScreen}>🖥️</button>}
+          <button className="send-btn call-ctl" aria-label={speaker ? t.speaker : t.earpiece} title={speaker ? t.speaker : t.earpiece} onClick={toggleSpeaker}>{speaker ? "🔊" : "🎧"}</button>
           <label style={{ display: "flex", alignItems: "center", gap: 6, color: "#fff", fontSize: 12 }}>🔉<input aria-label="Call volume" type="range" min={0} max={1} step={0.05} value={callVol} onChange={e => changeCallVol(Number(e.target.value))} />🔊</label></>}
-          <button className="send-btn call-ctl" onClick={() => { const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }; (el.requestFullscreen?.() || el.webkitRequestFullscreen?.())?.catch?.(() => {}); }} aria-label="Full screen" title="Full screen">⛶</button>
-          {callState.incoming && <button className="send-btn call-ctl call-accept" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#57d6a0" }} onClick={acceptCall}>Accept</button>}
-          <button className="send-btn call-end" aria-label={callState.incoming ? "Reject call" : "End call"} onClick={() => endCall(!!callState.incoming)}>📞 {callState.incoming ? "Reject" : "End call"}</button>
+          <button className="send-btn call-ctl" onClick={() => { const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }; (el.requestFullscreen?.() || el.webkitRequestFullscreen?.())?.catch?.(() => {}); }} aria-label={t.fullScreen} title={t.fullScreen}>⛶</button>
+          {callState.incoming && <button className="send-btn call-ctl call-accept" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#57d6a0" }} onClick={acceptCall}>{t.accept}</button>}
+          <button className="send-btn call-end" aria-label={callState.incoming ? t.reject : t.endCall} onClick={() => endCall(!!callState.incoming)}>📞 {callState.incoming ? t.reject : t.endCall}</button>
         </div>
         <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 420 }}>WebRTC peer-to-peer with Firestore signalling (STUN only; some networks may need a TURN server).</span>
       </div></div>}
@@ -1541,15 +1556,15 @@ export default function Home() {
     <nav className="mobile-nav" aria-label="Main">
       <button className={panel === "home" ? "selected" : ""} aria-current={panel === "home" ? "page" : undefined} onClick={() => setPanel("home")}><HomeIcon /><span>{t.home}</span></button>
       <button className={panel === "chats" || panel === "contacts" || panel === "feed" ? "selected" : ""} aria-current={panel === "chats" ? "page" : undefined} onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle /><span>{t.chat}</span></button>
-      <button className={panel === "status" ? "selected" : ""} aria-current={panel === "status" ? "page" : undefined} onClick={() => setPanel("status")}><CircleDot /><span>Story</span></button>
+      <button className={panel === "status" ? "selected" : ""} aria-current={panel === "status" ? "page" : undefined} onClick={() => setPanel("status")} aria-label={t.story}><CircleDot /><span>{t.story}</span></button>
       <button className={panel === "ai" ? "selected" : ""} aria-current={panel === "ai" ? "page" : undefined} onClick={() => setPanel("ai")}><Sparkles /><span>AI</span></button>
       <button className={panel === "settings" ? "selected" : ""} aria-current={panel === "settings" ? "page" : undefined} onClick={() => setPanel("settings")}><Settings /><span>{t.settings}</span></button>
       <button className={panel === "profile" ? "selected" : ""} aria-current={panel === "profile" ? "page" : undefined} onClick={() => setPanel("profile")}><CircleUserRound /><span>{t.profile}</span></button>
     </nav>
-    {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setError("")}>✕</button></div>}
-    {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setNotice("")}>✕</button></div>}
+    {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label={t.close} title={t.close} onClick={() => setError("")}>✕</button></div>}
+    {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label={t.close} title={t.close} onClick={() => setNotice("")}>✕</button></div>}
   
-    {profileView && (() => { const pp = profiles.find(x => x.uid === profileView) || (profileView === user.uid ? myProfile : otherProfile); const pname = pp?.displayName || room.title || "User"; return <div role="dialog" aria-label="Profile" className="profile-full"><button aria-label="Close profile" onClick={() => setProfileView(null)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>{pp?.photoURL ? <ResolvedMedia url={pp.photoURL} alt={pname} /> : <Avatar name={pname} className="avatar blue" />}<h2 style={{margin:0,fontSize:32,textAlign:"center"}}>{pname}</h2>{pp?.username && <div>@{pp.username}</div>}<div>{pp?.online ? "🟢 Online" : lastSeenText(pp || undefined)}</div>{pp?.bio && <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6}}>{pp.bio}</p>}<div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center"}}>{profileView !== user.uid && <button className="profile-btn profile-btn-primary" onClick={() => { setProfileView(null); openDmByUid(profileView, pname); }}>💬 Message / DM</button>}{room.type === "dm" && otherUid === profileView && <><button className="profile-btn" onClick={() => {setProfileView(null); startCall(false);}}>📞 Voice call</button><button className="profile-btn" onClick={() => {setProfileView(null); startCall(true);}}>📹 Video call</button></>}</div></div>; })()}
+    {profileView && (() => { const pp = profiles.find(x => x.uid === profileView) || (profileView === user.uid ? myProfile : otherProfile); const pname = pp?.displayName || room.title || "User"; return <div role="dialog" aria-label="Profile" className="profile-full"><button aria-label="Close profile" onClick={() => setProfileView(null)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>{pp?.photoURL ? <ResolvedMedia url={pp.photoURL} alt={pname} /> : <Avatar name={pname} className="avatar blue" />}<h2 style={{margin:0,fontSize:32,textAlign:"center"}}>{pname}</h2>{pp?.username && <div>@{pp.username}</div>}<div>{pp?.online ? "🟢 Online" : lastSeenText(pp || undefined)}</div>{pp?.bio && <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6}}>{pp.bio}</p>}<div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center"}}>{profileView !== user.uid && <button className="profile-btn profile-btn-primary" onClick={() => { setProfileView(null); openDmByUid(profileView, pname); }}>{t.messageDm}</button>}{room.type === "dm" && otherUid === profileView && <><button className="profile-btn" onClick={() => {setProfileView(null); startCall(false);}}>{t.voiceCall}</button><button className="profile-btn" onClick={() => {setProfileView(null); startCall(true);}}>{t.videoCall}</button></>}</div></div>; })()}
     {storyView !== null && viewableStories.length > 0 && (() => { const idx = Math.min(storyView, viewableStories.length - 1); const s = viewableStories[idx]; return <div role="dialog" aria-label={`Story by ${s.name}`} style={{ position: "fixed", inset: 0, zIndex: 60, background: "#000", display: "grid", placeItems: "stretch", padding: 0 }} onClick={() => setStoryView(null)}>
       <div className="story-viewer" onPointerDown={() => setStoryHeld(true)} onPointerUp={() => setStoryHeld(false)} onPointerLeave={() => setStoryHeld(false)} onPointerCancel={() => setStoryHeld(false)} onContextMenu={e => e.preventDefault()} style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", overflow: "hidden", background: "#000", color: "#fff", borderRadius: 0, padding: "16px 16px calc(16px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }} onClick={e => e.stopPropagation()}>
         <div aria-label={`Story ${idx + 1} of ${viewableStories.length}`} style={{ display: "flex", gap: 4 }}>{viewableStories.map((x, i) => <span key={x.id} style={{ flex: 1, height: 3, borderRadius: 99, background: "rgba(255,255,255,.3)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${i < idx ? 100 : i === idx ? Math.round(storyProgress * 100) : 0}%`, background: "#fff", transition: "width 50ms linear" }} /></span>)}</div>
@@ -1571,9 +1586,9 @@ export default function Home() {
           {storyReplySentId === s.id && <span role="status" style={{ color: "#57d6a0", fontSize: 12 }}>✅ DM-ലേക്ക് അയച്ചു / Sent to DM <button onClick={() => { setStoryView(null); openDmByUid(s.uid, s.name); }} style={{ marginLeft: 6 }}>Open DM</button></span>}
         </div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
-          <button disabled={idx === 0} onClick={() => setStoryView(idx - 1)}>← Previous</button>
-          {s.uid === user.uid && <button onClick={() => saveHighlight(s)}>⭐ Highlight</button>}
-          <button disabled={idx >= viewableStories.length - 1} onClick={() => setStoryView(idx + 1)}>Next →</button>
+          <button disabled={idx === 0} onClick={() => setStoryView(idx - 1)}>{t.previous}</button>
+          {s.uid === user.uid && <button onClick={() => saveHighlight(s)}>{t.highlight}</button>}
+          <button disabled={idx >= viewableStories.length - 1} onClick={() => setStoryView(idx + 1)}>{t.next}</button>
         </div>
       </div></div>; })()}
 </main>;
