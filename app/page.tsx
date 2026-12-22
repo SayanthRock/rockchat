@@ -915,6 +915,8 @@ export default function Home() {
   async function flushIce() { remoteSetRef.current = true; const q = iceQueueRef.current; iceQueueRef.current = []; for (const init of q) await pcRef.current?.addIceCandidate(new RTCIceCandidate(init)).catch(() => {}); }
   function toggleSpeaker() { const v = remoteVideoRef.current; const next = !speaker; setSpeaker(next); if (v) { v.volume = next ? callVol : Math.min(callVol, 0.35); const el = v as HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }; el.setSinkId?.("").catch(() => {}); } }
   function changeCallVol(x: number) { setCallVol(x); if (remoteVideoRef.current) remoteVideoRef.current.volume = speaker ? x : Math.min(x, 0.35); }
+  function sendDice() { const faces = ["⚀","⚁","⚂","⚃","⚄","⚅"]; const n = 1 + Math.floor(Math.random() * 6); sendToRoom(room.id, { text: `🎲 ${faces[n-1]} ${n}` }).catch(e => fail(e, "Dice failed")); }
+  async function translateMsg(m: Msg) { try { const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent((m.text || "").slice(0, 400))}&langpair=autodetect|ml`); const j = await r.json(); setNotice("🌐 " + (j?.responseData?.translatedText || "Translation unavailable")); } catch { setError("Translation failed."); } }
   function shareLocation() { if (!navigator.geolocation) { setError("Location not available on this device."); return; } navigator.geolocation.getCurrentPosition(pos => { const { latitude, longitude } = pos.coords; sendToRoom(room.id, { text: `📍 Location: https://maps.google.com/?q=${latitude},${longitude}` }).then(() => setNotice("Location sent.")).catch(e => fail(e, "Location send failed")); }, () => setError("Location permission denied.")); }
   async function shareScreen() { try { const stream = await navigator.mediaDevices.getDisplayMedia({ video: true }); const track = stream.getVideoTracks()[0]; const sender = pcRef.current?.getSenders().find(x => x.track?.kind === "video"); await sender?.replaceTrack(track); if (localVideoRef.current) localVideoRef.current.srcObject = stream; track.onended = () => setNotice("Screen share stopped."); setNotice("Sharing screen."); } catch { setError("Screen share not available here."); } }
   function toggleMute() { const t = localStreamRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }
@@ -1401,6 +1403,7 @@ export default function Home() {
                         {["❤️", "👍", "😂", "😮", "🙏", "🔥"].map(emoji => <button key={emoji} type="button" aria-label={`React with ${emoji}`} aria-pressed={m.reactions?.[user.uid] === emoji} onClick={event => { toggleMessageReaction(m, emoji); (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}>{emoji}</button>)}
                       </div>
                     </details>
+                    <button aria-label="Translate to Malayalam" title="Translate" onClick={() => translateMsg(m)}>🌐</button>
                     <button aria-label="Message info" title="Message info" onClick={() => setNotice(`ℹ️ Sent ${fmtTime(m.createdAt)} · Read by ${(m.readBy || []).filter(x => x !== user.uid).length} · Reactions ${Object.keys(m.reactions || {}).length}`)}>ℹ️</button>
                     <button aria-label="Star" title="Star" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
                     <button aria-label="Forward" title="Forward" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>
@@ -1439,6 +1442,7 @@ export default function Home() {
             <input ref={fileRef} type="file" accept="image/*,video/*,audio/*,application/pdf,text/plain,application/zip" style={{ display: "none" }} aria-label="Attach image, video or file" onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
             <button aria-label="Share location" title="Share location" onClick={shareLocation}>📍</button>
             <button aria-label="Stickers" title="Stickers" onClick={() => setStickers(!stickers)}>😀</button>
+            <button aria-label="Send dice" title="Dice" onClick={sendDice}>🎲</button>
             <button aria-label="Attach image, video or file (free up to 5 MB)" title="Attach — free up to 5 MB, larger needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
             <input value={text} maxLength={2000} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter") send(); }} placeholder={editing ? "Edit message..." : "Write a message..."} aria-label="Write a message" />
             {text.trim() || editing
