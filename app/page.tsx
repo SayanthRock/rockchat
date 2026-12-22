@@ -1232,7 +1232,7 @@ export default function Home() {
         <p style={{ margin: 0 }}>Your UID: <code style={{ wordBreak: "break-all" }}>{user.uid}</code></p>
         <button className="send-btn" style={{ width: "auto", height: 44, padding: "0 18px", fontWeight: 800, justifySelf: "start" }} onClick={() => { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(user.uid).then(() => setNotice("UID copied.")).catch(() => setError("Copy failed — select the UID text manually.")); else setError("Copy failed — select the UID text manually."); }}>Copy my UID</button>
       </div> : <div style={{ padding: 16, display: "grid", gap: 14, overflowY: "auto" }}>
-        <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin access active. Everything below is live: counts first, then search, then each section with its actions.</p>
+        <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin active ആണ്. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ "Open" tap ചെയ്ത് കാണാം.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <span className="bubble" style={{ padding: "10px 14px" }}>👥 Users: <strong>{profiles.length + 1}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>💬 Messages (recent): <strong>{adminMsgs.length}</strong></span>
@@ -1261,18 +1261,18 @@ export default function Home() {
         </div>)}
         <h3 style={{ margin: 0 }}>💬 Recent messages — delete</h3>
         {adminMsgs.slice(0, 20).map(m => <div key={`${m.roomId}_${m.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}><strong>{m.senderName || m.senderId}</strong>: {(m.text || "(attachment)").slice(0, 100)}</span>
+          <span style={{ flex: 1 }}><strong>{m.senderName || m.senderId}</strong>: {(m.text || "(attachment)").slice(0, 100)} <small>🕐 {fmtTime(m.createdAt)} IST</small>{m.attachment?.url ? <> · <a href={m.attachment.url} target="_blank" rel="noreferrer">🖼️ Open file</a></> : null}</span>
           <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>Delete</button>
         </div>)}
         <h3 style={{ margin: 0 }}>⭕ Stories — delete or ban author</h3>
         {adminStatuses.filter(st => !adminSearch || `${st.name} ${st.text}`.toLowerCase().includes(adminSearch.toLowerCase())).slice(0, 30).map(st => <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ flex: 1 }}><strong>{st.name}</strong>: {(st.text || "").slice(0, 100)}{st.closeOnly ? " · close friends" : ""}{st.mediaUrl ? " · media" : ""}</span>
+          <span style={{ flex: 1 }}><strong>{st.name}</strong>: {(st.text || "").slice(0, 100)} <small>🕐 {fmtTime(st.createdAt)} IST</small>{st.closeOnly ? " · close friends" : ""}{st.mediaUrl ? <> · <a href={st.mediaUrl} target="_blank" rel="noreferrer">🖼️ Open photo/video</a></> : null}</span>
           <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete story</button>
           <button onClick={() => adminBan(st.uid, true)}>Ban author</button>
         </div>)}
         <h3 style={{ margin: 0 }}>📰 Feed posts — delete</h3>
         {posts.slice(0, 20).map(p => <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}><strong>{p.name}</strong>: {(p.text || "").slice(0, 100)}</span>
+          <span style={{ flex: 1 }}><strong>{p.name}</strong>: {(p.text || "").slice(0, 100)} <small>🕐 {fmtTime(p.createdAt)} IST</small>{p.imageUrl ? <> · <a href={p.imageUrl} target="_blank" rel="noreferrer">🖼️ Open photo</a></> : null}</span>
           <button onClick={() => adminDelete(["posts", p.id], "Post")}>Delete</button>
         </div>)}
         <h3 style={{ margin: 0 }}>💬 Rooms / Groups / Channels / DMs — delete room, remove members</h3>
