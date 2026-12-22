@@ -374,3 +374,31 @@ body{padding-bottom:0!important}
 .status-scroll>*{flex:none;min-width:0}
 .story-thumb{display:block;width:100%;max-width:420px;aspect-ratio:16/10;overflow:hidden;border-radius:14px;background:var(--panel2,#151c28);margin:6px 0}
 .story-thumb-media{width:100%!important;height:100%!important;max-height:100%!important;object-fit:cover!important;display:block;background:transparent!important}
+
+/* Easy for everyone: big tap targets, clear language picker, help card */
+body{font-size:15px;line-height:1.55}
+button{min-height:44px}
+.rail-btn,.icon-btn,.composer-icon{width:46px;min-width:46px;min-height:46px}
+.rail-btn{width:100%;min-height:52px}
+.send-btn{min-width:46px;min-height:46px}
+.mobile-nav button{min-height:54px;font-size:11px;white-space:normal;line-height:1.2;padding:4px 2px}
+.mobile-nav button span{overflow-wrap:anywhere;text-align:center}
+input,select,textarea{min-height:44px;font-size:15px}
+label{line-height:1.55;overflow-wrap:anywhere}
+.lang-picker{display:grid;gap:10px;margin:16px 0;text-align:left}
+.lang-picker>strong{font-size:15px}
+.lang-row{display:flex;flex-wrap:wrap;gap:8px}
+.lang-btn{flex:1 1 30%;min-height:48px;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--text);font-weight:700;font-size:15px}
+html[data-theme="light"] .lang-btn{background:#fff}
+.lang-btn.active{background:linear-gradient(145deg,var(--ember,#ff6a3d),var(--ember2,#ff3d7e));color:#fff;border-color:transparent}
+.help-card{padding:16px;display:grid;gap:10px}
+.help-steps{margin:0;padding-left:6px;list-style:none;display:grid;gap:8px;font-size:14px;line-height:1.6}
+.help-actions{display:flex;flex-wrap:wrap;gap:8px}
+.help-actions button{flex:1 1 30%;min-height:48px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--text);font-weight:800;padding:10px}
+html[data-theme="light"] .help-actions button{background:#fff}
+.open-source-link{margin:16px 0 0;text-align:center}
+.open-source-link a{color:var(--accent);font-weight:700;display:inline-flex;align-items:center;min-height:44px;padding:8px 12px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.conversation{min-height:64px}
+.home-grid .glass-card{min-height:96px}
+@media(max-width:700px){.mobile-nav{height:72px}.home-scroll{padding-bottom:112px}.conversation-panel{padding-bottom:100px}}
