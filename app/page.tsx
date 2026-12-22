@@ -9,7 +9,7 @@ import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvi
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string };
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
-const FREE_UPLOAD_MAX = 5 * 1024 * 1024;
+const FREE_UPLOAD_MAX = 10 * 1024 * 1024;
 const UPLOAD_CHUNK_CHARS = 700000;
 const uploadCache = new Map<string, Promise<{ url: string; type: string; name: string }>>();
 function firestoreUploadId(url?: string) { return url?.startsWith("firestore-upload:") ? url.slice("firestore-upload:".length) : ""; }
@@ -97,7 +97,7 @@ async function compressImage(file: File, maxSide: number, square = false): Promi
   bitmap.close();
   return await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b || file), "image/jpeg", 0.85));
 }
-const STORAGE_UNAVAILABLE_MSG = "📎 Free upload 5 MB വരെ work ചെയ്യും / Free uploads work up to 5 MB. അതിലും വലിയ file-ന് Firebase Storage (Blaze) വേണം / Larger files need Firebase Storage (Blaze).";
+const STORAGE_UNAVAILABLE_MSG = "📎 Free upload 10 MB വരെ work ചെയ്യും / Free uploads work up to 10 MB. അതിലും വലിയ file-ന് Firebase Storage (Blaze) വേണം / Larger files need Firebase Storage (Blaze).";
 function friendlyStorageError(e: unknown): string {
   const code = (e as { code?: string })?.code || "";
   if (code.includes("quota")) return "📎 Storage full ആണ് / Storage quota is full. Text messages still work — owner, please check Firebase Storage usage.";
@@ -497,10 +497,10 @@ export default function Home() {
       return { name: fileName.slice(0, 200), url, type: contentType, size: file.size, path };
     } finally { setUploadPct(null); }
   }
-  // Free upload without Blaze/secrets: files up to 5 MB are split into
+  // Free upload without Blaze/secrets: files up to 10 MB are split into
   // base64 chunks in Firestore (Spark plan). Rules restrict reads to the
   // room members / story audience / signed-in users for profile+feed.
-  // Larger files still try Firebase Storage (needs Blaze) up to 25 MB.
+  // Larger files still try Firebase Storage (needs Blaze) up to 210 MB.
   async function uploadToStorage(file: File | Blob, fileName: string, contentType: string, context: UploadContext = { kind: "feed" }): Promise<Attachment> {
     if (!db || !user) throw new Error("Login required");
     if (file.size > FREE_UPLOAD_MAX) return uploadViaStorage(file, fileName, contentType);
@@ -533,10 +533,10 @@ export default function Home() {
     const fileType = fileTypeOf(file);
     const okType = /^(image\/|video\/|audio\/|application\/pdf$|text\/plain$|application\/zip$|application\/x-zip-compressed$)/.test(fileType);
     if (!okType || fileType === "image/svg+xml") { setError("Only image (not SVG), video, audio, PDF, text or ZIP files are allowed."); return; }
-    if (file.size > 25 * 1024 * 1024 && !fileType.startsWith("image/")) { setError("File is too large. Free upload is 5 MB; maximum with Storage is 25 MB."); return; }
+    if (file.size > 25 * 1024 * 1024 && !fileType.startsWith("image/")) { setError("File is too large. Free upload is 10 MB; maximum with Storage is 210 MB."); return; }
     setError("");
     try {
-      // Always compress photos so phone photos fit the free 5 MB upload
+      // Always compress photos so phone photos fit the free 10 MB upload
       // instead of failing on Firebase Storage/Blaze.
       let prepared: Blob = file;
       if (fileType.startsWith("image/") && fileType !== "image/gif") {
@@ -871,7 +871,7 @@ export default function Home() {
     if (!db || !user) return;
     const storyType = fileTypeOf(file);
     if (!/^(image\/|video\/)/.test(storyType) || storyType === "image/svg+xml") { setError("Story must be an image or video."); return; }
-    if (storyType.startsWith("video/") && file.size > FREE_UPLOAD_MAX) { setError("Story video is over 5 MB — free upload limit is 5 MB; larger videos need Firebase Storage (Blaze). Try a shorter video."); return; }
+    if (storyType.startsWith("video/") && file.size > FREE_UPLOAD_MAX) { setError("Story video is over 10 MB — free upload limit is 10 MB; larger videos need Firebase Storage (Blaze). Try a shorter video."); return; }
     try { let prepared: Blob = storyType.startsWith("image/") ? await compressImage(file, 1440) : file;
       if (prepared.size > FREE_UPLOAD_MAX && storyType.startsWith("image/")) prepared = await compressImage(file, 1024);
       if (prepared.size > FREE_UPLOAD_MAX) { setError("Story photo is too large even after compression. Try a smaller photo."); return; }
@@ -1077,7 +1077,7 @@ export default function Home() {
           <input value={postText} maxLength={1000} onChange={e => setPostText(e.target.value)} placeholder="Write a post…" aria-label="Write a post" style={{ flex: 1, minWidth: 200 }} />
           <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={() => createPost()}>Post</button>
           <input ref={postPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Post photo or reel" onChange={e => { const f = e.target.files?.[0]; if (f) createPost(f); }} />
-          <button onClick={() => postPhotoRef.current?.click()}>📷 Photo / Reel (free, 5 MB)</button>
+          <button onClick={() => postPhotoRef.current?.click()}>📷 Photo / Reel (free, 10 MB)</button>
         </div>
         {posts.length === 0 && <div className="empty-search">No posts yet.</div>}
         {posts.filter(post => !blocked.has(post.uid)).map(post => <article key={post.id} className="bubble" style={{ maxWidth: 560 }}>
@@ -1106,7 +1106,7 @@ export default function Home() {
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12 }}><input type="checkbox" checked={closeOnly} onChange={e => setCloseOnly(e.target.checked)} /> Close friends only</label>
           <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
-          <button onClick={() => storyPhotoRef.current?.click()}>📷 Story photo/video (free, 5 MB)</button>
+          <button onClick={() => storyPhotoRef.current?.click()}>📷 Story photo/video (free, 10 MB)</button>
         </div>
         {highlights.length > 0 && <div><strong>Highlights</strong><div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
           {highlights.map(h => <span key={h.id} className="bubble" style={{ padding: "8px 12px" }}>⭐ {(h.text || "").slice(0, 60)}</span>)}
@@ -1429,7 +1429,7 @@ export default function Home() {
             <textarea value={pollOpts} onChange={e => setPollOpts(e.target.value)} aria-label="Poll options, one per line" rows={3} style={{ background: "#151c28", color: "var(--text)", border: "1px solid var(--line)", borderRadius: 10, padding: 8 }} />
             <button className="send-btn" style={{ width: "auto", height: 40, fontWeight: 800 }} onClick={sendPoll}>Send poll</button>
           </div>}
-          {storageDown && <div role="status" className="storage-note">📎 Free upload 5 MB വരെ work ചെയ്യും. വലിയ file-ന് Storage (Blaze) വേണം. <button onClick={() => setStorageDown(false)}>OK</button></div>}
+          {storageDown && <div role="status" className="storage-note">📎 Free upload 10 MB വരെ work ചെയ്യും. വലിയ file-ന് Storage (Blaze) വേണം. <button onClick={() => setStorageDown(false)}>OK</button></div>}
           <div style={{ display: "flex", gap: 10, padding: "4px 14px", fontSize: 12, alignItems: "center", flexWrap: "wrap" }}>
             <button onClick={() => setShowPoll(!showPoll)}>📊 Poll</button>
             <label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={silent} onChange={e => setSilent(e.target.checked)} /> 🔕 Silent send</label>
@@ -1443,7 +1443,7 @@ export default function Home() {
             <button aria-label="Share location" title="Share location" onClick={shareLocation}>📍</button>
             <button aria-label="Stickers" title="Stickers" onClick={() => setStickers(!stickers)}>😀</button>
             <button aria-label="Send dice" title="Dice" onClick={sendDice}>🎲</button>
-            <button aria-label="Attach image, video or file (free up to 5 MB)" title="Attach — free up to 5 MB, larger needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
+            <button aria-label="Attach image, video or file (free up to 10 MB)" title="Attach — free up to 10 MB, larger needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
             <input value={text} maxLength={2000} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter") send(); }} placeholder={editing ? "Edit message..." : "Write a message..."} aria-label="Write a message" />
             {text.trim() || editing
               ? <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button>
