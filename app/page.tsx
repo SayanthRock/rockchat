@@ -216,12 +216,12 @@ export default function Home() {
   const [prefs, setPrefs] = useState<Record<string, Pref>>({});
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
-  const [storyView, setStoryView] = useState<number | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState(false);
+  const [storyView, setStoryView] = useState<number | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState<string | null>(null);
   const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const storyReplyBusyRef = useRef(false); const busyActionsRef = useRef<Set<string>>(new Set()); const claimAction = (k: string) => { if (busyActionsRef.current.has(k)) return false; busyActionsRef.current.add(k); return true; }; const releaseAction = (k: string) => busyActionsRef.current.delete(k);
   useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); storyProgressRef.current = 0; setStoryProgress(0); setStoryHeld(false); setStoryReplyFocus(false); }, [storyView]);
   useEffect(() => { if (storyView === null) return; window.history.pushState({ rockStory: true }, ""); const onPop = () => setStoryView(null); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, [storyView !== null]);
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
-  const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
+  const [accent, setAccent] = useState("#8ba7ff"); const logoMark = "R";
   const [uiLang, setUiLang] = useState<UiLang>("en"); const t = STR[uiLang];
   const [bgKind, setBgKind] = useState<"default"|"colour"|"gradient"|"image">("default");
   const [bgColor1, setBgColor1] = useState("#241047"); const [bgColor2, setBgColor2] = useState("#0b3b4d"); const [bgImageUrl, setBgImageUrl] = useState("");
@@ -240,7 +240,7 @@ export default function Home() {
   const [comments, setComments] = useState<Record<string, Comment[]>>({}); const [commentText, setCommentText] = useState<Record<string, string>>({});
   const [highlights, setHighlights] = useState<{ id: string; uid: string; title: string; text: string }[]>([]);
   const [closeOnly, setCloseOnly] = useState(false); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null);
-  const [isAdmin, setIsAdmin] = useState(false); const [banned, setBanned] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false); const [adminChecked, setAdminChecked] = useState(false); const [banned, setBanned] = useState(false);
   const [adminReports, setAdminReports] = useState<{ id: string; reporterId: string; reportedUid: string; reason?: string }[]>([]);
   const [adminBans, setAdminBans] = useState<Set<string>>(new Set());
   const [adminMsgs, setAdminMsgs] = useState<(Msg & { roomId: string })[]>([]);
@@ -261,8 +261,8 @@ export default function Home() {
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const savedMode = localStorage.getItem("rockchat-theme") as typeof themeMode | null;
-    const savedAccent = localStorage.getItem("rockchat-accent"); const savedLogo = localStorage.getItem("rockchat-logo");
-    if (savedMode) setThemeMode(savedMode); if (savedAccent) setAccent(savedAccent); if (savedLogo) setLogoMark(savedLogo);
+    const savedAccent = localStorage.getItem("rockchat-accent"); localStorage.removeItem("rockchat-logo");
+    if (savedMode) setThemeMode(savedMode); if (savedAccent) setAccent(savedAccent);
     const sl = localStorage.getItem("rockchat-ui-lang") as UiLang | null; if (sl && STR[sl]) setUiLang(sl);
     const bk = localStorage.getItem("rockchat-bg-kind"); if (bk === "colour" || bk === "gradient" || bk === "image") setBgKind(bk);
     const b1 = localStorage.getItem("rockchat-bg-1"); if (b1) setBgColor1(b1);
@@ -272,9 +272,9 @@ export default function Home() {
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: light)");
     const apply = () => { const r = themeMode === "system" ? (mq.matches ? "light" : "dark") : themeMode; document.documentElement.dataset.theme = r; setResolvedTheme(r); document.documentElement.style.setProperty("--accent", accent); };
-    apply(); localStorage.setItem("rockchat-theme", themeMode); localStorage.setItem("rockchat-accent", accent); localStorage.setItem("rockchat-logo", logoMark);
+    apply(); localStorage.setItem("rockchat-theme", themeMode); localStorage.setItem("rockchat-accent", accent);
     mq.addEventListener("change", apply); return () => mq.removeEventListener("change", apply);
-  }, [themeMode, accent, logoMark]);
+  }, [themeMode, accent]);
   useEffect(() => {
     document.documentElement.lang = uiLang; localStorage.setItem("rockchat-ui-lang", uiLang);
     localStorage.setItem("rockchat-bg-kind", bgKind); localStorage.setItem("rockchat-bg-1", bgColor1);
@@ -324,7 +324,7 @@ export default function Home() {
     let claimAdmin = false, docAdmin = false;
     const syncAdmin = () => setIsAdmin(claimAdmin || docAdmin);
     user.getIdTokenResult().then(r => { claimAdmin = r.claims.admin === true; syncAdmin(); }).catch(() => {});
-    const u1 = onSnapshot(doc(db, "admins", user.uid), s => { docAdmin = s.exists(); syncAdmin(); }, () => {});
+    const u1 = onSnapshot(doc(db, "admins", user.uid), s => { docAdmin = s.exists(); syncAdmin(); setAdminChecked(true); }, () => setAdminChecked(true));
     const u2 = onSnapshot(doc(db, "bannedUsers", user.uid), s => setBanned(s.exists()), () => {});
     return () => { u1(); u2(); };
   }, [user]);
@@ -1193,9 +1193,6 @@ export default function Home() {
           <span className="theme-mode-row">{["#8ba7ff","#57d6a0","#ff9a9a","#ffc46b","#c792ff","#4dd0e1"].map(c => <button key={c} type="button" aria-label={`Theme colour ${c}`} aria-pressed={accent===c} className="accent-swatch" style={{background:c}} onClick={() => setAccent(c)} />)}
           <input type="color" aria-label="Custom theme colour" value={accent} onChange={e => setAccent(e.target.value)} /></span>
         </label>
-        <label>{t.appLogo}
-          <span className="theme-mode-row">{["R","⚡","💬","🔥","★"].map(l => <button key={l} type="button" aria-pressed={logoMark===l} className={`ai-mode-btn ${logoMark===l?"active":""}`} onClick={() => setLogoMark(l)}>{l}</button>)}</span>
-        </label>
         <label>{t.chatWallpaper}
           <select aria-label="Chat wallpaper" value={myProfile?.wallpaper || "default"} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { wallpaper: e.target.value, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Wallpaper failed"))} style={{ display: "block", marginTop: 6 }}>
             {Object.keys(WALLPAPERS).map(k => <option key={k} value={k}>{k}</option>)}
@@ -1240,12 +1237,12 @@ export default function Home() {
 
     {panel === "admin" && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>👑 Admin Panel</strong><span>Admin-only · enforced by Firestore rules, not just UI</span></div></header>
-      {!isAdmin ? <div style={{ padding: 20, display: "grid", gap: 12, maxWidth: 560 }}>
+      {!adminChecked ? <div style={{ padding: 20 }}><p>⏳ Admin access check ചെയ്യുന്നു… / Checking admin access…</p></div> : !isAdmin ? <div className="admin-scroll" style={{ padding: 20, display: "grid", gap: 12, maxWidth: 560 }}>
         <h3 style={{ margin: 0 }}>🔒 Admin access missing for this account</h3>
         <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0 }}>You are signed in, but this Google account is not an admin yet, so reports, users and moderation stay hidden. The owner must add this account in Firebase Console → Firestore → create <code>admins/{"{uid}"}</code> with the UID below (or set custom claim <code>admin: true</code>), then reload. Clients cannot grant admin — that keeps the app safe.</p>
         <p style={{ margin: 0 }}>Your UID: <code style={{ wordBreak: "break-all" }}>{user.uid}</code></p>
         <button className="send-btn" style={{ width: "auto", height: 44, padding: "0 18px", fontWeight: 800, justifySelf: "start" }} onClick={() => { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(user.uid).then(() => setNotice("UID copied.")).catch(() => setError("Copy failed — select the UID text manually.")); else setError("Copy failed — select the UID text manually."); }}>Copy my UID</button>
-      </div> : <div style={{ padding: 16, display: "grid", gap: 14, overflowY: "auto" }}>
+      </div> : <div className="admin-scroll">
         <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin active ആണ്. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <span className="bubble" style={{ padding: "10px 14px" }}>👥 Users: <strong>{profiles.length + 1}</strong></span>
@@ -1268,7 +1265,8 @@ export default function Home() {
         </div>)}
         <h3 style={{ margin: 0 }}>👥 Users — ban, reset or delete profile</h3>
         {profiles.filter(u => !adminSearch || `${u.displayName || ""} ${u.username || ""} ${u.uid}`.toLowerCase().includes(adminSearch.toLowerCase())).map(u => <div key={u.uid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ flex: 1 }}>{u.displayName || "User"}{u.username ? ` @${u.username}` : ""} {u.online ? "· online" : ""}{adminBans.has(u.uid) ? " · 🚫 banned" : ""}</span>
+          <button onClick={() => setProfileView(u.uid)} title="Open profile" style={{ flex: 1, textAlign: "left", display: "flex", gap: 8, alignItems: "center", minHeight: 48 }}><Avatar name={u.displayName || "User"} photo={u.photoURL} className="avatar tiny blue" online={u.online} /><span>{u.displayName || "User"}{u.username ? ` @${u.username}` : ""} {u.online ? "· online" : ""}{adminBans.has(u.uid) ? " · 🚫 banned" : ""}</span></button>
+          <button onClick={() => openDmByUid(u.uid, u.displayName)}>💬 DM</button>
           <button onClick={() => adminBan(u.uid, !adminBans.has(u.uid))}>{adminBans.has(u.uid) ? "Unban" : "Ban"}</button>
           <button onClick={() => adminResetProfile(u)}>Reset profile</button>
           <button onClick={() => adminDelete(["users", u.uid], "Public profile")}>Delete profile</button>
@@ -1347,8 +1345,8 @@ export default function Home() {
       </div>
 
       <div className="conversation-panel" style={{ flex: 1, minWidth: 0 }}>
-        <header className="conversation-header"><button className="back-btn" aria-label="All chats" title="All chats" onClick={() => setMobileList(true)}>☰</button><Avatar name={room.title} photo={roomPhoto(room)} className="avatar small blue" online={room.type === "dm" ? otherProfile?.online : room.type === "lobby"} />
-          <button type="button" className="contact-heading" style={{background:"none",border:0,textAlign:"left",color:"inherit",cursor:"pointer"}} onClick={() => room.type === "dm" && setProfileView(true)} aria-label="Open profile"><strong>{room.title}</strong><span>{headerSub}</span></button>
+        <header className="conversation-header"><button className="back-btn" aria-label="All chats" title="All chats" onClick={() => setMobileList(true)}>☰</button><button type="button" aria-label="Open profile" onClick={() => room.type === "dm" && otherUid && setProfileView(otherUid)} style={{background:"none",border:0,padding:0,flex:"none"}}><Avatar name={room.title} photo={roomPhoto(room)} className="avatar small blue" online={room.type === "dm" ? otherProfile?.online : room.type === "lobby"} /></button>
+          <button type="button" className="contact-heading" style={{background:"none",border:0,textAlign:"left",color:"inherit",cursor:"pointer"}} onClick={() => room.type === "dm" && otherUid && setProfileView(otherUid)} aria-label="Open profile"><strong>{room.title}</strong><span>{headerSub}</span></button>
           <span className="header-tools">
             {showMsgSearch && <input autoFocus value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search" aria-label="Search messages" className="header-search" />}
             <button aria-label={showMsgSearch ? "Close search" : "Search messages"} title="Search messages" onClick={() => { setShowMsgSearch(v => !v); if (showMsgSearch) setMsgSearch(""); }}>{showMsgSearch ? <X size={17} /> : <Search size={17} />}</button>
@@ -1497,13 +1495,13 @@ export default function Home() {
     {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setError("")}>✕</button></div>}
     {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setNotice("")}>✕</button></div>}
   
-    {profileView && room.type === "dm" && otherProfile && <div role="dialog" aria-label="Profile" style={{position:"fixed",inset:0,zIndex:70,background:"#000",color:"#fff",padding:20,overflowY:"auto",display:"grid",alignContent:"start",justifyItems:"center",gap:14}}><button aria-label="Close profile" onClick={() => setProfileView(false)} style={{justifySelf:"end"}}><X size={22} /></button>{otherProfile.photoURL ? <ResolvedMedia url={otherProfile.photoURL} alt={room.title} /> : <Avatar name={room.title} className="avatar blue" />}<h2 style={{margin:0,fontSize:32}}>{room.title}</h2>{otherProfile.username && <div>@{otherProfile.username}</div>}<div>{otherProfile.online ? "🟢 Online" : lastSeenText(otherProfile)}</div>{otherProfile.bio && <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6}}>{otherProfile.bio}</p>}<div style={{display:"flex",gap:10}}><button onClick={() => {setProfileView(false); startCall(false);}}>📞 Voice call</button><button onClick={() => {setProfileView(false); startCall(true);}}>📹 Video call</button></div></div>}
+    {profileView && (() => { const pp = profiles.find(x => x.uid === profileView) || (profileView === user.uid ? myProfile : otherProfile); const pname = pp?.displayName || room.title || "User"; return <div role="dialog" aria-label="Profile" className="profile-full"><button aria-label="Close profile" onClick={() => setProfileView(null)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>{pp?.photoURL ? <ResolvedMedia url={pp.photoURL} alt={pname} /> : <Avatar name={pname} className="avatar blue" />}<h2 style={{margin:0,fontSize:32,textAlign:"center"}}>{pname}</h2>{pp?.username && <div>@{pp.username}</div>}<div>{pp?.online ? "🟢 Online" : lastSeenText(pp || undefined)}</div>{pp?.bio && <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6}}>{pp.bio}</p>}<div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center"}}>{profileView !== user.uid && <button className="profile-btn profile-btn-primary" onClick={() => { setProfileView(null); openDmByUid(profileView, pname); }}>💬 Message / DM</button>}{room.type === "dm" && otherUid === profileView && <><button className="profile-btn" onClick={() => {setProfileView(null); startCall(false);}}>📞 Voice call</button><button className="profile-btn" onClick={() => {setProfileView(null); startCall(true);}}>📹 Video call</button></>}</div></div>; })()}
     {storyView !== null && viewableStories.length > 0 && (() => { const idx = Math.min(storyView, viewableStories.length - 1); const s = viewableStories[idx]; return <div role="dialog" aria-label={`Story by ${s.name}`} style={{ position: "fixed", inset: 0, zIndex: 60, background: "#000", display: "grid", placeItems: "stretch", padding: 0 }} onClick={() => setStoryView(null)}>
       <div className="story-viewer" onPointerDown={() => setStoryHeld(true)} onPointerUp={() => setStoryHeld(false)} onPointerLeave={() => setStoryHeld(false)} onPointerCancel={() => setStoryHeld(false)} onContextMenu={e => e.preventDefault()} style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", overflow: "hidden", background: "#000", color: "#fff", borderRadius: 0, padding: "16px 16px calc(16px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }} onClick={e => e.stopPropagation()}>
         <div aria-label={`Story ${idx + 1} of ${viewableStories.length}`} style={{ display: "flex", gap: 4 }}>{viewableStories.map((x, i) => <span key={x.id} style={{ flex: 1, height: 3, borderRadius: 99, background: "rgba(255,255,255,.3)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${i < idx ? 100 : i === idx ? Math.round(storyProgress * 100) : 0}%`, background: "#fff", transition: "width 50ms linear" }} /></span>)}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Avatar name={s.name} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar blue" />
-          <span style={{ flex: 1 }}><strong>{s.uid === user.uid ? "Your story" : s.name}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{fmtTime(s.createdAt)}{s.closeOnly ? " · Close friends" : ""} · {idx + 1}/{viewableStories.length}</span></span>
+          <button aria-label="Open profile" onClick={() => setProfileView(s.uid)} style={{background:"none",border:0,padding:0}}><Avatar name={s.name} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar blue" /></button>
+          <span style={{ flex: 1 }}><button onClick={() => { if (s.uid !== user.uid) { setStoryView(null); openDmByUid(s.uid, s.name); } }} title="Open DM" style={{background:"none",border:0,color:"inherit",padding:0,fontWeight:800}}>{s.uid === user.uid ? "Your story" : s.name}</button><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{fmtTime(s.createdAt)}{s.closeOnly ? " · Close friends" : ""} · {idx + 1}/{viewableStories.length}</span></span>
           <button aria-label="Close story" onClick={() => setStoryView(null)}><X size={20} /></button>
         </div>
         <div className="story-media-wrap" style={{ flex: 1, minHeight: 0, display: "grid", placeItems: "center", alignContent: "center", gap: 12, overflow: "hidden", width: "100%" }}>{s.mediaUrl && <ResolvedMedia url={s.mediaUrl} alt={`Story by ${s.name}`} />}{s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 20, textAlign: "center", overflowWrap: "anywhere", maxWidth: 560 }}>{s.text}</p>}</div>
