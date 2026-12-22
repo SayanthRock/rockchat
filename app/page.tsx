@@ -1212,7 +1212,7 @@ export default function Home() {
           {!c.members.includes(user.uid) && <button onClick={() => joinRoom(c)}>Join</button>}
         </div>)}
         <h3 style={{ margin: "10px 0 0" }}>Bots</h3>
-        <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">🤖</span><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Working bot — chat, image, video</span></span></button>
+        <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">🤖</span><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></span></button>
         <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Third-party bots: no bot API yet — not faked. A BotFather-style token API is a future server step.</p>
         <h3 id="create-group" style={{ margin: "10px 0 0", scrollMarginTop: 16 }}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ <small style={{ color: "var(--muted)", fontSize: 12 }}>New group / Create group</small></h3>
         <input value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="Group name" aria-label="Group name" maxLength={80} />
