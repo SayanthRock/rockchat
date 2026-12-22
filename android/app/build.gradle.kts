@@ -12,6 +12,9 @@ plugins {
 // and compiles; Firebase calls then fail honestly at runtime (see docs/ANDROID.md).
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+    // Firebase Performance Monitoring: network traces + @AddTrace.
+    // Applied with google-services so builds without the json still configure.
+    apply(plugin = "com.google.firebase.firebase-perf")
 }
 
 android {
@@ -79,12 +82,14 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
-    // Firebase (BOM 33.7.0). No Analytics.
+    // Firebase (BOM 33.7.0). No Analytics. Performance Monitoring is free
+    // and only collects from native Android installs (not the website app).
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-auth-ktx")
     implementation("com.google.firebase:firebase-firestore-ktx")
     implementation("com.google.firebase:firebase-storage-ktx")
     implementation("com.google.firebase:firebase-messaging-ktx")
+    implementation("com.google.firebase:firebase-perf")
 
     // Google sign-in via Credential Manager
     implementation("androidx.credentials:credentials:1.3.0")
