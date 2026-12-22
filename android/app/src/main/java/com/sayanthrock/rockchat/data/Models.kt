@@ -157,9 +157,22 @@ data class Message(
                 (doc.get(field) as? List<*>)?.filterIsInstance<String>() ?: emptyList()
             @Suppress("UNCHECKED_CAST")
             val rawReactions = doc.get("reactions") as? Map<String, Any?> ?: emptyMap()
-            val reactions = rawReactions.mapValues { (_, v) ->
-                (v as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+            val reactionUsers = mutableMapOf<String, MutableSet<String>>()
+            rawReactions.forEach { (key, value) ->
+                when (value) {
+                    is String -> reactionUsers.getOrPut(value) { mutableSetOf() }.add(key)
+                    is List<*> -> value.filterIsInstance<String>().forEach { uid ->
+                        reactionUsers.getOrPut(key) { mutableSetOf() }.add(uid)
+                    }
+                }
             }
+            rawReactions.forEach { (uid, value) ->
+                if (value is String) {
+                    reactionUsers.values.forEach { it.remove(uid) }
+                    reactionUsers.getOrPut(value) { mutableSetOf() }.add(uid)
+                }
+            }
+            val reactions = reactionUsers.mapValues { (_, users) -> users.toList() }
             @Suppress("UNCHECKED_CAST")
             val poll = doc.get("poll") as? Map<String, Any?>
             val created: Timestamp? = doc.getTimestamp("createdAt")

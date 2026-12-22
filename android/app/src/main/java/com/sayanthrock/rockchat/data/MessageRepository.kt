@@ -121,14 +121,15 @@ class MessageRepository @Inject constructor(
             ).await()
         }
 
-    /** Toggles [emoji] for [uid] in reactions.{emoji}[] (web-compatible map). */
+    /** Stores each user's selected emoji under their uid, matching the web client and Firestore rules. */
     suspend fun toggleReaction(
         roomId: String, message: Message, uid: String, emoji: String
     ): Result<Unit> = runCatching {
-        val current = message.reactions[emoji].orEmpty()
-        val next = if (uid in current) current - uid else current + uid
+        val selected = message.reactions.any { (currentEmoji, users) ->
+            currentEmoji == emoji && uid in users
+        }
         messages(roomId).document(message.id)
-            .update("reactions.$emoji", next).await()
+            .update("reactions.$uid", if (selected) FieldValue.delete() else emoji).await()
     }
 
     suspend fun markRead(roomId: String, messageIds: List<String>, uid: String) {

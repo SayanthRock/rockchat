@@ -172,7 +172,7 @@ async function importE2eeBackup(uid: string, passphrase: string, code: string): 
   return keys.pub;
 }
 type ReplyRef = { id: string; text: string; senderName: string };
-type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
+type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string | string[]>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string };
@@ -745,13 +745,21 @@ export default function Home() {
     if (!db || !user) return;
     try { await setDoc(doc(db, "users", user.uid, "chatPrefs", roomId), patch, { merge: true }); } catch (e) { fail(e, "Could not save chat option"); }
   }
+  async function toggleMessageReaction(m: Msg, emoji: string) {
+    if (!db || !user || m.deletedEveryone) return;
+    try {
+      const current = m.reactions?.[user.uid];
+      await updateDoc(doc(db, "rooms", room.id, "messages", m.id), {
+        [`reactions.${user.uid}`]: current === emoji ? deleteField() : emoji,
+      });
+    } catch (e) { fail(e, "Reaction failed (publish updated firestore.rules?)"); }
+  }
   async function msgAction(m: Msg, action: string) {
     if (!db || !user) return;
     const mref = doc(db, "rooms", room.id, "messages", m.id);
     try {
       if (action === "deleteMe") await updateDoc(mref, { deletedFor: arrayUnion(user.uid) });
       else if (action === "deleteEveryone" && m.senderId === user.uid) { await updateDoc(mref, { text: "", attachment: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
-      else if (action === "react") { const emojis = ["❤️", "👍", "😂", "😮", "🙏"]; const cur = m.reactions?.[user.uid]; const next = emojis[(emojis.indexOf(cur || "") + 1) % emojis.length]; await updateDoc(mref, { [`reactions.${user.uid}`]: next }); }
       else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: m.e2ee ? "🔒 Encrypted message" : (m.text || "").slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
     } catch (e) { fail(e, "Action failed (publish updated firestore.rules?)"); }
   }
@@ -1332,7 +1340,22 @@ export default function Home() {
           {visibleMsgs.map((m, mi) => {
             const mine = m.senderId === user.uid;
             const readOthers = (m.readBy || []).filter(x => x !== user.uid).length;
-            const reactionList = Object.values(m.reactions || {});
+            const reactionGroups = new Map<string, Set<string>>();
+            const perUserReactions = new Map<string, string>();
+            Object.entries(m.reactions || {}).forEach(([key, value]) => {
+              if (typeof value === "string") perUserReactions.set(key, value);
+              else if (Array.isArray(value)) value.forEach(uid => {
+                if (typeof uid === "string") {
+                  if (!reactionGroups.has(key)) reactionGroups.set(key, new Set());
+                  reactionGroups.get(key)!.add(uid);
+                }
+              });
+            });
+            perUserReactions.forEach((emoji, uid) => {
+              reactionGroups.forEach(users => users.delete(uid));
+              if (!reactionGroups.has(emoji)) reactionGroups.set(emoji, new Set());
+              reactionGroups.get(emoji)!.add(uid);
+            });
             const dayKey = m.createdAt ? m.createdAt.toDate().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "";
             const prevDayKey = mi > 0 && visibleMsgs[mi - 1].createdAt ? visibleMsgs[mi - 1].createdAt!.toDate().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "";
             const todayKey = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
@@ -1350,14 +1373,19 @@ export default function Home() {
                         {m.poll?.votes?.[user.uid] === i ? "✓ " : ""}{opt} · {pct}% ({n})</button>; })}
                     <span style={{ fontSize: 10, opacity: .75 }}>{Object.keys(m.poll.votes || {}).length} votes</span>
                   </div>}
-                  {reactionList.length > 0 && <div className="reaction-pill">{reactionList.join(" ")}</div>}
+                  {reactionGroups.size > 0 && <div className="reaction-list" aria-label="Message reactions">{Array.from(reactionGroups.entries()).filter(([, users]) => users.size > 0).map(([emoji, users]) => <button key={emoji} type="button" className={`reaction-chip ${users.has(user.uid) ? "selected" : ""}`} aria-pressed={users.has(user.uid)} aria-label={`${emoji}, ${users.size} ${users.size === 1 ? "reaction" : "reactions"}${users.has(user.uid) ? ", selected by you" : ""}`} onClick={() => toggleMessageReaction(m, emoji)}>{emoji} <span>{users.size}</span></button>)}</div>}
                 </div>
                 <div className="message-meta"><time>{fmtTime(m.createdAt) || "Sending…"}</time>
                   {m.editedAt && <span>edited{(m.editHistory || []).length ? ` (was: ${(m.editHistory || []).join(" → ")})` : ""}</span>}
                   {mine && (readOthers > 0 ? <span style={{ color: "#53bdeb", display: "inline-flex" }} title={`Read by ${readOthers}`}><CheckCheck size={14} /></span> : <Check size={14} />)}
                   {!m.deletedEveryone && <>
                     <button aria-label="Reply" title="Reply" onClick={() => { setReplyTo(m); setEditing(null); }}><Reply size={13} /></button>
-                    <button aria-label="React" title="React" onClick={() => msgAction(m, "react")}>❤️</button>
+                    <details className="reaction-picker">
+                      <summary aria-label="Add a reaction" title="Add a reaction">☺</summary>
+                      <div className="reaction-picker-pop" role="group" aria-label="Choose a reaction">
+                        {["❤️", "👍", "😂", "😮", "🙏", "🔥"].map(emoji => <button key={emoji} type="button" aria-label={`React with ${emoji}`} aria-pressed={m.reactions?.[user.uid] === emoji} onClick={event => { toggleMessageReaction(m, emoji); (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}>{emoji}</button>)}
+                      </div>
+                    </details>
                     <button aria-label="Star" title="Star" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
                     <button aria-label="Forward" title="Forward" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>
                     {mine && <button aria-label="Edit" title="Edit" onClick={() => { setEditing(m); setText(m.text || ""); setReplyTo(null); }}><Pencil size={13} /></button>}

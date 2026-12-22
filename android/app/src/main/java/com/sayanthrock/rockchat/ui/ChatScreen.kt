@@ -111,7 +111,8 @@ fun ChatScreen(
                         message = message,
                         mine = message.senderId == me.uid,
                         myUid = me.uid,
-                        onLongPress = { actionFor = message }
+                        onLongPress = { actionFor = message },
+                        onReact = { emoji -> vm.react(roomId, message, me.uid, emoji) }
                     )
                 }
             }
@@ -166,7 +167,7 @@ fun ChatScreen(
                         Text("Reply")
                     }
                     Row {
-                        listOf("❤️", "👍", "😂", "🙏").forEach { emoji ->
+                        listOf("❤️", "👍", "😂", "😮", "🙏", "🔥").forEach { emoji ->
                             TextButton(onClick = {
                                 vm.react(roomId, message, me.uid, emoji)
                                 actionFor = null
@@ -218,7 +219,8 @@ private fun MessageBubble(
     message: Message,
     mine: Boolean,
     myUid: String,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    onReact: (String) -> Unit
 ) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -248,10 +250,20 @@ private fun MessageBubble(
                         }
                     }
                 }
-                val reactions = message.reactions.entries
-                    .filter { it.value.isNotEmpty() }
-                    .joinToString(" ") { "${it.key} ${it.value.size}" }
-                if (reactions.isNotEmpty()) Text(reactions)
+                val reactions = message.reactions.filterValues { it.isNotEmpty() }
+                if (reactions.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        reactions.forEach { (emoji, users) ->
+                            TextButton(onClick = { onReact(emoji) }) {
+                                Text(
+                                    "$emoji ${users.size}",
+                                    color = if (myUid in users) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
                 Row {
                     Text(
                         formatTime(message.createdAtMillis) +
