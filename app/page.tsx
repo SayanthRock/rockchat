@@ -255,7 +255,7 @@ export default function Home() {
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
-  const [muted, setMuted] = useState(false); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const ringRef = useRef<{ ctx: AudioContext; iv: ReturnType<typeof setInterval> } | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
+  const [muted, setMuted] = useState(false); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const ringRef = useRef<{ ctx: AudioContext; iv: ReturnType<typeof setInterval> } | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
   const callUnsubsRef = useRef<(() => void)[]>([]);
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -913,6 +913,8 @@ export default function Home() {
     }, () => {});
   }
   async function flushIce() { remoteSetRef.current = true; const q = iceQueueRef.current; iceQueueRef.current = []; for (const init of q) await pcRef.current?.addIceCandidate(new RTCIceCandidate(init)).catch(() => {}); }
+  function toggleSpeaker() { const v = remoteVideoRef.current; const next = !speaker; setSpeaker(next); if (v) { v.volume = next ? callVol : Math.min(callVol, 0.35); const el = v as HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }; el.setSinkId?.("").catch(() => {}); } }
+  function changeCallVol(x: number) { setCallVol(x); if (remoteVideoRef.current) remoteVideoRef.current.volume = speaker ? x : Math.min(x, 0.35); }
   function toggleMute() { const t = localStreamRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }
   function toggleCam() { const t = localStreamRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setCamOff(!t.enabled); } }
   async function switchCamera() { try { facingRef.current = facingRef.current === "user" ? "environment" : "user"; const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facingRef.current } }); const track = stream.getVideoTracks()[0]; const sender = pcRef.current?.getSenders().find(x => x.track?.kind === "video"); await sender?.replaceTrack(track); localStreamRef.current?.getVideoTracks().forEach(t => t.stop()); localStreamRef.current?.addTrack(track); if (localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current; setCamOff(false); } catch { setError("Camera switch failed on this device."); } }
@@ -1452,7 +1454,9 @@ export default function Home() {
         <div style={{ display: "flex", gap: 12 }}>
           {!callState.incoming && <><button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={toggleMute}>{muted ? "🔇 Unmute" : "🎤 Mute"}</button>
           {callState.video && <button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={toggleCam}>{camOff ? "📷 Camera on" : "🚫 Camera off"}</button>}
-          {callState.video && <button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={switchCamera}>🔄 Flip</button>}</>}
+          {callState.video && <button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={switchCamera}>🔄 Flip</button>}
+          <button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={toggleSpeaker}>{speaker ? "🔊 Speaker" : "🎧 Earpiece"}</button>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, color: "#fff", fontSize: 12 }}>🔉<input aria-label="Call volume" type="range" min={0} max={1} step={0.05} value={callVol} onChange={e => changeCallVol(Number(e.target.value))} />🔊</label></>}
           {callState.incoming && <button className="send-btn" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#57d6a0" }} onClick={acceptCall}>Accept</button>}
           <button className="send-btn" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#ff9a9a" }} onClick={() => endCall(!!callState.incoming)}>{callState.incoming ? "Reject" : "End call"}</button>
         </div>
