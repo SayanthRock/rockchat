@@ -256,7 +256,7 @@ export default function Home() {
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
-  const [muted, setMuted] = useState(false); const [stickers, setStickers] = useState(false); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const ringRef = useRef<{ ctx: AudioContext; iv: ReturnType<typeof setInterval> } | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
+  const [muted, setMuted] = useState(false); const [callSwap, setCallSwap] = useState(false); const [stickers, setStickers] = useState(false); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const ringRef = useRef<{ ctx: AudioContext; iv: ReturnType<typeof setInterval> } | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
   const callUnsubsRef = useRef<(() => void)[]>([]);
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -1352,8 +1352,8 @@ export default function Home() {
           <span className="header-tools">
             {showMsgSearch && <input autoFocus value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search" aria-label="Search messages" className="header-search" />}
             <button aria-label={showMsgSearch ? "Close search" : "Search messages"} title="Search messages" onClick={() => { setShowMsgSearch(v => !v); if (showMsgSearch) setMsgSearch(""); }}>{showMsgSearch ? <X size={17} /> : <Search size={17} />}</button>
-            {room.type === "dm" && <><button aria-label="Voice call" title="Voice call" onClick={() => startCall(false)}><Phone size={17} /></button>
-            <button aria-label="Video call" title="Video call" onClick={() => startCall(true)}><Video size={18} /></button></>}
+            {room.type === "dm" && <><button className="call-btn" aria-label="Voice call" title="Voice call" onClick={() => startCall(false)}><Phone size={20} /></button>
+            <button className="call-btn" aria-label="Video call" title="Video call" onClick={() => startCall(true)}><Video size={21} /></button></>}
           </span>
         </header>
         {room.type === "group" && <div style={{ padding: "8px 16px", display: "flex", gap: 8, alignItems: "center", borderBottom: "1px solid var(--line)", fontSize: 12 }}>
@@ -1468,22 +1468,22 @@ export default function Home() {
       </div>
     </section>}
 
-    {callState && <div role="dialog" aria-label="Call" style={{ position: "fixed", inset: 0, background: "rgba(4,6,12,.92)", zIndex: 20, display: "grid", placeItems: "center" }}>
-      <div style={{ textAlign: "center", display: "grid", gap: 14, justifyItems: "center", padding: 20 }}>
+    {callState && <div role="dialog" aria-label="Call" className="call-screen">
+      {callState.video && <><video ref={remoteVideoRef} autoPlay playsInline onClick={() => setCallSwap(v => !v)} className={callSwap ? "call-video-pip" : "call-video-main"} aria-label="Remote video, tap to switch" />
+      <video ref={localVideoRef} autoPlay playsInline muted onClick={() => setCallSwap(v => !v)} className={callSwap ? "call-video-main" : "call-video-pip"} aria-label="Your video, tap to switch" /></>}
+      {!callState.video && <><video ref={remoteVideoRef} autoPlay playsInline style={{ display: "none" }} /><video ref={localVideoRef} autoPlay playsInline muted style={{ display: "none" }} /></>}
+      <div className="call-inner">
         <strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""}</span>
-        <div style={{ display: "flex", gap: 12 }}>
-          <video ref={remoteVideoRef} autoPlay playsInline style={{ width: 320, maxWidth: "70vw", borderRadius: 16, background: "#111" }} />
-          <video ref={localVideoRef} autoPlay playsInline muted style={{ width: 120, borderRadius: 16, background: "#111" }} />
-        </div>
-        <div style={{ display: "flex", gap: 12 }}>
-          {!callState.incoming && <><button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={toggleMute}>{muted ? "🔇 Unmute" : "🎤 Mute"}</button>
-          {callState.video && <button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={toggleCam}>{camOff ? "📷 Camera on" : "🚫 Camera off"}</button>}
-          {callState.video && <button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={switchCamera}>🔄 Flip</button>}
-          {callState.video && <button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={shareScreen}>🖥️ Screen</button>}
-          <button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={toggleSpeaker}>{speaker ? "🔊 Speaker" : "🎧 Earpiece"}</button>
+        <div className="call-controls">
+          {!callState.incoming && <><button className="send-btn call-ctl" onClick={toggleMute}>{muted ? "🔇 Unmute" : "🎤 Mute"}</button>
+          {callState.video && <button className="send-btn call-ctl" onClick={toggleCam}>{camOff ? "📷 Camera on" : "🚫 Camera off"}</button>}
+          {callState.video && <button className="send-btn call-ctl" onClick={switchCamera}>🔄 Flip</button>}
+          {callState.video && <button className="send-btn call-ctl" onClick={shareScreen}>🖥️ Screen</button>}
+          <button className="send-btn call-ctl" onClick={toggleSpeaker}>{speaker ? "🔊 Speaker" : "🎧 Earpiece"}</button>
           <label style={{ display: "flex", alignItems: "center", gap: 6, color: "#fff", fontSize: 12 }}>🔉<input aria-label="Call volume" type="range" min={0} max={1} step={0.05} value={callVol} onChange={e => changeCallVol(Number(e.target.value))} />🔊</label></>}
-          {callState.incoming && <button className="send-btn" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#57d6a0" }} onClick={acceptCall}>Accept</button>}
-          <button className="send-btn" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#ff9a9a" }} onClick={() => endCall(!!callState.incoming)}>{callState.incoming ? "Reject" : "End call"}</button>
+          <button className="send-btn call-ctl" onClick={() => { const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }; (el.requestFullscreen?.() || el.webkitRequestFullscreen?.())?.catch?.(() => {}); }}>⛶ Full screen</button>
+          {callState.incoming && <button className="send-btn call-ctl call-accept" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#57d6a0" }} onClick={acceptCall}>Accept</button>}
+          <button className="send-btn call-end" aria-label={callState.incoming ? "Reject call" : "End call"} onClick={() => endCall(!!callState.incoming)}>📞 {callState.incoming ? "Reject" : "End call"}</button>
         </div>
         <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 420 }}>WebRTC peer-to-peer with Firestore signalling (STUN only; some networks may need a TURN server).</span>
       </div></div>}
