@@ -216,9 +216,9 @@ export default function Home() {
   const [prefs, setPrefs] = useState<Record<string, Pref>>({});
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
-  const [storyView, setStoryView] = useState<number | null>(null); const [profileView, setProfileView] = useState(false);
+  const [storyView, setStoryView] = useState<number | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState(false);
   const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const storyReplyBusyRef = useRef(false); const busyActionsRef = useRef<Set<string>>(new Set()); const claimAction = (k: string) => { if (busyActionsRef.current.has(k)) return false; busyActionsRef.current.add(k); return true; }; const releaseAction = (k: string) => busyActionsRef.current.delete(k);
-  useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); }, [storyView]);
+  useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); storyProgressRef.current = 0; setStoryProgress(0); setStoryHeld(false); setStoryReplyFocus(false); }, [storyView]);
   useEffect(() => { if (storyView === null) return; window.history.pushState({ rockStory: true }, ""); const onPop = () => setStoryView(null); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, [storyView !== null]);
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); const [logoMark, setLogoMark] = useState("R");
@@ -300,6 +300,19 @@ export default function Home() {
     if (myProfile.uiLanguage || myProfile.bgKind) prefsInitRef.current = true;
   }, [myProfile]);
   const blocked = useMemo(() => new Set(myProfile?.blocked || []), [myProfile]);
+  // Story auto-advance: 5s per story, pause on hold / typing reply, stop at last.
+  useEffect(() => {
+    if (storyView === null || !user) return;
+    const list = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid)));
+    if (!list.length || storyView >= list.length - 1) { if (list.length && storyView >= list.length - 1) { storyProgressRef.current = 1; setStoryProgress(1); } return; }
+    if (storyHeld || storyReplyFocus || storyReplyText.trim() || storyReplyBusy) return;
+    const iv = window.setInterval(() => {
+      storyProgressRef.current = Math.min(1, storyProgressRef.current + 0.05 / 5);
+      setStoryProgress(storyProgressRef.current);
+      if (storyProgressRef.current >= 1) { window.clearInterval(iv); storyProgressRef.current = 0; setStoryView(v => (v === null ? v : v + 1)); }
+    }, 50);
+    return () => window.clearInterval(iv);
+  }, [storyView, storyHeld, storyReplyFocus, storyReplyText, storyReplyBusy, statuses, blocked, user]);
   const otherUid = room.type === "dm" ? room.members.find(m => m !== user?.uid) : undefined;
   const otherProfile = profiles.find(p => p.uid === otherUid);
   const fail = (e: unknown, fallback: string) => { const code = (e as { code?: string })?.code || ""; setError(code.includes("permission-denied") ? `Permission error (${fallback}) / അനുമതി പ്രശ്നം — latest firestore.rules Firebase Console-ൽ publish ചെയ്ത് reload ചെയ്യൂ. / Publish the latest firestore.rules in Firebase Console, then reload.` : e instanceof Error ? e.message : fallback); };
@@ -1486,7 +1499,8 @@ export default function Home() {
   
     {profileView && room.type === "dm" && otherProfile && <div role="dialog" aria-label="Profile" style={{position:"fixed",inset:0,zIndex:70,background:"#000",color:"#fff",padding:20,overflowY:"auto",display:"grid",alignContent:"start",justifyItems:"center",gap:14}}><button aria-label="Close profile" onClick={() => setProfileView(false)} style={{justifySelf:"end"}}><X size={22} /></button>{otherProfile.photoURL ? <ResolvedMedia url={otherProfile.photoURL} alt={room.title} /> : <Avatar name={room.title} className="avatar blue" />}<h2 style={{margin:0,fontSize:32}}>{room.title}</h2>{otherProfile.username && <div>@{otherProfile.username}</div>}<div>{otherProfile.online ? "🟢 Online" : lastSeenText(otherProfile)}</div>{otherProfile.bio && <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6}}>{otherProfile.bio}</p>}<div style={{display:"flex",gap:10}}><button onClick={() => {setProfileView(false); startCall(false);}}>📞 Voice call</button><button onClick={() => {setProfileView(false); startCall(true);}}>📹 Video call</button></div></div>}
     {storyView !== null && viewableStories.length > 0 && (() => { const idx = Math.min(storyView, viewableStories.length - 1); const s = viewableStories[idx]; return <div role="dialog" aria-label={`Story by ${s.name}`} style={{ position: "fixed", inset: 0, zIndex: 60, background: "#000", display: "grid", placeItems: "stretch", padding: 0 }} onClick={() => setStoryView(null)}>
-      <div className="story-viewer" style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", overflow: "hidden", background: "#000", color: "#fff", borderRadius: 0, padding: "16px 16px calc(16px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }} onClick={e => e.stopPropagation()}>
+      <div className="story-viewer" onPointerDown={() => setStoryHeld(true)} onPointerUp={() => setStoryHeld(false)} onPointerLeave={() => setStoryHeld(false)} onPointerCancel={() => setStoryHeld(false)} onContextMenu={e => e.preventDefault()} style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", overflow: "hidden", background: "#000", color: "#fff", borderRadius: 0, padding: "16px 16px calc(16px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }} onClick={e => e.stopPropagation()}>
+        <div aria-label={`Story ${idx + 1} of ${viewableStories.length}`} style={{ display: "flex", gap: 4 }}>{viewableStories.map((x, i) => <span key={x.id} style={{ flex: 1, height: 3, borderRadius: 99, background: "rgba(255,255,255,.3)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${i < idx ? 100 : i === idx ? Math.round(storyProgress * 100) : 0}%`, background: "#fff", transition: "width 50ms linear" }} /></span>)}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <Avatar name={s.name} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar blue" />
           <span style={{ flex: 1 }}><strong>{s.uid === user.uid ? "Your story" : s.name}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{fmtTime(s.createdAt)}{s.closeOnly ? " · Close friends" : ""} · {idx + 1}/{viewableStories.length}</span></span>
@@ -1498,7 +1512,7 @@ export default function Home() {
             {["❤️", "😂", "😮", "😢", "👏", "🔥"].map(emoji => <button key={emoji} disabled={storyReplyBusy} aria-label={`Send ${emoji} to ${s.name}'s DM`} title={`Send ${emoji} to DM`} onClick={() => sendStoryReply(s, emoji)} style={{ fontSize: 24, lineHeight: 1, width: 44, height: 44, flex: "0 0 44px", padding: 0, borderRadius: "50%", display: "grid", placeItems: "center" }}>{emoji}</button>)}
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            <input value={storyReplyText} maxLength={1000} disabled={storyReplyBusy} onChange={e => setStoryReplyText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") sendStoryReply(s, storyReplyText); }} placeholder={`Reply to ${s.name}… / മറുപടി എഴുതൂ…`} aria-label={`Reply to ${s.name}'s story`} style={{ flex: 1, minWidth: 0 }} />
+            <input onFocus={() => setStoryReplyFocus(true)} onBlur={() => setStoryReplyFocus(false)} value={storyReplyText} maxLength={1000} disabled={storyReplyBusy} onChange={e => setStoryReplyText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") sendStoryReply(s, storyReplyText); }} placeholder={`Reply to ${s.name}… / മറുപടി എഴുതൂ…`} aria-label={`Reply to ${s.name}'s story`} style={{ flex: 1, minWidth: 0 }} />
             <button className="send-btn" disabled={storyReplyBusy || !storyReplyText.trim()} aria-label="Send story reply to DM" title="Send to DM" onClick={() => sendStoryReply(s, storyReplyText)}><Send size={17} /></button>
           </div>
           {storyReplyBusy && <span role="status" style={{ color: "var(--muted)", fontSize: 12 }}>DM-ലേക്ക് അയക്കുന്നു… / Sending to DM…</span>}
