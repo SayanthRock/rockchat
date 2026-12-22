@@ -1199,13 +1199,13 @@ export default function Home() {
         <h3 style={{ margin: "10px 0 0" }}>Bots</h3>
         <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">🤖</span><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Working bot — chat, image, video</span></span></button>
         <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Third-party bots: no bot API yet — not faked. A BotFather-style token API is a future server step.</p>
-        <h3 id="create-group" style={{ margin: "10px 0 0", scrollMarginTop: 90 }}>👥 New group / ഗ്രൂപ്പ് ഉണ്ടാക്കൂ</h3>
+        <h3 id="create-group" style={{ margin: "10px 0 0", scrollMarginTop: 16 }}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ <small style={{ color: "var(--muted)", fontSize: 12 }}>New group / Create group</small></h3>
         <input value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="Group name" aria-label="Group name" maxLength={80} />
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {profiles.map(p => <label key={p.uid} style={{ display: "flex", gap: 6, alignItems: "center", border: "1px solid var(--line)", borderRadius: 20, padding: "5px 10px", fontSize: 12 }}>
             <input type="checkbox" checked={groupSel.has(p.uid)} onChange={e => setGroupSel(prev => { const n = new Set(prev); if (e.target.checked) n.add(p.uid); else n.delete(p.uid); return n; })} />{p.displayName || "User"}</label>)}
         </div>
-        <button className="send-btn" style={{ width: "auto", height: 42, fontWeight: 800 }} onClick={createGroup}>Create group ({groupSel.size} selected)</button>
+        <button className="send-btn" style={{ width: "auto", height: 42, fontWeight: 800 }} onClick={createGroup}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ · Create group ({groupSel.size} selected)</button>
         <h3 style={{ margin: "10px 0 0" }}>People</h3>
         {visibleProfiles.length === 0 && <div className="empty-search">No other users yet. Ask a friend to sign in once, then they will appear here.</div>}
         {visibleProfiles.map(p => <div key={p.uid} style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -1360,7 +1360,10 @@ export default function Home() {
     {panel === "chats" && <section style={{ display: "flex", minWidth: 0 }}>
       <div className={`wa-list ${mobileList ? "mobile-open" : ""}`} style={{ width: 300, flex: "none", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", minHeight: 0 }}>
         <div style={{ padding: 14, display: "grid", gap: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}><strong style={{ fontSize: 18 }}>{t.chats}</strong><button className="send-btn" style={{ width: "auto", height: 40, padding: "0 12px", fontWeight: 800, whiteSpace: "nowrap" }} onClick={() => { setPanel("contacts"); setMobileList(false); window.setTimeout(() => document.getElementById("create-group")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ / Create group</button></div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+            <strong style={{ fontSize: 18 }}>{t.chats}</strong>
+            <button type="button" className="send-btn" aria-label="Create group / ഗ്രൂപ്പ് ഉണ്ടാക്കൂ" title="Create group" style={{ width: "auto", minHeight: 44, padding: "8px 14px", borderRadius: 14, fontWeight: 800, lineHeight: 1.15 }} onClick={() => { setPanel("contacts"); window.setTimeout(() => document.getElementById("create-group")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ<br /><small style={{ fontSize: 10, fontWeight: 700 }}>Create group</small></button>
+          </div>
           <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search chats" aria-label="Search chats" /></div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{["All", "Personal", "Groups", "Channels", "Work", "Family"].map(f =>
             <button key={f} onClick={() => setFolderFilter(f)} style={{ borderRadius: 16, padding: "4px 10px", fontSize: 11, border: "1px solid var(--line)", background: folderFilter === f ? "var(--accent)" : "transparent", color: folderFilter === f ? "#111" : "inherit" }}>{f}</button>)}</div>
