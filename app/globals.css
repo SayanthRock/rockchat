@@ -298,3 +298,5 @@ html[data-theme="light"] .composer-wrap button:not(.send-btn){background:#eef1f8
 button{border-radius:14px}
 .send-btn{border-radius:999px}
 .message-meta button{border-radius:999px}
+.composer{flex-wrap:wrap}
+.composer input{flex:1 1 140px;min-width:0}
