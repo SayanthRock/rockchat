@@ -1232,7 +1232,7 @@ export default function Home() {
         <p style={{ margin: 0 }}>Your UID: <code style={{ wordBreak: "break-all" }}>{user.uid}</code></p>
         <button className="send-btn" style={{ width: "auto", height: 44, padding: "0 18px", fontWeight: 800, justifySelf: "start" }} onClick={() => { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(user.uid).then(() => setNotice("UID copied.")).catch(() => setError("Copy failed — select the UID text manually.")); else setError("Copy failed — select the UID text manually."); }}>Copy my UID</button>
       </div> : <div style={{ padding: 16, display: "grid", gap: 14, overflowY: "auto" }}>
-        <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin active ആണ്. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ "Open" tap ചെയ്ത് കാണാം.</p>
+        <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin active ആണ്. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <span className="bubble" style={{ padding: "10px 14px" }}>👥 Users: <strong>{profiles.length + 1}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>💬 Messages (recent): <strong>{adminMsgs.length}</strong></span>
