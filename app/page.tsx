@@ -255,6 +255,7 @@ export default function Home() {
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
+  const [muted, setMuted] = useState(false); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const ringRef = useRef<{ ctx: AudioContext; iv: ReturnType<typeof setInterval> } | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
   const callUnsubsRef = useRef<(() => void)[]>([]);
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -889,14 +890,16 @@ export default function Home() {
   // ---- WebRTC calls ----
   const cleanupCall = useCallback(() => {
     callUnsubsRef.current.forEach(u => u()); callUnsubsRef.current = [];
+    if (ringRef.current) { clearInterval(ringRef.current.iv); ringRef.current.ctx.close().catch(() => {}); ringRef.current = null; } iceQueueRef.current = []; remoteSetRef.current = false; setMuted(false); setCamOff(false); setCallSecs(0);
     pcRef.current?.close(); pcRef.current = null;
     localStreamRef.current?.getTracks().forEach(t => t.stop()); localStreamRef.current = null;
   }, []);
   async function makePc(callId: string, mine: "caller" | "callee", video: boolean) {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: facingRef.current } : false });
     localStreamRef.current = stream;
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] }] });
+    pc.onconnectionstatechange = () => { const st = pc.connectionState; setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? "Reconnecting…" : st === "failed" ? "Connection failed — check network" : c.status } : c); };
     pcRef.current = pc;
     stream.getTracks().forEach(t => pc.addTrack(t, stream));
     pc.ontrack = e => { if (remoteVideoRef.current) remoteVideoRef.current.srcObject = e.streams[0]; };
@@ -906,21 +909,28 @@ export default function Home() {
   function watchCandidates(callId: string, other: "caller" | "callee") {
     if (!db) return () => {};
     return onSnapshot(collection(db, "calls", callId, other === "caller" ? "callerCandidates" : "calleeCandidates"), s => {
-      s.docChanges().filter(c => c.type === "added").forEach(c => pcRef.current?.addIceCandidate(new RTCIceCandidate(c.doc.data() as RTCIceCandidateInit)).catch(() => {}));
+      s.docChanges().filter(c => c.type === "added").forEach(c => { const init = c.doc.data() as RTCIceCandidateInit; if (remoteSetRef.current) pcRef.current?.addIceCandidate(new RTCIceCandidate(init)).catch(() => {}); else iceQueueRef.current.push(init); });
     }, () => {});
   }
+  async function flushIce() { remoteSetRef.current = true; const q = iceQueueRef.current; iceQueueRef.current = []; for (const init of q) await pcRef.current?.addIceCandidate(new RTCIceCandidate(init)).catch(() => {}); }
+  function toggleSpeaker() { const v = remoteVideoRef.current; const next = !speaker; setSpeaker(next); if (v) { v.volume = next ? callVol : Math.min(callVol, 0.35); const el = v as HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }; el.setSinkId?.("").catch(() => {}); } }
+  function changeCallVol(x: number) { setCallVol(x); if (remoteVideoRef.current) remoteVideoRef.current.volume = speaker ? x : Math.min(x, 0.35); }
+  function toggleMute() { const t = localStreamRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }
+  function toggleCam() { const t = localStreamRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setCamOff(!t.enabled); } }
+  async function switchCamera() { try { facingRef.current = facingRef.current === "user" ? "environment" : "user"; const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facingRef.current } }); const track = stream.getVideoTracks()[0]; const sender = pcRef.current?.getSenders().find(x => x.track?.kind === "video"); await sender?.replaceTrack(track); localStreamRef.current?.getVideoTracks().forEach(t => t.stop()); localStreamRef.current?.addTrack(track); if (localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current; setCamOff(false); } catch { setError("Camera switch failed on this device."); } }
   async function startCall(video: boolean) {
-    if (!db || !user || !otherUid) { setError("Calls work in 1-1 direct messages. Open a DM first."); return; }
+    if (callState) { setError("Already in a call."); return; } if (!db || !user || !otherUid) { setError("Calls work in 1-1 direct messages. Open a DM first."); return; }
     try {
       const callRef = doc(collection(db, "calls"));
       const pc = await makePc(callRef.id, "caller", video);
       const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
       await setDoc(callRef, { caller: user.uid, callerName: myName(), callee: otherUid, roomId: room.id, video, status: "ringing", offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
       setCallState({ id: callRef.id, peerName: otherProfile?.displayName || room.title, video, status: "Calling…" });
+      sendToRoom(room.id, { text: video ? "📹 Video call വിളിച്ചു" : "📞 Voice call വിളിച്ചു" }).catch(() => {});
       callUnsubsRef.current.push(watchCandidates(callRef.id, "callee"));
       callUnsubsRef.current.push(onSnapshot(callRef, async s => {
         const d = s.data(); if (!d) return;
-        if (d.answer && pc.signalingState !== "stable") { await pc.setRemoteDescription(new RTCSessionDescription(d.answer)).catch(() => {}); setCallState(c => c && c.id === callRef.id ? { ...c, status: "Connected" } : c); }
+        if (d.answer && pc.signalingState !== "stable") { await pc.setRemoteDescription(new RTCSessionDescription(d.answer)).catch(() => {}); await flushIce(); setCallState(c => c && c.id === callRef.id ? { ...c, status: "Connected" } : c); }
         if (d.status === "rejected" || d.status === "ended") { setNotice(d.status === "rejected" ? "Call declined." : "Call ended."); cleanupCall(); setCallState(null); }
       }));
     } catch (e) { cleanupCall(); setCallState(null); fail(e, "Call failed (camera/mic permission?)"); }
@@ -930,7 +940,7 @@ export default function Home() {
     try {
       const snap = await getDoc(doc(db, "calls", callState.id)); const d = snap.data(); if (!d?.offer) return;
       const pc = await makePc(callState.id, "callee", !!d.video);
-      await pc.setRemoteDescription(new RTCSessionDescription(d.offer));
+      await pc.setRemoteDescription(new RTCSessionDescription(d.offer)); await flushIce();
       const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
       await updateDoc(doc(db, "calls", callState.id), { answer: { type: answer.type, sdp: answer.sdp }, status: "connected" });
       callUnsubsRef.current.push(watchCandidates(callState.id, "caller"));
@@ -954,6 +964,9 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scheduled, user]);
   useEffect(() => { if (callState && localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current; }, [callState]);
+  useEffect(() => { if (!callState || callState.status !== "Connected") return; const iv = setInterval(() => setCallSecs(x => x + 1), 1000); return () => clearInterval(iv); }, [callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!callState || callState.incoming || callState.status !== "Calling…") return; const id = callState.id; const tm = setTimeout(() => { if (db) updateDoc(doc(db, "calls", id), { status: "ended" }).catch(() => {}); cleanupCall(); setCallState(null); setNotice("No answer — call ended."); }, 45000); return () => clearTimeout(tm); }, [callState?.id, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const ringing = !!callState && (callState.incoming || callState.status === "Calling…"); if (!ringing || ringRef.current) return; try { const ctx = new AudioContext(); const beep = () => { const o = ctx.createOscillator(); const g = ctx.createGain(); o.frequency.value = callState?.incoming ? 880 : 440; g.gain.setValueAtTime(0.08, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.7); o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.75); }; beep(); const iv = setInterval(beep, 2000); ringRef.current = { ctx, iv }; } catch { /* sound blocked until user tap */ } return () => { if (ringRef.current) { clearInterval(ringRef.current.iv); ringRef.current.ctx.close().catch(() => {}); ringRef.current = null; } }; }, [callState?.incoming, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   // Incoming calls
   useEffect(() => {
     if (!db || !user) return;
@@ -1433,12 +1446,17 @@ export default function Home() {
 
     {callState && <div role="dialog" aria-label="Call" style={{ position: "fixed", inset: 0, background: "rgba(4,6,12,.92)", zIndex: 20, display: "grid", placeItems: "center" }}>
       <div style={{ textAlign: "center", display: "grid", gap: 14, justifyItems: "center", padding: 20 }}>
-        <strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}</span>
+        <strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""}</span>
         <div style={{ display: "flex", gap: 12 }}>
           <video ref={remoteVideoRef} autoPlay playsInline style={{ width: 320, maxWidth: "70vw", borderRadius: 16, background: "#111" }} />
           <video ref={localVideoRef} autoPlay playsInline muted style={{ width: 120, borderRadius: 16, background: "#111" }} />
         </div>
         <div style={{ display: "flex", gap: 12 }}>
+          {!callState.incoming && <><button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={toggleMute}>{muted ? "🔇 Unmute" : "🎤 Mute"}</button>
+          {callState.video && <button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={toggleCam}>{camOff ? "📷 Camera on" : "🚫 Camera off"}</button>}
+          {callState.video && <button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={switchCamera}>🔄 Flip</button>}
+          <button className="send-btn" style={{ width: "auto", padding: "0 16px", height: 48, fontWeight: 800 }} onClick={toggleSpeaker}>{speaker ? "🔊 Speaker" : "🎧 Earpiece"}</button>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, color: "#fff", fontSize: 12 }}>🔉<input aria-label="Call volume" type="range" min={0} max={1} step={0.05} value={callVol} onChange={e => changeCallVol(Number(e.target.value))} />🔊</label></>}
           {callState.incoming && <button className="send-btn" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#57d6a0" }} onClick={acceptCall}>Accept</button>}
           <button className="send-btn" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#ff9a9a" }} onClick={() => endCall(!!callState.incoming)}>{callState.incoming ? "Reject" : "End call"}</button>
         </div>

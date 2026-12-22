@@ -288,3 +288,13 @@ html[data-theme="light"] .bubble-wrap>button.message-meta:hover{background:rgba(
 html[data-theme="light"] .reaction-pill{background:rgba(20,26,38,.07);border-color:var(--line)}
 html[data-theme="light"] .composer-wrap button:not(.send-btn){background:#eef1f8;border-color:var(--line)}
 @media(max-width:700px){.message-row{max-width:92%}}
+
+/* Real chat curve polish 2026-12-22 */
+.bubble{border-radius:20px 20px 20px 6px}
+.mine .bubble{border-radius:20px 20px 6px 20px}
+.composer{border-radius:26px}
+.composer textarea,.composer input{border-radius:22px}
+.chat-row{border-radius:18px}
+button{border-radius:14px}
+.send-btn{border-radius:999px}
+.message-meta button{border-radius:999px}
