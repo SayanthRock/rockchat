@@ -305,3 +305,17 @@ button{border-radius:14px}
 [role="dialog"] img,[role="dialog"] video{width:100%;max-height:68dvh;object-fit:contain;border-radius:16px;background:#000}
 @media (max-width:640px){body{padding-bottom:84px}.composer{gap:6px}}
 @media(max-width:700px){.home-scroll{padding-bottom:150px!important}.profile-page{padding-bottom:150px!important}}
+
+/* Mobile bug fixes 2026-12-22: story full-screen, single scrollbar, composer */
+html,body{height:100%;overflow:hidden}
+body{padding-bottom:0!important}
+.home-scroll,.profile-page,.message-area,.conversation-list,.details-panel{scrollbar-width:none;-ms-overflow-style:none}
+.home-scroll::-webkit-scrollbar,.profile-page::-webkit-scrollbar,.message-area::-webkit-scrollbar,.conversation-list::-webkit-scrollbar,.details-panel::-webkit-scrollbar{display:none;width:0;height:0}
+.story-viewer{height:100dvh!important}
+.story-media-wrap img,.story-media-wrap video{width:100%;height:100%;max-height:100%!important;object-fit:contain}
+.story-emoji-row button{width:44px!important;height:44px!important;flex:0 0 44px!important;border-radius:50%!important;padding:0!important}
+.composer{height:auto!important;min-height:54px;align-items:flex-end;padding-top:6px;padding-bottom:6px}
+.composer textarea{flex:1 1 140px;min-width:0}
+.poll-options{display:grid!important;grid-template-columns:1fr}
+.poll-option{display:block!important;width:100%!important}
+@media(max-width:700px){.composer-hint{display:none}}
