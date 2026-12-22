@@ -5,7 +5,7 @@ import type { User } from "firebase/auth";
 import { addDoc, collection, limit, onSnapshot, orderBy, query, serverTimestamp, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
 
-type AiMsg = { id: string; text: string; senderId: string; imageUrl?: string; createdAt?: Timestamp | null };
+type AiMsg = { id: string; text: string; senderId: string; imageUrl?: string; mode?: Mode; createdAt?: Timestamp | null };
 type Mode = "chat" | "image" | "video";
 
 // Reply-language picker: Auto detects any language; the list covers major
@@ -135,11 +135,11 @@ export default function RockAi({ user }: { user: User }) {
     return data;
   }
 
-  async function save(senderId: string, msgText: string) {
+  async function save(senderId: string, msgText: string, msgMode: Mode = mode) {
     if (!db) return;
     try {
       await addDoc(collection(db, "aiRooms", user.uid, "messages"), {
-        text: msgText.slice(0, 8000), senderId, createdAt: serverTimestamp(),
+        text: msgText.slice(0, 8000), senderId, mode: msgMode, createdAt: serverTimestamp(),
       });
     } catch { /* history is best-effort until the new firestore.rules are published */ }
   }
@@ -206,7 +206,7 @@ export default function RockAi({ user }: { user: User }) {
     try {
       if (mode === "chat") {
         setBusy("ROCK AI is thinking…");
-        const history = [...msgs.slice(-10).map((m) => ({ role: m.senderId === "rock-ai" ? "assistant" : "user", text: m.text })), { role: "user", text: prompt }];
+        const history = [...msgs.filter((m) => msgMode(m) === "chat").slice(-10).map((m) => ({ role: m.senderId === "rock-ai" ? "assistant" : "user", text: m.text })), { role: "user", text: prompt }];
         const data = await api("/api/ai", { method: "POST", body: JSON.stringify({ messages: history, language, model: chatModel }) });
         await save("rock-ai", data.text);
         if (voiceReply && data.text) speak(data.text, "latest");
@@ -242,6 +242,8 @@ export default function RockAi({ user }: { user: User }) {
     } finally { setBusy(""); }
   }
 
+  const msgMode = (m: AiMsg): Mode => m.mode || (m.imageUrl || m.text.startsWith("🖼️ Image created") ? "image" : m.text.startsWith("🎬 Video created") ? "video" : "chat");
+  const visibleMsgs = msgs.filter((m) => msgMode(m) === mode);
   const placeholder = mode === "chat" ? "Ask ROCK AI anything… (any language 🌍)"
     : mode === "image" ? "Describe the image to create…" : "Describe the video to create…";
 
@@ -259,6 +261,7 @@ export default function RockAi({ user }: { user: User }) {
           </button>
         ))}
       </div>
+      <div role="status" style={{ padding: "8px 16px 0", fontSize: 13, color: "var(--muted)" }}>{mode === "chat" ? "💬 Chat mode — text replies only, chat history below" : mode === "image" ? "🖼️ Image mode — type a description, image history below (separate from chat)" : "🎬 Video mode — type a description, video history below (separate from chat)"}</div>
       <div style={{ padding: "8px 16px 0" }}><label style={{ fontSize: 13, color: "var(--muted)" }}>🌍 Reply language{" "}
         <select aria-label="ROCK AI reply language" value={language} onChange={(e) => { setLanguage(e.target.value); try { localStorage.setItem("rock-ai-language", e.target.value); } catch {} }} style={{ maxWidth: "70%", padding: "6px 8px", borderRadius: 10 }}>
           {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
@@ -284,12 +287,12 @@ export default function RockAi({ user }: { user: User }) {
       {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI is not set up yet. Free API key (Gemini / Groq / OpenRouter) Vercel-ൽ add ചെയ്ത് redeploy ചെയ്താൽ chat work ചെയ്യും. Key chat-ൽ അയക്കരുത് — Vercel Environment Variables-ൽ മാത്രം. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
       {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image ✓ (free) · Video {status.video ? "✓ (paid Veo)" : "— needs Gemini key"}{status.providers ? ` · ${Object.values(status.providers).filter(Boolean).length} providers ready` : ""}</div>}
       <div className="message-area">
-        {msgs.length === 0 && !busy && (
+        {visibleMsgs.length === 0 && !busy && (
           <div className="empty-search">👋 ഞാൻ ROCK AI. എന്തും ചോദിക്കൂ, image ഉണ്ടാക്കാം, video-യും try ചെയ്യാം.<br />Ask me anything, create an image, or try a video.
             <div className="ai-quick-row">{["ഒരു ചെറിയ കഥ പറയൂ","Explain photosynthesis simply","Write a birthday wish"].map(q => <button key={q} className="ai-quick-btn" onClick={() => setText(q)}>{q}</button>)}</div>
           </div>
         )}
-        {msgs.map((m) => (
+        {visibleMsgs.map((m) => (
           <div key={m.id} className={`message-row ${m.senderId === user.uid ? "mine" : ""}`}>
             <div className="bubble-wrap">
               {m.senderId === "rock-ai" && <div className="message-meta">ROCK AI{" "}

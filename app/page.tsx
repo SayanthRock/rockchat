@@ -58,11 +58,11 @@ function Avatar({ name, photo, className = "avatar blue", online, badge }: { nam
   useEffect(() => setFailed(false), [resolved?.url]);
   return <span className={className}>{resolved?.url && !failed ? <img src={resolved.url} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : (name || "U").slice(0, 2).toUpperCase()}{online && <i />}{badge}</span>;
 }
-function ResolvedMedia({ url, alt }: { url: string; alt: string }) {
+function ResolvedMedia({ url, alt, thumb = false }: { url: string; alt: string; thumb?: boolean }) {
   const resolved = useResolvedUpload(url);
   if (resolved === "error") return <span style={{ color: "var(--muted)", fontSize: 12 }}>Media unavailable / മീഡിയ ലഭ്യമല്ല</span>;
   if (!resolved) return <span style={{ color: "var(--muted)", fontSize: 12 }}>Loading media…</span>;
-  return resolved.type.startsWith("video/") ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={resolved.url} alt={alt} referrerPolicy="no-referrer" style={{ maxWidth: "100%", borderRadius: 12 }} />;
+  return resolved.type.startsWith("video/") ? <video src={resolved.url} controls={!thumb} muted={thumb} playsInline preload="metadata" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={resolved.url} alt={alt} referrerPolicy="no-referrer" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} />;
 }
 function AttachmentView({ attachment }: { attachment: Attachment }) {
   const resolvedRaw = useResolvedUpload(attachment.url);
@@ -196,13 +196,16 @@ const STR: Record<UiLang, Record<string,string>> = {
  te:{home:"హోమ్",chats:"చాట్‌లు",chat:"చాట్",contacts:"కాంటాక్ట్‌లు",status:"స్టేటస్",feed:"ఫీడ్",settings:"సెట్టింగ్‌లు",profile:"ప్రొఫైల్",logout:"లాగౌట్",admin:"అడ్మిన్",personal:"వ్యక్తిగత సందేశాలు",explore:"అన్వేషించండి",lobby:"లాబీ",onlineNow:"ఇప్పుడు ఆన్‌లైన్",yourStory:"మీ స్టోరీ",noStories:"ఇంకా స్టోరీలు లేవు.",noPersonal:"వ్యక్తిగత సందేశాలు లేవు. Contacts తెరవండి.",settingsPrivacy:"సెట్టింగ్‌లు & గోప్యత",privateAccount:"🔒 ప్రైవేట్ ఖాతా",editProfile:"✏️ ప్రొఫైల్ సవరించండి",displayName:"ప్రదర్శన పేరు",username:"వినియోగదారు పేరు (@handle)",setUsername:"వినియోగదారు పేరు సెట్ చేయండి",photoUrl:"ఫోటో URL",bio:"బయో",appearance:"🎨 రూపం",themeMode:"థీమ్ మోడ్",system:"సిస్టమ్",dark:"డార్క్",light:"లైట్",themeColour:"థీమ్ రంగు",appLogo:"యాప్ లోగో (సెట్టింగ్‌లలో మాత్రమే)",chatWallpaper:"చాట్ వాల్‌పేపర్ / థీమ్",themeBackground:"థీమ్ నేపథ్యం (మొత్తం యాప్)",bgDefault:"డిఫాల్ట్",bgColour:"రంగు",bgGradient:"గ్రేడియంట్",bgImage:"చిత్ర URL",bgImageUrl:"నేపథ్య చిత్ర URL (https)",removeBg:"నేపథ్యం తీసివేయండి",language:"🌍 భాష",appLanguage:"యాప్ భాష",saveSettings:"సెట్టింగ్‌లు సేవ్ చేయండి",notifications:"🔔 నోటిఫికేషన్‌లు",blockedUsers:"🚫 బ్లాక్ చేసినవారు",noBlocked:"ఎవరూ బ్లాక్ చేయలేదు.",unblock:"అన్‌బ్లాక్",complete:"పూర్తయింది",personalChats:"వ్యక్తిగత చాట్‌లు",stories:"స్టోరీలు",posts:"పోస్ట్‌లు",emailPrivate:"🔒 మీ ఇమెయిల్ ప్రైవేట్."},
  kn:{home:"ಹೋಮ್",chats:"ಚಾಟ್‌ಗಳು",chat:"ಚಾಟ್",contacts:"ಸಂಪರ್ಕಗಳು",status:"ಸ್ಟೇಟಸ್",feed:"ಫೀಡ್",settings:"ಸೆಟ್ಟಿಂಗ್‌ಗಳು",profile:"ಪ್ರೊಫೈಲ್",logout:"ಲಾಗೌಟ್",admin:"ಅಡ್ಮಿನ್",personal:"ವೈಯಕ್ತಿಕ ಸಂದೇಶಗಳು",explore:"ಅನ್ವೇಷಿಸಿ",lobby:"ಲಾಬಿ",onlineNow:"ಈಗ ಆನ್‌ಲೈನ್",yourStory:"ನಿಮ್ಮ ಸ್ಟೋರಿ",noStories:"ಇನ್ನೂ ಸ್ಟೋರಿಗಳಿಲ್ಲ.",noPersonal:"ವೈಯಕ್ತಿಕ ಸಂದೇಶಗಳಿಲ್ಲ. Contacts ತೆರೆಯಿರಿ.",settingsPrivacy:"ಸೆಟ್ಟಿಂಗ್‌ಗಳು & ಗೌಪ್ಯತೆ",privateAccount:"🔒 ಖಾಸಗಿ ಖಾತೆ",editProfile:"✏️ ಪ್ರೊಫೈಲ್ ಸಂಪಾದಿಸಿ",displayName:"ಪ್ರದರ್ಶನ ಹೆಸರು",username:"ಬಳಕೆದಾರ ಹೆಸರು (@handle)",setUsername:"ಬಳಕೆದಾರ ಹೆಸರು ಹೊಂದಿಸಿ",photoUrl:"ಫೋಟೋ URL",bio:"ಬಯೋ",appearance:"🎨 ನೋಟ",themeMode:"ಥೀಮ್ ಮೋಡ್",system:"ಸಿಸ್ಟಮ್",dark:"ಡಾರ್ಕ್",light:"ಲೈಟ್",themeColour:"ಥೀಮ್ ಬಣ್ಣ",appLogo:"ಆಪ್ ಲೋಗೋ (ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಮಾತ್ರ)",chatWallpaper:"ಚಾಟ್ ವಾಲ್‌ಪೇಪರ್ / ಥೀಮ್",themeBackground:"ಥೀಮ್ ಹಿನ್ನೆಲೆ (ಇಡೀ ಆಪ್)",bgDefault:"ಡಿಫಾಲ್ಟ್",bgColour:"ಬಣ್ಣ",bgGradient:"ಗ್ರೇಡಿಯಂಟ್",bgImage:"ಚಿತ್ರ URL",bgImageUrl:"ಹಿನ್ನೆಲೆ ಚಿತ್ರ URL (https)",removeBg:"ಹಿನ್ನೆಲೆ ತೆಗೆದುಹಾಕಿ",language:"🌍 ಭಾಷೆ",appLanguage:"ಆಪ್ ಭಾಷೆ",saveSettings:"ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಉಳಿಸಿ",notifications:"🔔 ಅಧಿಸೂಚನೆಗಳು",blockedUsers:"🚫 ಬ್ಲಾಕ್ ಮಾಡಿದವರು",noBlocked:"ಯಾರನ್ನೂ ಬ್ಲಾಕ್ ಮಾಡಿಲ್ಲ.",unblock:"ಅನ್‌ಬ್ಲಾಕ್",complete:"ಪೂರ್ಣ",personalChats:"ವೈಯಕ್ತಿಕ ಚಾಟ್‌ಗಳು",stories:"ಸ್ಟೋರಿಗಳು",posts:"ಪೋಸ್ಟ್‌ಗಳು",emailPrivate:"🔒 ನಿಮ್ಮ ಇಮೇಲ್ ಖಾಸಗಿ."},
 };
-const fmtTime = (t?: Timestamp | null) => t?.toDate().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }) || "";
+// Single IST conversion only (no manual offset = no double shift). Pending
+// server timestamps can read slightly in the future; clamp those to now.
+const fmtTime = (t?: Timestamp | null) => { if (!t) return ""; const ms = Math.min(t.toMillis(), Date.now()); return new Date(ms).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }); };
+const istDay = (d: Date) => d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
 function lastSeenText(p?: Profile | null) {
   if (!p) return "";
   if (p.online) return "online";
   if (!p.lastSeen) return "offline";
-  const d = p.lastSeen.toDate(); const today = new Date().toDateString() === d.toDateString();
-  return `last seen ${today ? "today" : d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })} at ${fmtTime(p.lastSeen)}`;
+  const d = new Date(Math.min(p.lastSeen.toMillis(), Date.now())); const today = istDay(new Date()) === istDay(d);
+  return `last seen ${today ? "today" : istDay(d)} at ${fmtTime(p.lastSeen)} IST`;
 }
 
 export default function Home() {
@@ -225,7 +228,7 @@ export default function Home() {
   const [uiLang, setUiLang] = useState<UiLang>("en"); const t = STR[uiLang];
   const [bgKind, setBgKind] = useState<"default"|"colour"|"gradient"|"image">("default");
   const [bgColor1, setBgColor1] = useState("#241047"); const [bgColor2, setBgColor2] = useState("#0b3b4d"); const [bgImageUrl, setBgImageUrl] = useState("");
-  const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "settings" | "ai" | "status" | "feed" | "admin">("home");
+  const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "settings" | "profile" | "ai" | "status" | "feed" | "admin">("home");
   const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showMsgSearch, setShowMsgSearch] = useState(false); const [showArchived, setShowArchived] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); 
   const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
@@ -1051,7 +1054,12 @@ export default function Home() {
     <button className="send-btn" style={{ width: "auto", height: 46, padding: "0 24px", fontWeight: 800 }} onClick={logout}>Logout</button></div></main>;
   const visibleProfiles = profiles.filter(p => `${p.displayName || ""} ${p.email || ""} @${p.username || ""}`.toLowerCase().includes(search.toLowerCase()));
   const lobby: RoomInfo = { id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] };
-  const chatList = [lobby, ...myRooms]
+  const dedupeSaved = (rooms: RoomInfo[]) => { const seen = new Set<string>(); return rooms.filter(r => { if (r.type !== "saved") return true; const key = r.createdBy || r.members.slice().sort().join(","); if (seen.has(key)) return false; seen.add(key); return true; }); };
+  const adminRoomTitle = (r: RoomInfo) => r.id === "lobby" ? "ROCK CHAT Lobby" : r.type === "saved" ? "Saved Messages" : r.type === "dm" ? (r.members.map(m => m === user.uid ? (myProfile?.displayName || "You") : profiles.find(x => x.uid === m)?.displayName || "User").join(" ↔ ") || "Direct message") : (r.title || (r.type === "group" ? "Group" : r.type === "channel" ? "Channel" : "Room"));
+  const adminRoomsDeduped = dedupeSaved(adminRooms);
+  const adminQ = adminSearch.trim().toLowerCase();
+  const adminMatch = (...parts: (string | undefined)[]) => !adminQ || parts.join(" ").toLowerCase().includes(adminQ);
+  const chatList = dedupeSaved([lobby, ...myRooms])
     .filter(r => showArchived ? prefs[r.id]?.archived : !prefs[r.id]?.archived)
     .filter(r => folderFilter === "All" || (folderFilter === "Groups" ? r.type === "group" : folderFilter === "Channels" ? r.type === "channel" : folderFilter === "Personal" ? r.type === "dm" || r.type === "saved" : prefs[r.id]?.folder === folderFilter))
     .filter(r => roomTitle(r).toLowerCase().includes(search.toLowerCase()) || (r.lastMessage || "").toLowerCase().includes(search.toLowerCase()))
@@ -1060,8 +1068,8 @@ export default function Home() {
     .filter(m => !msgSearch || (m.text || "").toLowerCase().includes(msgSearch.toLowerCase()));
   const headerSub = typingNames.length ? `${typingNames.join(", ")} typing…`
     : room.type === "dm" ? lastSeenText(otherProfile)
-    : room.type === "group" ? `${room.members.length} members`
-    : room.type === "channel" ? `${room.members.length} subscribers`
+    : room.type === "group" ? `${room.members.length} ${room.members.length === 1 ? "member" : "members"}`
+    : room.type === "channel" ? `${room.members.length} ${room.members.length === 1 ? "subscriber" : "subscribers"}`
     : room.type === "saved" ? "Private · only you"
     : "Real-time · Everyone signed in";
   const profileChecks = [myProfile?.displayName, myProfile?.username, myProfile?.photoURL || user.photoURL, myProfile?.bio, myProfile?.wallpaper];
@@ -1077,7 +1085,7 @@ export default function Home() {
   const roomProfile = (r: RoomInfo) => r.type === "dm" ? profiles.find(p => p.uid === r.members.find(m => m !== user.uid)) : r.type === "saved" ? myProfile || undefined : undefined;
   const roomPhoto = (r: RoomInfo) => roomProfile(r)?.photoURL || (r.type === "saved" ? user.photoURL || undefined : undefined);
   const railBtn = (p: typeof panel, label: string, icon: React.ReactNode) => (
-    <button className={`rail-btn ${panel === p ? "selected" : ""}`} aria-label={label} title={label} onClick={() => setPanel(p)} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}>{icon}<span>{label}</span></button>
+    <button className={`rail-btn ${panel === p ? "selected" : ""}`} aria-label={label} title={label} onClick={() => { setPanel(p); if (p === "chats") setMobileList(true); }} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}>{icon}<span>{label}</span></button>
   );
 
 
@@ -1154,8 +1162,8 @@ export default function Home() {
       </div></section>}
 
     {panel === "status" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>Status</strong><span>Text status, visible for 24 hours</span></div></header>
-      <div style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560 }}>
+      <header className="conversation-header"><div className="contact-heading"><strong>{t.status} / Story</strong><span>Text status, visible for 24 hours</span></div></header>
+      <div className="status-scroll" style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560, width: "100%", alignContent: "start" }}>
         <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} placeholder="Write a status…" aria-label="Write a status" style={{ flex: 1 }} />
           <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={postStatus}>Post status</button></div>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
@@ -1169,7 +1177,7 @@ export default function Home() {
         {statuses.length === 0 && <div className="empty-search">No status yet. Post the first one.</div>}
         {viewableStories.map((s, si) => <div key={s.id} className="bubble" style={{ maxWidth: 480, cursor: "pointer" }} onClick={() => setStoryView(si)} title="Open story">
           <button onClick={e => { e.stopPropagation(); openDmByUid(s.uid, s.name); }} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center", background: "transparent", border: 0, color: "inherit" }}><Avatar name={s.name || "User"} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{s.name}</button>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 11 }}> · Close friends</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
-          {s.mediaUrl && <ResolvedMedia url={s.mediaUrl} alt="Story" />}
+          {s.mediaUrl && <span className="story-thumb"><ResolvedMedia url={s.mediaUrl} alt="Story" thumb /></span>}
           <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={e => { e.stopPropagation(); saveHighlight(s); }}>⭐ Highlight</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={e => { e.stopPropagation(); deleteDoc(doc(db!, "statuses", s.id)).catch(err => fail(err, "Delete failed")); }}><Trash2 size={13} /></button>}</span>
         </div>)}
       </div></section>}
@@ -1185,13 +1193,13 @@ export default function Home() {
         <div style={{ display: "flex", gap: 8 }}><input value={channelTitle} onChange={e => setChannelTitle(e.target.value)} placeholder="Channel name" aria-label="Channel name" maxLength={80} style={{ flex: 1 }} />
           <button className="send-btn" style={{ width: "auto", padding: "0 14px", fontWeight: 800 }} onClick={createChannel}>Create channel</button></div>
         {channels.map(c => <div key={c.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <button className="conversation" style={{ flex: 1 }} onClick={() => { setRoom({ ...c, title: roomTitle(c) }); setPanel("chats"); }}><span className="avatar orange">📢</span><span className="conversation-copy"><strong>{c.title}</strong><span>{c.members.length} subscribers{c.lastMessage ? ` · ${c.lastMessage}` : ""}</span></span></button>
+          <button className="conversation" style={{ flex: 1 }} onClick={() => { setRoom({ ...c, title: roomTitle(c) }); setPanel("chats"); }}><span className="avatar orange">📢</span><span className="conversation-copy"><strong>{c.title}</strong><span>{c.members.length}{" "}{c.members.length === 1 ? "subscriber" : "subscribers"}{c.lastMessage ? ` · ${c.lastMessage}` : ""}</span></span></button>
           {!c.members.includes(user.uid) && <button onClick={() => joinRoom(c)}>Join</button>}
         </div>)}
         <h3 style={{ margin: "10px 0 0" }}>Bots</h3>
         <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">🤖</span><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Working bot — chat, image, video</span></span></button>
         <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Third-party bots: no bot API yet — not faked. A BotFather-style token API is a future server step.</p>
-        <h3 style={{ margin: "10px 0 0" }}>New group</h3>
+        <h3 id="create-group" style={{ margin: "10px 0 0", scrollMarginTop: 90 }}>👥 New group / ഗ്രൂപ്പ് ഉണ്ടാക്കൂ</h3>
         <input value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="Group name" aria-label="Group name" maxLength={80} />
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {profiles.map(p => <label key={p.uid} style={{ display: "flex", gap: 6, alignItems: "center", border: "1px solid var(--line)", borderRadius: 20, padding: "5px 10px", fontSize: 12 }}>
@@ -1209,7 +1217,7 @@ export default function Home() {
         </div>)}
       </div></section>}
 
-    {panel === "settings" && <section className="conversation-panel">
+    {(panel === "settings" || panel === "profile") && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>{t.settingsPrivacy}</strong><span>{t.privateAccount}</span></div></header>
       <div className="profile-page">
         <div className="profile-hero">
@@ -1292,20 +1300,20 @@ export default function Home() {
           <span className="bubble" style={{ padding: "10px 14px" }}>🚨 Reports: <strong>{adminReports.length}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>📰 Feed posts: <strong>{posts.length}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>🚫 Banned: <strong>{adminBans.size}</strong></span>
-          <span className="bubble" style={{ padding: "10px 14px" }}>💬 Rooms/groups/channels: <strong>{adminRooms.length}</strong></span>
+          <span className="bubble" style={{ padding: "10px 14px" }}>💬 Rooms/groups/channels: <strong>{adminRoomsDeduped.length}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>💭 Comments: <strong>{adminComments.length}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>⭐ Highlights: <strong>{adminHighlights.length}</strong></span>
         </div>
         <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder="Search users, rooms, messages, posts…" aria-label="Search admin panel" /></div>
         <h3 style={{ margin: 0 }}>🚨 Reports — ban or dismiss</h3>
         {adminReports.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No reports.</p>}
-        {adminReports.map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        {adminReports.filter(r => adminMatch(profiles.find(x => x.uid === r.reportedUid)?.displayName, r.reportedUid, r.reason)).map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>{profiles.find(x => x.uid === r.reportedUid)?.displayName || r.reportedUid} · {r.reason || "report"}</span>
           <button onClick={() => adminBan(r.reportedUid, true)}>Ban user</button>
           <button onClick={() => adminDelete(["reports", r.id], "Report")}>Dismiss</button>
         </div>)}
         <h3 style={{ margin: 0 }}>👥 Users — ban, reset or delete profile</h3>
-        {profiles.filter(u => !adminSearch || `${u.displayName || ""} ${u.username || ""} ${u.uid}`.toLowerCase().includes(adminSearch.toLowerCase())).map(u => <div key={u.uid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        {[{ uid: user.uid, displayName: myProfile?.displayName || myName(), username: myProfile?.username, photoURL: myProfile?.photoURL || user.photoURL || undefined, online: true } as Profile, ...profiles].filter(u => adminMatch(u.displayName, u.username, u.uid)).map(u => <div key={u.uid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <button onClick={() => setProfileView(u.uid)} title="Open profile" style={{ flex: 1, textAlign: "left", display: "flex", gap: 8, alignItems: "center", minHeight: 48 }}><Avatar name={u.displayName || "User"} photo={u.photoURL} className="avatar tiny blue" online={u.online} /><span>{u.displayName || "User"}{u.username ? ` @${u.username}` : ""} {u.online ? "· online" : ""}{adminBans.has(u.uid) ? " · 🚫 banned" : ""}</span></button>
           <button onClick={() => openDmByUid(u.uid, u.displayName)}>💬 DM</button>
           <button onClick={() => adminBan(u.uid, !adminBans.has(u.uid))}>{adminBans.has(u.uid) ? "Unban" : "Ban"}</button>
@@ -1313,36 +1321,36 @@ export default function Home() {
           <button onClick={() => adminDelete(["users", u.uid], "Public profile")}>Delete profile</button>
         </div>)}
         <h3 style={{ margin: 0 }}>💬 Recent messages — delete</h3>
-        {adminMsgs.slice(0, 20).map(m => <div key={`${m.roomId}_${m.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}><strong>{m.senderName || m.senderId}</strong>: {(m.text || "(attachment)").slice(0, 100)} <small>🕐 {fmtTime(m.createdAt)} IST</small>{m.attachment?.url ? <> · <a href={m.attachment.url} target="_blank" rel="noreferrer">🖼️ Open file</a></> : null}</span>
+        {adminMsgs.filter(m => adminMatch(m.senderName, m.text, adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo)))).slice(0, 20).map(m => <div key={`${m.roomId}_${m.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <span style={{ flex: 1 }}><strong>{m.senderName || "User"}</strong> <small>({adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo))})</small>: {(m.text || "(attachment)").slice(0, 100)} <small>🕐 {fmtTime(m.createdAt)} IST</small>{m.attachment?.url ? <> · <a href={m.attachment.url} target="_blank" rel="noreferrer">🖼️ Open file</a></> : null}</span>
           <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>Delete</button>
         </div>)}
         <h3 style={{ margin: 0 }}>⭕ Stories — delete or ban author</h3>
-        {adminStatuses.filter(st => !adminSearch || `${st.name} ${st.text}`.toLowerCase().includes(adminSearch.toLowerCase())).slice(0, 30).map(st => <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        {adminStatuses.filter(st => adminMatch(st.name, st.text)).slice(0, 30).map(st => <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}><strong>{st.name}</strong>: {(st.text || "").slice(0, 100)} <small>🕐 {fmtTime(st.createdAt)} IST</small>{st.closeOnly ? " · close friends" : ""}{st.mediaUrl ? <> · <a href={st.mediaUrl} target="_blank" rel="noreferrer">🖼️ Open photo/video</a></> : null}</span>
           <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete story</button>
           <button onClick={() => adminBan(st.uid, true)}>Ban author</button>
         </div>)}
         <h3 style={{ margin: 0 }}>📰 Feed posts — delete</h3>
-        {posts.slice(0, 20).map(p => <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        {posts.filter(p => adminMatch(p.name, p.text)).slice(0, 20).map(p => <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ flex: 1 }}><strong>{p.name}</strong>: {(p.text || "").slice(0, 100)} <small>🕐 {fmtTime(p.createdAt)} IST</small>{p.imageUrl ? <> · <a href={p.imageUrl} target="_blank" rel="noreferrer">🖼️ Open photo</a></> : null}</span>
           <button onClick={() => adminDelete(["posts", p.id], "Post")}>Delete</button>
         </div>)}
         <h3 style={{ margin: 0 }}>💬 Rooms / Groups / Channels / DMs — delete room, remove members</h3>
-        {adminRooms.filter(r => !adminSearch || `${r.title || ""} ${r.type} ${r.id}`.toLowerCase().includes(adminSearch.toLowerCase())).slice(0, 30).map(r => <div key={r.id} style={{ display: "grid", gap: 6 }}>
+        {adminRoomsDeduped.filter(r => adminMatch(adminRoomTitle(r), r.title, r.type)).slice(0, 30).map(r => <div key={r.id} style={{ display: "grid", gap: 6 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <span style={{ flex: 1 }}><strong>{r.title || r.id}</strong> · {r.type} · {r.members?.length || 0} members</span>
+            <span style={{ flex: 1 }}><strong>{adminRoomTitle(r)}</strong> · {r.type} · {r.members?.length || 0}{" "}{(r.members?.length || 0) === 1 ? "member" : "members"}</span>
             {r.id !== "lobby" && <button onClick={() => adminDelete(["rooms", r.id], "Room")}>Delete room</button>}
           </div>
           {(r.members || []).length > 1 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{(r.members || []).map(uid => <button key={uid} style={{ fontSize: 11 }} onClick={() => adminRemoveMember(r.id, uid)}>Remove {profiles.find(x => x.uid === uid)?.displayName || uid.slice(0, 8)}</button>)}</div>}
         </div>)}
         <h3 style={{ margin: 0 }}>💭 Feed comments</h3>
-        {adminComments.slice(0, 20).map(c => <div key={`${c.postId}_${c.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        {adminComments.filter(c => adminMatch(c.name, c.text)).slice(0, 20).map(c => <div key={`${c.postId}_${c.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ flex: 1 }}><strong>{c.name}</strong>: {(c.text || "").slice(0, 100)}</span>
           <button onClick={() => adminDelete(["posts", c.postId, "comments", c.id], "Comment")}>Delete</button>
         </div>)}
         <h3 style={{ margin: 0 }}>⭐ Highlights</h3>
-        {adminHighlights.slice(0, 20).map(h => <div key={h.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        {adminHighlights.filter(h => adminMatch(h.title, h.text)).slice(0, 20).map(h => <div key={h.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ flex: 1 }}><strong>{h.title}</strong>: {(h.text || "").slice(0, 100)}</span>
           <button onClick={() => adminDelete(["highlights", h.id], "Highlight")}>Delete</button>
         </div>)}
@@ -1352,7 +1360,7 @@ export default function Home() {
     {panel === "chats" && <section style={{ display: "flex", minWidth: 0 }}>
       <div className={`wa-list ${mobileList ? "mobile-open" : ""}`} style={{ width: 300, flex: "none", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", minHeight: 0 }}>
         <div style={{ padding: 14, display: "grid", gap: 10 }}>
-          <strong style={{ fontSize: 18 }}>Chats</strong>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}><strong style={{ fontSize: 18 }}>{t.chats}</strong><button className="send-btn" style={{ width: "auto", height: 40, padding: "0 12px", fontWeight: 800, whiteSpace: "nowrap" }} onClick={() => { setPanel("contacts"); setMobileList(false); window.setTimeout(() => document.getElementById("create-group")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ / Create group</button></div>
           <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search chats" aria-label="Search chats" /></div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{["All", "Personal", "Groups", "Channels", "Work", "Family"].map(f =>
             <button key={f} onClick={() => setFolderFilter(f)} style={{ borderRadius: 16, padding: "4px 10px", fontSize: 11, border: "1px solid var(--line)", background: folderFilter === f ? "var(--accent)" : "transparent", color: folderFilter === f ? "#111" : "inherit" }}>{f}</button>)}</div>
@@ -1366,7 +1374,7 @@ export default function Home() {
               <span className="conversation-copy">
                 <span className="chat-row-top"><strong>{prefs[r.id]?.pinned ? "📌 " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " 🔕" : ""}</strong>
                 {r.lastAt && <time>{fmtTime(r.lastAt)}</time>}</span>
-                <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? "🔵 " : ""}{(typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? `✏️ Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastMessage || (r.type === "group" ? `${r.members.length} members` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in"))}</span>
+                <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? "🔵 " : ""}{(typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? `✏️ Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastMessage || (r.type === "group" ? `${r.members.length} ${r.members.length === 1 ? "member" : "members"}` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in"))}</span>
               </span>
             </button>
             <details className="chat-row-menu">
@@ -1441,7 +1449,7 @@ export default function Home() {
                     {m.poll.options.map((opt, i) => { const votes = Object.values(m.poll?.votes || {}); const n = votes.filter(v => v === i).length; const pct = votes.length ? Math.round((n / votes.length) * 100) : 0;
                       return <button key={i} className="poll-option" onClick={() => vote(m, i)} style={{ display: "block", width: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left", border: "1px solid var(--line)", borderRadius: 10, padding: "7px 10px", background: `linear-gradient(90deg, rgba(139,167,255,.35) ${pct}%, transparent ${pct}%)` }}>
                         {m.poll?.votes?.[user.uid] === i ? "✓ " : ""}{opt} · {pct}% ({n})</button>; })}
-                    <span style={{ fontSize: 10, opacity: .75 }}>{Object.keys(m.poll.votes || {}).length} votes</span>
+                    <span style={{ fontSize: 10, opacity: .75 }}>{Object.keys(m.poll.votes || {}).length}{" "}{Object.keys(m.poll.votes || {}).length === 1 ? "vote" : "votes"}</span>
                   </div>}
                   {reactionGroups.size > 0 && <div className="reaction-list" aria-label="Message reactions">{Array.from(reactionGroups.entries()).filter(([, users]) => users.size > 0).map(([emoji, users]) => <button key={emoji} type="button" className={`reaction-chip ${users.has(user.uid) ? "selected" : ""}`} aria-pressed={users.has(user.uid)} aria-label={`${emoji}, ${users.size} ${users.size === 1 ? "reaction" : "reactions"}${users.has(user.uid) ? ", selected by you" : ""}`} onClick={() => toggleMessageReaction(m, emoji)}>{emoji} <span>{users.size}</span></button>)}</div>}
                 </div>
@@ -1528,10 +1536,12 @@ export default function Home() {
       </div></div>}
 
     <nav className="mobile-nav" aria-label="Main">
-      <button className={panel === "home" ? "selected" : ""} onClick={() => setPanel("home")}><HomeIcon />{t.home}</button>
-      <button className={panel === "chats" || panel === "contacts" || panel === "status" || panel === "feed" ? "selected" : ""} onClick={() => setPanel("chats")}><MessageCircle />{t.chat}</button>
-      <button className={panel === "ai" ? "selected" : ""} onClick={() => setPanel("ai")}><Sparkles />AI</button>
-      <button className={panel === "settings" ? "selected" : ""} onClick={() => setPanel("settings")}><CircleUserRound />{t.profile}</button>
+      <button className={panel === "home" ? "selected" : ""} aria-current={panel === "home" ? "page" : undefined} onClick={() => setPanel("home")}><HomeIcon /><span>{t.home}</span></button>
+      <button className={panel === "chats" || panel === "contacts" || panel === "feed" ? "selected" : ""} aria-current={panel === "chats" ? "page" : undefined} onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle /><span>{t.chat}</span></button>
+      <button className={panel === "status" ? "selected" : ""} aria-current={panel === "status" ? "page" : undefined} onClick={() => setPanel("status")}><CircleDot /><span>Story</span></button>
+      <button className={panel === "ai" ? "selected" : ""} aria-current={panel === "ai" ? "page" : undefined} onClick={() => setPanel("ai")}><Sparkles /><span>AI</span></button>
+      <button className={panel === "settings" ? "selected" : ""} aria-current={panel === "settings" ? "page" : undefined} onClick={() => setPanel("settings")}><Settings /><span>{t.settings}</span></button>
+      <button className={panel === "profile" ? "selected" : ""} aria-current={panel === "profile" ? "page" : undefined} onClick={() => setPanel("profile")}><CircleUserRound /><span>{t.profile}</span></button>
     </nav>
     {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setError("")}>✕</button></div>}
     {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setNotice("")}>✕</button></div>}
