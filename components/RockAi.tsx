@@ -155,9 +155,11 @@ export default function RockAi({ user }: { user: User }) {
       const utter = new SpeechSynthesisUtterance(clean);
       const lang = voiceLangFor(language);
       utter.lang = lang;
-      const voice = synth.getVoices().find((v) => v.lang.toLowerCase() === lang.toLowerCase())
-        || synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
-      if (voice) utter.voice = voice;
+      const voices = synth.getVoices();
+      const score = (v: SpeechSynthesisVoice) => (v.lang.toLowerCase() === lang.toLowerCase() ? 4 : v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()) ? 2 : 0) + (/google|natural|neural|premium|enhanced/i.test(v.name) ? 3 : 0) + (v.localService ? 0 : 1);
+      const voice = [...voices].sort((a, b) => score(b) - score(a))[0];
+      if (voice && score(voice) > 0) utter.voice = voice;
+      utter.rate = 0.95; utter.pitch = 1.02; utter.volume = 1;
       utter.onend = () => setSpeakingId("");
       utter.onerror = () => setSpeakingId("");
       setSpeakingId(id);
