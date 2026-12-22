@@ -216,7 +216,7 @@ export default function Home() {
   const [prefs, setPrefs] = useState<Record<string, Pref>>({});
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
-  const [storyView, setStoryView] = useState<number | null>(null);
+  const [storyView, setStoryView] = useState<number | null>(null); const [profileView, setProfileView] = useState(false);
   const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const storyReplyBusyRef = useRef(false); const busyActionsRef = useRef<Set<string>>(new Set()); const claimAction = (k: string) => { if (busyActionsRef.current.has(k)) return false; busyActionsRef.current.add(k); return true; }; const releaseAction = (k: string) => busyActionsRef.current.delete(k);
   useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); }, [storyView]);
   useEffect(() => { if (storyView === null) return; window.history.pushState({ rockStory: true }, ""); const onPop = () => setStoryView(null); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, [storyView !== null]);
@@ -1335,7 +1335,7 @@ export default function Home() {
 
       <div className="conversation-panel" style={{ flex: 1, minWidth: 0 }}>
         <header className="conversation-header"><button className="back-btn" aria-label="All chats" title="All chats" onClick={() => setMobileList(true)}>☰</button><Avatar name={room.title} photo={roomPhoto(room)} className="avatar small blue" online={room.type === "dm" ? otherProfile?.online : room.type === "lobby"} />
-          <div className="contact-heading"><strong>{room.title}</strong><span>{headerSub}</span></div>
+          <button type="button" className="contact-heading" style={{background:"none",border:0,textAlign:"left",color:"inherit",cursor:"pointer"}} onClick={() => room.type === "dm" && setProfileView(true)} aria-label="Open profile"><strong>{room.title}</strong><span>{headerSub}</span></button>
           <span className="header-tools">
             {showMsgSearch && <input autoFocus value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search" aria-label="Search messages" className="header-search" />}
             <button aria-label={showMsgSearch ? "Close search" : "Search messages"} title="Search messages" onClick={() => { setShowMsgSearch(v => !v); if (showMsgSearch) setMsgSearch(""); }}>{showMsgSearch ? <X size={17} /> : <Search size={17} />}</button>
@@ -1484,6 +1484,7 @@ export default function Home() {
     {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setError("")}>✕</button></div>}
     {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label="Dismiss" title="Dismiss" onClick={() => setNotice("")}>✕</button></div>}
   
+    {profileView && room.type === "dm" && otherProfile && <div role="dialog" aria-label="Profile" style={{position:"fixed",inset:0,zIndex:70,background:"#000",color:"#fff",padding:20,overflowY:"auto",display:"grid",alignContent:"start",justifyItems:"center",gap:14}}><button aria-label="Close profile" onClick={() => setProfileView(false)} style={{justifySelf:"end"}}><X size={22} /></button>{otherProfile.photoURL ? <img src={otherProfile.photoURL} alt={room.title} style={{width:"min(320px,80vw)",height:"min(320px,80vw)",objectFit:"cover",borderRadius:"50%"}} /> : <Avatar name={room.title} className="avatar blue" />}<h2 style={{margin:0,fontSize:32}}>{room.title}</h2>{otherProfile.username && <div>@{otherProfile.username}</div>}<div>{otherProfile.online ? "🟢 Online" : lastSeenText(otherProfile)}</div>{otherProfile.bio && <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6}}>{otherProfile.bio}</p>}<div style={{display:"flex",gap:10}}><button onClick={() => {setProfileView(false); startCall(false);}}>📞 Voice call</button><button onClick={() => {setProfileView(false); startCall(true);}}>📹 Video call</button></div></div>}
     {storyView !== null && viewableStories.length > 0 && (() => { const idx = Math.min(storyView, viewableStories.length - 1); const s = viewableStories[idx]; return <div role="dialog" aria-label={`Story by ${s.name}`} style={{ position: "fixed", inset: 0, zIndex: 60, background: "#000", display: "grid", placeItems: "stretch", padding: 0 }} onClick={() => setStoryView(null)}>
       <div style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", overflowY: "auto", background: "#000", color: "#fff", borderRadius: 0, padding: 16, alignContent: "start", display: "grid", gap: 12 }} onClick={e => e.stopPropagation()}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
