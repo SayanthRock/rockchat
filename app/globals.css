@@ -319,3 +319,17 @@ body{padding-bottom:0!important}
 .poll-options{display:grid!important;grid-template-columns:1fr}
 .poll-option{display:block!important;width:100%!important}
 @media(max-width:700px){.composer-hint{display:none}}
+
+/* Call buttons mobile visible + in-call screen */
+.header-tools button.call-btn{width:44px;height:44px;background:#1f9d63;color:#fff;border:2px solid #57d6a0;border-radius:50%;flex:none;display:grid;place-items:center;box-shadow:0 4px 14px #0006}
+.call-screen{position:fixed;inset:0;height:100dvh;background:#04060c;z-index:90;display:flex;flex-direction:column;overflow:hidden;color:#fff}
+.call-video-main{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#111}
+.call-video-pip{position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px;width:112px;height:152px;object-fit:cover;border-radius:16px;border:2px solid #ffffff88;background:#111;z-index:3;cursor:pointer;box-shadow:0 8px 24px #000a}
+.call-inner{pointer-events:none;position:relative;z-index:4;flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:calc(18px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(#0009,transparent 30%,transparent 55%,#000c)}
+.call-controls{margin-top:auto;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;width:100%;max-width:560px}
+.call-ctl{width:auto!important;padding:0 16px!important;height:52px!important;font-weight:800;border-radius:26px!important}
+.call-accept{background:#57d6a0!important;color:#06281a}
+.call-end{width:auto!important;min-width:168px;padding:0 28px!important;height:68px!important;font-size:18px;font-weight:900;background:#e53935!important;color:#fff;border-radius:34px!important;box-shadow:0 8px 24px #e5393566}
+@media(max-width:700px){.conversation-header{gap:6px;padding-left:8px;padding-right:8px}.header-tools{gap:6px}.header-tools button{width:38px;height:38px}.header-tools button.call-btn{width:44px;height:44px}.header-search{width:70px}.call-video-pip{width:96px;height:132px}}
+
+.call-controls,.call-controls button,.call-controls label{pointer-events:auto}
