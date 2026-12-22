@@ -267,7 +267,18 @@ html[data-theme="light"] .chat-row-menu-pop select{background:#fff}
 .bubble-wrap>button.message-meta:hover{background:rgba(255,255,255,.09)}
 html[data-theme="dark"] .bubble{background:linear-gradient(145deg,rgba(255,255,255,.10),rgba(255,255,255,.05));border-color:rgba(255,255,255,.16);color:#f4f1ff}
 html[data-theme="dark"] .mine .bubble{background:linear-gradient(145deg,var(--ember),var(--ember2));border-color:rgba(255,255,255,.22);color:#fff}
-.reaction-pill{display:flex;width:fit-content;margin-top:8px;background:rgba(0,0,0,.30);border:1px solid rgba(255,255,255,.16)}
+.reaction-list{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.reaction-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--line);border-radius:999px;background:rgba(0,0,0,.22);color:var(--text);font-size:12px;line-height:1.4;cursor:pointer}
+.reaction-chip.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 20%,transparent)}
+.reaction-picker{position:relative;display:inline-flex}
+.reaction-picker>summary{list-style:none;cursor:pointer;min-width:32px;height:28px;display:grid;place-items:center;border-radius:9px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);font-size:17px}
+.reaction-picker>summary::-webkit-details-marker{display:none}
+.reaction-picker-pop{position:absolute;right:0;bottom:34px;z-index:30;display:flex;gap:3px;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--panel2,#141923);box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.reaction-picker-pop button{width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:var(--text);font-size:20px;cursor:pointer}
+.reaction-picker-pop button:hover,.reaction-picker-pop button:focus-visible{background:rgba(139,167,255,.18)}
+html[data-theme="light"] .reaction-chip{background:rgba(20,26,38,.06)}
+html[data-theme="light"] .reaction-chip.selected{background:color-mix(in srgb,var(--accent) 17%,white)}
+html[data-theme="light"] .reaction-picker-pop{background:#fff}
 .message-meta{gap:5px;font-size:10px}
 .message-meta button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);border-radius:9px;min-width:32px;height:28px;display:grid;place-items:center;color:inherit;padding:0 6px}
 .header-tools button{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.15);color:var(--text)}
