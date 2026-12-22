@@ -225,7 +225,7 @@ export default function Home() {
   useEffect(() => { if (storyView === null) return; window.history.pushState({ rockStory: true }, ""); const onPop = () => setStoryView(null); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, [storyView !== null]);
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); const logoMark = "R";
-  const [uiLang, setUiLang] = useState<UiLang>("en"); const t = { ...STR.en, ...STR[uiLang] }; const [showHelp, setShowHelp] = useState(true);
+  const [uiLang, setUiLang] = useState<UiLang>("en"); const t = { ...STR.en, ...STR[uiLang] }; const [showHelp, setShowHelp] = useState(true); const [loginBusy, setLoginBusy] = useState(false);
   const [bgKind, setBgKind] = useState<"default"|"colour"|"gradient"|"image">("default");
   const [bgColor1, setBgColor1] = useState("#241047"); const [bgColor2, setBgColor2] = useState("#0b3b4d"); const [bgImageUrl, setBgImageUrl] = useState("");
   const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "settings" | "profile" | "ai" | "status" | "feed" | "admin">("home");
@@ -595,11 +595,12 @@ export default function Home() {
     setError(msg);
   }
   async function providerLogin(provider: typeof googleProvider, label: string) {
-    if (!auth) return; setError("");
+    if (!auth || loginBusy) return; setError(""); setNotice(""); setLoginBusy(true);
     try { await signInWithPopup(auth, provider); }
     catch (e) { const code = (e as { code?: string })?.code || "";
       if (code.includes("popup-blocked")) { try { await signInWithRedirect(auth, provider); return; } catch (e2) { authFail(e2, `${label} login failed`); return; } }
       authFail(e, `${label} login failed`); }
+    finally { setLoginBusy(false); }
   }
   async function googleLogin() { await providerLogin(googleProvider, "Google"); }
   async function logout() {
@@ -1044,14 +1045,16 @@ export default function Home() {
   </div>;
   const openSourceLink = <p className="open-source-link"><a href="https://github.com/SayanthRock/rockchat" target="_blank" rel="noreferrer">💻 {t.openSource}</a></p>;
   if (!firebaseConfigured) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 560, padding: 32 }}><div className="brand-mark"><span>R</span></div><h1>ROCK CHAT setup needed</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Firebase is not connected yet. Add the Firebase Web App config in Vercel Environment Variables, enable Google in Firebase Authentication, publish firestore.rules, then redeploy.</p><p style={{ color: "var(--muted)" }}>Missing: {missingConfig.join(", ")}</p></div></main>;
-  if (!ready) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>Loading ROCK CHAT…</main>;
+  if (!ready) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><p role="status" style={{ fontSize: 17 }}>⏳ ROCK CHAT തുറക്കുന്നു… / Loading ROCK CHAT…</p></main>;
   if (!user) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
     <div style={{ maxWidth: 460, width: "100%", padding: 32, textAlign: "center" }}>
       <div className="brand-mark" style={{ margin: "0 auto 20px" }}><span>R</span></div>
       <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>{t.welcome} · {t.loginHelp}</p>{langPicker}
       {error && <p role="alert" style={{ color: "#ff9a9a" }}>{error}</p>}{notice && <p role="status" style={{ color: "#9fe8b1" }}>{notice}</p>}
       <div style={{ display: "grid", gap: 10, justifyItems: "center" }}>
-      <button className="send-btn" style={{ width: "auto", padding: "0 26px", height: 54, minHeight: 54, fontWeight: 800, fontSize: 16 }} onClick={googleLogin}>{t.loginGoogle}</button></div>{openSourceLink}</div></main>;
+      <button className="send-btn" disabled={loginBusy} aria-busy={loginBusy} style={{ width: "100%", maxWidth: 360, padding: "0 26px", height: 58, minHeight: 58, fontWeight: 900, fontSize: 17, borderRadius: 18 }} onClick={googleLogin}>{loginBusy ? "⏳ ലോഗിൻ ചെയ്യുന്നു… / Logging in…" : `🔐 ${t.loginGoogle} / Login with Google`}</button>
+      <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0, fontSize: 14 }}>1. ഭാഷ തിരഞ്ഞെടുക്കൂ · 2. Google button തൊടൂ · 3. നിങ്ങളുടെ Google account തിരഞ്ഞെടുക്കൂ<br />Choose language, tap the Google button, pick your account. നിങ്ങളുടെ Gmail മറ്റുള്ളവർക്ക് കാണിക്കില്ല.</p>
+      </div>{openSourceLink}</div></main>;
 
   if (banned && !isAdmin) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
     <div style={{ maxWidth: 480, padding: 32, textAlign: "center" }}><h1>🚫 Account banned</h1>
