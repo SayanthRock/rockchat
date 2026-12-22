@@ -1138,7 +1138,7 @@ export default function Home() {
           <button className="glass-card" onClick={() => { setRoom(lobby); setPanel("chats"); }}><MessageCircle /><strong>{t.lobby}</strong><span>{t.everyoneSignedIn}</span></button>
           <button className="glass-card" onClick={() => setPanel("contacts")}><Users /><strong>{t.contacts}</strong><span>People, groups, channels</span></button>
           <button className="glass-card" onClick={() => setPanel("feed")}><Sparkles /><strong>{t.feed}</strong><span>Posts and reels</span></button>
-          <button className="glass-card" onClick={() => setPanel("ai")}><Sparkles /><strong>ROCK AI</strong><span>Chat, image, video</span></button>
+          <button className="glass-card" onClick={() => setPanel("ai")}><Sparkles /><strong>ROCK AI</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></button>
           <button className="glass-card" onClick={() => setPanel("status")}><CircleDot /><strong>{t.status}</strong><span>Stories, highlights, close friends</span></button>
           <button className="glass-card" onClick={openSaved}><Star /><strong>{t.savedMessages}</strong><span>Your private cloud notes</span></button>
           <button className="glass-card" onClick={() => setPanel("admin")}><ShieldCheck /><strong>{t.admin}</strong><span>{isAdmin ? "Reports, users, moderation" : "Admin access check"}</span></button>
