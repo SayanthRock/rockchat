@@ -258,7 +258,7 @@ export default function Home() {
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
   const [muted, setMuted] = useState(false); const [callSwap, setCallSwap] = useState(false); const [stickers, setStickers] = useState(false); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const ringRef = useRef<{ ctx: AudioContext; iv: ReturnType<typeof setInterval> } | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
   const callUnsubsRef = useRef<(() => void)[]>([]);
-  const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null); const remoteStreamRef = useRef<MediaStream | null>(null);
   useEffect(() => {
     const savedMode = localStorage.getItem("rockchat-theme") as typeof themeMode | null;
     const savedAccent = localStorage.getItem("rockchat-accent"); localStorage.removeItem("rockchat-logo");
@@ -906,7 +906,7 @@ export default function Home() {
     callUnsubsRef.current.forEach(u => u()); callUnsubsRef.current = [];
     if (ringRef.current) { clearInterval(ringRef.current.iv); ringRef.current.ctx.close().catch(() => {}); ringRef.current = null; } iceQueueRef.current = []; remoteSetRef.current = false; setMuted(false); setCamOff(false); setCallSecs(0);
     pcRef.current?.close(); pcRef.current = null;
-    localStreamRef.current?.getTracks().forEach(t => t.stop()); localStreamRef.current = null;
+    localStreamRef.current?.getTracks().forEach(t => t.stop()); localStreamRef.current = null; remoteStreamRef.current = null; setCallSwap(false);
   }, []);
   async function makePc(callId: string, mine: "caller" | "callee", video: boolean) {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: facingRef.current } : false });
@@ -916,7 +916,7 @@ export default function Home() {
     pc.onconnectionstatechange = () => { const st = pc.connectionState; setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? "Reconnecting…" : st === "failed" ? "Connection failed — check network" : c.status } : c); };
     pcRef.current = pc;
     stream.getTracks().forEach(t => pc.addTrack(t, stream));
-    pc.ontrack = e => { if (remoteVideoRef.current) remoteVideoRef.current.srcObject = e.streams[0]; };
+    pc.ontrack = e => { remoteStreamRef.current = e.streams[0]; if (remoteVideoRef.current) { remoteVideoRef.current.srcObject = e.streams[0]; remoteVideoRef.current.play().catch(() => {}); } };
     pc.onicecandidate = e => { if (e.candidate && db) addDoc(collection(db, "calls", callId, mine === "caller" ? "callerCandidates" : "calleeCandidates"), e.candidate.toJSON()).catch(() => {}); };
     return pc;
   }
@@ -932,10 +932,51 @@ export default function Home() {
   function sendDice() { const faces = ["⚀","⚁","⚂","⚃","⚄","⚅"]; const n = 1 + Math.floor(Math.random() * 6); sendToRoom(room.id, { text: `🎲 ${faces[n-1]} ${n}` }).catch(e => fail(e, "Dice failed")); }
   async function translateMsg(m: Msg) { try { const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent((m.text || "").slice(0, 400))}&langpair=autodetect|ml`); const j = await r.json(); setNotice("🌐 " + (j?.responseData?.translatedText || "Translation unavailable")); } catch { setError("Translation failed."); } }
   function shareLocation() { if (!navigator.geolocation) { setError("Location not available on this device."); return; } navigator.geolocation.getCurrentPosition(pos => { const { latitude, longitude } = pos.coords; sendToRoom(room.id, { text: `📍 Location: https://maps.google.com/?q=${latitude},${longitude}` }).then(() => setNotice("Location sent.")).catch(e => fail(e, "Location send failed")); }, () => setError("Location permission denied.")); }
-  async function shareScreen() { try { const stream = await navigator.mediaDevices.getDisplayMedia({ video: true }); const track = stream.getVideoTracks()[0]; const sender = pcRef.current?.getSenders().find(x => x.track?.kind === "video"); await sender?.replaceTrack(track); if (localVideoRef.current) localVideoRef.current.srcObject = stream; track.onended = () => setNotice("Screen share stopped."); setNotice("Sharing screen."); } catch { setError("Screen share not available here."); } }
+  async function attachLocalVideo(track: MediaStreamTrack) {
+    const sender = pcRef.current?.getSenders().find(x => x.track?.kind === "video") || pcRef.current?.getSenders()[1];
+    if (sender) await sender.replaceTrack(track);
+    const old = localStreamRef.current;
+    const audio = old?.getAudioTracks() || [];
+    old?.getVideoTracks().forEach(t => { if (t !== track) { old.removeTrack(t); t.stop(); } });
+    const next = new MediaStream([...audio, track]);
+    localStreamRef.current = next;
+    if (localVideoRef.current) { localVideoRef.current.srcObject = next; await localVideoRef.current.play().catch(() => {}); }
+  }
+  async function shareScreen() { try { const stream = await navigator.mediaDevices.getDisplayMedia({ video: true }); const track = stream.getVideoTracks()[0]; await attachLocalVideo(track); track.onended = () => { setNotice("Screen share stopped — camera back on."); switchCamera(true).catch(() => {}); }; setNotice("Sharing screen."); } catch { setError("Screen share not available here."); } }
   function toggleMute() { const t = localStreamRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }
   function toggleCam() { const t = localStreamRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setCamOff(!t.enabled); } }
-  async function switchCamera() { try { facingRef.current = facingRef.current === "user" ? "environment" : "user"; const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facingRef.current } }); const track = stream.getVideoTracks()[0]; const sender = pcRef.current?.getSenders().find(x => x.track?.kind === "video"); await sender?.replaceTrack(track); localStreamRef.current?.getVideoTracks().forEach(t => t.stop()); localStreamRef.current?.addTrack(track); if (localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current; setCamOff(false); } catch { setError("Camera switch failed on this device."); } }
+  const flippingRef = useRef(false);
+  async function switchCamera(keepFacing = false) {
+    if (flippingRef.current) return; flippingRef.current = true;
+    const prevFacing = facingRef.current;
+    const nextFacing = keepFacing ? prevFacing : (prevFacing === "user" ? "environment" : "user");
+    const wasOff = camOff;
+    const grab = async (facing: "user" | "environment") => {
+      try { return await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing } } }); }
+      catch { return navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }); }
+    };
+    try {
+      let stream: MediaStream;
+      try { stream = await grab(nextFacing); }
+      catch {
+        // Android Chrome often cannot open the other camera while the first is live: release it, then retry.
+        localStreamRef.current?.getVideoTracks().forEach(t => t.stop());
+        stream = await grab(nextFacing);
+      }
+      const track = stream.getVideoTracks()[0];
+      if (!track) throw new Error("no camera track");
+      track.enabled = !wasOff;
+      facingRef.current = nextFacing;
+      await attachLocalVideo(track);
+      setCamOff(wasOff);
+      setNotice(nextFacing === "environment" ? "Back camera on." : "Front camera on.");
+    } catch {
+      facingRef.current = prevFacing;
+      // Fallback: restart the previous camera so the call never stays black.
+      try { const stream = await grab(prevFacing); const track = stream.getVideoTracks()[0]; if (track) { track.enabled = !wasOff; await attachLocalVideo(track); } } catch { /* keep call alive */ }
+      setError("Camera switch failed on this device — previous camera restored.");
+    } finally { flippingRef.current = false; }
+  }
   async function startCall(video: boolean) {
     if (callState) { setError("Already in a call."); return; } if (!db || !user || !otherUid) { setError("Calls work in 1-1 direct messages. Open a DM first."); return; }
     try {
@@ -981,7 +1022,7 @@ export default function Home() {
     return () => clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scheduled, user]);
-  useEffect(() => { if (callState && localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current; }, [callState]);
+  useEffect(() => { if (!callState) return; if (localVideoRef.current && localStreamRef.current && localVideoRef.current.srcObject !== localStreamRef.current) { localVideoRef.current.srcObject = localStreamRef.current; localVideoRef.current.play().catch(() => {}); } if (remoteVideoRef.current && remoteStreamRef.current && remoteVideoRef.current.srcObject !== remoteStreamRef.current) { remoteVideoRef.current.srcObject = remoteStreamRef.current; remoteVideoRef.current.play().catch(() => {}); } }, [callState, callSwap]);
   useEffect(() => { if (!callState || callState.status !== "Connected") return; const iv = setInterval(() => setCallSecs(x => x + 1), 1000); return () => clearInterval(iv); }, [callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!callState || callState.incoming || callState.status !== "Calling…") return; const id = callState.id; const tm = setTimeout(() => { if (db) updateDoc(doc(db, "calls", id), { status: "ended" }).catch(() => {}); cleanupCall(); setCallState(null); setNotice("No answer — call ended."); }, 45000); return () => clearTimeout(tm); }, [callState?.id, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const ringing = !!callState && (callState.incoming || callState.status === "Calling…"); if (!ringing || ringRef.current) return; try { const ctx = new AudioContext(); const beep = () => { const o = ctx.createOscillator(); const g = ctx.createGain(); o.frequency.value = callState?.incoming ? 880 : 440; g.gain.setValueAtTime(0.08, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.7); o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.75); }; beep(); const iv = setInterval(beep, 2000); ringRef.current = { ctx, iv }; } catch { /* sound blocked until user tap */ } return () => { if (ringRef.current) { clearInterval(ringRef.current.iv); ringRef.current.ctx.close().catch(() => {}); ringRef.current = null; } }; }, [callState?.incoming, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1473,13 +1514,13 @@ export default function Home() {
       <div className="call-inner">
         <strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""}</span>
         <div className="call-controls">
-          {!callState.incoming && <><button className="send-btn call-ctl" onClick={toggleMute}>{muted ? "🔇 Unmute" : "🎤 Mute"}</button>
-          {callState.video && <button className="send-btn call-ctl" onClick={toggleCam}>{camOff ? "📷 Camera on" : "🚫 Camera off"}</button>}
-          {callState.video && <button className="send-btn call-ctl" onClick={switchCamera}>🔄 Flip</button>}
-          {callState.video && <button className="send-btn call-ctl" onClick={shareScreen}>🖥️ Screen</button>}
-          <button className="send-btn call-ctl" onClick={toggleSpeaker}>{speaker ? "🔊 Speaker" : "🎧 Earpiece"}</button>
+          {!callState.incoming && <><button className="send-btn call-ctl" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? "🔇" : "🎤"}</button>
+          {callState.video && <button className="send-btn call-ctl" aria-label={camOff ? "Camera on" : "Camera off"} title={camOff ? "Camera on" : "Camera off"} onClick={toggleCam}>{camOff ? "📷" : "🚫"}</button>}
+          {callState.video && <button className="send-btn call-ctl" aria-label="Flip camera" title="Flip camera" onClick={() => switchCamera()}>🔄</button>}
+          {callState.video && <button className="send-btn call-ctl" aria-label="Share screen" title="Share screen" onClick={shareScreen}>🖥️</button>}
+          <button className="send-btn call-ctl" aria-label={speaker ? "Speaker" : "Earpiece"} title={speaker ? "Speaker" : "Earpiece"} onClick={toggleSpeaker}>{speaker ? "🔊" : "🎧"}</button>
           <label style={{ display: "flex", alignItems: "center", gap: 6, color: "#fff", fontSize: 12 }}>🔉<input aria-label="Call volume" type="range" min={0} max={1} step={0.05} value={callVol} onChange={e => changeCallVol(Number(e.target.value))} />🔊</label></>}
-          <button className="send-btn call-ctl" onClick={() => { const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }; (el.requestFullscreen?.() || el.webkitRequestFullscreen?.())?.catch?.(() => {}); }}>⛶ Full screen</button>
+          <button className="send-btn call-ctl" onClick={() => { const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }; (el.requestFullscreen?.() || el.webkitRequestFullscreen?.())?.catch?.(() => {}); }} aria-label="Full screen" title="Full screen">⛶</button>
           {callState.incoming && <button className="send-btn call-ctl call-accept" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#57d6a0" }} onClick={acceptCall}>Accept</button>}
           <button className="send-btn call-end" aria-label={callState.incoming ? "Reject call" : "End call"} onClick={() => endCall(!!callState.incoming)}>📞 {callState.incoming ? "Reject" : "End call"}</button>
         </div>

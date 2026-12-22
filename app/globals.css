@@ -346,3 +346,15 @@ body{padding-bottom:0!important}
 .profile-section input,.profile-section select,.profile-section textarea{min-height:48px;width:100%;box-sizing:border-box}
 .profile-btn{min-height:48px;padding:10px 16px;border-radius:14px}
 @media(max-width:700px){.profile-page{padding:14px 12px calc(120px + env(safe-area-inset-bottom))}.profile-section{padding:14px}.admin-scroll{padding:14px 12px calc(120px + env(safe-area-inset-bottom))}}
+
+/* Video call: remote full-screen cover (beat generic dialog video rule), PiP corner, compact controls */
+.call-screen video.call-video-main{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-height:none!important;object-fit:cover!important;border-radius:0!important;background:#000}
+.call-screen video.call-video-pip{position:absolute!important;top:calc(12px + env(safe-area-inset-top))!important;right:12px!important;left:auto!important;width:104px!important;height:148px!important;max-height:none!important;object-fit:cover!important;border-radius:16px!important;z-index:3}
+.call-inner{background:linear-gradient(#0007,transparent 22%,transparent 68%,#000a);padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.call-controls{gap:8px;max-width:480px}
+.call-controls .call-ctl{width:50px!important;height:50px!important;padding:0!important;border-radius:50%!important;font-size:20px;display:grid;place-items:center;background:#1c2436dd!important;color:#fff}
+.call-controls .call-accept{width:auto!important;border-radius:25px!important;padding:0 20px!important;font-size:15px;background:#57d6a0!important;color:#06281a}
+.call-controls .call-end{min-width:132px;height:56px!important;border-radius:28px!important;font-size:16px}
+.call-controls label{order:10;width:100%;justify-content:center}
+.call-controls label input{width:150px}
+@media(max-width:700px){.call-screen video.call-video-pip{width:92px!important;height:132px!important}}
