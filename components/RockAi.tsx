@@ -61,7 +61,7 @@ const CHAT_MODELS: { value: string; label: string; provider: string }[] = [
   { value: "llm7:default", label: "LLM7 Default (no key)", provider: "llm7" },
 ];
 const IMAGE_MODELS: { value: string; label: string; provider: string }[] = [
-  { value: "auto", label: "✨ Auto — best free available", provider: "auto" },
+  { value: "auto", label: "Auto — free image (recommended / നിർദ്ദേശം)", provider: "auto" },
   { value: "cloudflare:@cf/black-forest-labs/flux-1-schnell", label: "Cloudflare FLUX.1 schnell (free)", provider: "cloudflare" },
   { value: "pollinations:sana", label: "Pollinations Sana (no key)", provider: "pollinations" },
   { value: "gemini:gemini-3.1-flash-lite-image", label: "Gemini Image (paid)", provider: "gemini" },
@@ -219,14 +219,14 @@ export default function RockAi({ user }: { user: User }) {
     await save(user.uid, prompt);
     try {
       if (mode === "chat") {
-        setBusy("ROCK AI is thinking…");
+        setBusy("ROCK AI ആലോചിക്കുന്നു… / Thinking…");
         const history = [...msgs.filter((m) => msgMode(m) === "chat").slice(-10).map((m) => ({ role: m.senderId === "rock-ai" ? "assistant" : "user", text: m.text })), { role: "user", text: prompt }];
         const data = await api("/api/ai", { method: "POST", body: JSON.stringify({ messages: history, language, model: chatModel }) });
         await save("rock-ai", data.text);
         if (voiceReply && data.text) speak(cleanAiText(data.text), "latest");
         if (!db) setMsgs((m) => [...m, { id: `local-${Date.now()}`, text: data.text, senderId: "rock-ai" }]);
       } else if (mode === "image") {
-        setBusy("ROCK AI is creating your image…");
+        setBusy("ചിത്രം ഉണ്ടാക്കുന്നു… കുറച്ച് seconds കാത്തിരിക്കൂ / Creating your image…");
         const data = await api("/api/ai/image", { method: "POST", body: JSON.stringify({ prompt, model: imageModel }) });
         setMsgs((m) => [...m, { id: `img-${Date.now()}`, text: prompt, senderId: "rock-ai", imageUrl: data.dataUrl }]);
         await save("rock-ai", `Image created for: ${prompt}`);
@@ -270,7 +270,7 @@ export default function RockAi({ user }: { user: User }) {
         </button></div>
 
       <div style={{ padding: "8px 16px 0", display: "flex", gap: 12, flexWrap: "wrap" }}>
-        {<label style={{ fontSize: 13, color: "var(--muted)" }}>🤖 Model{" "}
+        {<label style={{ fontSize: 13, color: "var(--muted)" }}>🤖 Model തിരഞ്ഞെടുക്കൂ / Model{" "}
           <select aria-label="ROCK AI model" value={mode === "image" ? imageModel : chatModel}
             onChange={(e) => { const v = e.target.value; if (mode === "image") { setImageModel(v); try { localStorage.setItem("rock-ai-image-model", v); } catch {} } else { setChatModel(v); try { localStorage.setItem("rock-ai-chat-model", v); } catch {} } }}
             style={{ maxWidth: "75vw", padding: "6px 8px", borderRadius: 10 }}>
@@ -281,7 +281,7 @@ export default function RockAi({ user }: { user: User }) {
           </select></label>}
       </div>
       {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI is not set up yet. Free API key (Gemini / Groq / OpenRouter) Vercel-ൽ add ചെയ്ത് redeploy ചെയ്താൽ chat work ചെയ്യും. Key chat-ൽ അയക്കരുത് — Vercel Environment Variables-ൽ മാത്രം. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
-      {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image ✓ (free){status.providers ? ` · ${Object.values(status.providers).filter(Boolean).length} providers ready` : ""}</div>}
+      {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image ✓ (free){status.providers ? ` · Ready: ${Object.entries(status.providers).filter(([,v]) => v).map(([k]) => k).join(", ")}` : ""}</div>}
       <div className="message-area">
         {visibleMsgs.length === 0 && !busy && (
           <div className="empty-search">ഞാൻ ROCK AI. ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്. എന്തും ചോദിക്കൂ, ചിത്രവും ഉണ്ടാക്കാം.<br />Ask me anything, or create an image.
@@ -298,7 +298,7 @@ export default function RockAi({ user }: { user: User }) {
                   {speakingId === m.id ? <Square size={13} /> : <Volume2 size={13} />}
                 </button></div>}
               <div className="bubble" style={{ whiteSpace: "pre-wrap" }}>{m.senderId === "rock-ai" ? cleanAiText(m.text) : m.text}
-                {m.imageUrl && <a href={m.imageUrl} download="rock-ai-image.png" className="ai-download">Download image</a>}{m.imageUrl && <img src={m.imageUrl} alt={m.text} style={{ display: "block", maxWidth: "100%", borderRadius: 12, marginTop: 8 }} />}
+                {m.imageUrl && <a href={m.imageUrl} download="rock-ai-image.png" className="ai-download">ചിത്രം Download ചെയ്യൂ / Download image</a>}{m.imageUrl && <img src={m.imageUrl} alt={m.text} style={{ display: "block", width: "100%", height: "auto", objectFit: "contain", borderRadius: 12, marginTop: 8 }} />}
               </div>
             </div>
           </div>
