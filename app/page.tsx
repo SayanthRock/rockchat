@@ -767,7 +767,7 @@ export default function Home() {
       await updateProfile(auth.currentUser, { displayName: formName.trim() || null, ...(/^https?:\/\//.test(formPhoto.trim()) || !formPhoto.trim() ? { photoURL: formPhoto.trim() || null } : {}) });
       await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { ...(user.email ? { email: user.email } : {}), uiLanguage: uiLang, bgKind, bgColor1, bgColor2, bgImageUrl: bgImageUrl.trim().slice(0, 500), updatedAt: serverTimestamp() }, { merge: true });
-      setNotice("Settings saved.");
+      setNotice("✅ സെറ്റിംഗ്സ് സേവ് ആയി / Settings saved.");
     } catch (e) { fail(e, "Save failed"); }
   }
   async function uploadPhoto(file: File) {
@@ -1306,7 +1306,7 @@ export default function Home() {
       <div className="profile-page">
         <div className="profile-hero">
           <Avatar name={myName()} photo={formPhoto || user.photoURL || undefined} className="story-ring profile-ring" />
-          <strong className="profile-name">🔥 {myName()}</strong><span className="profile-handle">{myProfile?.username ? `@${myProfile.username}` : "Google / Email account"}</span>{myProfile?.bio && <span className="profile-bio">{myProfile.bio}</span>}
+          <strong className="profile-name">🔥 {myName()}</strong><span className="profile-handle">{myProfile?.username ? `@${myProfile.username}` : "Google account · Gmail മറച്ചിരിക്കുന്നു / hidden"}</span>{myProfile?.bio && <span className="profile-bio">{myProfile.bio}</span>}
           <div className="profile-progress" role="progressbar" aria-valuenow={profilePct} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completeness"><i style={{ width: `${profilePct}%` }} /></div>
           <span>{t.profile} {profilePct}% {t.complete}</span>
           <div className="profile-stats"><span><strong>{personalRooms.length}</strong>{t.personalChats}</span><span><strong>{myStories}</strong>{t.stories}</span><span><strong>{myPosts}</strong>{t.posts}</span></div>
@@ -1491,7 +1491,7 @@ export default function Home() {
           <button type="button" className="profile-btn" style={{ minHeight: 48, fontWeight: 800 }} onClick={() => { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); }}>👥 {t.members} ({room.members.length}) · ⚙️ {t.groupSettings}</button>
           <span style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{room.description || room.members.slice(0, 4).map(m => m === user.uid ? t.you : profiles.find(p => p.uid === m)?.displayName || "User").join(", ")}{room.members.length > 4 ? "…" : ""}</span>
         </div>}
-        <div className="message-area" style={resolvedTheme === "dark" && WALLPAPERS[myProfile?.wallpaper || "default"] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"] } : undefined}>
+        <div className="message-area" style={WALLPAPERS[myProfile?.wallpaper || "default"] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"] } : undefined}>
           <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "🔒 End-to-end encrypted text messages in this DM. Attachments, story quotes and old messages are not encrypted." : "Authenticated Firestore room. Not end-to-end encrypted."}</div>
           {rawMsgs.length >= msgLimit && <button type="button" className="profile-btn" style={{ alignSelf: "center", margin: "8px auto" }} onClick={() => setMsgLimit(n => n + 300)}>⬆ Load older messages / പഴയ messages</button>}
           {visibleMsgs.length === 0 && <div className="empty-search">No messages yet. Send the first one.</div>}
