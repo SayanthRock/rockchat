@@ -29,43 +29,32 @@ type Mode = "chat" | "image";
 const LANGUAGES = ["Auto (detect language)","English","മലയാളം (Malayalam)","हिन्दी (Hindi)","தமிழ் (Tamil)","తెలుగు (Telugu)","ಕನ್ನಡ (Kannada)","বাংলা (Bengali)","मराठी (Marathi)","ਪੰਜਾਬੀ (Punjabi)","ગુજરાતી (Gujarati)","ଓଡ଼ିଆ (Odia)","অসমীয়া (Assamese)","اردو (Urdu)","العربية (Arabic)","Español (Spanish)","Français (French)","Deutsch (German)","Português (Portuguese)","Русский (Russian)","中文 (Chinese)","日本語 (Japanese)","한국어 (Korean)","Italiano (Italian)","Türkçe (Turkish)","Bahasa Indonesia","Tiếng Việt (Vietnamese)","ไทย (Thai)","فارسی (Persian)","Kiswahili (Swahili)","සිංහල (Sinhala)","नेपाली (Nepali)","پښتو (Pashto)","سنڌي (Sindhi)","कोंकणी (Konkani)","മലയാളം Manglish","Hinglish","Nederlands (Dutch)","Polski (Polish)","Українська (Ukrainian)","Ελληνικά (Greek)","Čeština (Czech)","Svenska (Swedish)","Dansk (Danish)","Suomi (Finnish)","Magyar (Hungarian)","Română (Romanian)","Български (Bulgarian)","Hrvatski (Croatian)","Српски (Serbian)","Bahasa Melayu (Malay)","Filipino (Tagalog)","isiZulu (Zulu)","አማርኛ (Amharic)","မြန်မာ (Burmese)","ខ្មែរ (Khmer)","ລາວ (Lao)","ქართული (Georgian)","Հայերեն (Armenian)","עברית (Hebrew)"];
 
 // Model picker catalog — mirrors the server allowlist in lib/ai-server.ts.
-// Options whose provider has no key configured are shown disabled
-// ("needs free key"); no-key providers always work (tight limits).
+// Live-tested 2026-12-23 in Malayalam/English/Hindi/Tamil/Telugu/Kannada.
+// Only providers that are actually ready are shown (no-key routes always;
+// keyed routes only when a key is configured). Gemini was removed by the
+// owner (key not working). Best free open-source first: Gemma 4 via Kilo.
 const CHAT_MODELS: { value: string; label: string; provider: string }[] = [
-  { value: "auto", label: "✨ Auto — best free available", provider: "auto" },
-  { value: "gemini:gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (free)", provider: "gemini" },
-  { value: "gemini:gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite (free)", provider: "gemini" },
-  { value: "groq:openai/gpt-oss-120b", label: "Groq GPT-OSS 120B (free)", provider: "groq" },
-  { value: "groq:openai/gpt-oss-20b", label: "Groq GPT-OSS 20B (free)", provider: "groq" },
-  { value: "groq:qwen/qwen3.8-27b", label: "Groq Qwen 3.8 27B (free)", provider: "groq" },
-  { value: "openrouter:openrouter/free", label: "OpenRouter Free router", provider: "openrouter" },
-  { value: "openrouter:google/gemma-4-31b-it:free", label: "OpenRouter Gemma 4 31B (free)", provider: "openrouter" },
-  { value: "openrouter:nvidia/nemotron-3.5-lightning:free", label: "OpenRouter Nemotron Lightning (free)", provider: "openrouter" },
-  { value: "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast", label: "Cloudflare Llama 3.3 70B (free)", provider: "cloudflare" },
-  { value: "cloudflare:@cf/openai/gpt-oss-120b", label: "Cloudflare GPT-OSS 120B (free)", provider: "cloudflare" },
-  { value: "cloudflare:@cf/openai/gpt-oss-20b", label: "Cloudflare GPT-OSS 20B (free)", provider: "cloudflare" },
-  { value: "zai:glm-4.7-flash", label: "Z.AI GLM-4.7 Flash (free)", provider: "zai" },
-  { value: "zai:glm-4.5-flash", label: "Z.AI GLM-4.5 Flash (free)", provider: "zai" },
-  { value: "sambanova:gpt-oss-120b", label: "SambaNova GPT-OSS 120B (free)", provider: "sambanova" },
-  { value: "sambanova:gemma-4-31B-it", label: "SambaNova Gemma 4 31B (free)", provider: "sambanova" },
-  { value: "cohere:command-a-plus-05-2026", label: "Cohere Command A+ (trial)", provider: "cohere" },
-  { value: "cohere:command-a-03-2025", label: "Cohere Command A (trial)", provider: "cohere" },
-  { value: "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b", label: "NVIDIA Nemotron Lightning (free)", provider: "nvidia" },
-  { value: "nvidia:minimaxai/minimax-m3.1-flash", label: "NVIDIA MiniMax M3.1 Flash (free)", provider: "nvidia" },
-  { value: "nvidia:z-ai/glm-5.3-flash", label: "NVIDIA GLM-5.3 Flash (free)", provider: "nvidia" },
+  { value: "auto", label: "Auto — best free available (ശുപാർശ)", provider: "auto" },
+  { value: "kilo:kilo-auto/small", label: "Gemma 4 26B via Kilo (free, എല്ലാ ഭാഷയും)", provider: "kilo" },
+  { value: "freeai:qwen3-8b", label: "Qwen3 30B via Free.ai (free)", provider: "freeai" },
+  { value: "kilo:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", label: "Nemotron 3 Nano Omni via Kilo (free)", provider: "kilo" },
+  { value: "ovh:Qwen3.5-9B", label: "OVHcloud Qwen3.5 9B (no key)", provider: "ovh" },
+  { value: "ovh:gemma-4-26b-a4b", label: "OVHcloud Gemma 4 26B (no key)", provider: "ovh" },
   { value: "ovh:gpt-oss-120b", label: "OVHcloud GPT-OSS 120B (no key)", provider: "ovh" },
-  { value: "ovh:gpt-oss-20b", label: "OVHcloud GPT-OSS 20B (no key)", provider: "ovh" },
-  { value: "ovh:Meta-Llama-3_3-70B-Instruct", label: "OVHcloud Llama 3.3 70B (no key)", provider: "ovh" },
-  { value: "pollinations:openai-fast", label: "Pollinations (no key)", provider: "pollinations" },
-  { value: "llm7:gpt-oss:20b", label: "LLM7 GPT-OSS 20B (no key)", provider: "llm7" },
-  { value: "llm7:default", label: "LLM7 Default (no key)", provider: "llm7" },
+  { value: "pollinations:openai-fast", label: "Pollinations Nemotron Lightning (no key)", provider: "pollinations" },
+  { value: "aihorde:koboldcpp/gemma-4-E4B-it", label: "AI Horde Gemma 4 (free, slow)", provider: "aihorde" },
+  { value: "flm:auto", label: "flm Auto (free, slow)", provider: "flm" },
+  { value: "groq:openai/gpt-oss-120b", label: "Groq GPT-OSS 120B (free key)", provider: "groq" },
+  { value: "openrouter:openrouter/free", label: "OpenRouter Free router (free key)", provider: "openrouter" },
+  { value: "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast", label: "Cloudflare Llama 3.3 70B (free key)", provider: "cloudflare" },
+  { value: "zai:glm-4.7-flash", label: "Z.AI GLM-4.7 Flash (free key)", provider: "zai" },
+  { value: "sambanova:gpt-oss-120b", label: "SambaNova GPT-OSS 120B (free key)", provider: "sambanova" },
+  { value: "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b", label: "NVIDIA Nemotron Lightning (free key)", provider: "nvidia" },
 ];
 const IMAGE_MODELS: { value: string; label: string; provider: string }[] = [
   { value: "auto", label: "Auto — free image (recommended / നിർദ്ദേശം)", provider: "auto" },
-  { value: "cloudflare:@cf/black-forest-labs/flux-1-schnell", label: "Cloudflare FLUX.1 schnell (free)", provider: "cloudflare" },
   { value: "pollinations:sana", label: "Pollinations Sana (no key)", provider: "pollinations" },
-  { value: "gemini:gemini-3.1-flash-lite-image", label: "Gemini Image (paid)", provider: "gemini" },
-  { value: "openai:gpt-image-1", label: "OpenAI Image (paid)", provider: "openai" },
+  { value: "cloudflare:@cf/black-forest-labs/flux-1-schnell", label: "Cloudflare FLUX.1 schnell (free key)", provider: "cloudflare" },
 ];
 
 // ---- Voice (free browser Web Speech API, no key, no server) ----
@@ -320,18 +309,17 @@ export default function RockAi({ user }: { user: User }) {
         </button></div>
       <div className="ai-setting-row">
         <label>🤖 Model തിരഞ്ഞെടുക്കൂ / Model{" "}
-          <select aria-label="ROCK AI model" value={mode === "image" ? imageModel : chatModel}
+          <select aria-label="ROCK AI model" value={(mode === "image" ? IMAGE_MODELS : CHAT_MODELS).some((m) => m.value === (mode === "image" ? imageModel : chatModel)) ? (mode === "image" ? imageModel : chatModel) : "auto"}
             onChange={(e) => { const v = e.target.value; if (mode === "image") { setImageModel(v); try { localStorage.setItem("rock-ai-image-model", v); } catch {} } else { setChatModel(v); try { localStorage.setItem("rock-ai-chat-model", v); } catch {} } }}>
-            {(mode === "image" ? IMAGE_MODELS : CHAT_MODELS).map((m) => {
-              const ready = m.provider === "auto" || !status?.providers || status.providers[m.provider];
-              return <option key={m.value} value={m.value} disabled={!ready}>{m.label}{ready ? "" : " — needs free key"}</option>;
-            })}
+            {(mode === "image" ? IMAGE_MODELS : CHAT_MODELS)
+              .filter((m) => m.provider === "auto" || !status?.providers || status.providers[m.provider])
+              .map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
           </select></label>
       </div>
       {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image ✓ (free){status.providers ? ` · Ready: ${Object.entries(status.providers).filter(([,v]) => v).map(([k]) => k).join(", ")}` : ""}</div>}
       </div>
       )}
-      {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI is not set up yet. Free API key (Gemini / Groq / OpenRouter) Vercel-ൽ add ചെയ്ത് redeploy ചെയ്താൽ chat work ചെയ്യും. Key chat-ൽ അയക്കരുത് — Vercel Environment Variables-ൽ മാത്രം. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
+      {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI is not set up yet. Free no-key models ആണ് ഉപയോഗിക്കുന്നത്, key വേണ്ട. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
       <div className="message-area ai-message-area">
         {visibleMsgs.length === 0 && !busy && (
           <div className="empty-search">ഞാൻ ROCK AI. ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്. എന്തും ചോദിക്കൂ, ചിത്രവും ഉണ്ടാക്കാം.<br />Ask me anything, or create an image.
