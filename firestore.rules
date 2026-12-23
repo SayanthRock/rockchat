@@ -278,6 +278,44 @@ service cloud.firestore {
         allow update, delete: if false;
       }
     }
+    // Group calls (small mesh, Firestore signalling). Members snapshot only.
+    match /groupCalls/{callId} {
+      function inGroupCall() { return signedIn() && request.auth.uid in resource.data.members; }
+      allow read: if inGroupCall();
+      allow create: if signedIn() && request.resource.data.host == request.auth.uid
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.members.size() >= 2 && request.resource.data.members.size() <= 100
+        && request.resource.data.status == 'active'
+        && request.resource.data.keys().hasOnly(['roomId','title','host','hostName','video','status','members','createdAt'])
+        && exists(/databases/$(database)/documents/rooms/$(request.resource.data.roomId))
+        && request.auth.uid in get(/databases/$(database)/documents/rooms/$(request.resource.data.roomId)).data.get('members', []);
+      allow update: if inGroupCall() && resource.data.host == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+      match /participants/{uid} {
+        allow read: if signedIn() && request.auth.uid in get(/databases/$(database)/documents/groupCalls/$(callId)).data.members;
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && uid in get(/databases/$(database)/documents/groupCalls/$(callId)).data.members
+          && request.resource.data.keys().hasOnly(['name','left','joinedAt']);
+        allow delete: if false;
+      }
+      match /signals/{signalId} {
+        allow read: if signedIn() && resource.data.to == request.auth.uid;
+        allow create: if signedIn() && request.resource.data.from == request.auth.uid
+          && request.resource.data.to in get(/databases/$(database)/documents/groupCalls/$(callId)).data.members
+          && request.auth.uid in get(/databases/$(database)/documents/groupCalls/$(callId)).data.members
+          && request.resource.data.keys().hasOnly(['from','to','type','sdp','createdAt']);
+        allow update, delete: if false;
+      }
+      match /candidates/{candId} {
+        allow read: if signedIn() && resource.data.to == request.auth.uid;
+        allow create: if signedIn() && request.resource.data.from == request.auth.uid
+          && request.resource.data.to in get(/databases/$(database)/documents/groupCalls/$(callId)).data.members
+          && request.auth.uid in get(/databases/$(database)/documents/groupCalls/$(callId)).data.members
+          && request.resource.data.keys().hasOnly(['from','to','candidate','createdAt']);
+        allow update, delete: if false;
+      }
+    }
     // Feed posts / reels + comments, highlights.
     match /posts/{postId} {
       allow read: if signedIn();

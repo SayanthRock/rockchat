@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Image as ImageIcon, Mic, Send, Sparkles, Square, Volume2, VolumeX } from "lucide-react";
+import { Check, Copy, Image as ImageIcon, Mic, Send, Sparkles, Square, Trash2, Volume2, VolumeX } from "lucide-react";
 import type { User } from "firebase/auth";
-import { addDoc, collection, limit, onSnapshot, orderBy, query, serverTimestamp, type Timestamp } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, writeBatch, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
 
 // AI replies must read like a real chat message: no emojis, no markdown stars.
@@ -124,7 +124,7 @@ export default function RockAi({ user }: { user: User }) {
   const [status, setStatus] = useState<{chat:boolean;image:boolean;video:boolean;freeChat:boolean;providers?:Record<string,boolean>}|null>(null);
   const [listening, setListening] = useState(false);
   const [voiceReply, setVoiceReply] = useState(() => { try { return localStorage.getItem("rock-ai-voice-reply") === "1"; } catch { return false; } });
-  const [speakingId, setSpeakingId] = useState("");
+  const [speakingId, setSpeakingId] = useState(""); const [copiedId, setCopiedId] = useState(""); const [clearing, setClearing] = useState(false);
   const recRef = useRef<SpeechRec | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -212,6 +212,34 @@ export default function RockAi({ user }: { user: User }) {
     try { rec.start(); setListening(true); } catch { setListening(false); }
   }
 
+
+  async function copyReply(m: AiMsg) {
+    const value = cleanAiText(m.text);
+    try { await navigator.clipboard.writeText(value); }
+    catch {
+      const ta = document.createElement("textarea"); ta.value = value; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } catch { setError("Copy ചെയ്യാൻ പറ്റിയില്ല / Copy failed — text select ചെയ്ത് copy ചെയ്യൂ."); }
+      ta.remove();
+    }
+    setCopiedId(m.id); setTimeout(() => setCopiedId(c => c === m.id ? "" : c), 2000);
+  }
+  async function clearHistory() {
+    if (!db || clearing) return;
+    if (!window.confirm("ROCK AI chat മുഴുവൻ clear ചെയ്യണോ? ഇത് തിരികെ കിട്ടില്ല. / Clear all ROCK AI history? This cannot be undone.")) return;
+    setClearing(true); setError("");
+    try {
+      const snap = await getDocs(collection(db, "aiRooms", user.uid, "messages"));
+      for (let i = 0; i < snap.docs.length; i += 400) {
+        const batch = writeBatch(db);
+        snap.docs.slice(i, i + 400).forEach(d => batch.delete(doc(db!, "aiRooms", user.uid, "messages", d.id)));
+        await batch.commit();
+      }
+      await deleteDoc(doc(db, "aiRooms", user.uid)).catch(() => {});
+      setMsgs([]); setText("");
+    } catch { setError("Clear ചെയ്യാൻ പറ്റിയില്ല / Could not clear — latest firestore.rules publish ചെയ്ത് reload ചെയ്യൂ."); }
+    finally { setClearing(false); }
+  }
+
   async function send() {
     const prompt = text.trim();
     if (!prompt || busy) return;
@@ -249,7 +277,9 @@ export default function RockAi({ user }: { user: User }) {
       <header className="conversation-header">
         <span className="avatar small blue">AI<i /></span>
         <div className="contact-heading"><strong>ROCK AI</strong><span>Chat · Image — നിങ്ങളുടെ സ്വകാര്യ AI room</span></div>
+        <button className="ai-mode-btn" style={{ marginLeft: "auto", minHeight: 44 }} disabled={clearing || msgs.length === 0} onClick={clearHistory} aria-label="Clear ROCK AI history / AI chat clear ചെയ്യൂ" title="Clear history"><Trash2 size={15} /> {clearing ? "Clear ചെയ്യുന്നു…" : "Clear / മായ്ക്കൂ"}</button>
       </header>
+      <div className="ai-help-card"><strong style={{ color: "var(--text)" }}>എങ്ങനെ ഉപയോഗിക്കാം / How to use:</strong> 1. Chat അല്ലെങ്കിൽ Image തിരഞ്ഞെടുക്കൂ · 2. താഴെ എഴുതൂ അല്ലെങ്കിൽ mic ഉപയോഗിക്കൂ · 3. Send തൊടൂ. മറുപടിക്ക് താഴെ Copy, കേൾക്കാൻ speaker, മുകളിൽ Clear.</div>
       <div style={{ display: "flex", gap: 8, padding: "10px 16px 0" }}>
         {([["chat", Sparkles, "Chat / ചാറ്റ്"], ["image", ImageIcon, "Image / ചിത്രം"]] as const).map(([m, Icon, label]) => (
           <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
@@ -296,6 +326,9 @@ export default function RockAi({ user }: { user: User }) {
                   onClick={() => speak(cleanAiText(m.text), m.id)}
                   style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", padding: 2, verticalAlign: "middle" }}>
                   {speakingId === m.id ? <Square size={13} /> : <Volume2 size={13} />}
+                </button>
+                <button className="ai-copy-btn" aria-label="Copy this reply / മറുപടി copy ചെയ്യൂ" title="Copy / Copy ചെയ്യൂ" onClick={() => copyReply(m)}>
+                  {copiedId === m.id ? <Check size={14} /> : <Copy size={14} />}{copiedId === m.id ? " Copied" : " Copy"}
                 </button></div>}
               <div className="bubble" style={{ whiteSpace: "pre-wrap" }}>{m.senderId === "rock-ai" ? cleanAiText(m.text) : m.text}
                 {m.imageUrl && <a href={m.imageUrl} download="rock-ai-image.png" className="ai-download">ചിത്രം Download ചെയ്യൂ / Download image</a>}{m.imageUrl && <img src={m.imageUrl} alt={m.text} style={{ display: "block", width: "100%", height: "auto", objectFit: "contain", borderRadius: 12, marginTop: 8 }} />}

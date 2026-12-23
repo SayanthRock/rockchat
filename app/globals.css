@@ -473,3 +473,12 @@ html{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button,a,input,select,textarea,label{touch-action:manipulation}
 .mobile-nav button,.rail button{min-height:52px;min-width:52px}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent,#8ba7ff);outline-offset:2px}
+
+/* Group call (iOS-style grid) + ROCK AI clear/copy */
+.gcall-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;width:100%;max-width:760px;margin:14px 0}
+.gcall-tile{position:relative;border-radius:22px;overflow:hidden;background:rgba(255,255,255,.10);backdrop-filter:blur(14px);aspect-ratio:3/4;display:grid;place-items:center;min-height:150px}
+.gcall-tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.gcall-avatar{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font-size:32px;font-weight:800;color:#fff;background:linear-gradient(145deg,#ff6a3d,#d6336c)}
+.gcall-name{position:absolute;left:10px;bottom:10px;right:10px;color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 6px #000;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-help-card{margin:10px 16px 0;padding:12px 14px;border:1px solid var(--line);border-radius:16px;line-height:1.65;font-size:13px;color:var(--muted)}
+.ai-copy-btn{background:none;border:0;cursor:pointer;color:inherit;padding:4px;vertical-align:middle;min-width:32px;min-height:32px}
