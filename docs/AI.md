@@ -1,168 +1,68 @@
 # ROCK AI
 
-ROCK AI is ROCK CHAT's own assistant room (Chat / Image / Video). It runs on a
-provider API behind our server routes — the branding and experience are ours,
-the model is the provider's. Keys are server-only and never reach the browser.
+ROCK AI is ROCK CHAT's own assistant room (Chat / Image). It runs on free
+provider APIs behind our server routes — the branding and experience are
+ours, the model is the provider's. No key is required and no paid route is
+wired. Keys, if ever added, are server-only in Vercel env and never reach
+the browser or chat.
 
-## Setup (owner, in Vercel — never send keys in chat)
+## Free models (live-tested 2026-12-23)
 
-Add ONE of these in Vercel → rockchat → Settings → Environment Variables, then redeploy:
+Tested with Malayalam, English, Hindi, Tamil, Telugu and Kannada prompts
+(reply in the same language/script, plain text, no emoji/stars):
 
-- `GEMINI_API_KEY` — from Google AI Studio. Free tier available for chat
-  (`gemini-3.5-flash-lite`) with daily limits. Image and video models have
-  no free tier (checked Dec 2026) and need a paid/billing-enabled key.
-- `OPENAI_API_KEY` — from OpenAI. Paid usage; no free tier for API.
+1. **Gemma 4 26B via Kilo Gateway** (`kilo-auto/small`, no key) — best
+   multilingual quality, about 1.3–2.2s. Default (Auto).
+2. **Qwen3-30B via Free.ai** (`qwen3-8b`, no key) — good Malayalam and all
+   tested languages, about 1.1–2.8s.
+3. **Nemotron 3 Nano Omni via Kilo** (free) — works, Malayalam weaker.
+4. **OVHcloud anonymous** Qwen3.5-9B / Gemma 4 26B / GPT-OSS 120B — real
+   free route, 2 requests/min/IP/model; rate-limited (429) in tests from a
+   shared IP, kept as fallback.
+5. **Pollinations Classic** Nemotron Lightning (no key) — 100 replies/day/IP;
+   daily limit was reached in tests, kept as fallback. Image (Sana) verified
+   working with HTTP 200.
+6. **AI Horde Gemma 4 E4B** (anonymous) — correct Malayalam, slow volunteer
+   queue (about 44s in test). Last-resort fallback.
+7. **flm auto** (anonymous) — Malayalam/Hindi/Tamil/Telugu answered, slow
+   (15–35s), Kannada poor. Last-resort fallback.
 
-Optional model overrides: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`, free tier),
-`GROQ_MODEL` (default `openai/gpt-oss-120b`, free tier),
-`OPENROUTER_MODEL` (default `openrouter/free`, free router),
-`GEMINI_IMAGE_MODEL` (default `gemini-3.1-flash-lite-image`, paid),
-`GEMINI_VIDEO_MODEL` (default `veo-3.1-fast-generate-preview`, paid),
-`OPENAI_MODEL` (default `gpt-5-mini`), `OPENAI_IMAGE_MODEL` (default `gpt-image-1`).
+Rejected in tests: Kilo Nemotron 3 Ultra 550B (60s timeout), Kilo
+Nemotron Lightning/Flint/Intellect (empty/disconnect/rate-limit), LLM7
+(free allowance exhausted, token now needed), Hugging Face router (401
+without token), GrexLabs (Cloudflare error), DuckDuckGo chat (418).
 
-If both keys are set, Gemini is tried first and OpenAI is the fallback.
-Without any key, ROCK AI shows an honest "setup needed" message.
+Fallback chain: Kilo Gemma → Free.ai Qwen → OVH → Pollinations → keyed free
+tiers if configured → AI Horde → flm. Each provider gets one retry for
+transient disconnects/empty replies; rate-limit errors move on immediately.
+Deadline about 55s, then a clear Malayalam+English error.
 
-## Also required after merge
+Honest note: this is the best free open-source setup we verified; it is not
+honestly "world number one" overall versus paid frontier models, and the UI
+does not claim that. There is no free Muse/Claude API route for ROCK CHAT
+(Anthropic API is paid; Claude for Open Source application had no decision
+as of 2026-12-23), so no Muse label is used.
 
-Publish the updated `firestore.rules` in Firebase Console so each user's
-private AI history (`aiRooms/{uid}/messages`) can save. Chat still works
-without it; history just won't persist.
+## Gemini key removed
 
-## Costs / limits
+The owner's Google Gemini / AI Studio key was not working and was removed
+from Vercel env (`GEMINI_API_KEY` value cleared in production, preview and
+development on 2026-12-23; the Vercel connector has no env-delete tool, so
+the empty entry remains but is inactive). Gemini is not wired in code and
+not shown in the model picker.
 
-- Chat: free within Gemini free-tier daily limits; OpenAI is per-token paid.
-- Image: paid only — Gemini image models have no free tier; OpenAI image is paid per image.
-- Video (Veo): paid only, per second of video, and access depends on the key.
-- Built-in rate limits per user: chat 20/min, image 5/min, video 2/min.
-  These protect the owner's bill — raise them in `app/api/ai/*/route.ts` if needed.
+## Optional free keys (owner, Vercel env only — never chat)
+
+Groq, OpenRouter, Cloudflare Workers AI, SambaNova, Cohere trial, NVIDIA
+and Z.AI free tiers are supported if a key is added later; the picker only
+shows them when configured. No card/paid activation is needed for the
+default no-key setup.
 
 ## Routes
 
-- `POST /api/ai` — chat (Malayalam/English), history up to 20 turns.
-- `POST /api/ai/image` — image generation, returns a data URL.
-- `POST /api/ai/video` — starts a Veo job, returns an operation name.
-- `GET /api/ai/video?operation=…` — polls the job.
-- `GET /api/ai/video/file?uri=…` — streams the finished video (key stays server-side).
+- `POST /api/ai` — chat, history up to 20 turns, reply-language aware.
+- `POST /api/ai/image` — free image generation, returns a data URL.
+- `GET /api/ai/status` — signed-in; provider readiness booleans only.
 
-All routes require a Firebase ID token (`Authorization: Bearer …`), verified
-server-side before any provider call.
-
-## Free AI options (choose any one, all server-only in Vercel)
-
-1. **Gemini (recommended, free chat; paid image/video)** — Google AI Studio → Get API key → create key → Vercel env `GEMINI_API_KEY` → redeploy. Free chat tier has daily limits.
-2. **Groq (chat, fast, free tier)** — console.groq.com → API Keys → create → Vercel env `GROQ_API_KEY` (optional `GROQ_MODEL`, default `openai/gpt-oss-120b`) → redeploy.
-3. **OpenRouter (chat, free models)** — openrouter.ai → Keys → create → Vercel env `OPENROUTER_API_KEY` (optional `OPENROUTER_MODEL`, default `openrouter/free` router) → redeploy.
-
-Fallback order for chat: Gemini → Groq → OpenRouter → OpenAI (paid).
-Image needs a paid Gemini or OpenAI key. Video (Veo) needs a paid/billing Gemini key — no honest free image/video option is wired.
-`GET /api/ai/status` (signed-in) reports which modes are configured as booleans only; keys never reach the browser.
-If the live site says setup needed, the key is missing in Vercel production env or the deployment predates it — add the env var and redeploy production. Never send keys in chat or commit them.
-
-
-Image: Gemini/OpenAI image are paid (free-tier quota is 0); ROCK AI falls back to the free Pollinations classic image API (no key, prompt sent to pollinations.ai, ~1 image/45s per IP). Video: Veo is paid-only; default model `veo-3.1-fast-generate-001` (the `-preview` IDs were retired and return model-not-found). Raw provider quota/permission/model errors are mapped to friendly Malayalam+English messages.
-
-## Free public API + all languages (2026-12-21)
-
-- Chat fallback order: Gemini (free key) → Groq (free key) → OpenRouter
-  (free key) → **Pollinations free public text API** (`text.pollinations.ai`,
-  no key/signup, worldwide) → OpenAI (paid). With no keys at all, chat still
-  works through Pollinations; its anonymous tier is rate-limited per IP
-  (~1 request/45s, daily cap) and prompts are sent to pollinations.ai.
-  Optional `POLLINATIONS_API_KEY` / `POLLINATIONS_MODEL` envs raise limits.
-- Image already falls back to Pollinations free. Video (Veo) stays paid —
-  no real free public video API is claimed.
-- Languages: ROCK AI detects and replies in the user's language/script,
-  including transliteration (Manglish/Hinglish) and mixed messages. The
-  🌍 Reply language picker (Auto + 30 languages, native names) forces a
-  reply language and persists in localStorage.
-
-## All free AI options (2026-12-21)
-
-ROCK AI now tries every genuinely free provider below. The 🤖 Model picker
-in the AI room lists them all; providers without a configured key show
-"disabled — needs free key", no-key providers always work. Picking a model
-tries it first, then falls back through the rest of the chain, so a limit
-on one provider does not break chat. The server only accepts the
-allowlisted `provider:model` values in `lib/ai-server.ts` — a client can
-never make it call an arbitrary paid model. Keys stay server-only in
-Vercel env; never send a key in chat or commit one.
-
-### Chat — keyed free tiers (add any/all in Vercel, then redeploy)
-
-| Provider | Env | Default model | Free limits (checked 2026-12-21) |
-|---|---|---|---|
-| Gemini | `GEMINI_API_KEY` | `gemini-3.5-flash-lite` | Free tier, per-project daily limits in AI Studio; free-tier prompts may be used to improve Google products |
-| Groq | `GROQ_API_KEY` | `openai/gpt-oss-120b` | ~30 RPM, 1,000 req/day, 8K tokens/min, 200K tokens/day |
-| OpenRouter | `OPENROUTER_API_KEY` | `openrouter/free` | `:free` models 20 RPM, 50 req/day (1,000/day after $10 lifetime credits) |
-| Cloudflare Workers AI | `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | 10,000 Neurons/day shared with image, resets 00:00 UTC; hard stop, no surprise bill on Workers Free |
-| Z.AI | `ZAI_API_KEY` | `glm-4.7-flash` | GLM Flash models priced $0; unpublished concurrency limits (often 1–2 at a time) |
-| SambaNova | `SAMBANOVA_API_KEY` | `gpt-oss-120b` | No payment method = free: 20 RPM, 20 req/day, 200K tokens/day per model; models marked Preview/evaluation |
-| Cohere | `COHERE_API_KEY` | `command-a-plus-05-2026` | Free trial key: 20 RPM, 1,000 calls/month total; trial keys are evaluation-only, not production/commercial |
-| NVIDIA NIM | `NVIDIA_API_KEY` | `nvidia/nemotron-3.5-lightning-30b-a3b` | Free Developer Program key (phone verification), ~40 RPM reported; prototyping only, inputs may be recorded to improve NVIDIA products |
-
-Model overrides: `GEMINI_MODEL`, `GROQ_MODEL`, `OPENROUTER_MODEL`,
-`CLOUDFLARE_MODEL`, `ZAI_MODEL`, `SAMBANOVA_MODEL`, `COHERE_MODEL`,
-`NVIDIA_MODEL` (picker choice wins over the env default).
-
-### Chat — no key needed (prompts go to that provider)
-
-| Provider | Model | Limits / honest catch |
-|---|---|---|
-| OVHcloud AI Endpoints | `gpt-oss-120b` / `gpt-oss-20b` / `Meta-Llama-3_3-70B-Instruct` | Anonymous 2 RPM per IP per model, EU-hosted; optional `OVH_API_KEY` (paid project) raises it |
-| Pollinations Classic | `openai-fast` | Legacy anonymous API, ~1 request/45s per IP, ~100 text replies/day; optional `POLLINATIONS_API_KEY` |
-| LLM7.io | `gpt-oss:20b` / `default` | Small unpublished free allowance, third-party gateway (prompts pass through it, provenance not guaranteed); optional `LLM7_API_KEY` |
-
-Auto order: Gemini → Groq → OpenRouter → Cloudflare → Z.AI → SambaNova →
-Cohere → NVIDIA → OVHcloud → Pollinations → LLM7 → OpenAI (paid, only if
-`OPENAI_API_KEY` is set). Each provider gets a 20s timeout.
-
-### Image
-
-- **Cloudflare FLUX.1 schnell** (`@cf/black-forest-labs/flux-1-schnell`) —
-  free within the same 10,000 Neurons/day pool (roughly 57–170 images/day
-  depending on size/steps; arithmetic from Cloudflare's published rates).
-- **Pollinations Sana** — no key, ≤768×768, small logo, ~1 image/45s per IP.
-- Gemini / OpenAI image — paid, only if their keys are configured.
-Auto order: Cloudflare → Gemini → OpenAI → Pollinations.
-
-### Video — honest limit
-
-No genuinely free recurring video API was found (checked 2026-12-21).
-Video stays Veo via `GEMINI_API_KEY` and needs a paid/billing-enabled key;
-the UI says so instead of faking a free option. Pollinations' keyed video
-runs on prepaid/quest "Pollen" credit, which is a one-off reward, not a
-free tier, so it is not wired as "free".
-
-### Not wired — no longer genuinely free (Dec 2026)
-
-- **Mistral** — free mode no longer includes API access (Nov 2026); API
-  calls return 402 without pay-as-you-go credits.
-- **Hugging Face Inference** — free accounts get no monthly inference
-  credits since Oct/Nov 2026; purchase required.
-- **GitHub Models** — fully retired 2026-07-30; inference endpoint gone.
-- **Cerebras** — no permanent free tier; one-time $5/30-day trial credit
-  requires adding a payment method.
-- **OpenAI / Anthropic** — no recurring free API tier (OpenAI remains an
-  optional paid fallback).
-
-### Languages
-
-Reply language picker now covers 59 languages plus Auto-detect: ROCK AI
-detects and mirrors the user's language/script, including transliteration
-(Manglish/Hinglish) and mixed messages, on every provider above.
-
-## Voice (free, browser)
-
-- 🎤 **Voice typing** in the ROCK AI composer uses the browser Web Speech
-  API (`SpeechRecognition`) — free, no key, no server. Language follows the
-  reply-language picker (Malayalam `ml-IN` included); Auto uses the device
-  language. Works in Chrome/Android Chrome; browsers without it (some
-  Safari/Firefox) show an honest fallback message and typing still works.
-  Mic permission must be allowed in the browser.
-- 🔊 **Voice reply** toggle + per-reply listen button use
-  `speechSynthesis` with a device voice matching the reply language where
-  available. If the device has no voice for that language, the browser
-  default voice is used; if speech synthesis is unsupported, an honest
-  message is shown. Nothing is uploaded by ROCK CHAT for voice; browser
-  speech recognition may use the browser vendor's service.
+All routes require a Firebase ID token, verified server-side. Built-in
+rate limits per user: chat 20/min, image 5/min.
