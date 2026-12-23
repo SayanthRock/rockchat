@@ -624,3 +624,8 @@ button{transition:transform .14s ease,background .18s ease,box-shadow .18s ease,
 button:active{transform:scale(.96)}
 @media(max-width:700px){.conversation-header{margin:8px 8px 0;border-radius:24px}.composer-wrap{padding-left:8px;padding-right:8px}.mobile-nav{margin-left:8px;margin-right:8px}}
 @media(prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
+
+.composer-more>summary{gap:8px;width:max-content;max-width:100%;padding:4px 12px 4px 4px;border:1px solid var(--glass-line);border-radius:999px;background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);box-shadow:var(--glass-shadow)}
+.composer-plus{width:32px;height:32px;flex:none;display:grid;place-items:center;border-radius:50%;background:linear-gradient(145deg,#00c853,#00bfa5 55%,#2979ff);color:#fff;font-size:22px;font-weight:700;line-height:1}
+.composer-more[open]>summary .composer-plus{transform:rotate(45deg)}
+.composer-more-body{margin-top:8px;padding:10px 12px;border:1px solid var(--glass-line);border-radius:22px;background:var(--glass-strong);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);box-shadow:var(--glass-shadow)}
