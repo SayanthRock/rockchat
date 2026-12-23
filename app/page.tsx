@@ -970,8 +970,8 @@ export default function Home() {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: facingRef.current } : false });
     localStreamRef.current = stream;
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-    const turnUrl = process.env.NEXT_PUBLIC_TURN_URL; const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }, ...(turnUrl ? [{ urls: turnUrl, username: process.env.NEXT_PUBLIC_TURN_USERNAME || "", credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL || "" }] : [])] });
-    pc.onconnectionstatechange = () => { const st = pc.connectionState; setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? "Reconnecting…" : st === "failed" ? "Connection failed — check network" : c.status } : c); };
+    const turnUrl = process.env.NEXT_PUBLIC_TURN_URL; const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 4, iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }, ...(turnUrl ? [{ urls: turnUrl, username: process.env.NEXT_PUBLIC_TURN_USERNAME || "", credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL || "" }] : [])] });
+    pc.onconnectionstatechange = () => { const st = pc.connectionState; setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? (pc.restartIce?.(), "Reconnecting…") : st === "failed" ? "Connection failed — check network" : c.status } : c); };
     pcRef.current = pc;
     stream.getTracks().forEach(t => pc.addTrack(t, stream));
     pc.ontrack = e => { remoteStreamRef.current = e.streams[0]; if (remoteVideoRef.current) { remoteVideoRef.current.srcObject = e.streams[0]; remoteVideoRef.current.play().catch(() => {}); } };
@@ -1373,7 +1373,7 @@ export default function Home() {
         <p style={{ margin: 0 }}>Your UID: <code style={{ wordBreak: "break-all" }}>{user.uid}</code></p>
         <button className="send-btn" style={{ width: "auto", height: 44, padding: "0 18px", fontWeight: 800, justifySelf: "start" }} onClick={() => { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(user.uid).then(() => setNotice("UID copied.")).catch(() => setError("Copy failed — select the UID text manually.")); else setError("Copy failed — select the UID text manually."); }}>Copy my UID</button>
       </div> : <div className="admin-scroll">
-        <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin active ആണ്. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
+        <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin active ആണ്. Permissions: users ban/reset/delete, reports dismiss, messages/stories/feed delete, rooms delete — private E2EE DM, private profile, ROCK AI history owner-only, Admin-ന് വായിക്കാൻ പറ്റില്ല. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <span className="bubble" style={{ padding: "10px 14px" }}>👥 Users: <strong>{profiles.length + 1}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>💬 Messages (recent): <strong>{adminMsgs.length}</strong></span>
