@@ -1622,12 +1622,12 @@ export default function Home() {
             <button className="send-btn" style={{ width: "auto", height: 40, fontWeight: 800 }} onClick={sendPoll}>Send poll</button>
           </div>}
           {storageDown && <div role="status" className="storage-note">📎 Free upload 10 MB വരെ work ചെയ്യും. വലിയ file-ന് Storage (Blaze) വേണം. <button onClick={() => setStorageDown(false)}>OK</button></div>}
-          <div style={{ display: "flex", gap: 10, padding: "4px 14px", fontSize: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <details className="composer-more"><summary>കൂടുതൽ ഓപ്ഷനുകൾ / More options{(disappear || silent || scheduleAt || showPoll) ? " · ON" : ""}</summary><div className="composer-more-body">
             <button onClick={() => setShowPoll(!showPoll)}>📊 Poll</button>
             <label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={disappear} onChange={e => setDisappear(e.target.checked)} /> ⏳ 1 മണിക്കൂറിൽ മറയും / Disappearing</label><input value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="🔎 Message search" aria-label="Search messages in this chat" style={{ flex: "1 1 140px", minWidth: 120 }} /><label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={silent} onChange={e => setSilent(e.target.checked)} /> 🔕 Silent send</label>
             <label style={{ display: "flex", gap: 5, alignItems: "center" }}>⏰ Schedule <input type="datetime-local" value={scheduleAt} onChange={e => setScheduleAt(e.target.value)} aria-label="Schedule message" /></label>
             {scheduled.length > 0 && <span style={{ color: "var(--muted)" }}>{scheduled.length} scheduled (sends while app open)</span>}
-          </div>
+          </div></details>
           {room.type === "channel" && room.createdBy !== user.uid
             ? <div style={{ padding: "12px 16px", color: "var(--muted)" }}>📢 Channel — only the admin can post.{!room.members.includes(user.uid) && <button onClick={() => joinRoom(room)} style={{ marginLeft: 8 }}>Join channel</button>}</div>
             : <div className="composer">
