@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, CircleUserRound, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, SwitchCamera, MonitorUp, Volume2, Headphones, Maximize, Minimize2, PhoneOff, ArrowLeft, ChevronUp, Lock, MoreVertical } from "lucide-react";
 import RockAi from "../components/RockAi";
 import GroupCall from "../components/GroupCall";
-import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, updateProfile, type User } from "firebase/auth";
+import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
@@ -334,6 +334,11 @@ export default function Home() {
   const fail = (e: unknown, fallback: string) => { const code = (e as { code?: string })?.code || ""; setError(code.includes("permission-denied") ? `Permission error (${fallback}) / അനുമതി പ്രശ്നം — latest firestore.rules Firebase Console-ൽ publish ചെയ്ത് reload ചെയ്യൂ. / Publish the latest firestore.rules in Firebase Console, then reload.` : e instanceof Error ? e.message : fallback); };
 
   useEffect(() => { if (!auth) return; getRedirectResult(auth).catch(e => authFail(e, "Google login failed")); return onAuthStateChanged(auth, u => { setUser(u); setReady(true); }); }, []);
+  // Native APK (v12+): phone Google account picker hands an ID token to the web session.
+  useEffect(() => { if (!auth) return; const a = auth; const w = window as unknown as Record<string, unknown>;
+    w.__rockNativeGoogleToken = async (idToken: string) => { try { setError(""); await signInWithCredential(a, GoogleAuthProvider.credential(idToken)); } catch (e) { authFail(e, "Google login failed"); } finally { setLoginBusy(false); } };
+    w.__rockNativeGoogleError = (msg: string) => { setLoginBusy(false); if (msg) setError(msg); };
+    return () => { delete w.__rockNativeGoogleToken; delete w.__rockNativeGoogleError; }; }, []);
   // Admin = custom claim `admin:true` OR admins/{uid} doc (created in Console/Admin SDK only).
   useEffect(() => {
     if (!db || !user) { setIsAdmin(false); setBanned(false); return; }
@@ -615,6 +620,8 @@ export default function Home() {
   async function providerLogin(provider: typeof googleProvider, label: string) {
     if (!auth || loginBusy) return; setError(""); setNotice(""); setLoginBusy(true);
     const inApp = typeof window !== "undefined" && (new URLSearchParams(window.location.search).has("app") || /RockChatApp|; wv\)/.test(navigator.userAgent));
+    const nativeBridge = (window as unknown as { RockAndroid?: { googleSignIn?: () => void } }).RockAndroid;
+    if (nativeBridge?.googleSignIn) { try { nativeBridge.googleSignIn(); setTimeout(() => setLoginBusy(false), 120000); return; } catch { /* fall through */ } }
     try { if (inApp) { await signInWithRedirect(auth, provider); return; } await signInWithPopup(auth, provider); }
     catch (e) { const code = (e as { code?: string })?.code || "";
       if (code.includes("popup-blocked") || ((code.includes("popup-closed") || code.includes("cancelled-popup")) && inApp)) { try { await signInWithRedirect(auth, provider); return; } catch (e2) { authFail(e2, `${label} login failed`); return; } }
@@ -624,6 +631,7 @@ export default function Home() {
   async function googleLogin() { await providerLogin(googleProvider, "Google"); }
   async function logout() {
     if (db && user) await updateDoc(doc(db, "users", user.uid), { online: false, lastSeen: serverTimestamp() }).catch(() => {});
+    try { (window as unknown as { RockAndroid?: { googleSignOut?: () => void } }).RockAndroid?.googleSignOut?.(); } catch { /* ignore */ }
     if (auth) await signOut(auth);
   }
   async function send() {
