@@ -133,7 +133,7 @@ function pick(selection: string | undefined, catalog: Record<string, string[]>):
 
 export type ChatTurn = { role: "user" | "assistant"; text: string };
 
-const PROVIDER_TIMEOUT_MS = 20_000;
+const PROVIDER_TIMEOUT_MS = 12_000;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function fetchJson(url: string, init: RequestInit): Promise<{ res: Response; data: any }> {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
@@ -206,7 +206,9 @@ export async function aiChat(turns: ChatTurn[], language?: string, selection?: s
     ? [...providers.filter((p) => p.id === chosen.provider), ...providers.filter((p) => p.id !== chosen.provider)]
     : providers;
   let lastError: Error | null = null;
+  const deadline = Date.now() + 42_000;
   for (const p of ordered) {
+    if (Date.now() > deadline) break;
     const model = chosen && p.id === chosen.provider ? chosen.model : env(ENV_MODEL[p.id]) || CHAT_MODELS[p.id][0];
     try {
       const text = await p.run(model);

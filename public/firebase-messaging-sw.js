@@ -6,6 +6,7 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   const title = (payload.notification && payload.notification.title) || "ROCK CHAT";
   const body = (payload.notification && payload.notification.body) || "പുതിയ സന്ദേശം / New message";
-  self.registration.showNotification(title, { body, icon: "/icon.svg", badge: "/icon.svg", tag: "rockchat" });
+  const data = payload.data || {};
+  self.registration.showNotification(title, { body, icon: "/icon.svg", badge: "/icon.svg", tag: data.roomId || "rockchat", data: { url: data.url || "/" } });
 });
-self.addEventListener("notificationclick", (e) => { e.notification.close(); e.waitUntil(clients.openWindow("/")); });
+self.addEventListener("notificationclick", (e) => { e.notification.close(); const url = (e.notification.data && e.notification.data.url) || "/"; e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => { for (const c of list) { if ("focus" in c) { c.navigate(url); return c.focus(); } } return clients.openWindow(url); })); });

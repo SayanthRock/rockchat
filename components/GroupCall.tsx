@@ -88,7 +88,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 4, iceServers: iceServers() });
     const peer: Peer = { pc, queue: [], remoteSet: false };
     peersRef.current.set(otherUid, peer);
-    localRef.current?.getTracks().forEach(t => pc.addTrack(t, localRef.current!));
+    localRef.current?.getTracks().forEach(t => pc.addTrack(t, localRef.current!)); pc.getSenders().forEach(sender => { if (sender.track?.kind === "video") { const params = sender.getParameters(); params.degradationPreference = "maintain-framerate"; params.encodings = [{ ...(params.encodings?.[0] || {}), maxBitrate: 800000, maxFramerate: 30 }]; sender.setParameters(params).catch(() => {}); } });
     pc.ontrack = e => setPeers(prev => ({ ...prev, [otherUid]: e.streams[0] }));
     pc.onicecandidate = e => { if (e.candidate && db) addDoc(collection(db, "groupCalls", call.id, "candidates"), { from: user.uid, to: otherUid, candidate: e.candidate.toJSON(), createdAt: serverTimestamp() }).catch(() => {}); };
     pc.onconnectionstatechange = () => { if (pc.connectionState === "disconnected") pc.restartIce?.(); };
@@ -113,7 +113,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       const parts = await getDocs(collection(db, "groupCalls", call.id, "participants"));
       const present = parts.docs.map(d => ({ uid: d.id, ...(d.data() as { left?: boolean }) })).filter(p => !p.left && p.uid !== user.uid);
       if (present.length >= GROUP_CALL_MAX) { onError(`Group call നിറഞ്ഞു (പരമാവധി ${GROUP_CALL_MAX} പേർ). / Group call is full (max ${GROUP_CALL_MAX}).`); return; }
-      localRef.current = await navigator.mediaDevices.getUserMedia({ audio: true, video: call.video ? { facingMode: "user" } : false });
+      localRef.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: call.video ? { facingMode: "user", width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 30, max: 30 } } : false }); localRef.current.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
       await setDoc(doc(db, "groupCalls", call.id, "participants", user.uid), { name: myName, left: false, joinedAt: serverTimestamp() });
       setInCall(call); setJoined([user.uid, ...present.map(p => p.uid)]);
       // Newcomer offers to everyone already present (deterministic, no glare).
@@ -187,7 +187,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
           <span style={{ color: "var(--muted)" }}>{inCall.video ? "Group video" : "Group voice"} · {joined.length}/{GROUP_CALL_MAX} പേർ · {mm}:{ss}</span>
           <div className="gcall-grid">
             <div className="gcall-tile">
-              <video ref={el => { localVideoRef.current = el; if (el && localRef.current && el.srcObject !== localRef.current) { el.srcObject = localRef.current; el.play().catch(() => {}); } }} autoPlay playsInline muted style={inCall.video && !camOff ? undefined : { display: "none" }} />
+              <video ref={el => { localVideoRef.current = el; if (el && localRef.current && el.srcObject !== localRef.current) { el.srcObject = localRef.current; el.play().catch(() => {}); } }} autoPlay playsInline muted style={inCall.video && !camOff ? { transform: "scaleX(-1)" } : { display: "none" }} />
               {(!inCall.video || camOff) && <div className="gcall-avatar" aria-hidden="true">{(myName || "R").slice(0, 1).toUpperCase()}</div>}
               <span className="gcall-name">നിങ്ങൾ / You{muted ? " · muted" : ""}</span>
             </div>

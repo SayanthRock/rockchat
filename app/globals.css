@@ -482,3 +482,31 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .gcall-name{position:absolute;left:10px;bottom:10px;right:10px;color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 6px #000;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ai-help-card{margin:10px 16px 0;padding:12px 14px;border:1px solid var(--line);border-radius:16px;line-height:1.65;font-size:13px;color:var(--muted)}
 .ai-copy-btn{background:none;border:0;cursor:pointer;color:inherit;padding:4px;vertical-align:middle;min-width:32px;min-height:32px}
+
+/* Consistent neat icons (Lucide) everywhere; labels stay visible. */
+.lucide{stroke-width:1.9;flex:none;vertical-align:middle}
+button .lucide{pointer-events:none}
+.rail-btn svg,.mobile-nav svg{width:21px;height:21px}
+.composer button{display:inline-grid;place-items:center;min-width:40px;min-height:40px;border-radius:12px}
+.call-ctl svg{width:21px;height:21px}
+.help-actions button{display:inline-flex;align-items:center;gap:7px}
+.encryption-note{line-height:1.55;text-align:center;max-width:min(92%,640px);font-size:11px}
+
+/* iOS floating glass pill navigation + mobile clarity */
+@media(max-width:700px){
+ .mobile-nav{left:14px!important;right:14px!important;bottom:calc(12px + env(safe-area-inset-bottom))!important;height:68px!important;border-radius:999px!important;background:rgba(20,24,34,.72)!important;backdrop-filter:blur(22px) saturate(1.6)!important;-webkit-backdrop-filter:blur(22px) saturate(1.6)!important;border:1px solid rgba(255,255,255,.22)!important;box-shadow:0 18px 44px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.25)!important;padding:6px!important}
+ html[data-theme="light"] .mobile-nav{background:rgba(255,255,255,.78)!important;border-color:rgba(0,0,0,.08)!important}
+ .mobile-nav button{min-height:52px;border-radius:999px;font-size:10px;font-weight:750;gap:2px}
+ .mobile-nav button.selected{background:linear-gradient(145deg,#00c853,#00bfa5)!important;color:#fff!important;box-shadow:0 8px 20px rgba(0,200,83,.35)}
+ .mobile-nav svg{width:21px;height:21px}
+ button{min-height:44px}
+ input,textarea,select{font-size:16px}
+ .conversation-header{min-height:72px}
+ .contact-heading strong{font-size:16px!important}
+ .contact-heading span{font-size:12px!important;line-height:1.35}
+ .composer{gap:4px;padding:6px}
+ .composer button{min-width:42px;min-height:44px}
+ .message-area{padding:16px 12px 20px}
+ .bubble{font-size:15px;line-height:1.55}
+}
+.call-screen video{object-fit:cover}
