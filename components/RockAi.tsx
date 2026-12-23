@@ -281,14 +281,14 @@ export default function RockAi({ user }: { user: User }) {
 
   const msgMode = (m: AiMsg): Mode => m.mode === "image" || m.imageUrl || m.text.startsWith("🖼️ Image created") || m.text.startsWith("Image created") ? "image" : "chat";
   const visibleMsgs = msgs.filter((m) => msgMode(m) === mode);
-  const placeholder = mode === "chat" ? "Ask ROCK AI anything… / എന്തും ചോദിക്കൂ" : "Describe the image to create… / ചിത്രം വിവരിക്കൂ";
+  const placeholder = mode === "chat" ? "ROCK AI-യോട് ചോദിക്കൂ…" : "ചിത്രം വിവരിക്കൂ…";
 
   return (
     <section className="conversation-panel">
       <header className="conversation-header">
         <span className="avatar small blue">AI<i /></span>
         <div className="contact-heading"><strong>ROCK AI</strong><span>Chat · Image — നിങ്ങളുടെ സ്വകാര്യ AI room</span></div>
-        <button className="ai-mode-btn" style={{ marginLeft: "auto", minHeight: 44 }} disabled={clearing || msgs.length === 0} onClick={clearHistory} aria-label="Clear ROCK AI history / AI chat clear ചെയ്യൂ" title="Clear history"><Trash2 size={15} /> {clearing ? "Clear ചെയ്യുന്നു…" : "Clear / മായ്ക്കൂ"}</button>
+        <button className="ai-mode-btn ai-clear-btn" style={{ marginLeft: "auto", minHeight: 44 }} disabled={clearing || msgs.length === 0} onClick={clearHistory} aria-label="Clear ROCK AI history / AI chat clear ചെയ്യൂ" title="Clear history"><Trash2 size={15} /> {clearing ? "Clear ചെയ്യുന്നു…" : "Clear / മായ്ക്കൂ"}</button>
       </header>
       <div className="ai-help-card"><strong style={{ color: "var(--text)" }}>എങ്ങനെ ഉപയോഗിക്കാം / How to use:</strong> 1. Chat അല്ലെങ്കിൽ Image തിരഞ്ഞെടുക്കൂ · 2. താഴെ എഴുതൂ അല്ലെങ്കിൽ mic ഉപയോഗിക്കൂ · 3. Send തൊടൂ. മറുപടിക്ക് താഴെ Copy, കേൾക്കാൻ speaker, മുകളിൽ Clear.</div>
       <div style={{ display: "flex", gap: 8, padding: "10px 16px 0" }}>
