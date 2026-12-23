@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Image as ImageIcon, Mic, Send, Sparkles, Square, Trash2, Volume2, VolumeX } from "lucide-react";
+import { Check, ChevronDown, Copy, Image as ImageIcon, Mic, Send, Settings2, Sparkles, Square, Trash2, Volume2, VolumeX } from "lucide-react";
 import type { User } from "firebase/auth";
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, writeBatch, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
@@ -124,7 +124,7 @@ export default function RockAi({ user }: { user: User }) {
   const [status, setStatus] = useState<{chat:boolean;image:boolean;video:boolean;freeChat:boolean;providers?:Record<string,boolean>}|null>(null);
   const [listening, setListening] = useState(false);
   const [voiceReply, setVoiceReply] = useState(() => { try { return localStorage.getItem("rock-ai-voice-reply") === "1"; } catch { return false; } });
-  const [speakingId, setSpeakingId] = useState(""); const [copiedId, setCopiedId] = useState(""); const [clearing, setClearing] = useState(false);
+  const [speakingId, setSpeakingId] = useState(""); const [copiedId, setCopiedId] = useState(""); const [clearing, setClearing] = useState(false); const [settingsOpen, setSettingsOpen] = useState(false);
   const recRef = useRef<SpeechRec | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -284,46 +284,54 @@ export default function RockAi({ user }: { user: User }) {
   const placeholder = mode === "chat" ? "ROCK AI-യോട് ചോദിക്കൂ…" : "ചിത്രം വിവരിക്കൂ…";
 
   return (
-    <section className="conversation-panel">
+    <section className="conversation-panel ai-panel">
       <header className="conversation-header">
         <span className="avatar small blue">AI<i /></span>
         <div className="contact-heading"><strong>ROCK AI</strong><span>Chat · Image — നിങ്ങളുടെ സ്വകാര്യ AI room</span></div>
         <button className="ai-mode-btn ai-clear-btn" style={{ marginLeft: "auto", minHeight: 44 }} disabled={clearing || msgs.length === 0} onClick={clearHistory} aria-label="Clear ROCK AI history / AI chat clear ചെയ്യൂ" title="Clear history"><Trash2 size={15} /> {clearing ? "Clear ചെയ്യുന്നു…" : "Clear / മായ്ക്കൂ"}</button>
       </header>
-      <div className="ai-help-card"><strong style={{ color: "var(--text)" }}>എങ്ങനെ ഉപയോഗിക്കാം / How to use:</strong> 1. Chat അല്ലെങ്കിൽ Image തിരഞ്ഞെടുക്കൂ · 2. താഴെ എഴുതൂ അല്ലെങ്കിൽ mic ഉപയോഗിക്കൂ · 3. Send തൊടൂ. മറുപടിക്ക് താഴെ Copy, കേൾക്കാൻ speaker, മുകളിൽ Clear.</div>
-      <div style={{ display: "flex", gap: 8, padding: "10px 16px 0" }}>
-        {([["chat", Sparkles, "Chat / ചാറ്റ്"], ["image", ImageIcon, "Image / ചിത്രം"]] as const).map(([m, Icon, label]) => (
-          <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
-            className={`ai-mode-btn ${mode === m ? "active" : ""}`}>
-            <Icon size={15} /> {label}
-          </button>
-        ))}
+      <div className="ai-toolbar">
+        <div className="ai-mode-switch" role="group" aria-label="ROCK AI mode">
+          {([["chat", Sparkles, "Chat / ചാറ്റ്"], ["image", ImageIcon, "Image / ചിത്രം"]] as const).map(([m, Icon, label]) => (
+            <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
+              className={`ai-mode-btn ${mode === m ? "active" : ""}`}>
+              <Icon size={15} /> {label}
+            </button>
+          ))}
+        </div>
+        <button className={`ai-settings-btn ${settingsOpen ? "active" : ""}`} aria-expanded={settingsOpen}
+          aria-label="AI settings / ക്രമീകരണങ്ങൾ" onClick={() => setSettingsOpen((v) => !v)}>
+          <Settings2 size={16} /> ക്രമീകരണങ്ങൾ <ChevronDown size={15} className={settingsOpen ? "ai-chevron-open" : ""} />
+        </button>
       </div>
-      <div role="status" style={{ padding: "8px 16px 0", fontSize: 13, color: "var(--muted)" }}>{mode === "chat" ? "Chat mode — സാധാരണ message പോലെ മറുപടി" : "Image mode — ചിത്രം വിവരിച്ച് എഴുതൂ, ചിത്രം ഉണ്ടാക്കാം"}</div>
-      <div style={{ padding: "8px 16px 0" }}><label style={{ fontSize: 13, color: "var(--muted)" }}>🌍 Reply language{" "}
-        <select aria-label="ROCK AI reply language" value={language} onChange={(e) => { setLanguage(e.target.value); try { localStorage.setItem("rock-ai-language", e.target.value); } catch {} }} style={{ maxWidth: "70%", padding: "6px 8px", borderRadius: 10 }}>
+      {settingsOpen && (
+      <div className="ai-settings-panel">
+      <div className="ai-help-card"><strong style={{ color: "var(--text)" }}>എങ്ങനെ ഉപയോഗിക്കാം / How to use:</strong> 1. Chat അല്ലെങ്കിൽ Image തിരഞ്ഞെടുക്കൂ · 2. താഴെ എഴുതൂ അല്ലെങ്കിൽ mic ഉപയോഗിക്കൂ · 3. Send തൊടൂ. മറുപടിക്ക് താഴെ Copy, കേൾക്കാൻ speaker, മുകളിൽ Clear.</div>
+      <div role="status" className="ai-mode-note">{mode === "chat" ? "Chat mode — സാധാരണ message പോലെ മറുപടി" : "Image mode — ചിത്രം വിവരിച്ച് എഴുതൂ, ചിത്രം ഉണ്ടാക്കാം"}</div>
+      <div className="ai-setting-row"><label>🌍 Reply language{" "}
+        <select aria-label="ROCK AI reply language" value={language} onChange={(e) => { setLanguage(e.target.value); try { localStorage.setItem("rock-ai-language", e.target.value); } catch {} }}>
           {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
-        </select></label>{" "}
+        </select></label>
         <button className={`ai-mode-btn ${voiceReply ? "active" : ""}`} aria-pressed={voiceReply}
           title="Speak ROCK AI replies aloud (free browser voice)"
           onClick={() => { const v = !voiceReply; setVoiceReply(v); try { localStorage.setItem("rock-ai-voice-reply", v ? "1" : "0"); } catch {} if (!v) { try { window.speechSynthesis?.cancel(); } catch {} setSpeakingId(""); } }}>
           {voiceReply ? <Volume2 size={15} /> : <VolumeX size={15} />} Voice reply
         </button></div>
-
-      <div style={{ padding: "8px 16px 0", display: "flex", gap: 12, flexWrap: "wrap" }}>
-        {<label style={{ fontSize: 13, color: "var(--muted)" }}>🤖 Model തിരഞ്ഞെടുക്കൂ / Model{" "}
+      <div className="ai-setting-row">
+        <label>🤖 Model തിരഞ്ഞെടുക്കൂ / Model{" "}
           <select aria-label="ROCK AI model" value={mode === "image" ? imageModel : chatModel}
-            onChange={(e) => { const v = e.target.value; if (mode === "image") { setImageModel(v); try { localStorage.setItem("rock-ai-image-model", v); } catch {} } else { setChatModel(v); try { localStorage.setItem("rock-ai-chat-model", v); } catch {} } }}
-            style={{ maxWidth: "75vw", padding: "6px 8px", borderRadius: 10 }}>
+            onChange={(e) => { const v = e.target.value; if (mode === "image") { setImageModel(v); try { localStorage.setItem("rock-ai-image-model", v); } catch {} } else { setChatModel(v); try { localStorage.setItem("rock-ai-chat-model", v); } catch {} } }}>
             {(mode === "image" ? IMAGE_MODELS : CHAT_MODELS).map((m) => {
               const ready = m.provider === "auto" || !status?.providers || status.providers[m.provider];
               return <option key={m.value} value={m.value} disabled={!ready}>{m.label}{ready ? "" : " — needs free key"}</option>;
             })}
-          </select></label>}
+          </select></label>
       </div>
-      {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI is not set up yet. Free API key (Gemini / Groq / OpenRouter) Vercel-ൽ add ചെയ്ത് redeploy ചെയ്താൽ chat work ചെയ്യും. Key chat-ൽ അയക്കരുത് — Vercel Environment Variables-ൽ മാത്രം. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
       {status?.chat && <div className="ai-status-line">{status.freeChat ? "Free AI connected" : "AI connected"} · Chat ✓ · Image ✓ (free){status.providers ? ` · Ready: ${Object.entries(status.providers).filter(([,v]) => v).map(([k]) => k).join(", ")}` : ""}</div>}
-      <div className="message-area">
+      </div>
+      )}
+      {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI is not set up yet. Free API key (Gemini / Groq / OpenRouter) Vercel-ൽ add ചെയ്ത് redeploy ചെയ്താൽ chat work ചെയ്യും. Key chat-ൽ അയക്കരുത് — Vercel Environment Variables-ൽ മാത്രം. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
+      <div className="message-area ai-message-area">
         {visibleMsgs.length === 0 && !busy && (
           <div className="empty-search">ഞാൻ ROCK AI. ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്. എന്തും ചോദിക്കൂ, ചിത്രവും ഉണ്ടാക്കാം.<br />Ask me anything, or create an image.
             <div className="ai-quick-row">{["ഒരു ചെറിയ കഥ പറയൂ","Explain photosynthesis simply","Write a birthday wish"].map(q => <button key={q} className="ai-quick-btn" onClick={() => setText(q)}>{q}</button>)}</div>

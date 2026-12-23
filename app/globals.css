@@ -532,3 +532,42 @@ button .lucide{pointer-events:none}
  .message-meta time{white-space:nowrap;flex:none}
  .message-meta button,.message-meta summary{min-width:36px!important;min-height:36px!important;width:36px;height:36px;padding:0;display:inline-grid;place-items:center}
 }
+
+/* Compact ROCK AI screen (2026-12-23): replies visible, settings collapsed,
+   polished buttons everywhere on this screen. */
+.ai-panel{min-height:0}
+.ai-toolbar{display:flex;align-items:center;gap:8px;padding:10px 16px 4px;flex:none}
+.ai-mode-switch{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:999px;background:rgba(127,140,170,.12)}
+.ai-toolbar .ai-mode-btn{border:0;background:transparent;min-height:40px;padding:8px 16px;border-radius:999px;font-weight:700;transition:background .18s,color .18s,box-shadow .18s}
+.ai-toolbar .ai-mode-btn.active{background:linear-gradient(145deg,#00c853,#00bfa5);color:#fff;box-shadow:0 6px 16px rgba(0,191,165,.35)}
+.ai-settings-btn{margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:rgba(127,140,170,.12);color:var(--text);font-weight:700;white-space:nowrap}
+.ai-settings-btn.active{border-color:#00bfa5;color:#00a887}
+.ai-settings-btn .ai-chevron-open{transform:rotate(180deg)}
+.ai-settings-btn svg{transition:transform .18s}
+.ai-settings-panel{flex:none;max-height:46dvh;overflow:auto;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.ai-settings-panel .ai-help-card{margin-top:8px}
+.ai-mode-note{padding:8px 16px 0;font-size:13px;color:var(--muted)}
+.ai-setting-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px 0}
+.ai-setting-row label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ai-setting-row select{max-width:min(72vw,420px);min-height:44px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:rgba(127,140,170,.10);color:var(--text);font-size:14px}
+.ai-message-area{flex:1 1 auto;min-height:0;overflow-y:auto}
+/* Button polish: consistent shape, press feedback, clear selected state */
+button{transition:background .18s,color .18s,border-color .18s,box-shadow .18s,transform .12s ease,opacity .12s ease}
+button:active{transform:scale(.97)}
+.ai-panel .ai-mode-btn,.ai-panel .ai-quick-btn{border-radius:999px;min-height:44px}
+.ai-panel .ai-quick-btn{font-weight:650;padding:10px 16px}
+.ai-panel .ai-quick-btn:hover{border-color:#00bfa5}
+.ai-panel .ai-copy-btn{display:inline-flex;align-items:center;gap:4px;min-width:44px;min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:rgba(127,140,170,.12);font-weight:700}
+.ai-panel .send-btn{width:46px;height:46px;min-width:46px;border-radius:50%;background:linear-gradient(145deg,#00c853,#00bfa5);color:#fff;box-shadow:0 6px 16px rgba(0,191,165,.35)}
+.ai-panel .send-btn:disabled{box-shadow:none}
+.ai-panel .ai-clear-btn{border-radius:999px;font-weight:750}
+html[data-theme="light"] .ai-setting-row select,html[data-theme="light"] .ai-settings-btn{background:#fff}
+@media(max-width:700px){
+ .ai-toolbar{padding:8px 10px 2px;gap:6px}
+ .ai-toolbar .ai-mode-btn{padding:8px 12px;font-size:14px}
+ .ai-settings-btn{padding:8px 10px;font-size:13px}
+ .ai-settings-panel{max-height:52dvh}
+ .ai-setting-row{padding:10px 12px 0}
+ .ai-setting-row select{max-width:100%;width:100%}
+ .ai-setting-row label{width:100%}
+}
