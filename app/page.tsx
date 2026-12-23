@@ -80,7 +80,7 @@ function AttachmentView({ attachment }: { attachment: Attachment }) {
   return <div style={{ display: "grid", gap: 6 }}>
     {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
     {attachment.type.startsWith("video/") && (resolved ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading video…</span>)}
-    {attachment.type.startsWith("audio/") && (resolved ? <audio src={resolved.url} controls style={{ maxWidth: "100%" }} /> : <span>Loading audio…</span>)}
+    {attachment.type.startsWith("audio/") && (resolved ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}><audio src={resolved.url} controls style={{ maxWidth: "100%" }} /><button type="button" aria-label="Voice note speed" onClick={e => { const a = e.currentTarget.parentElement?.querySelector("audio"); if (a) { a.playbackRate = a.playbackRate >= 2 ? 1 : a.playbackRate + 0.5; e.currentTarget.textContent = `${a.playbackRate}×`; } }}>1×</button></span> : <span>Loading audio…</span>)}
     {resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>}
   </div>;
 }
@@ -181,7 +181,7 @@ async function importE2eeBackup(uid: string, passphrase: string, code: string): 
   return keys.pub;
 }
 type ReplyRef = { id: string; text: string; senderName: string };
-type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string | string[]>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; viewOnce?: boolean; viewedBy?: string[]; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
+type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string | string[]>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; viewOnce?: boolean; viewedBy?: string[]; expiresAtMs?: number; pinned?: boolean; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; description?: string; photoURL?: string; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string };
@@ -264,7 +264,7 @@ export default function Home() {
   const [adminSearch, setAdminSearch] = useState("");
   const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }[]>([]);
   const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
-  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [msgLimit, setMsgLimit] = useState(300); const [seenRooms, setSeenRooms] = useState<Record<string, number>>({}); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState(""); const [viewOnceNext, setViewOnceNext] = useState(false); const [openedOnce, setOpenedOnce] = useState<Set<string>>(new Set());
+  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [msgLimit, setMsgLimit] = useState(300); const [seenRooms, setSeenRooms] = useState<Record<string, number>>({}); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState(""); const [viewOnceNext, setViewOnceNext] = useState(false); const [disappear, setDisappear] = useState(false); const [msgSearch, setMsgSearch] = useState(""); const [openedOnce, setOpenedOnce] = useState<Set<string>>(new Set());
   const [recording, setRecording] = useState(false); const recorderRef = useRef<MediaRecorder | null>(null); const chunksRef = useRef<Blob[]>([]);
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callMin, setCallMin] = useState(false);
@@ -655,7 +655,7 @@ export default function Home() {
     }
     setText(""); try { localStorage.removeItem(`rockchat-draft-${room.id}`); } catch {}
     try {
-      await sendToRoom(room.id, { text: t.slice(0, 2000), ...(silent ? { silent: true } : {}), ...(replyTo ? { replyTo: { id: replyTo.id, text: (replyTo.text || "").slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
+      await sendToRoom(room.id, { text: t.slice(0, 2000), ...(disappear ? { expiresAtMs: Date.now() + 3600000 } : {}), ...(silent ? { silent: true } : {}), ...(replyTo ? { replyTo: { id: replyTo.id, text: (replyTo.text || "").slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
       setReplyTo(null); deleteDoc(doc(db, "rooms", room.id, "typing", user.uid)).catch(() => {});
     } catch (e) { fail(e, "Send failed"); setText(t); }
   }
@@ -833,6 +833,7 @@ export default function Home() {
     try {
       if (action === "deleteMe") await updateDoc(mref, { deletedFor: arrayUnion(user.uid) });
       else if (action === "deleteEveryone" && m.senderId === user.uid) { await updateDoc(mref, { text: "", attachment: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
+      else if (action === "pin") await updateDoc(mref, { pinned: !m.pinned });
       else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: m.e2ee ? "🔒 Encrypted message" : (m.text || "").slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
     } catch (e) { fail(e, "Action failed (publish updated firestore.rules?)"); }
   }
@@ -1136,7 +1137,7 @@ export default function Home() {
     .filter(r => folderFilter === "All" || (folderFilter === "Groups" ? r.type === "group" : folderFilter === "Channels" ? r.type === "channel" : folderFilter === "Personal" ? r.type === "dm" || r.type === "saved" : prefs[r.id]?.folder === folderFilter))
     .filter(r => roomTitle(r).toLowerCase().includes(search.toLowerCase()) || (r.lastMessage || "").toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned) || (b.lastAt?.toMillis() || 0) - (a.lastAt?.toMillis() || 0));
-  const visibleMsgs = msgs.filter(m => !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid))
+  const visibleMsgs = msgs.filter(m => !(m.expiresAtMs && m.expiresAtMs < Date.now()) && !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid) && (!msgSearch.trim() || (m.text || "").toLowerCase().includes(msgSearch.trim().toLowerCase())))
     .filter(m => !msgSearch || (m.text || "").toLowerCase().includes(msgSearch.toLowerCase()));
   const headerSub = typingNames.length ? `${typingNames.join(", ")} typing…`
     : room.type === "dm" ? lastSeenText(otherProfile)
@@ -1152,7 +1153,7 @@ export default function Home() {
   const onlineCount = profiles.filter(x => x.online).length + 1;
   const storyPeople = [...new Map(statuses.filter(x => x.uid !== user.uid && !blocked.has(x.uid)).map(x => [x.uid, x])).values()];
   const visibleStories = statuses.filter(x => !blocked.has(x.uid)).length;
-  const viewableStories = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid)));
+  const viewableStories = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid))).sort((a, b) => (a.createdAt?.toMillis() || 0) - (b.createdAt?.toMillis() || 0));
   const openStory = (uid: string) => { const i = viewableStories.findIndex(x => x.uid === uid); if (i >= 0) setStoryView(i); else setPanel("status"); };
   const roomProfile = (r: RoomInfo) => r.type === "dm" ? profiles.find(p => p.uid === r.members.find(m => m !== user.uid)) : r.type === "saved" ? myProfile || undefined : undefined;
   const roomPhoto = (r: RoomInfo) => r.photoURL || roomProfile(r)?.photoURL || (r.type === "saved" ? user.photoURL || undefined : undefined);
@@ -1521,7 +1522,7 @@ export default function Home() {
             return <div key={m.id} style={{ display: "contents" }}>{dayKey && dayKey !== prevDayKey && <div style={{ alignSelf: "center", margin: "10px auto 4px", padding: "3px 12px", borderRadius: 999, background: "rgba(127,127,127,.22)", fontSize: 11, fontWeight: 700 }}>{dayKey === todayKey ? "Today" : dayKey === yKey ? "Yesterday" : dayKey}</div>}<div className={`message-row ${mine ? "mine" : ""}`}>
               <div className="bubble-wrap">{!mine && <button className="message-meta" onClick={() => openDmByUid(m.senderId, m.senderName)} title="Open DM" style={{ padding: 0, textAlign: "left", display: "inline-flex", gap: 6, alignItems: "center" }}><Avatar name={m.senderName || "User"} photo={profiles.find(p => p.uid === m.senderId)?.photoURL || m.senderPhoto} className="avatar tiny blue" />{m.senderName || "User"}</button>}
                 <div className="bubble">
-                  {m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}>🔕 Silent</div>}
+                  {m.pinned && <div style={{ fontSize: 10, opacity: .85 }}>📌 Pinned</div>}{m.expiresAtMs && <div style={{ fontSize: 10, opacity: .75 }}>⏳ Disappearing</div>}{m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}>🔕 Silent</div>}
                   {m.replyTo && ((m.replyTo.text || "").startsWith("Story:") || m.replyTo.text === "Story photo/video" ? <button onClick={() => { const si = viewableStories.findIndex(x => x.id === m.replyTo!.id); if (si >= 0) setStoryView(si); else setNotice("ആ story ഇപ്പോൾ ലഭ്യമല്ല (expired/deleted). / That story is no longer available."); }} title="Open story / Story തുറക്കൂ" aria-label="Open the story this reply is about" style={{ display: "block", width: "100%", textAlign: "left", background: "rgba(255,255,255,.14)", border: 0, borderLeft: "3px solid var(--accent)", borderRadius: 8, padding: "6px 8px", marginBottom: 6, opacity: .95, fontSize: 11, color: "inherit", cursor: "pointer" }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div><div style={{ marginTop: 2, fontWeight: 700 }}>⭕ Story തുറക്കൂ / Open story</div></button> : <div style={{ borderLeft: "3px solid var(--accent)", padding: "4px 8px", marginBottom: 6, opacity: .85, fontSize: 11 }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>)}
                   {m.deletedEveryone ? <em style={{ opacity: .7 }}>🚫 This message was deleted</em> : m.text}
 {m.attachment && !m.deletedEveryone && (m.viewOnce && !mine && (m.viewedBy || []).includes(user.uid) && !openedOnce.has(m.id) ? <div style={{ marginTop: 8, opacity: .75 }}>👁️ View-once photo — opened, ഇനി കാണില്ല</div> : m.viewOnce && !mine && !openedOnce.has(m.id) ? <button className="profile-btn" style={{ marginTop: 8 }} onClick={() => { setOpenedOnce(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); setTimeout(() => setOpenedOnce(prev => { const n = new Set(prev); n.delete(m.id); return n; }), 10000); }}>👁️ ഒരിക്കൽ കാണൂ · View once (10 sec)</button> : <div style={{ marginTop: m.text ? 8 : 0 }}><AttachmentView attachment={m.attachment} />{m.viewOnce && <div style={{ fontSize: 11, opacity: .75 }}>👁️ View once{mine ? " — receiver ഒരിക്കൽ മാത്രം കാണും" : " — 10 sec-ൽ മറയും"} · screenshot തടയാൻ പറ്റില്ല</div>}</div>)}
@@ -1546,7 +1547,7 @@ export default function Home() {
                     </details>
                     <button aria-label="Translate to Malayalam" title="Translate" onClick={() => translateMsg(m)}>🌐</button>
                     <button aria-label="Message info" title="Message info" onClick={() => setNotice(`ℹ️ Sent ${fmtTime(m.createdAt)} · Read by ${(m.readBy || []).filter(x => x !== user.uid).length} · Reactions ${Object.keys(m.reactions || {}).length}`)}>ℹ️</button>
-                    <button aria-label="Star" title="Star" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
+                    <button aria-label="Pin message" title="Pin / Unpin" onClick={() => msgAction(m, "pin")}><Pin size={13} fill={m.pinned ? "currentColor" : "none"} /></button><button aria-label="Star" title="Star" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
                     <button aria-label="Forward" title="Forward" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>
                     {mine && <button aria-label="Edit" title="Edit" onClick={() => { setEditing(m); setText(m.text || ""); setReplyTo(null); }}><Pencil size={13} /></button>}
                     <button aria-label="Delete for me" title="Delete for me" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
@@ -1573,7 +1574,7 @@ export default function Home() {
           {storageDown && <div role="status" className="storage-note">📎 Free upload 10 MB വരെ work ചെയ്യും. വലിയ file-ന് Storage (Blaze) വേണം. <button onClick={() => setStorageDown(false)}>OK</button></div>}
           <div style={{ display: "flex", gap: 10, padding: "4px 14px", fontSize: 12, alignItems: "center", flexWrap: "wrap" }}>
             <button onClick={() => setShowPoll(!showPoll)}>📊 Poll</button>
-            <label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={silent} onChange={e => setSilent(e.target.checked)} /> 🔕 Silent send</label>
+            <label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={disappear} onChange={e => setDisappear(e.target.checked)} /> ⏳ 1 മണിക്കൂറിൽ മറയും / Disappearing</label><input value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="🔎 Message search" aria-label="Search messages in this chat" style={{ flex: "1 1 140px", minWidth: 120 }} /><label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={silent} onChange={e => setSilent(e.target.checked)} /> 🔕 Silent send</label>
             <label style={{ display: "flex", gap: 5, alignItems: "center" }}>⏰ Schedule <input type="datetime-local" value={scheduleAt} onChange={e => setScheduleAt(e.target.value)} aria-label="Schedule message" /></label>
             {scheduled.length > 0 && <span style={{ color: "var(--muted)" }}>{scheduled.length} scheduled (sends while app open)</span>}
           </div>
