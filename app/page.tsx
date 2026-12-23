@@ -511,7 +511,7 @@ export default function Home() {
       const token = await getToken(getMessaging(app!), { vapidKey, serviceWorkerRegistration: registration });
       if (!token) { setNotifState("No push token was returned. Check the VAPID key."); return; }
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { fcmTokens: arrayUnion(token), updatedAt: serverTimestamp() }, { merge: true });
-      setNotifState("Push notifications enabled on this device.");
+      setNotifState("✅ അറിയിപ്പുകൾ ഈ phone-ൽ ON ആയി / Push notifications enabled on this device.");
     } catch (e) { setNotifState(e instanceof Error ? e.message : "Could not enable notifications"); }
   }
   async function uploadViaStorage(file: File | Blob, fileName: string, contentType: string): Promise<Attachment> {
