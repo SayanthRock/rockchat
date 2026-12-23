@@ -521,7 +521,8 @@ button .lucide{pointer-events:none}
  .header-tools button{flex:none}
  .header-tools button.call-btn-labelled{width:44px!important;min-width:44px;height:44px;padding:0;border-radius:50%;display:grid;place-items:center}
  .header-tools button.call-btn-labelled span{display:none}
- .conversation-header .ai-clear-btn{flex:none;white-space:nowrap;padding:8px 12px}
+ .conversation-header .ai-clear-btn{flex:0 0 auto;width:auto!important;min-width:max-content;height:auto!important;min-height:44px;margin-left:auto;white-space:nowrap;padding:8px 12px;display:inline-flex!important;align-items:center;justify-content:center;gap:6px;box-sizing:border-box}
+ .conversation-header .avatar{flex:0 0 auto}
  .composer{height:auto!important;min-height:56px;flex-wrap:wrap;align-items:center}
  .composer textarea{flex:1 1 150px!important;min-width:0}
  .composer input{min-width:0}
