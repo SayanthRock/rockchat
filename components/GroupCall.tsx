@@ -187,7 +187,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
           <span style={{ color: "var(--muted)" }}>{inCall.video ? "Group video" : "Group voice"} · {joined.length}/{GROUP_CALL_MAX} പേർ · {mm}:{ss}</span>
           <div className="gcall-grid">
             <div className="gcall-tile">
-              <video ref={el => { localVideoRef.current = el; if (el && localRef.current && el.srcObject !== localRef.current) { el.srcObject = localRef.current; el.play().catch(() => {}); } }} autoPlay playsInline muted style={inCall.video && !camOff ? undefined : { display: "none" }} />
+              <video ref={el => { localVideoRef.current = el; if (el && localRef.current && el.srcObject !== localRef.current) { el.srcObject = localRef.current; el.play().catch(() => {}); } }} autoPlay playsInline muted style={inCall.video && !camOff ? { transform: "scaleX(-1)" } : { display: "none" }} />
               {(!inCall.video || camOff) && <div className="gcall-avatar" aria-hidden="true">{(myName || "R").slice(0, 1).toUpperCase()}</div>}
               <span className="gcall-name">നിങ്ങൾ / You{muted ? " · muted" : ""}</span>
             </div>

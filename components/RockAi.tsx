@@ -140,13 +140,24 @@ export default function RockAi({ user }: { user: User }) {
 
   async function api(path: string, init: RequestInit = {}) {
     const token = await user.getIdToken();
-    const res = await fetch(path, {
-      ...init,
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...(init.headers || {}) },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data?.error || `ROCK AI error ${res.status}`);
-    return data;
+    let lastErr: Error | null = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(path, {
+          ...init,
+          signal: AbortSignal.timeout(55_000),
+          headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...(init.headers || {}) },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error || `ROCK AI error ${res.status}`);
+        return data;
+      } catch (e) {
+        lastErr = e instanceof Error ? e : new Error("ROCK AI failed");
+        if (attempt === 0 && /error 5|failed|timeout|abort|network|fetch/i.test(lastErr.message)) continue;
+        throw new Error(/timeout|abort/i.test(lastErr.message) ? "ROCK AI മറുപടി വൈകുന്നു — വീണ്ടും try ചെയ്യൂ / ROCK AI timed out, please try again." : lastErr.message);
+      }
+    }
+    throw lastErr || new Error("ROCK AI failed");
   }
 
   async function save(senderId: string, msgText: string, msgMode: Mode = mode) {

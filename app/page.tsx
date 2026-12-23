@@ -54,11 +54,11 @@ function useResolvedUpload(url?: string) {
 }
 function RockLogo({ size = 48 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="ROCK CHAT logo" style={{ flex: "none", display: "block" }}>
-    <defs><linearGradient id="rock-logo-g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stopColor="#ff6a3d" /><stop offset=".55" stopColor="#ff3d7e" /><stop offset="1" stopColor="#7c4dff" /></linearGradient></defs>
-    <rect width="64" height="64" rx="16" fill="url(#rock-logo-g)" />
-    <path d="M14 13h36a7 7 0 0 1 7 7v20a7 7 0 0 1-7 7H30l-11 9v-9h-5a7 7 0 0 1-7-7V20a7 7 0 0 1 7-7z" fill="#fff" transform="translate(-1 1) scale(.96)" />
-    <text x="32" y="40" textAnchor="middle" fontFamily="Arial, Helvetica, sans-serif" fontSize="27" fontWeight="900" fill="#d6336c">R</text>
-    <circle cx="48" cy="15" r="4" fill="#57d6a0" stroke="#fff" strokeWidth="2" />
+    <defs><linearGradient id="rock-logo-g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stopColor="#00c853" /><stop offset=".55" stopColor="#00bfa5" /><stop offset="1" stopColor="#2979ff" /></linearGradient></defs>
+    <rect width="64" height="64" rx="18" fill="url(#rock-logo-g)" />
+    <path d="M13 12h38a6 6 0 0 1 6 6v22a6 6 0 0 1-6 6H31l-12 10v-10h-6a6 6 0 0 1-6-6V18a6 6 0 0 1 6-6z" fill="#fff" />
+    <path d="M24 40V22h9.5a7 7 0 0 1 2.6 13.5L41 40h-6.2l-4.2-4H29v4h-5zm5-8.2h4.2a2.9 2.9 0 1 0 0-5.8H29v5.8z" fill="#00897b" />
+    <circle cx="50" cy="14" r="5" fill="#00e676" stroke="#fff" strokeWidth="2.5" />
   </svg>;
 }
 function Avatar({ name, photo, className = "avatar blue", online, badge }: { name: string; photo?: string; className?: string; online?: boolean; badge?: React.ReactNode }) {
@@ -271,7 +271,7 @@ export default function Home() {
   const [callMin, setCallMin] = useState(false);
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
-  const [muted, setMuted] = useState(false); const [callSwap, setCallSwap] = useState(false); const [stickers, setStickers] = useState(false); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const ringRef = useRef<{ ctx: AudioContext; iv: ReturnType<typeof setInterval> } | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
+  const [muted, setMuted] = useState(false); const [callSwap, setCallSwap] = useState(false); const [stickers, setStickers] = useState(false); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const [facing, setFacing] = useState<"user" | "environment">("user"); const ringRef = useRef<{ ctx: AudioContext; iv: ReturnType<typeof setInterval> } | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
   const callUnsubsRef = useRef<(() => void)[]>([]);
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null); const remoteStreamRef = useRef<MediaStream | null>(null);
   useEffect(() => {
@@ -1032,12 +1032,12 @@ export default function Home() {
       const track = stream.getVideoTracks()[0];
       if (!track) throw new Error("no camera track");
       track.enabled = !wasOff;
-      facingRef.current = nextFacing;
+      facingRef.current = nextFacing; setFacing(nextFacing);
       await attachLocalVideo(track);
       setCamOff(wasOff);
       setNotice(nextFacing === "environment" ? "Back camera on." : "Front camera on.");
     } catch {
-      facingRef.current = prevFacing;
+      facingRef.current = prevFacing; setFacing(prevFacing);
       // Fallback: restart the previous camera so the call never stays black.
       try { const stream = await grab(prevFacing); const track = stream.getVideoTracks()[0]; if (track) { track.enabled = !wasOff; await attachLocalVideo(track); } } catch { /* keep call alive */ }
       setError("Camera switch failed on this device — previous camera restored.");
@@ -1171,7 +1171,7 @@ export default function Home() {
 
 
   return <main className="app-shell" style={{ gridTemplateColumns: "76px 1fr" }}>
-    <aside className="rail"><button aria-label="ROCK CHAT home" title="ROCK CHAT" onClick={() => setPanel("home")} style={{ background: "none", border: 0, padding: 0, minWidth: 52, minHeight: 52, display: "grid", placeItems: "center" }}><RockLogo size={48} /></button>
+    <aside className="rail"><button aria-label="ROCK CHAT home" title="ROCK CHAT" onClick={() => setPanel("home")} style={{ background: "none", border: 0, padding: 0, minWidth: 52, minHeight: 52, display: "grid", placeItems: "center" }}><RockLogo size={48} /><span style={{ fontSize: 9, fontWeight: 900, letterSpacing: .4, color: "inherit" }}>ROCK CHAT</span></button>
       {railBtn("home", t.home, <HomeIcon />)}
       {railBtn("chats", t.chats, <MessageCircle />)}
       {railBtn("contacts", t.contacts, <Users />)}
@@ -1394,6 +1394,13 @@ export default function Home() {
           <span className="bubble" style={{ padding: "10px 14px" }}>💭 Comments: <strong>{adminComments.length}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>⭐ Highlights: <strong>{adminHighlights.length}</strong></span>
         </div>
+        <section aria-label="Usage graph" style={{ display: "grid", gap: 8, padding: 14, border: "1px solid var(--line)", borderRadius: 16 }}>
+          <strong>📊 ഉപയോഗം · Usage (real live data)</strong>
+          <span style={{ color: "var(--muted)", fontSize: 12 }}>താഴെയുള്ള എണ്ണം ഇപ്പോൾ load ആയ യഥാർത്ഥ data ആണ്; recent messages sample മാത്രം. / Counts are the real data loaded now; recent messages are a sample.</span>
+          {([["Users · ഉപയോക്താക്കൾ", profiles.length + 1], ["Recent messages · സന്ദേശങ്ങൾ", adminMsgs.length], ["Stories", adminStatuses.length], ["Feed posts", posts.length], ["Groups/channels", adminRoomsDeduped.length], ["Reports", adminReports.length]] as [string, number][]).map(([label, n]) => { const max = Math.max(1, profiles.length + 1, adminMsgs.length, adminStatuses.length, posts.length, adminRoomsDeduped.length, adminReports.length); return <div key={label} style={{ display: "grid", gridTemplateColumns: "150px 1fr 36px", gap: 10, alignItems: "center", fontSize: 13 }}><span>{label}</span><span style={{ height: 14, borderRadius: 999, background: "rgba(127,127,127,.25)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${Math.round((n / max) * 100)}%`, minWidth: n ? 8 : 0, borderRadius: 999, background: "linear-gradient(90deg,#00c853,#2979ff)" }} /></span><strong style={{ textAlign: "right" }}>{n}</strong></div>; })}
+          <strong style={{ marginTop: 6 }}>കഴിഞ്ഞ 7 ദിവസം · Last 7 days (recent messages)</strong>
+          <div style={{ display: "flex", gap: 8, alignItems: "flex-end", height: 92 }}>{Array.from({ length: 7 }, (_, i) => { const day = new Date(); day.setDate(day.getDate() - (6 - i)); const key = day.toDateString(); const n = adminMsgs.filter(m => m.createdAt && new Date(m.createdAt.toMillis()).toDateString() === key).length; const max = Math.max(1, ...Array.from({ length: 7 }, (_, j) => { const d = new Date(); d.setDate(d.getDate() - (6 - j)); return adminMsgs.filter(m => m.createdAt && new Date(m.createdAt.toMillis()).toDateString() === d.toDateString()).length; })); return <div key={key} style={{ flex: 1, display: "grid", gap: 4, justifyItems: "center", fontSize: 11 }}><strong>{n}</strong><span style={{ width: "70%", height: Math.max(4, Math.round((n / max) * 56)), borderRadius: "8px 8px 3px 3px", background: "linear-gradient(180deg,#00e676,#2979ff)" }} /><span>{day.toLocaleDateString("en-IN", { weekday: "short" })}</span></div>; })}</div>
+        </section>
         <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder={t.searchAdmin} aria-label={t.searchAdmin} /></div>
         <h3 style={{ margin: 0 }}>{t.reports}</h3>
         {adminReports.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No reports.</p>}
@@ -1608,7 +1615,7 @@ export default function Home() {
 
     {callState && !callMin && <div role="dialog" aria-label="Call" className="call-screen">
       {callState.video && <><video ref={remoteVideoRef} autoPlay playsInline onClick={() => setCallSwap(v => !v)} className={callSwap ? "call-video-pip" : "call-video-main"} aria-label="Remote video, tap to switch" />
-      <video ref={localVideoRef} autoPlay playsInline muted onClick={() => setCallSwap(v => !v)} className={callSwap ? "call-video-main" : "call-video-pip"} aria-label="Your video, tap to switch" /></>}
+      <video ref={localVideoRef} autoPlay playsInline muted onClick={() => setCallSwap(v => !v)} className={callSwap ? "call-video-main" : "call-video-pip"} style={{ transform: facing === "user" ? "scaleX(-1)" : "none" }} aria-label="Your video, tap to switch" /></>}
       {!callState.video && <><video ref={remoteVideoRef} autoPlay playsInline style={{ display: "none" }} /><video ref={localVideoRef} autoPlay playsInline muted style={{ display: "none" }} /></>}
       <div className="call-inner">
         {!callState.video && <div className="call-avatar" aria-hidden="true">{(callState.peerName || "R").slice(0, 1).toUpperCase()}</div>}<strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""}</span>
