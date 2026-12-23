@@ -629,3 +629,35 @@ button:active{transform:scale(.96)}
 .composer-plus{width:32px;height:32px;flex:none;display:grid;place-items:center;border-radius:50%;background:linear-gradient(145deg,#00c853,#00bfa5 55%,#2979ff);color:#fff;font-size:22px;font-weight:700;line-height:1}
 .composer-more[open]>summary .composer-plus{transform:rotate(45deg)}
 .composer-more-body{margin-top:8px;padding:10px 12px;border:1px solid var(--glass-line);border-radius:22px;background:var(--glass-strong);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);box-shadow:var(--glass-shadow)}
+
+
+/* iOS iPhone Safari/PWA fix (2026-12-23): safe-area needs viewport-fit=cover
+   (layout.tsx); keep composer/nav/call clear of notch, home indicator and
+   keyboard. All options preserved. */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
+button,a,summary,label{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+@supports(-webkit-touch-callout:none){
+ .app-shell,.chat-list,.conversation-panel,.call-screen,.story-viewer,.profile-full{height:100dvh;min-height:-webkit-fill-available}
+ .message-area,.conversation-list,.status-scroll,.admin-scroll{-webkit-overflow-scrolling:touch}
+}
+@media(max-width:700px){
+ /* 16px inputs stop iOS Safari auto-zoom on focus */
+ input,textarea,select{font-size:16px!important}
+ .app-shell{padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+ .conversation-header{min-height:64px}
+ .header-tools button,.conversation-header .icon-btn,.back-btn{min-width:44px;min-height:44px}
+ .composer{min-height:52px}
+ .composer button,.send-btn{min-width:44px;min-height:44px}
+ .mobile-nav button{min-width:48px;min-height:48px}
+ /* Keyboard open: hide floating nav so composer sits above keyboard */
+ body:has(.composer:focus-within) .mobile-nav,body:has(.ai-panel input:focus) .mobile-nav{display:none}
+ body:has(.composer:focus-within) .conversation-panel{padding-bottom:env(safe-area-inset-bottom)}
+ .call-screen{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+ .dots-pop{max-height:min(72dvh,560px)}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .mobile-nav{display:none}
+ .conversation-panel,.chat-list{padding-bottom:env(safe-area-inset-bottom)}
+ .call-inner{gap:4px;padding-top:calc(10px + env(safe-area-inset-top))}
+}
