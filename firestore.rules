@@ -223,15 +223,36 @@ service cloud.firestore {
           && (!('e2ee' in request.resource.data) || (request.resource.data.e2ee.keys().hasOnly(['v','iv','ct'])
             && request.resource.data.e2ee.v is number && request.resource.data.e2ee.iv is string
             && request.resource.data.e2ee.ct is string && request.resource.data.e2ee.ct.size() <= 8000))
-          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','createdAt']);
+          // Private DM safety: text must be E2EE ciphertext (text == lock),
+          // empty (attachment/voice), or a poll. Plaintext DM text is denied
+          // even from a modified client. Attachments/polls are not E2EE.
+          && (roomId == 'lobby'
+              || get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') != 'dm'
+              || ('e2ee' in request.resource.data && request.resource.data.text == '🔒')
+              || request.resource.data.text == ''
+              || 'poll' in request.resource.data)
+          && (!('viewOnce' in request.resource.data) || request.resource.data.viewOnce is bool)
+          && (!('viewedBy' in request.resource.data) || (request.resource.data.viewedBy is list && request.resource.data.viewedBy.size() == 0))
+          && (!('expiresAtMs' in request.resource.data) || request.resource.data.expiresAtMs is number)
+          && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
+          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','viewedBy','expiresAtMs','pinned','createdAt']);
         // Sender: edit / delete-for-everyone. Any member: read receipts, reactions, delete-for-me.
         allow update: if signedIn() && isMember(roomId)
           && request.resource.data.senderId == resource.data.senderId
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['text','attachment','deletedEveryone','editedAt','editHistory','readBy','reactions','deletedFor','poll','e2ee'])
+               .hasOnly(['text','attachment','deletedEveryone','editedAt','editHistory','readBy','reactions','deletedFor','poll','e2ee','pinned','viewedBy'])
+          && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
+          && (!('viewedBy' in request.resource.data) || request.resource.data.viewedBy is list)
+          // DM edit safety: edited DM text stays E2EE (or empty on delete).
+          && (roomId == 'lobby'
+              || get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') != 'dm'
+              || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['text','e2ee'])
+              || ('e2ee' in request.resource.data && request.resource.data.text == '🔒')
+              || request.resource.data.text == '')
           && (resource.data.senderId == request.auth.uid
-              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy','reactions','deletedFor','poll'])
+              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy','reactions','deletedFor','poll','pinned','viewedBy'])
                 && ownListToggle(resource.data.get('readBy', []), request.resource.data.get('readBy', []))
+                && ownListToggle(resource.data.get('viewedBy', []), request.resource.data.get('viewedBy', []))
                 && ownListToggle(resource.data.get('deletedFor', []), request.resource.data.get('deletedFor', []))
                 && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
                 && request.resource.data.get('poll', {}).get('votes', {}).diff(resource.data.get('poll', {}).get('votes', {})).affectedKeys().hasOnly([request.auth.uid])

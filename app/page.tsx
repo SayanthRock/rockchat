@@ -1,10 +1,10 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Sparkles, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, CircleDot, Check, CheckCheck, Home as HomeIcon, Flame, CircleUserRound } from "lucide-react";
+import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, CircleUserRound, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, SwitchCamera, MonitorUp, Volume2, Headphones, Maximize, Minimize2, PhoneOff, ArrowLeft, ChevronUp, Lock } from "lucide-react";
 import RockAi from "../components/RockAi";
 import GroupCall from "../components/GroupCall";
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, updateProfile, type User } from "firebase/auth";
-import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type DocumentData } from "firebase/firestore";
+import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
 
@@ -265,8 +265,8 @@ export default function Home() {
   const [adminSearch, setAdminSearch] = useState("");
   const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }[]>([]);
   const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
-  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [msgLimit, setMsgLimit] = useState(300); const [seenRooms, setSeenRooms] = useState<Record<string, number>>({}); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState(""); const [viewOnceNext, setViewOnceNext] = useState(false); const [disappear, setDisappear] = useState(false); const [locked, setLocked] = useState(false); const [pinInput, setPinInput] = useState(""); const [openedOnce, setOpenedOnce] = useState<Set<string>>(new Set());
-  const [recording, setRecording] = useState(false); const recorderRef = useRef<MediaRecorder | null>(null); const chunksRef = useRef<Blob[]>([]);
+  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [msgLimit, setMsgLimit] = useState(100); const [seenRooms, setSeenRooms] = useState<Record<string, number>>({}); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState(""); const [viewOnceNext, setViewOnceNext] = useState(false); const [disappear, setDisappear] = useState(false); const [locked, setLocked] = useState(false); const [pinInput, setPinInput] = useState(""); const [openedOnce, setOpenedOnce] = useState<Set<string>>(new Set());
+  const [recording, setRecording] = useState(false); const [recSecs, setRecSecs] = useState(0); const recorderRef = useRef<MediaRecorder | null>(null); const chunksRef = useRef<Blob[]>([]); const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null); const recCancelRef = useRef(false);
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callMin, setCallMin] = useState(false);
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
@@ -427,7 +427,7 @@ export default function Home() {
     return onSnapshot(q, s => setRawMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg)).reverse()), e => fail(e, "Could not load messages"));
   }, [user, room.id, msgLimit]);
   // Long-term use: reset history window + restore this room draft + mark seen.
-  useEffect(() => { setMsgLimit(300); try { setText(localStorage.getItem(`rockchat-draft-${room.id}`) || ""); } catch {} }, [room.id]);
+  useEffect(() => { setMsgLimit(100); try { setText(localStorage.getItem(`rockchat-draft-${room.id}`) || ""); } catch {} }, [room.id]);
   useEffect(() => { try { const raw = localStorage.getItem("rockchat-seen-rooms"); if (raw) setSeenRooms(JSON.parse(raw)); } catch {} }, []);
   useEffect(() => { if (!myRooms.length) return; try { if (!localStorage.getItem("rockchat-seen-rooms")) { const base: Record<string, number> = {}; myRooms.forEach(r => { base[r.id] = Date.now(); }); localStorage.setItem("rockchat-seen-rooms", JSON.stringify(base)); setSeenRooms(base); } } catch {} }, [myRooms]);
   useEffect(() => { const now = Date.now(); setSeenRooms(prev => { const next = { ...prev, [room.id]: now }; try { localStorage.setItem("rockchat-seen-rooms", JSON.stringify(next)); } catch {} return next; }); }, [room.id, msgs.length]);
@@ -440,7 +440,10 @@ export default function Home() {
       const out = await Promise.all(rawMsgs.map(async m => {
         if (!m.e2ee) return m;
         if (!peerPub) return { ...m, text: "🔒 Encrypted message (waiting for key…)" };
-        try { return { ...m, text: await decryptDmText(user.uid, peerPub, m.e2ee) }; }
+        const cacheKey = `${m.id}:${m.e2ee.ct}`;
+        const cached = decryptCacheRef.current.get(cacheKey);
+        if (cached) return { ...m, text: cached };
+        try { const text = await decryptDmText(user.uid, peerPub, m.e2ee); decryptCacheRef.current.set(cacheKey, text); return { ...m, text }; }
         catch { return { ...m, text: "🔒 Encrypted message (cannot decrypt on this device)" }; }
       }));
       if (!cancelled) setMsgs(out);
@@ -452,7 +455,7 @@ export default function Home() {
     if (!db || !user) return;
     return onSnapshot(collection(db, "rooms", room.id, "typing"), s => setTypingNames(s.docs.filter(d => d.id !== user.uid && Date.now() - ((d.data().at as Timestamp | undefined)?.toMillis() || 0) < 7000).map(d => d.data().name || "Someone")), () => {});
   }, [user, room.id]);
-  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null); const decryptCacheRef = useRef<Map<string, string>>(new Map());
   const sendingScheduledRef = useRef<Set<string>>(new Set());
   const lastTypingWrite = useRef(0);
   function onType(v: string) {
@@ -465,8 +468,8 @@ export default function Home() {
   // Read receipts: mark others' messages read when viewing
   useEffect(() => {
     if (!db || !user || panel !== "chats" || (room.id !== "lobby" && !room.members.includes(user.uid))) return;
-    msgs.filter(m => m.senderId !== user.uid && !(m.readBy || []).includes(user.uid)).slice(0, 40)
-      .forEach(m => updateDoc(doc(db!, "rooms", room.id, "messages", m.id), { readBy: arrayUnion(user.uid) }).catch(() => {}));
+    const unread = msgs.filter(m => m.senderId !== user.uid && !(m.readBy || []).includes(user.uid)).slice(0, 40);
+    if (unread.length) { const batch = writeBatch(db); unread.forEach(m => batch.update(doc(db!, "rooms", room.id, "messages", m.id), { readBy: arrayUnion(user.uid) })); batch.commit().catch(() => {}); }
   }, [msgs, user, room.id, panel]);
   const lastMsgIdRef = useRef(""); useEffect(() => { const lastId = msgs[msgs.length - 1]?.id || ""; if (lastId && lastId !== lastMsgIdRef.current) { lastMsgIdRef.current = lastId; endRef.current?.scrollIntoView({ behavior: "smooth" }); } }, [msgs, panel]);
   useEffect(() => {
@@ -474,7 +477,7 @@ export default function Home() {
     let unsub = () => {};
     import("firebase/messaging").then(async ({ getMessaging, isSupported, onMessage }) => {
       if (!(await isSupported())) return;
-      unsub = onMessage(getMessaging(app!), payload => { if (myProfile?.notifPrefs?.messages === false) return; setNotice(payload.notification?.title ? `${payload.notification.title}: ${payload.notification.body || ""}` : "New ROCK CHAT notification"); });
+      unsub = onMessage(getMessaging(app!), payload => { const kind = (payload.data?.type || "messages") as "messages" | "groups" | "status"; if (myProfile?.notifPrefs?.[kind] === false) return; const title = payload.notification?.title || "ROCK CHAT"; const body = payload.notification?.body || "പുതിയ സന്ദേശം / New message"; setNotice(`${title}: ${body}`); if (typeof Notification !== "undefined" && Notification.permission === "granted" && document.hidden) { try { new Notification(title, { body, icon: "/icon.svg", tag: payload.data?.roomId || "rockchat" }); } catch {} } });
     }).catch(() => {});
     return () => unsub();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -503,12 +506,12 @@ export default function Home() {
     if (!app || !db || !user) return;
     if (!vapidKey) { setNotifState("Push setup needed: add NEXT_PUBLIC_FIREBASE_VAPID_KEY in Vercel, then redeploy."); return; }
     try {
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") { setNotifState("Notifications permission was not granted in this browser."); return; }
-      const params = new URLSearchParams(Object.entries(firebaseConfig).filter(([, v]) => !!v) as [string, string][]);
-      const registration = await navigator.serviceWorker.register(`/firebase-messaging-sw.js?${params.toString()}`);
       const { getMessaging, getToken, isSupported } = await import("firebase/messaging");
       if (!(await isSupported())) { setNotifState("Push notifications are not supported in this browser."); return; }
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") { setNotifState("അറിയിപ്പ് permission ഈ browser-ൽ off ആണ് — browser settings-ൽ allow ചെയ്യൂ / Notifications permission was not granted in this browser."); return; }
+      const params = new URLSearchParams(Object.entries(firebaseConfig).filter(([, v]) => !!v) as [string, string][]);
+      const registration = await navigator.serviceWorker.register(`/firebase-messaging-sw.js?${params.toString()}`);
       const token = await getToken(getMessaging(app!), { vapidKey, serviceWorkerRegistration: registration });
       if (!token) { setNotifState("No push token was returned. Check the VAPID key."); return; }
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { fcmTokens: arrayUnion(token), updatedAt: serverTimestamp() }, { merge: true });
@@ -582,20 +585,22 @@ export default function Home() {
     finally { if (fileRef.current) fileRef.current.value = ""; }
   }
   // Voice notes (MediaRecorder -> Storage; honest error if Storage not enabled)
+  function cancelRecording() { recCancelRef.current = true; recorderRef.current?.stop(); }
   async function toggleRecording() {
-    if (recording) { recorderRef.current?.stop(); return; }
+    if (recording) { recCancelRef.current = false; recorderRef.current?.stop(); return; }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream); chunksRef.current = [];
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const rec = new MediaRecorder(stream); recCancelRef.current = false; chunksRef.current = [];
       rec.ondataavailable = e => chunksRef.current.push(e.data);
       rec.onstop = async () => {
-        stream.getTracks().forEach(t => t.stop()); setRecording(false);
+        stream.getTracks().forEach(t => t.stop()); setRecording(false); if (recTimerRef.current) { clearInterval(recTimerRef.current); recTimerRef.current = null; } setRecSecs(0);
+        if (recCancelRef.current) { recCancelRef.current = false; setNotice("Voice note ഒഴിവാക്കി / Voice note cancelled — അയച്ചില്ല."); return; }
         const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
-        if (blob.size < 1000) { setError("Voice note too short."); return; }
-        try { const attachment = await uploadToStorage(blob, "voice-note.webm", blob.type.split(";")[0], { kind: "room", roomId: room.id }); await sendToRoom(room.id, { text: "", attachment }); setNotice("Voice note sent."); }
+        if (blob.size < 1000) { setError("Voice note വളരെ ചെറുതാണ് — കുറച്ച് കൂടി സംസാരിക്കൂ / Voice note too short."); return; }
+        try { const attachment = await uploadToStorage(blob, "voice-note.webm", blob.type.split(";")[0], { kind: "room", roomId: room.id }); await sendToRoom(room.id, { text: "", attachment }); setNotice("✅ Voice note അയച്ചു / Voice note sent."); }
         catch (e) { if (blob.size > FREE_UPLOAD_MAX) setStorageDown(true); setError(friendlyStorageError(e)); }
       };
-      recorderRef.current = rec; rec.start(); setRecording(true);
+      recorderRef.current = rec; rec.start(); setRecording(true); setRecSecs(0); if (recTimerRef.current) clearInterval(recTimerRef.current); recTimerRef.current = setInterval(() => setRecSecs(n => n + 1), 1000); setNotice("🔴 Voice note record ചെയ്യുന്നു — അയയ്ക്കാൻ Send, ഒഴിവാക്കാൻ Cancel തൊടൂ.");
     } catch { setError("Microphone permission denied or not available."); }
   }
   function authFail(e: unknown, fallback: string) {
@@ -969,13 +974,14 @@ export default function Home() {
     localStreamRef.current?.getTracks().forEach(t => t.stop()); localStreamRef.current = null; remoteStreamRef.current = null; setCallSwap(false);
   }, []);
   async function makePc(callId: string, mine: "caller" | "callee", video: boolean) {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: facingRef.current } : false });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: video ? { facingMode: facingRef.current, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } : false }); stream.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
     localStreamRef.current = stream;
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
     const turnUrl = process.env.NEXT_PUBLIC_TURN_URL; const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 4, iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }, ...(turnUrl ? [{ urls: turnUrl, username: process.env.NEXT_PUBLIC_TURN_USERNAME || "", credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL || "" }] : [])] });
     pc.onconnectionstatechange = () => { const st = pc.connectionState; setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? (pc.restartIce?.(), "Reconnecting…") : st === "failed" ? "Connection failed — check network" : c.status } : c); };
     pcRef.current = pc;
     stream.getTracks().forEach(t => pc.addTrack(t, stream));
+    pc.getSenders().forEach(sender => { if (sender.track?.kind === "video") { const params = sender.getParameters(); params.degradationPreference = "maintain-framerate"; params.encodings = [{ ...(params.encodings?.[0] || {}), maxBitrate: 1500000, maxFramerate: 30 }]; sender.setParameters(params).catch(() => {}); } });
     pc.ontrack = e => { remoteStreamRef.current = e.streams[0]; if (remoteVideoRef.current) { remoteVideoRef.current.srcObject = e.streams[0]; remoteVideoRef.current.play().catch(() => {}); } };
     pc.onicecandidate = e => { if (e.candidate && db) addDoc(collection(db, "calls", callId, mine === "caller" ? "callerCandidates" : "calleeCandidates"), e.candidate.toJSON()).catch(() => {}); };
     return pc;
@@ -1002,7 +1008,7 @@ export default function Home() {
     localStreamRef.current = next;
     if (localVideoRef.current) { localVideoRef.current.srcObject = next; await localVideoRef.current.play().catch(() => {}); }
   }
-  async function shareScreen() { try { const stream = await navigator.mediaDevices.getDisplayMedia({ video: true }); const track = stream.getVideoTracks()[0]; await attachLocalVideo(track); track.onended = () => { setNotice("Screen share stopped — camera back on."); switchCamera(true).catch(() => {}); }; setNotice("Sharing screen."); } catch { setError("Screen share not available here."); } }
+  async function shareScreen() { try { const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 30 } } }); const track = stream.getVideoTracks()[0]; await attachLocalVideo(track); track.onended = () => { setNotice("Screen share stopped — camera back on."); switchCamera(true).catch(() => {}); }; setNotice("Sharing screen."); } catch { setError("Screen share not available here."); } }
   function toggleMute() { const t = localStreamRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }
   function toggleCam() { const t = localStreamRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setCamOff(!t.enabled); } }
   const flippingRef = useRef(false);
@@ -1012,8 +1018,8 @@ export default function Home() {
     const nextFacing = keepFacing ? prevFacing : (prevFacing === "user" ? "environment" : "user");
     const wasOff = camOff;
     const grab = async (facing: "user" | "environment") => {
-      try { return await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing } } }); }
-      catch { return navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }); }
+      try { return await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } }); }
+      catch { return navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } }); }
     };
     try {
       let stream: MediaStream;
@@ -1142,7 +1148,7 @@ export default function Home() {
   const visibleMsgs = msgs.filter(m => !(m.expiresAtMs && m.expiresAtMs < Date.now()) && !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid) && (!msgSearch.trim() || (m.text || "").toLowerCase().includes(msgSearch.trim().toLowerCase())))
     .filter(m => !msgSearch || (m.text || "").toLowerCase().includes(msgSearch.toLowerCase()));
   const headerSub = typingNames.length ? `${typingNames.join(", ")} typing…`
-    : room.type === "dm" ? lastSeenText(otherProfile)
+    : room.type === "dm" ? `${lastSeenText(otherProfile)} · 🔒 സ്വകാര്യ ചാറ്റ് / Private chat · പേര് തൊട്ടാൽ profile`
     : room.type === "group" ? (room.description || `${room.members.length} ${t.members} · ⚙️ ${t.groupSettings}`)
     : room.type === "channel" ? `${room.members.length} ${room.members.length === 1 ? "subscriber" : "subscribers"}`
     : room.type === "saved" ? "Private · only you"
@@ -1169,9 +1175,9 @@ export default function Home() {
       {railBtn("home", t.home, <HomeIcon />)}
       {railBtn("chats", t.chats, <MessageCircle />)}
       {railBtn("contacts", t.contacts, <Users />)}
-      {railBtn("status", t.status, <CircleDot />)}
-      {railBtn("feed", t.feed, <Sparkles />)}
-      {railBtn("ai", "ROCK AI", <Sparkles />)}
+      {railBtn("status", t.status, <Aperture />)}
+      {railBtn("feed", t.feed, <LayoutGrid />)}
+      {railBtn("ai", "ROCK AI", <Bot />)}
       {railBtn("settings", t.settings, <Settings />)}
       {railBtn("admin", t.admin, <ShieldCheck />)}
       <div className="rail-spacer" />
@@ -1187,9 +1193,9 @@ export default function Home() {
           <button type="button" aria-label={t.helpClose} title={t.helpClose} onClick={() => setShowHelp(false)} style={{ minWidth: 44, minHeight: 44 }}>✕</button></div>
           <ol className="help-steps"><li>{t.help1}</li><li>{t.help2}</li><li>{t.help3}</li><li>{t.help4}</li></ol>
           <div className="help-actions">
-            <button type="button" onClick={() => { setPanel("chats"); setMobileList(true); }}>💬 {t.chats}</button>
-            <button type="button" onClick={() => setPanel("status")}>⭕ {t.story}</button>
-            <button type="button" onClick={() => setPanel("ai")}>🤖 ROCK AI</button>
+            <button type="button" onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle size={17} /> {t.chats}</button>
+            <button type="button" onClick={() => setPanel("status")}><Aperture size={17} /> {t.story}</button>
+            <button type="button" onClick={() => setPanel("ai")}><Bot size={17} /> ROCK AI</button>
           </div>
         </section>}
         <div className="story-rail" aria-label="Stories">
@@ -1207,9 +1213,9 @@ export default function Home() {
         <div className="home-grid">
           <button className="glass-card" onClick={() => { setRoom(lobby); setPanel("chats"); }}><MessageCircle /><strong>{t.lobby}</strong><span>{t.everyoneSignedIn}</span></button>
           <button className="glass-card" onClick={() => setPanel("contacts")}><Users /><strong>{t.contacts}</strong><span>{t.peopleGroups}</span></button>
-          <button className="glass-card" onClick={() => setPanel("feed")}><Sparkles /><strong>{t.feed}</strong><span>{t.postsReels}</span></button>
-          <button className="glass-card" onClick={() => setPanel("ai")}><Sparkles /><strong>ROCK AI</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></button>
-          <button className="glass-card" onClick={() => setPanel("status")}><CircleDot /><strong>{t.status}</strong><span>{t.storiesHighlights}</span></button>
+          <button className="glass-card" onClick={() => setPanel("feed")}><LayoutGrid /><strong>{t.feed}</strong><span>{t.postsReels}</span></button>
+          <button className="glass-card" onClick={() => setPanel("ai")}><Bot /><strong>ROCK AI</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></button>
+          <button className="glass-card" onClick={() => setPanel("status")}><Aperture /><strong>{t.status}</strong><span>{t.storiesHighlights}</span></button>
           <button className="glass-card" onClick={openSaved}><Star /><strong>{t.savedMessages}</strong><span>{t.privateNotes}</span></button>
           <button className="glass-card" onClick={() => setPanel("admin")}><ShieldCheck /><strong>{t.admin}</strong><span>{isAdmin ? t.reportsUsers : t.adminCheck}</span></button>
         </div>
@@ -1271,20 +1277,20 @@ export default function Home() {
       <header className="conversation-header"><div className="contact-heading"><strong>{t.contacts}</strong><span>{t.contactsSub}</span></div></header>
       <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
         <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="പേര് / @username തിരയൂ · Search name or @username" aria-label="Search contacts" /></div>
-        <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">AI</span><span className="conversation-copy"><strong>ROCK AI ✨</strong><span>ചാറ്റ് · ചിത്രം / Chat · Image — എന്തും ചോദിക്കൂ</span></span></button>
+        <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">AI</span><span className="conversation-copy"><strong>ROCK AI</strong><span>ചാറ്റ് · ചിത്രം / Chat · Image — എന്തും ചോദിക്കൂ</span></span></button>
         <button className="conversation" onClick={() => { setRoom(lobby); setPanel("chats"); }}><span className="avatar blue">RC</span><span className="conversation-copy"><strong>ROCK CHAT Lobby</strong><span>{t.everyoneSignedIn}</span></span></button>
-        <button className="conversation" onClick={openSaved}><span className="avatar blue">🔖</span><span className="conversation-copy"><strong>{t.savedMessages}</strong><span>{t.privateNotes}</span></span></button>
-        <h3 style={{ margin: "10px 0 0" }}>📢 {t.channels}</h3>
+        <button className="conversation" onClick={openSaved}><span className="avatar blue"><Star size={19} /></span><span className="conversation-copy"><strong>{t.savedMessages}</strong><span>{t.privateNotes}</span></span></button>
+        <h3 style={{ margin: "10px 0 0" }}>{t.channels} · ചാനലുകൾ ({channels.length})</h3><p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>ചാനൽ തൊട്ടാൽ സന്ദേശങ്ങൾ കാണാം. Join ചെയ്താൽ അംഗമാകും.</p>
         <div style={{ display: "flex", gap: 8 }}><input value={channelTitle} onChange={e => setChannelTitle(e.target.value)} placeholder={t.channelName} aria-label={t.channelName} maxLength={80} style={{ flex: 1 }} />
           <button className="send-btn" style={{ width: "auto", padding: "0 14px", fontWeight: 800 }} onClick={createChannel}>{t.createChannel}</button></div>
         {channels.map(c => <div key={c.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <button className="conversation" style={{ flex: 1 }} onClick={() => { setRoom({ ...c, title: roomTitle(c) }); setPanel("chats"); }}><span className="avatar orange">📢</span><span className="conversation-copy"><strong>{c.title}</strong><span>{c.members.length}{" "}{c.members.length === 1 ? "subscriber" : "subscribers"}{c.lastMessage ? ` · ${c.lastMessage}` : ""}</span></span></button>
+          <button className="conversation" style={{ flex: 1 }} onClick={() => { setRoom({ ...c, title: roomTitle(c) }); setPanel("chats"); }}><span className="avatar orange"><LayoutGrid size={19} /></span><span className="conversation-copy"><strong>{c.title}</strong><span>{c.members.length}{" "}{c.members.length === 1 ? "subscriber" : "subscribers"}{c.lastMessage ? ` · ${c.lastMessage}` : ""}</span></span></button>
           {!c.members.includes(user.uid) && <button onClick={() => joinRoom(c)}>Join</button>}
         </div>)}
         <h3 style={{ margin: "10px 0 0" }}>Bots</h3>
-        <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">🤖</span><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></span></button>
+        <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue"><Bot size={19} /></span><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></span></button>
         <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Third-party bots: no bot API yet — not faked. A BotFather-style token API is a future server step.</p>
-        <h3 id="create-group" style={{ margin: "10px 0 0", scrollMarginTop: 16 }}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ <small style={{ color: "var(--muted)", fontSize: 12 }}>New group / Create group</small></h3>
+        <h3 id="create-group" style={{ margin: "10px 0 0", scrollMarginTop: 16 }}>ഗ്രൂപ്പ് ഉണ്ടാക്കൂ <small style={{ color: "var(--muted)", fontSize: 12 }}>New group / Create group</small></h3>
         <input value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="ഗ്രൂപ്പ് പേര് · Group name" aria-label="Group name" maxLength={80} />
         <input value={groupDesc} onChange={e => setGroupDesc(e.target.value)} placeholder="ഗ്രൂപ്പ് വിവരണം · Group description (optional)" aria-label="Group description" maxLength={300} />
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><Avatar name={groupTitle || "Group"} photo={groupPhotoPreview || undefined} className="avatar blue" /><input ref={groupPhotoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Group photo" onChange={e => pickGroupPhoto(e.target.files?.[0] || null)} /><button type="button" className="profile-btn" onClick={() => groupPhotoRef.current?.click()}>📷 ഗ്രൂപ്പ് ഫോട്ടോ · Group photo{groupPhotoFile ? ` — ${groupPhotoFile.name.slice(0, 30)}` : ""}</button>{groupPhotoFile && <button type="button" onClick={() => { pickGroupPhoto(null); if (groupPhotoRef.current) groupPhotoRef.current.value = ""; }}>ഫോട്ടോ നീക്കൂ · Remove photo</button>}</div>
@@ -1292,15 +1298,15 @@ export default function Home() {
           {profiles.map(p => <label key={p.uid} style={{ display: "flex", gap: 6, alignItems: "center", border: "1px solid var(--line)", borderRadius: 20, padding: "5px 10px", fontSize: 12 }}>
             <input type="checkbox" checked={groupSel.has(p.uid)} onChange={e => setGroupSel(prev => { const n = new Set(prev); if (e.target.checked) n.add(p.uid); else n.delete(p.uid); return n; })} />{p.displayName || "User"}</label>)}
         </div>
-        <button className="send-btn" style={{ width: "auto", height: 42, fontWeight: 800 }} onClick={createGroup}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ · Create group ({groupSel.size} selected)</button>
-        <h3 style={{ margin: "10px 0 0" }}>👥 {t.people}</h3>
-        {visibleProfiles.length === 0 && <div className="empty-search">No other users yet. Ask a friend to sign in once, then they will appear here.</div>}
+        <button className="send-btn" style={{ width: "auto", height: 42, fontWeight: 800 }} onClick={createGroup}><Users size={17} /> ഗ്രൂപ്പ് ഉണ്ടാക്കൂ · Create group ({groupSel.size} selected)</button>
+        <h3 style={{ margin: "10px 0 0" }}>{t.people} · ആളുകൾ ({visibleProfiles.length})</h3><p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>ഒരാളെ തൊട്ടാൽ സ്വകാര്യ ചാറ്റ് തുറക്കും. പച്ച അടയാളം = ഇപ്പോൾ ഓൺലൈൻ.</p>
+        {visibleProfiles.length === 0 && <div className="empty-search">ആളുകളെ കിട്ടിയില്ല. പേര്/@username ശരിയാണോ എന്ന് നോക്കൂ, അല്ലെങ്കിൽ സുഹൃത്തിനോട് ഒരിക്കൽ login ചെയ്യാൻ പറയൂ — അപ്പോൾ ഇവിടെ കാണും.<br />No people found. Check the name/@username, or ask a friend to sign in once.</div>}
         {visibleProfiles.map(p => <div key={p.uid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <button className="conversation" style={{ flex: "1 1 220px", minWidth: 0 }} onClick={() => startDm(p)}><Avatar name={p.displayName || "U"} photo={p.photoURL} className="avatar lavender" online={p.online} /><span className="conversation-copy"><strong>{p.displayName || "ROCK CHAT user"}</strong><span>{p.username ? `@${p.username} · ` : ""}{lastSeenText(p)}{p.bio ? ` · ${p.bio}` : ""}</span></span></button>
-          <button onClick={() => toggleFollow(p.uid)}>{(myProfile?.following || []).includes(p.uid) ? "Following" : "Follow"}</button>
-          <button onClick={() => toggleCloseFriend(p.uid)} title="Close friends">{(myProfile?.closeFriends || []).includes(p.uid) ? "★ Close" : "☆ Close"}</button>
-          <button onClick={() => reportUser(p.uid)} title="Report user">Report</button>
-          <button aria-label={blocked.has(p.uid) ? "Unblock" : "Block"} onClick={() => toggleBlock(p.uid, !blocked.has(p.uid))}><Ban size={17} />{blocked.has(p.uid) ? " Unblock" : ""}</button>
+          <button onClick={() => toggleFollow(p.uid)}>{(myProfile?.following || []).includes(p.uid) ? "Following · പിന്തുടരുന്നു" : "Follow · പിന്തുടരൂ"}</button>
+          <button onClick={() => toggleCloseFriend(p.uid)} title="Close friends / അടുത്ത സുഹൃത്ത്">{(myProfile?.closeFriends || []).includes(p.uid) ? "★ അടുത്ത സുഹൃത്ത്" : "☆ അടുത്ത സുഹൃത്ത്"}</button>
+          <button onClick={() => reportUser(p.uid)} title="Report user / റിപ്പോർട്ട് ചെയ്യൂ">Report · റിപ്പോർട്ട്</button>
+          <button aria-label={blocked.has(p.uid) ? "Unblock" : "Block"} onClick={() => toggleBlock(p.uid, !blocked.has(p.uid))}><Ban size={17} />{blocked.has(p.uid) ? " Unblock · തടസ്സം നീക്കൂ" : " Block · തടയൂ"}</button>
         </div>)}
       </div></section>}
 
@@ -1481,7 +1487,7 @@ export default function Home() {
       </div>
 
       <div className="conversation-panel" style={{ flex: 1, minWidth: 0 }}>
-        <header className="conversation-header"><button className="back-btn" aria-label="All chats" title="All chats" onClick={() => setMobileList(true)}>☰</button><button type="button" aria-label="Open profile" onClick={() => { if (room.type === "dm" && otherUid) setProfileView(otherUid); if (room.type === "group") { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); } }} style={{background:"none",border:0,padding:0,flex:"none",minWidth:48,minHeight:48}}><Avatar name={room.title} photo={roomPhoto(room)} className="avatar small blue" online={room.type === "dm" ? otherProfile?.online : room.type === "lobby"} /></button>
+        <header className="conversation-header"><button className="back-btn" aria-label="All chats / എല്ലാ ചാറ്റുകളും" title="All chats / എല്ലാ ചാറ്റുകളും" onClick={() => setMobileList(true)}><ArrowLeft size={22} /></button><button type="button" aria-label="Open profile" onClick={() => { if (room.type === "dm" && otherUid) setProfileView(otherUid); if (room.type === "group") { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); } }} style={{background:"none",border:0,padding:0,flex:"none",minWidth:48,minHeight:48}}><Avatar name={room.title} photo={roomPhoto(room)} className="avatar small blue" online={room.type === "dm" ? otherProfile?.online : room.type === "lobby"} /></button>
           <button type="button" className="contact-heading" style={{background:"none",border:0,textAlign:"left",color:"inherit",cursor:"pointer"}} onClick={() => { if (room.type === "dm" && otherUid) setProfileView(otherUid); if (room.type === "group") { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); } }} aria-label={room.type === "group" ? t.groupSettings : "Open profile"}><strong>{room.title}</strong><span>{headerSub}</span></button>
           <span className="header-tools">
             {showMsgSearch && <input autoFocus value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search" aria-label="Search messages" className="header-search" />}
@@ -1496,9 +1502,9 @@ export default function Home() {
           <span style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{room.description || room.members.slice(0, 4).map(m => m === user.uid ? t.you : profiles.find(p => p.uid === m)?.displayName || "User").join(", ")}{room.members.length > 4 ? "…" : ""}</span>
         </div>}
         <div className="message-area" style={WALLPAPERS[myProfile?.wallpaper || "default"] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"] } : undefined}>
-          <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "🔒 End-to-end encrypted text messages in this DM. Attachments, story quotes and old messages are not encrypted." : "Authenticated Firestore room. Not end-to-end encrypted."}</div>
-          {rawMsgs.length >= msgLimit && <button type="button" className="profile-btn" style={{ alignSelf: "center", margin: "8px auto" }} onClick={() => setMsgLimit(n => n + 300)}>⬆ Load older messages / പഴയ messages</button>}
-          {visibleMsgs.length === 0 && <div className="empty-search">No messages yet. Send the first one.</div>}
+          <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "സ്വകാര്യ ചാറ്റ്: എഴുത്ത് സന്ദേശങ്ങൾ end-to-end encrypted ആണ് — നിങ്ങൾക്കും ഈ ആൾക്കും മാത്രം വായിക്കാം. Photo/file, poll, പഴയ സന്ദേശങ്ങൾ encrypted അല്ല. / Private chat: text is end-to-end encrypted; attachments, polls and old messages are not." : room.type === "group" ? "ഗ്രൂപ്പ് ചാറ്റ്: അംഗങ്ങൾക്ക് എല്ലാവർക്കും സന്ദേശം കാണാം, end-to-end encrypted അല്ല. / Group chat: all members can read messages; not end-to-end encrypted." : "ഈ room-ലെ സന്ദേശങ്ങൾ end-to-end encrypted അല്ല. / Messages here are not end-to-end encrypted."}</div>
+          {rawMsgs.length >= msgLimit && <button type="button" className="profile-btn" style={{ alignSelf: "center", margin: "8px auto" }} onClick={() => setMsgLimit(n => n + 100)}><ChevronUp size={16} /> പഴയ സന്ദേശങ്ങൾ / Load older messages</button>}
+          {visibleMsgs.length === 0 && <div className="empty-search">ഇതുവരെ സന്ദേശമില്ല. താഴെ എഴുതി അയയ്ക്കൂ — അല്ലെങ്കിൽ മുകളിലെ Voice / Video button ഉപയോഗിച്ച് വിളിക്കൂ.<br />No messages yet. Write below, or tap Voice / Video above to call.</div>}
           {visibleMsgs.map((m, mi) => {
             const mine = m.senderId === user.uid;
             const readOthers = (m.readBy || []).filter(x => x !== user.uid).length;
@@ -1585,17 +1591,18 @@ export default function Home() {
             ? <div style={{ padding: "12px 16px", color: "var(--muted)" }}>📢 Channel — only the admin can post.{!room.members.includes(user.uid) && <button onClick={() => joinRoom(room)} style={{ marginLeft: 8 }}>Join channel</button>}</div>
             : <div className="composer">
             <input ref={fileRef} type="file" accept="image/*,video/*,audio/*,application/pdf,text/plain,application/zip" style={{ display: "none" }} aria-label="Attach image, video or file" onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
-            <button aria-label="Share location" title="Share location" onClick={shareLocation}>📍</button>
-            <button aria-label="Stickers" title="Stickers" onClick={() => setStickers(!stickers)}>😀</button>
-            <button aria-label="Send dice" title="Dice" onClick={sendDice}>🎲</button>
-            <button aria-label="View once photo" aria-pressed={viewOnceNext} title="👁️ View once — അടുത്ത photo ഒരിക്കൽ മാത്രം" onClick={() => { setViewOnceNext(!viewOnceNext); setNotice(!viewOnceNext ? "👁️ View once ON — ഇനി photo attach ചെയ്യൂ" : "View once OFF"); }} style={viewOnceNext ? { background: "var(--accent)", color: "#fff", borderRadius: 999 } : undefined}>👁️</button><button aria-label="Attach image, video or file (free up to 10 MB)" title="Attach — free up to 10 MB, larger needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
-            <textarea value={text} maxLength={2000} rows={Math.min(5, Math.max(1, text.split("\n").length + Math.floor(text.length / 40)))} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={editing ? "Edit message..." : "Write a message..."} aria-label="Write a message" style={{ flex: "1 1 140px", minWidth: 0, resize: "none", maxHeight: 120, overflowY: "auto", background: "transparent", border: 0, outline: 0, color: "inherit", fontSize: 16, lineHeight: 1.4, padding: "8px 4px" }} />
+            <button aria-label="Share location" title="Share location / സ്ഥലം പങ്കിടൂ" onClick={shareLocation}><MapPin size={19} /></button>
+            <button aria-label="Stickers" title="Stickers / സ്റ്റിക്കറുകൾ" onClick={() => setStickers(!stickers)}><Smile size={19} /></button>
+            <button aria-label="Send dice" title="Dice / പകിട" onClick={sendDice}><Dices size={19} /></button>
+            <button aria-label="View once photo" aria-pressed={viewOnceNext} title="👁️ View once — അടുത്ത photo ഒരിക്കൽ മാത്രം" onClick={() => { setViewOnceNext(!viewOnceNext); setNotice(!viewOnceNext ? "👁️ View once ON — ഇനി photo attach ചെയ്യൂ" : "View once OFF"); }} style={viewOnceNext ? { background: "var(--accent)", color: "#fff", borderRadius: 999 } : undefined}><Eye size={19} /></button><button aria-label="Attach image, video or file (free up to 10 MB)" title="Attach — free up to 10 MB, larger needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
+            <textarea value={text} maxLength={2000} rows={Math.min(5, Math.max(1, text.split("\n").length + Math.floor(text.length / 40)))} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={editing ? "സന്ദേശം തിരുത്തൂ / Edit message..." : room.type === "dm" ? "സ്വകാര്യ സന്ദേശം എഴുതൂ / Write a private message..." : "സന്ദേശം എഴുതൂ / Write a message..."} aria-label="Write a message" style={{ flex: "1 1 140px", minWidth: 0, resize: "none", maxHeight: 120, overflowY: "auto", background: "transparent", border: 0, outline: 0, color: "inherit", fontSize: 16, lineHeight: 1.4, padding: "8px 4px" }} />
             {text.trim() || editing
               ? <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button>
               : <button className="send-btn" onClick={toggleRecording} aria-label={recording ? "Stop and send voice note" : "Record voice note"} title="Voice note" style={recording ? { background: "#ff9a9a" } : undefined}>{recording ? <Square size={16} /> : <Mic size={17} />}</button>}
           </div>}
           {stickers && <div style={{ display: "flex", gap: 4, flexWrap: "wrap", padding: "6px 2px" }}>{["😀","😂","❤️","👍","🙏","🔥","🎉","😮","😢","👏","💯","🌹"].map(e => <button key={e} style={{ fontSize: 30, background: "transparent", border: 0, cursor: "pointer" }} aria-label={`Send sticker ${e}`} onClick={() => { sendToRoom(room.id, { text: e }).catch(err => fail(err, "Sticker failed")); setStickers(false); }}>{e}</button>)}</div>}
-          <div className="composer-hint"><span>Enter to send{recording ? " · Recording voice note… tap stop to send" : ""}</span><span>Firestore real-time</span></div></div>
+          {recording && <div role="status" aria-label="Recording voice note" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", margin: "6px 0", borderRadius: 14, background: "#3a1220", color: "#fff", fontWeight: 800 }}><span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: "#ff4d6d", flex: "none" }} /><span>Record ചെയ്യുന്നു · {Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, "0")}</span><button type="button" className="profile-btn" onClick={cancelRecording}><Trash2 size={16} /> ഒഴിവാക്കൂ · Cancel</button><button type="button" className="profile-btn profile-btn-primary" onClick={toggleRecording}><Send size={16} /> നിർത്തി അയയ്ക്കൂ · Stop &amp; send</button></div>}
+          <div className="composer-hint"><span>{recording ? `🔴 ${recSecs} sec — അയയ്ക്കാൻ Stop & send, ഒഴിവാക്കാൻ Cancel` : "Enter = അയയ്ക്കൂ / Enter to send"}</span><span>Firestore real-time</span></div></div>
       </div>
     </section>}
 
@@ -1605,16 +1612,16 @@ export default function Home() {
       {!callState.video && <><video ref={remoteVideoRef} autoPlay playsInline style={{ display: "none" }} /><video ref={localVideoRef} autoPlay playsInline muted style={{ display: "none" }} /></>}
       <div className="call-inner">
         {!callState.video && <div className="call-avatar" aria-hidden="true">{(callState.peerName || "R").slice(0, 1).toUpperCase()}</div>}<strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""}</span>
-        <button className="profile-btn" style={{ alignSelf: "center" }} onClick={() => setCallMin(true)}>⬇ ചെറുതാക്കൂ · Minimize — chat ഉപയോഗിക്കാം, call തുടരും</button><div className="call-controls">
-          {!callState.incoming && <><button className="send-btn call-ctl" aria-label={muted ? t.unmute : t.mute} title={muted ? t.unmute : t.mute} onClick={toggleMute}>{muted ? "🔇" : "🎤"}<span>{muted ? t.unmute : t.mute}</span></button>
-          {callState.video && <button className="send-btn call-ctl" aria-label={camOff ? t.cameraOn : t.cameraOff} title={camOff ? t.cameraOn : t.cameraOff} onClick={toggleCam}>{camOff ? "📷" : "🚫"}<span>{camOff ? t.cameraOn : t.cameraOff}</span></button>}
-          {callState.video && <button className="send-btn call-ctl" aria-label={t.flipCamera} title={t.flipCamera} onClick={() => switchCamera()}>🔄<span>{t.flipCamera}</span></button>}
-          {callState.video && <button className="send-btn call-ctl" aria-label={t.shareScreen} title={t.shareScreen} onClick={shareScreen}>🖥️<span>{t.shareScreen}</span></button>}
-          <button className="send-btn call-ctl" aria-label={speaker ? t.speaker : t.earpiece} title={speaker ? t.speaker : t.earpiece} onClick={toggleSpeaker}>{speaker ? "🔊" : "🎧"}<span>{speaker ? t.speaker : t.earpiece}</span></button>
+        <button className="profile-btn" style={{ alignSelf: "center" }} onClick={() => setCallMin(true)}><Minimize2 size={16} /> ചെറുതാക്കൂ · Minimize — chat ഉപയോഗിക്കാം, call തുടരും</button><div className="call-controls">
+          {!callState.incoming && <><button className="send-btn call-ctl" aria-label={muted ? t.unmute : t.mute} title={muted ? t.unmute : t.mute} onClick={toggleMute}>{muted ? <MicOff size={21} /> : <Mic size={21} />}<span>{muted ? t.unmute : t.mute}</span></button>
+          {callState.video && <button className="send-btn call-ctl" aria-label={camOff ? t.cameraOn : t.cameraOff} title={camOff ? t.cameraOn : t.cameraOff} onClick={toggleCam}>{camOff ? <Video size={21} /> : <VideoOff size={21} />}<span>{camOff ? t.cameraOn : t.cameraOff}</span></button>}
+          {callState.video && <button className="send-btn call-ctl" aria-label={t.flipCamera} title={t.flipCamera} onClick={() => switchCamera()}><SwitchCamera size={21} /><span>{t.flipCamera}</span></button>}
+          {callState.video && <button className="send-btn call-ctl" aria-label={t.shareScreen} title={t.shareScreen} onClick={shareScreen}><MonitorUp size={21} /><span>{t.shareScreen}</span></button>}
+          <button className="send-btn call-ctl" aria-label={speaker ? t.speaker : t.earpiece} title={speaker ? t.speaker : t.earpiece} onClick={toggleSpeaker}>{speaker ? <Volume2 size={21} /> : <Headphones size={21} />}<span>{speaker ? t.speaker : t.earpiece}</span></button>
           <label style={{ display: "flex", alignItems: "center", gap: 6, color: "#fff", fontSize: 12 }}>🔉<input aria-label="Call volume" type="range" min={0} max={1} step={0.05} value={callVol} onChange={e => changeCallVol(Number(e.target.value))} />🔊</label></>}
-          <button className="send-btn call-ctl" onClick={() => { const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }; (el.requestFullscreen?.() || el.webkitRequestFullscreen?.())?.catch?.(() => {}); }} aria-label={t.fullScreen} title={t.fullScreen}>⛶</button>
+          <button className="send-btn call-ctl" onClick={() => { const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }; (el.requestFullscreen?.() || el.webkitRequestFullscreen?.())?.catch?.(() => {}); }} aria-label={t.fullScreen} title={t.fullScreen}><Maximize size={20} /><span>{t.fullScreen}</span></button>
           {callState.incoming && <button className="send-btn call-ctl call-accept" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#57d6a0" }} onClick={acceptCall}>{t.accept}</button>}
-          <button className="send-btn call-end" aria-label={callState.incoming ? t.reject : t.endCall} onClick={() => endCall(!!callState.incoming)}>📞 {callState.incoming ? t.reject : t.endCall}</button>
+          <button className="send-btn call-end" aria-label={callState.incoming ? t.reject : t.endCall} onClick={() => endCall(!!callState.incoming)}><PhoneOff size={20} /> {callState.incoming ? t.reject : t.endCall}</button>
         </div>
         <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 420 }}>VPN / ഏത് network-ലും chat work ചെയ്യും. Call WebRTC ആണ്; ചില VPN/NAT network-ൽ TURN server വേണ്ടിവരാം.</span>
       </div></div>}
@@ -1625,13 +1632,13 @@ export default function Home() {
         <span className="call-island-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"} · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""} · tap ചെയ്ത് തുറക്കൂ</span></span>
         <span className="call-island-wave" aria-hidden="true"><i /><i /><i /><i /></span>
       </button>
-      <button className="call-island-end" aria-label={t.endCall} title={t.endCall} onClick={() => endCall(false)}>📞</button>
+      <button className="call-island-end" aria-label={t.endCall} title={t.endCall} onClick={() => endCall(false)}><PhoneOff size={19} /></button>
     </div>}
     <nav className="mobile-nav" aria-label="Main">
       <button className={panel === "home" ? "selected" : ""} aria-current={panel === "home" ? "page" : undefined} onClick={() => setPanel("home")}><HomeIcon /><span>{t.home}</span></button>
       <button className={panel === "chats" || panel === "contacts" || panel === "feed" ? "selected" : ""} aria-current={panel === "chats" ? "page" : undefined} onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle /><span>{t.chat}</span></button>
-      <button className={panel === "status" ? "selected" : ""} aria-current={panel === "status" ? "page" : undefined} onClick={() => setPanel("status")} aria-label={t.story}><CircleDot /><span>{t.story}</span></button>
-      <button className={panel === "ai" ? "selected" : ""} aria-current={panel === "ai" ? "page" : undefined} onClick={() => setPanel("ai")}><Sparkles /><span>AI</span></button>
+      <button className={panel === "status" ? "selected" : ""} aria-current={panel === "status" ? "page" : undefined} onClick={() => setPanel("status")} aria-label={t.story}><Aperture /><span>{t.story}</span></button>
+      <button className={panel === "ai" ? "selected" : ""} aria-current={panel === "ai" ? "page" : undefined} onClick={() => setPanel("ai")}><Bot /><span>AI</span></button>
       <button className={panel === "settings" ? "selected" : ""} aria-current={panel === "settings" ? "page" : undefined} onClick={() => setPanel("settings")}><Settings /><span>{t.settings}</span></button>
       <button className={panel === "profile" ? "selected" : ""} aria-current={panel === "profile" ? "page" : undefined} onClick={() => setPanel("profile")}><CircleUserRound /><span>{t.profile}</span></button>
     </nav>
