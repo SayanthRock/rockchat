@@ -571,3 +571,16 @@ html[data-theme="light"] .ai-setting-row select,html[data-theme="light"] .ai-set
  .ai-setting-row select{max-width:100%;width:100%}
  .ai-setting-row label{width:100%}
 }
+
+/* Three-dot menu on every screen (2026-12-23) */
+.dots-wrap{position:relative;margin-left:auto;flex:none;display:inline-flex}
+.conversation-header .dots-wrap{margin-left:auto}
+.header-tools .dots-wrap{margin-left:0}
+.dots-btn{width:44px;height:44px;min-width:44px;border-radius:50%;border:1px solid var(--line);background:rgba(127,140,170,.12);color:var(--text);display:grid;place-items:center;padding:0}
+.dots-btn:hover{border-color:#00bfa5}
+.dots-backdrop{position:fixed;inset:0;z-index:59;background:transparent;border:0;cursor:default}
+.dots-pop{position:absolute;top:calc(100% + 8px);right:0;z-index:60;min-width:248px;max-width:min(84vw,320px);max-height:min(72dvh,560px);overflow-y:auto;display:flex;flex-direction:column;padding:8px;border:1px solid var(--line);border-radius:18px;background:var(--panel,#151c28);box-shadow:0 18px 44px rgba(0,0,0,.38)}
+.dots-pop button{display:flex;align-items:center;gap:11px;width:100%;min-height:48px;padding:10px 12px;border:0;border-radius:12px;background:transparent;color:var(--text);font-size:15px;font-weight:650;text-align:left;white-space:normal}
+.dots-pop button:hover,.dots-pop button:focus-visible{background:rgba(0,191,165,.16)}
+html[data-theme="light"] .dots-pop{background:#fff}
+html[data-theme="light"] .dots-btn{background:#fff}

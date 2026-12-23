@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Copy, Image as ImageIcon, Mic, Send, Settings2, Sparkles, Square, Trash2, Volume2, VolumeX } from "lucide-react";
+import { Check, ChevronDown, Copy, Image as ImageIcon, Mic, MoreVertical, Send, Settings2, Sparkles, Square, Trash2, Volume2, VolumeX } from "lucide-react";
 import type { User } from "firebase/auth";
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, writeBatch, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
@@ -289,6 +289,7 @@ export default function RockAi({ user }: { user: User }) {
         <span className="avatar small blue">AI<i /></span>
         <div className="contact-heading"><strong>ROCK AI</strong><span>Chat · Image — നിങ്ങളുടെ സ്വകാര്യ AI room</span></div>
         <button className="ai-mode-btn ai-clear-btn" style={{ marginLeft: "auto", minHeight: 44 }} disabled={clearing || msgs.length === 0} onClick={clearHistory} aria-label="Clear ROCK AI history / AI chat clear ചെയ്യൂ" title="Clear history"><Trash2 size={15} /> {clearing ? "Clear ചെയ്യുന്നു…" : "Clear / മായ്ക്കൂ"}</button>
+        <button type="button" className="dots-btn" aria-label="എല്ലാ ഓപ്ഷനുകളും / All options" aria-expanded={settingsOpen} title="എല്ലാ ഓപ്ഷനുകളും / All options" onClick={() => setSettingsOpen((v) => !v)}><MoreVertical size={20} /></button>
       </header>
       <div className="ai-toolbar">
         <div className="ai-mode-switch" role="group" aria-label="ROCK AI mode">
