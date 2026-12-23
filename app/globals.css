@@ -467,3 +467,9 @@ button{transition:transform .12s ease,opacity .12s ease}
 button:active{transform:scale(.97)}
 img,video{decoding:async}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Instant touch: no tap delay, clear large targets */
+html{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button,a,input,select,textarea,label{touch-action:manipulation}
+.mobile-nav button,.rail button{min-height:52px;min-width:52px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent,#8ba7ff);outline-offset:2px}
