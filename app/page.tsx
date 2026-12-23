@@ -766,7 +766,7 @@ export default function Home() {
     try {
       await updateProfile(auth.currentUser, { displayName: formName.trim() || null, ...(/^https?:\/\//.test(formPhoto.trim()) || !formPhoto.trim() ? { photoURL: formPhoto.trim() || null } : {}) });
       await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
-      await setDoc(doc(db, "users", user.uid, "private", "profile"), { ...(user.email ? { email: user.email } : {}), uiLanguage: uiLang, bgKind, bgColor1, bgColor2, bgImageUrl: bgImageUrl.trim().slice(0, 500), updatedAt: serverTimestamp() }, { merge: true });
+      await setDoc(doc(db, "users", user.uid, "private", "profile"), { ...(user.email ? { email: user.email } : {}), uiLanguage: uiLang, bgKind, bgColor1, bgColor2, bgImageUrl: /^https:\/\//.test(bgImageUrl.trim()) ? bgImageUrl.trim().slice(0, 500) : "", updatedAt: serverTimestamp() }, { merge: true });
       setNotice("✅ സെറ്റിംഗ്സ് സേവ് ആയി / Settings saved.");
     } catch (e) { fail(e, "Save failed"); }
   }
@@ -1342,7 +1342,7 @@ export default function Home() {
         <button className="profile-btn profile-btn-primary" onClick={saveSettings}>{t.saveSettings}</button></section>
         <section className="profile-section"><h3>{t.notifications}</h3>
         {(["messages", "groups", "status"] as const).map(k => <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", textTransform: "capitalize" }}>
-          <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { notifPrefs: { ...(myProfile?.notifPrefs || {}), [k]: e.target.checked }, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Notification setting failed"))} /> {k} അറിയിപ്പുകൾ / notifications</label>)}
+          <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { notifPrefs: { ...(myProfile?.notifPrefs || {}), [k]: e.target.checked }, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Notification setting failed"))} /> {k === "messages" ? "സന്ദേശങ്ങൾ" : k === "groups" ? "ഗ്രൂപ്പുകൾ" : "സ്റ്റാറ്റസ്"} അറിയിപ്പുകൾ / {k} notifications</label>)}
         <button className="profile-btn profile-btn-primary" onClick={enableNotifications}><Bell size={16} /> ഈ phone-ൽ അറിയിപ്പ് on ചെയ്യൂ · Enable push on this device</button>
         {notifState && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{notifState}</p>}
         {!vapidKey && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Setup needed: NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set yet.</p>}
@@ -1600,7 +1600,7 @@ export default function Home() {
       <video ref={localVideoRef} autoPlay playsInline muted onClick={() => setCallSwap(v => !v)} className={callSwap ? "call-video-main" : "call-video-pip"} aria-label="Your video, tap to switch" /></>}
       {!callState.video && <><video ref={remoteVideoRef} autoPlay playsInline style={{ display: "none" }} /><video ref={localVideoRef} autoPlay playsInline muted style={{ display: "none" }} /></>}
       <div className="call-inner">
-        <strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""}</span>
+        {!callState.video && <div className="call-avatar" aria-hidden="true">{(callState.peerName || "R").slice(0, 1).toUpperCase()}</div>}<strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""}</span>
         <button className="profile-btn" style={{ alignSelf: "center" }} onClick={() => setCallMin(true)}>⬇ ചെറുതാക്കൂ · Minimize — chat ഉപയോഗിക്കാം, call തുടരും</button><div className="call-controls">
           {!callState.incoming && <><button className="send-btn call-ctl" aria-label={muted ? t.unmute : t.mute} title={muted ? t.unmute : t.mute} onClick={toggleMute}>{muted ? "🔇" : "🎤"}<span>{muted ? t.unmute : t.mute}</span></button>
           {callState.video && <button className="send-btn call-ctl" aria-label={camOff ? t.cameraOn : t.cameraOff} title={camOff ? t.cameraOn : t.cameraOff} onClick={toggleCam}>{camOff ? "📷" : "🚫"}<span>{camOff ? t.cameraOn : t.cameraOff}</span></button>}
