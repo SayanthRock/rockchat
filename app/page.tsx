@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, CircleUserRound, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, SwitchCamera, MonitorUp, Volume2, Headphones, Maximize, Minimize2, PhoneOff, ArrowLeft, ChevronUp, Lock, MoreVertical } from "lucide-react";
 import RockAi from "../components/RockAi";
 import GroupCall from "../components/GroupCall";
-import { onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, updateProfile, type User } from "firebase/auth";
+import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
@@ -333,7 +333,7 @@ export default function Home() {
   const otherProfile = profiles.find(p => p.uid === otherUid);
   const fail = (e: unknown, fallback: string) => { const code = (e as { code?: string })?.code || ""; setError(code.includes("permission-denied") ? `Permission error (${fallback}) / അനുമതി പ്രശ്നം — latest firestore.rules Firebase Console-ൽ publish ചെയ്ത് reload ചെയ്യൂ. / Publish the latest firestore.rules in Firebase Console, then reload.` : e instanceof Error ? e.message : fallback); };
 
-  useEffect(() => { if (!auth) return; return onAuthStateChanged(auth, u => { setUser(u); setReady(true); }); }, []);
+  useEffect(() => { if (!auth) return; getRedirectResult(auth).catch(e => authFail(e, "Google login failed")); return onAuthStateChanged(auth, u => { setUser(u); setReady(true); }); }, []);
   // Admin = custom claim `admin:true` OR admins/{uid} doc (created in Console/Admin SDK only).
   useEffect(() => {
     if (!db || !user) { setIsAdmin(false); setBanned(false); return; }
@@ -614,9 +614,10 @@ export default function Home() {
   }
   async function providerLogin(provider: typeof googleProvider, label: string) {
     if (!auth || loginBusy) return; setError(""); setNotice(""); setLoginBusy(true);
-    try { await signInWithPopup(auth, provider); }
+    const inApp = typeof window !== "undefined" && (new URLSearchParams(window.location.search).has("app") || /RockChatApp|; wv\)/.test(navigator.userAgent));
+    try { if (inApp) { await signInWithRedirect(auth, provider); return; } await signInWithPopup(auth, provider); }
     catch (e) { const code = (e as { code?: string })?.code || "";
-      if (code.includes("popup-blocked")) { try { await signInWithRedirect(auth, provider); return; } catch (e2) { authFail(e2, `${label} login failed`); return; } }
+      if (code.includes("popup-blocked") || ((code.includes("popup-closed") || code.includes("cancelled-popup")) && inApp)) { try { await signInWithRedirect(auth, provider); return; } catch (e2) { authFail(e2, `${label} login failed`); return; } }
       authFail(e, `${label} login failed`); }
     finally { setLoginBusy(false); }
   }
