@@ -970,7 +970,7 @@ export default function Home() {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: facingRef.current } : false });
     localStreamRef.current = stream;
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] }] });
+    const turnUrl = process.env.NEXT_PUBLIC_TURN_URL; const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }, ...(turnUrl ? [{ urls: turnUrl, username: process.env.NEXT_PUBLIC_TURN_USERNAME || "", credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL || "" }] : [])] });
     pc.onconnectionstatechange = () => { const st = pc.connectionState; setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? "Reconnecting…" : st === "failed" ? "Connection failed — check network" : c.status } : c); };
     pcRef.current = pc;
     stream.getTracks().forEach(t => pc.addTrack(t, stream));
@@ -1612,7 +1612,7 @@ export default function Home() {
           {callState.incoming && <button className="send-btn call-ctl call-accept" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#57d6a0" }} onClick={acceptCall}>{t.accept}</button>}
           <button className="send-btn call-end" aria-label={callState.incoming ? t.reject : t.endCall} onClick={() => endCall(!!callState.incoming)}>📞 {callState.incoming ? t.reject : t.endCall}</button>
         </div>
-        <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 420 }}>WebRTC peer-to-peer with Firestore signalling (STUN only; some networks may need a TURN server).</span>
+        <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 420 }}>VPN / ഏത് network-ലും chat work ചെയ്യും. Call WebRTC ആണ്; ചില VPN/NAT network-ൽ TURN server വേണ്ടിവരാം.</span>
       </div></div>}
 
     {callState && callMin && <div className="call-island" role="status" aria-label="Ongoing call">
