@@ -335,8 +335,8 @@ export default function Home() {
 
   useEffect(() => { if (!auth) return; getRedirectResult(auth).catch(e => authFail(e, "Google login failed")); return onAuthStateChanged(auth, u => { setUser(u); setReady(true); }); }, []);
   // Native APK (v12+): phone Google account picker hands an ID token to the web session.
-  useEffect(() => { if (!auth) return; const w = window as unknown as Record<string, unknown>;
-    w.__rockNativeGoogleToken = async (idToken: string) => { try { setError(""); await signInWithCredential(auth, GoogleAuthProvider.credential(idToken)); } catch (e) { authFail(e, "Google login failed"); } finally { setLoginBusy(false); } };
+  useEffect(() => { if (!auth) return; const a = auth; const w = window as unknown as Record<string, unknown>;
+    w.__rockNativeGoogleToken = async (idToken: string) => { try { setError(""); await signInWithCredential(a, GoogleAuthProvider.credential(idToken)); } catch (e) { authFail(e, "Google login failed"); } finally { setLoginBusy(false); } };
     w.__rockNativeGoogleError = (msg: string) => { setLoginBusy(false); if (msg) setError(msg); };
     return () => { delete w.__rockNativeGoogleToken; delete w.__rockNativeGoogleError; }; }, []);
   // Admin = custom claim `admin:true` OR admins/{uid} doc (created in Console/Admin SDK only).
