@@ -80,7 +80,7 @@ function AttachmentView({ attachment }: { attachment: Attachment }) {
   return <div style={{ display: "grid", gap: 6 }}>
     {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
     {attachment.type.startsWith("video/") && (resolved ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading video…</span>)}
-    {attachment.type.startsWith("audio/") && (resolved ? <audio src={resolved.url} controls style={{ maxWidth: "100%" }} /> : <span>Loading audio…</span>)}
+    {attachment.type.startsWith("audio/") && (resolved ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}><audio src={resolved.url} controls style={{ maxWidth: "100%" }} /><button type="button" aria-label="Voice note speed" onClick={e => { const a = e.currentTarget.parentElement?.querySelector("audio"); if (a) { a.playbackRate = a.playbackRate >= 2 ? 1 : a.playbackRate + 0.5; e.currentTarget.textContent = `${a.playbackRate}×`; } }}>1×</button></span> : <span>Loading audio…</span>)}
     {resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>}
   </div>;
 }
@@ -181,7 +181,7 @@ async function importE2eeBackup(uid: string, passphrase: string, code: string): 
   return keys.pub;
 }
 type ReplyRef = { id: string; text: string; senderName: string };
-type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string | string[]>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
+type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string | string[]>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; viewOnce?: boolean; viewedBy?: string[]; expiresAtMs?: number; pinned?: boolean; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; description?: string; photoURL?: string; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string };
@@ -264,7 +264,7 @@ export default function Home() {
   const [adminSearch, setAdminSearch] = useState("");
   const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }[]>([]);
   const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
-  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [msgLimit, setMsgLimit] = useState(300); const [seenRooms, setSeenRooms] = useState<Record<string, number>>({}); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState("");
+  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [msgLimit, setMsgLimit] = useState(300); const [seenRooms, setSeenRooms] = useState<Record<string, number>>({}); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState(""); const [viewOnceNext, setViewOnceNext] = useState(false); const [disappear, setDisappear] = useState(false); const [locked, setLocked] = useState(false); const [pinInput, setPinInput] = useState(""); const [openedOnce, setOpenedOnce] = useState<Set<string>>(new Set());
   const [recording, setRecording] = useState(false); const recorderRef = useRef<MediaRecorder | null>(null); const chunksRef = useRef<Blob[]>([]);
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callMin, setCallMin] = useState(false);
@@ -511,7 +511,7 @@ export default function Home() {
       const token = await getToken(getMessaging(app!), { vapidKey, serviceWorkerRegistration: registration });
       if (!token) { setNotifState("No push token was returned. Check the VAPID key."); return; }
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { fcmTokens: arrayUnion(token), updatedAt: serverTimestamp() }, { merge: true });
-      setNotifState("Push notifications enabled on this device.");
+      setNotifState("✅ അറിയിപ്പുകൾ ഈ phone-ൽ ON ആയി / Push notifications enabled on this device.");
     } catch (e) { setNotifState(e instanceof Error ? e.message : "Could not enable notifications"); }
   }
   async function uploadViaStorage(file: File | Blob, fileName: string, contentType: string): Promise<Attachment> {
@@ -575,8 +575,8 @@ export default function Home() {
       }
       const preparedType = prepared.type || fileType;
       const attachment = await uploadToStorage(prepared, preparedType === "image/jpeg" && fileType !== "image/jpeg" ? file.name.replace(/\.[^.]+$/, "") + ".jpg" : file.name, preparedType, { kind: "room", roomId: room.id });
-      await sendToRoom(room.id, { text: text.trim().slice(0, 2000), attachment, ...(replyTo ? { replyTo: { id: replyTo.id, text: (replyTo.text || "").slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
-      setText(""); setReplyTo(null); setNotice("File shared.");
+      await sendToRoom(room.id, { text: text.trim().slice(0, 2000), attachment, ...(viewOnceNext && fileType.startsWith("image/") ? { viewOnce: true, viewedBy: [] } : {}), ...(replyTo ? { replyTo: { id: replyTo.id, text: (replyTo.text || "").slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
+      setText(""); setReplyTo(null); setViewOnceNext(false); setNotice(viewOnceNext ? "👁️ View-once photo sent — screenshot തടയാൻ പറ്റില്ല." : "File shared.");
     } catch (e) { if (file.size > FREE_UPLOAD_MAX && !fileType.startsWith("image/")) setStorageDown(true); setError(friendlyStorageError(e)); }
     finally { if (fileRef.current) fileRef.current.value = ""; }
   }
@@ -655,7 +655,7 @@ export default function Home() {
     }
     setText(""); try { localStorage.removeItem(`rockchat-draft-${room.id}`); } catch {}
     try {
-      await sendToRoom(room.id, { text: t.slice(0, 2000), ...(silent ? { silent: true } : {}), ...(replyTo ? { replyTo: { id: replyTo.id, text: (replyTo.text || "").slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
+      await sendToRoom(room.id, { text: t.slice(0, 2000), ...(disappear ? { expiresAtMs: Date.now() + 3600000 } : {}), ...(silent ? { silent: true } : {}), ...(replyTo ? { replyTo: { id: replyTo.id, text: (replyTo.text || "").slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
       setReplyTo(null); deleteDoc(doc(db, "rooms", room.id, "typing", user.uid)).catch(() => {});
     } catch (e) { fail(e, "Send failed"); setText(t); }
   }
@@ -766,8 +766,8 @@ export default function Home() {
     try {
       await updateProfile(auth.currentUser, { displayName: formName.trim() || null, ...(/^https?:\/\//.test(formPhoto.trim()) || !formPhoto.trim() ? { photoURL: formPhoto.trim() || null } : {}) });
       await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
-      await setDoc(doc(db, "users", user.uid, "private", "profile"), { ...(user.email ? { email: user.email } : {}), uiLanguage: uiLang, bgKind, bgColor1, bgColor2, bgImageUrl: bgImageUrl.trim().slice(0, 500), updatedAt: serverTimestamp() }, { merge: true });
-      setNotice("Settings saved.");
+      await setDoc(doc(db, "users", user.uid, "private", "profile"), { ...(user.email ? { email: user.email } : {}), uiLanguage: uiLang, bgKind, bgColor1, bgColor2, bgImageUrl: /^https:\/\//.test(bgImageUrl.trim()) ? bgImageUrl.trim().slice(0, 500) : "", updatedAt: serverTimestamp() }, { merge: true });
+      setNotice("✅ സെറ്റിംഗ്സ് സേവ് ആയി / Settings saved.");
     } catch (e) { fail(e, "Save failed"); }
   }
   async function uploadPhoto(file: File) {
@@ -833,6 +833,7 @@ export default function Home() {
     try {
       if (action === "deleteMe") await updateDoc(mref, { deletedFor: arrayUnion(user.uid) });
       else if (action === "deleteEveryone" && m.senderId === user.uid) { await updateDoc(mref, { text: "", attachment: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
+      else if (action === "pin") await updateDoc(mref, { pinned: !m.pinned });
       else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: m.e2ee ? "🔒 Encrypted message" : (m.text || "").slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
     } catch (e) { fail(e, "Action failed (publish updated firestore.rules?)"); }
   }
@@ -970,8 +971,8 @@ export default function Home() {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: facingRef.current } : false });
     localStreamRef.current = stream;
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] }] });
-    pc.onconnectionstatechange = () => { const st = pc.connectionState; setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? "Reconnecting…" : st === "failed" ? "Connection failed — check network" : c.status } : c); };
+    const turnUrl = process.env.NEXT_PUBLIC_TURN_URL; const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 4, iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }, ...(turnUrl ? [{ urls: turnUrl, username: process.env.NEXT_PUBLIC_TURN_USERNAME || "", credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL || "" }] : [])] });
+    pc.onconnectionstatechange = () => { const st = pc.connectionState; setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? (pc.restartIce?.(), "Reconnecting…") : st === "failed" ? "Connection failed — check network" : c.status } : c); };
     pcRef.current = pc;
     stream.getTracks().forEach(t => pc.addTrack(t, stream));
     pc.ontrack = e => { remoteStreamRef.current = e.streams[0]; if (remoteVideoRef.current) { remoteVideoRef.current.srcObject = e.streams[0]; remoteVideoRef.current.play().catch(() => {}); } };
@@ -1136,7 +1137,8 @@ export default function Home() {
     .filter(r => folderFilter === "All" || (folderFilter === "Groups" ? r.type === "group" : folderFilter === "Channels" ? r.type === "channel" : folderFilter === "Personal" ? r.type === "dm" || r.type === "saved" : prefs[r.id]?.folder === folderFilter))
     .filter(r => roomTitle(r).toLowerCase().includes(search.toLowerCase()) || (r.lastMessage || "").toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned) || (b.lastAt?.toMillis() || 0) - (a.lastAt?.toMillis() || 0));
-  const visibleMsgs = msgs.filter(m => !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid))
+  if (locked) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 360, padding: 32, textAlign: "center" }}><h1>🔒 ROCK CHAT locked</h1><input type="password" inputMode="numeric" aria-label="Chat lock PIN" value={pinInput} onChange={e => setPinInput(e.target.value)} placeholder="PIN" style={{ width: "100%", padding: 14, fontSize: 20, textAlign: "center" }} /><button className="profile-btn profile-btn-primary" style={{ width: "100%", marginTop: 12 }} onClick={() => { if (btoa(pinInput) === localStorage.getItem("rockchat-lock-pin")) { setLocked(false); setPinInput(""); } else setError("PIN തെറ്റാണ്"); }}>Unlock / തുറക്കൂ</button>{error && <p role="alert">{error}</p>}</div></main>;
+  const visibleMsgs = msgs.filter(m => !(m.expiresAtMs && m.expiresAtMs < Date.now()) && !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid) && (!msgSearch.trim() || (m.text || "").toLowerCase().includes(msgSearch.trim().toLowerCase())))
     .filter(m => !msgSearch || (m.text || "").toLowerCase().includes(msgSearch.toLowerCase()));
   const headerSub = typingNames.length ? `${typingNames.join(", ")} typing…`
     : room.type === "dm" ? lastSeenText(otherProfile)
@@ -1152,7 +1154,7 @@ export default function Home() {
   const onlineCount = profiles.filter(x => x.online).length + 1;
   const storyPeople = [...new Map(statuses.filter(x => x.uid !== user.uid && !blocked.has(x.uid)).map(x => [x.uid, x])).values()];
   const visibleStories = statuses.filter(x => !blocked.has(x.uid)).length;
-  const viewableStories = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid)));
+  const viewableStories = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid))).sort((a, b) => (a.createdAt?.toMillis() || 0) - (b.createdAt?.toMillis() || 0));
   const openStory = (uid: string) => { const i = viewableStories.findIndex(x => x.uid === uid); if (i >= 0) setStoryView(i); else setPanel("status"); };
   const roomProfile = (r: RoomInfo) => r.type === "dm" ? profiles.find(p => p.uid === r.members.find(m => m !== user.uid)) : r.type === "saved" ? myProfile || undefined : undefined;
   const roomPhoto = (r: RoomInfo) => r.photoURL || roomProfile(r)?.photoURL || (r.type === "saved" ? user.photoURL || undefined : undefined);
@@ -1306,7 +1308,7 @@ export default function Home() {
       <div className="profile-page">
         <div className="profile-hero">
           <Avatar name={myName()} photo={formPhoto || user.photoURL || undefined} className="story-ring profile-ring" />
-          <strong className="profile-name">🔥 {myName()}</strong><span className="profile-handle">{myProfile?.username ? `@${myProfile.username}` : "Google / Email account"}</span>{myProfile?.bio && <span className="profile-bio">{myProfile.bio}</span>}
+          <strong className="profile-name">🔥 {myName()}</strong><span className="profile-handle">{myProfile?.username ? `@${myProfile.username}` : "Google account · Gmail മറച്ചിരിക്കുന്നു / hidden"}</span>{myProfile?.bio && <span className="profile-bio">{myProfile.bio}</span>}
           <div className="profile-progress" role="progressbar" aria-valuenow={profilePct} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completeness"><i style={{ width: `${profilePct}%` }} /></div>
           <span>{t.profile} {profilePct}% {t.complete}</span>
           <div className="profile-stats"><span><strong>{personalRooms.length}</strong>{t.personalChats}</span><span><strong>{myStories}</strong>{t.stories}</span><span><strong>{myPosts}</strong>{t.posts}</span></div>
@@ -1342,7 +1344,7 @@ export default function Home() {
         <button className="profile-btn profile-btn-primary" onClick={saveSettings}>{t.saveSettings}</button></section>
         <section className="profile-section"><h3>{t.notifications}</h3>
         {(["messages", "groups", "status"] as const).map(k => <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", textTransform: "capitalize" }}>
-          <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { notifPrefs: { ...(myProfile?.notifPrefs || {}), [k]: e.target.checked }, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Notification setting failed"))} /> {k} അറിയിപ്പുകൾ / notifications</label>)}
+          <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { notifPrefs: { ...(myProfile?.notifPrefs || {}), [k]: e.target.checked }, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Notification setting failed"))} /> {k === "messages" ? "സന്ദേശങ്ങൾ" : k === "groups" ? "ഗ്രൂപ്പുകൾ" : "സ്റ്റാറ്റസ്"} അറിയിപ്പുകൾ / {k} notifications</label>)}
         <button className="profile-btn profile-btn-primary" onClick={enableNotifications}><Bell size={16} /> ഈ phone-ൽ അറിയിപ്പ് on ചെയ്യൂ · Enable push on this device</button>
         {notifState && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{notifState}</p>}
         {!vapidKey && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Setup needed: NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set yet.</p>}
@@ -1361,7 +1363,7 @@ export default function Home() {
         {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>{t.noBlocked}</p>}
         {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button className="profile-btn" onClick={() => toggleBlock(uid, false)}>{t.unblock}</button></div>; })}
         </section>
-        {openSourceLink}<button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
+        <section className="profile-section"><h3>ℹ️ About / ഉണ്ടാക്കിയത്</h3><p style={{ lineHeight: 1.7, margin: 0 }}><strong>Made by Sayanth Rock</strong><br />ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്.</p><a href="https://github.com/SayanthRock" target="_blank" rel="noreferrer" className="profile-btn" style={{ display: "inline-flex", gap: 8, alignItems: "center", textDecoration: "none" }}><svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub-ൽ follow ചെയ്യൂ · @SayanthRock</a><p style={{ color: "var(--muted)", lineHeight: 1.6 }}>📢 Broadcast: Channels · 👥 Community: Groups + Lobby — Chats-ൽ നിന്ന് ഉപയോഗിക്കാം. ⏰ Scheduled message composer-ൽ ഉണ്ട്.</p><button type="button" className="profile-btn" onClick={() => { const pin = window.prompt("Chat lock PIN (4-8 digits) set ചെയ്യൂ"); if (pin && /^\d{4,8}$/.test(pin)) { localStorage.setItem("rockchat-lock-pin", btoa(pin)); setNotice("🔒 Chat lock PIN set ആയി"); } else if (pin) setError("PIN 4-8 digits വേണം"); }}>🔒 Chat lock PIN set / മാറ്റൂ</button> <button type="button" className="profile-btn" onClick={() => { if (localStorage.getItem("rockchat-lock-pin")) setLocked(true); else setNotice("ആദ്യം PIN set ചെയ്യൂ"); }}>ഇപ്പോൾ lock ചെയ്യൂ</button></section>{openSourceLink}<button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
         <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. 1-1 DM text is end-to-end encrypted; Lobby, groups, channels, attachments and old messages are not.</p>
       </div></section>}
 
@@ -1373,7 +1375,7 @@ export default function Home() {
         <p style={{ margin: 0 }}>Your UID: <code style={{ wordBreak: "break-all" }}>{user.uid}</code></p>
         <button className="send-btn" style={{ width: "auto", height: 44, padding: "0 18px", fontWeight: 800, justifySelf: "start" }} onClick={() => { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(user.uid).then(() => setNotice("UID copied.")).catch(() => setError("Copy failed — select the UID text manually.")); else setError("Copy failed — select the UID text manually."); }}>Copy my UID</button>
       </div> : <div className="admin-scroll">
-        <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin active ആണ്. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
+        <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin active ആണ്. Permissions: users ban/reset/delete, reports dismiss, messages/stories/feed delete, rooms delete — private E2EE DM, private profile, ROCK AI history owner-only, Admin-ന് വായിക്കാൻ പറ്റില്ല. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <span className="bubble" style={{ padding: "10px 14px" }}>👥 Users: <strong>{profiles.length + 1}</strong></span>
           <span className="bubble" style={{ padding: "10px 14px" }}>💬 Messages (recent): <strong>{adminMsgs.length}</strong></span>
@@ -1491,7 +1493,7 @@ export default function Home() {
           <button type="button" className="profile-btn" style={{ minHeight: 48, fontWeight: 800 }} onClick={() => { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); }}>👥 {t.members} ({room.members.length}) · ⚙️ {t.groupSettings}</button>
           <span style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{room.description || room.members.slice(0, 4).map(m => m === user.uid ? t.you : profiles.find(p => p.uid === m)?.displayName || "User").join(", ")}{room.members.length > 4 ? "…" : ""}</span>
         </div>}
-        <div className="message-area" style={resolvedTheme === "dark" && WALLPAPERS[myProfile?.wallpaper || "default"] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"] } : undefined}>
+        <div className="message-area" style={WALLPAPERS[myProfile?.wallpaper || "default"] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"] } : undefined}>
           <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "🔒 End-to-end encrypted text messages in this DM. Attachments, story quotes and old messages are not encrypted." : "Authenticated Firestore room. Not end-to-end encrypted."}</div>
           {rawMsgs.length >= msgLimit && <button type="button" className="profile-btn" style={{ alignSelf: "center", margin: "8px auto" }} onClick={() => setMsgLimit(n => n + 300)}>⬆ Load older messages / പഴയ messages</button>}
           {visibleMsgs.length === 0 && <div className="empty-search">No messages yet. Send the first one.</div>}
@@ -1521,10 +1523,10 @@ export default function Home() {
             return <div key={m.id} style={{ display: "contents" }}>{dayKey && dayKey !== prevDayKey && <div style={{ alignSelf: "center", margin: "10px auto 4px", padding: "3px 12px", borderRadius: 999, background: "rgba(127,127,127,.22)", fontSize: 11, fontWeight: 700 }}>{dayKey === todayKey ? "Today" : dayKey === yKey ? "Yesterday" : dayKey}</div>}<div className={`message-row ${mine ? "mine" : ""}`}>
               <div className="bubble-wrap">{!mine && <button className="message-meta" onClick={() => openDmByUid(m.senderId, m.senderName)} title="Open DM" style={{ padding: 0, textAlign: "left", display: "inline-flex", gap: 6, alignItems: "center" }}><Avatar name={m.senderName || "User"} photo={profiles.find(p => p.uid === m.senderId)?.photoURL || m.senderPhoto} className="avatar tiny blue" />{m.senderName || "User"}</button>}
                 <div className="bubble">
-                  {m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}>🔕 Silent</div>}
+                  {m.pinned && <div style={{ fontSize: 10, opacity: .85 }}>📌 Pinned</div>}{m.expiresAtMs && <div style={{ fontSize: 10, opacity: .75 }}>⏳ Disappearing</div>}{m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}>🔕 Silent</div>}
                   {m.replyTo && ((m.replyTo.text || "").startsWith("Story:") || m.replyTo.text === "Story photo/video" ? <button onClick={() => { const si = viewableStories.findIndex(x => x.id === m.replyTo!.id); if (si >= 0) setStoryView(si); else setNotice("ആ story ഇപ്പോൾ ലഭ്യമല്ല (expired/deleted). / That story is no longer available."); }} title="Open story / Story തുറക്കൂ" aria-label="Open the story this reply is about" style={{ display: "block", width: "100%", textAlign: "left", background: "rgba(255,255,255,.14)", border: 0, borderLeft: "3px solid var(--accent)", borderRadius: 8, padding: "6px 8px", marginBottom: 6, opacity: .95, fontSize: 11, color: "inherit", cursor: "pointer" }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div><div style={{ marginTop: 2, fontWeight: 700 }}>⭕ Story തുറക്കൂ / Open story</div></button> : <div style={{ borderLeft: "3px solid var(--accent)", padding: "4px 8px", marginBottom: 6, opacity: .85, fontSize: 11 }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>)}
                   {m.deletedEveryone ? <em style={{ opacity: .7 }}>🚫 This message was deleted</em> : m.text}
-{m.attachment && !m.deletedEveryone && <div style={{ marginTop: m.text ? 8 : 0 }}><AttachmentView attachment={m.attachment} /></div>}
+{m.attachment && !m.deletedEveryone && (m.viewOnce && !mine && (m.viewedBy || []).includes(user.uid) && !openedOnce.has(m.id) ? <div style={{ marginTop: 8, opacity: .75 }}>👁️ View-once photo — opened, ഇനി കാണില്ല</div> : m.viewOnce && !mine && !openedOnce.has(m.id) ? <button className="profile-btn" style={{ marginTop: 8 }} onClick={() => { setOpenedOnce(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); setTimeout(() => setOpenedOnce(prev => { const n = new Set(prev); n.delete(m.id); return n; }), 10000); }}>👁️ ഒരിക്കൽ കാണൂ · View once (10 sec)</button> : <div style={{ marginTop: m.text ? 8 : 0 }}><AttachmentView attachment={m.attachment} />{m.viewOnce && <div style={{ fontSize: 11, opacity: .75 }}>👁️ View once{mine ? " — receiver ഒരിക്കൽ മാത്രം കാണും" : " — 10 sec-ൽ മറയും"} · screenshot തടയാൻ പറ്റില്ല</div>}</div>)}
                   {m.poll && <div className="poll-options" style={{ display: "grid", gap: 6, marginTop: 8, minWidth: 200, width: "100%" }}>
                     {m.poll.options.map((opt, i) => { const votes = Object.values(m.poll?.votes || {}); const n = votes.filter(v => v === i).length; const pct = votes.length ? Math.round((n / votes.length) * 100) : 0;
                       return <button key={i} className="poll-option" onClick={() => vote(m, i)} style={{ display: "block", width: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left", border: "1px solid var(--line)", borderRadius: 10, padding: "7px 10px", background: `linear-gradient(90deg, rgba(139,167,255,.35) ${pct}%, transparent ${pct}%)` }}>
@@ -1546,7 +1548,7 @@ export default function Home() {
                     </details>
                     <button aria-label="Translate to Malayalam" title="Translate" onClick={() => translateMsg(m)}>🌐</button>
                     <button aria-label="Message info" title="Message info" onClick={() => setNotice(`ℹ️ Sent ${fmtTime(m.createdAt)} · Read by ${(m.readBy || []).filter(x => x !== user.uid).length} · Reactions ${Object.keys(m.reactions || {}).length}`)}>ℹ️</button>
-                    <button aria-label="Star" title="Star" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
+                    <button aria-label="Pin message" title="Pin / Unpin" onClick={() => msgAction(m, "pin")}><Pin size={13} fill={m.pinned ? "currentColor" : "none"} /></button><button aria-label="Star" title="Star" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
                     <button aria-label="Forward" title="Forward" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>
                     {mine && <button aria-label="Edit" title="Edit" onClick={() => { setEditing(m); setText(m.text || ""); setReplyTo(null); }}><Pencil size={13} /></button>}
                     <button aria-label="Delete for me" title="Delete for me" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
@@ -1573,7 +1575,7 @@ export default function Home() {
           {storageDown && <div role="status" className="storage-note">📎 Free upload 10 MB വരെ work ചെയ്യും. വലിയ file-ന് Storage (Blaze) വേണം. <button onClick={() => setStorageDown(false)}>OK</button></div>}
           <div style={{ display: "flex", gap: 10, padding: "4px 14px", fontSize: 12, alignItems: "center", flexWrap: "wrap" }}>
             <button onClick={() => setShowPoll(!showPoll)}>📊 Poll</button>
-            <label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={silent} onChange={e => setSilent(e.target.checked)} /> 🔕 Silent send</label>
+            <label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={disappear} onChange={e => setDisappear(e.target.checked)} /> ⏳ 1 മണിക്കൂറിൽ മറയും / Disappearing</label><input value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="🔎 Message search" aria-label="Search messages in this chat" style={{ flex: "1 1 140px", minWidth: 120 }} /><label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={silent} onChange={e => setSilent(e.target.checked)} /> 🔕 Silent send</label>
             <label style={{ display: "flex", gap: 5, alignItems: "center" }}>⏰ Schedule <input type="datetime-local" value={scheduleAt} onChange={e => setScheduleAt(e.target.value)} aria-label="Schedule message" /></label>
             {scheduled.length > 0 && <span style={{ color: "var(--muted)" }}>{scheduled.length} scheduled (sends while app open)</span>}
           </div>
@@ -1584,7 +1586,7 @@ export default function Home() {
             <button aria-label="Share location" title="Share location" onClick={shareLocation}>📍</button>
             <button aria-label="Stickers" title="Stickers" onClick={() => setStickers(!stickers)}>😀</button>
             <button aria-label="Send dice" title="Dice" onClick={sendDice}>🎲</button>
-            <button aria-label="Attach image, video or file (free up to 10 MB)" title="Attach — free up to 10 MB, larger needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
+            <button aria-label="View once photo" aria-pressed={viewOnceNext} title="👁️ View once — അടുത്ത photo ഒരിക്കൽ മാത്രം" onClick={() => { setViewOnceNext(!viewOnceNext); setNotice(!viewOnceNext ? "👁️ View once ON — ഇനി photo attach ചെയ്യൂ" : "View once OFF"); }} style={viewOnceNext ? { background: "var(--accent)", color: "#fff", borderRadius: 999 } : undefined}>👁️</button><button aria-label="Attach image, video or file (free up to 10 MB)" title="Attach — free up to 10 MB, larger needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
             <textarea value={text} maxLength={2000} rows={Math.min(5, Math.max(1, text.split("\n").length + Math.floor(text.length / 40)))} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={editing ? "Edit message..." : "Write a message..."} aria-label="Write a message" style={{ flex: "1 1 140px", minWidth: 0, resize: "none", maxHeight: 120, overflowY: "auto", background: "transparent", border: 0, outline: 0, color: "inherit", fontSize: 16, lineHeight: 1.4, padding: "8px 4px" }} />
             {text.trim() || editing
               ? <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button>
@@ -1600,7 +1602,7 @@ export default function Home() {
       <video ref={localVideoRef} autoPlay playsInline muted onClick={() => setCallSwap(v => !v)} className={callSwap ? "call-video-main" : "call-video-pip"} aria-label="Your video, tap to switch" /></>}
       {!callState.video && <><video ref={remoteVideoRef} autoPlay playsInline style={{ display: "none" }} /><video ref={localVideoRef} autoPlay playsInline muted style={{ display: "none" }} /></>}
       <div className="call-inner">
-        <strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""}</span>
+        {!callState.video && <div className="call-avatar" aria-hidden="true">{(callState.peerName || "R").slice(0, 1).toUpperCase()}</div>}<strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""}</span>
         <button className="profile-btn" style={{ alignSelf: "center" }} onClick={() => setCallMin(true)}>⬇ ചെറുതാക്കൂ · Minimize — chat ഉപയോഗിക്കാം, call തുടരും</button><div className="call-controls">
           {!callState.incoming && <><button className="send-btn call-ctl" aria-label={muted ? t.unmute : t.mute} title={muted ? t.unmute : t.mute} onClick={toggleMute}>{muted ? "🔇" : "🎤"}<span>{muted ? t.unmute : t.mute}</span></button>
           {callState.video && <button className="send-btn call-ctl" aria-label={camOff ? t.cameraOn : t.cameraOff} title={camOff ? t.cameraOn : t.cameraOff} onClick={toggleCam}>{camOff ? "📷" : "🚫"}<span>{camOff ? t.cameraOn : t.cameraOff}</span></button>}
@@ -1612,7 +1614,7 @@ export default function Home() {
           {callState.incoming && <button className="send-btn call-ctl call-accept" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#57d6a0" }} onClick={acceptCall}>{t.accept}</button>}
           <button className="send-btn call-end" aria-label={callState.incoming ? t.reject : t.endCall} onClick={() => endCall(!!callState.incoming)}>📞 {callState.incoming ? t.reject : t.endCall}</button>
         </div>
-        <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 420 }}>WebRTC peer-to-peer with Firestore signalling (STUN only; some networks may need a TURN server).</span>
+        <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 420 }}>VPN / ഏത് network-ലും chat work ചെയ്യും. Call WebRTC ആണ്; ചില VPN/NAT network-ൽ TURN server വേണ്ടിവരാം.</span>
       </div></div>}
 
     {callState && callMin && <div className="call-island" role="status" aria-label="Ongoing call">

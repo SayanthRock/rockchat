@@ -443,3 +443,33 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .profile-section input,.profile-section select,.profile-section textarea{min-height:48px;font-size:16px}
 .profile-btn{min-height:48px}
 .admin-scroll .bubble{min-height:48px;display:inline-flex;align-items:center;gap:6px}
+
+/* iOS-style call screen (original design, clean rounded controls) */
+.call-screen{background:radial-gradient(120% 90% at 50% 0%,#2b3550 0%,#141926 55%,#05070d 100%);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",system-ui,sans-serif}
+.call-inner{gap:6px;padding-top:calc(64px + env(safe-area-inset-top))}
+.call-avatar{width:112px;height:112px;border-radius:50%;display:grid;place-items:center;font-size:44px;font-weight:700;color:#fff;background:linear-gradient(160deg,#8e9bb5,#5b6b8c);box-shadow:0 18px 44px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35);margin-bottom:10px}
+.call-inner strong{font-size:30px!important;font-weight:700;letter-spacing:-.02em}
+.call-controls{gap:18px;max-width:420px;padding:18px 10px 6px}
+.call-controls .call-ctl{width:64px!important;height:64px!important;min-width:64px;min-height:64px;border-radius:50%!important;background:rgba(255,255,255,.18)!important;backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);color:#fff;font-size:24px;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.call-controls .call-ctl span{font-size:10px;font-weight:600;opacity:.92}
+.call-controls .call-ctl:active{transform:scale(.94)}
+.call-controls .call-end{width:72px!important;min-width:72px;height:72px!important;border-radius:50%!important;background:#ff3b30!important;font-size:15px;box-shadow:0 12px 30px rgba(255,59,48,.45)}
+.call-controls .call-accept{height:64px!important;border-radius:32px!important;background:#30d158!important;color:#fff!important}
+.call-screen video.call-video-pip{border-radius:22px!important;border:1px solid rgba(255,255,255,.35);box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.call-island{background:#000;border-radius:999px;box-shadow:0 18px 44px rgba(0,0,0,.55)}
+
+/* Smoothness: cheaper compositing, no layout thrash */
+*{scroll-behavior:smooth}
+.message-area,.chat-list,.profile-page{contain:layout style;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.bubble,.chat-row{content-visibility:auto;contain-intrinsic-size:auto 72px}
+.call-controls .call-ctl{backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3);transition:transform .15s ease,background .15s ease;will-change:transform}
+button{transition:transform .12s ease,opacity .12s ease}
+button:active{transform:scale(.97)}
+img,video{decoding:async}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Instant touch: no tap delay, clear large targets */
+html{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button,a,input,select,textarea,label{touch-action:manipulation}
+.mobile-nav button,.rail button{min-height:52px;min-width:52px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent,#8ba7ff);outline-offset:2px}
