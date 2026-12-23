@@ -510,3 +510,24 @@ button .lucide{pointer-events:none}
  .bubble{font-size:15px;line-height:1.55}
 }
 .call-screen video{object-fit:cover}
+
+/* Mobile header/composer fix (screenshots 2026-12-23): no cut Clear,
+   no overlapping DM name/subtitle, no cut placeholder, actions wrap. */
+@media(max-width:700px){
+ .conversation-header{height:auto!important;min-height:64px;padding:8px 10px;gap:8px;overflow:hidden}
+ .conversation-header .contact-heading{flex:1 1 auto;min-width:0;overflow:hidden}
+ .conversation-header .contact-heading strong,.conversation-header .contact-heading span{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .header-tools{display:flex;flex:none;align-items:center;gap:6px;margin-left:auto}
+ .header-tools button{flex:none}
+ .header-tools button.call-btn-labelled{width:44px!important;min-width:44px;height:44px;padding:0;border-radius:50%;display:grid;place-items:center}
+ .header-tools button.call-btn-labelled span{display:none}
+ .conversation-header .ai-clear-btn{flex:none;white-space:nowrap;padding:8px 12px}
+ .composer{height:auto!important;min-height:56px;flex-wrap:wrap;align-items:center}
+ .composer textarea{flex:1 1 150px!important;min-width:0}
+ .composer input{min-width:0}
+ .message-row{max-width:94%}
+ .bubble-wrap{min-width:0;max-width:100%}
+ .message-meta{flex-wrap:wrap;row-gap:2px;max-width:100%}
+ .message-meta time{white-space:nowrap;flex:none}
+ .message-meta button,.message-meta summary{min-width:36px!important;min-height:36px!important;width:36px;height:36px;padding:0;display:inline-grid;place-items:center}
+}
