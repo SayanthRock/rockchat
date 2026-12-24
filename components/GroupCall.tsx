@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff } from "lucide-react";
+import { Mic, MicOff, Minimize2, Phone, PhoneOff, Video, VideoOff } from "lucide-react";
 import type { User } from "firebase/auth";
 import { addDoc, collection, doc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
@@ -43,7 +43,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
   const [peers, setPeers] = useState<Record<string, MediaStream>>({});
   const [joined, setJoined] = useState<string[]>([]);
   const [muted, setMuted] = useState(false); const [camOff, setCamOff] = useState(false);
-  const [secs, setSecs] = useState(0); const [busy, setBusy] = useState(false);
+  const [secs, setSecs] = useState(0); const [busy, setBusy] = useState(false); const [mini, setMini] = useState(false);
   const localRef = useRef<MediaStream | null>(null); const localVideoRef = useRef<HTMLVideoElement>(null);
   const peersRef = useRef(new Map<string, Peer>()); const unsubsRef = useRef<(() => void)[]>([]);
   const inCallRef = useRef<CallDoc | null>(null); inCallRef.current = inCall;
@@ -181,9 +181,9 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
           {active.video ? "📹" : "📞"} {active.hostName} group call-ൽ ഉണ്ട് · Join ചെയ്യൂ / Join group call
         </button>
       )}
-      {inCall && <div role="dialog" aria-label="Group call" className="call-screen gcall-screen">
+      {inCall && <div role="dialog" aria-label="Group call" className={`call-screen gcall-screen ${mini ? "gcall-mini" : ""}`}>
         <div className="call-inner" style={{ pointerEvents: "auto" }}>
-          <strong style={{ fontSize: 24 }}>{inCall.title}</strong>
+          {mini && <button type="button" className="profile-btn" style={{ fontWeight: 900 }} onClick={() => setMini(false)}>📞 {inCall.title} · {mm}:{ss} — തൊട്ട് വലുതാക്കൂ</button>}{!mini && <strong style={{ fontSize: 24 }}>{inCall.title}</strong>}
           <span style={{ color: "var(--muted)" }}>{inCall.video ? "Group video" : "Group voice"} · {joined.length}/{GROUP_CALL_MAX} പേർ · {mm}:{ss}</span>
           <div className="gcall-grid">
             <div className="gcall-tile">
@@ -197,7 +197,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
           <div className="call-controls">
             <button className="send-btn call-ctl" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={() => { const t = localRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }}>{muted ? <MicOff size={24} /> : <Mic size={24} />}<span>{muted ? "Unmute" : "Mute"}</span></button>
             {inCall.video && <button className="send-btn call-ctl" aria-label={camOff ? "Camera on" : "Camera off"} title={camOff ? "Camera on" : "Camera off"} onClick={() => { const t = localRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setCamOff(!t.enabled); } }}>{camOff ? <VideoOff size={24} /> : <Video size={24} />}<span>{camOff ? "Cam on" : "Cam off"}</span></button>}
-            <button className="send-btn call-end" aria-label="Leave group call" title="Leave / വിടൂ" onClick={() => leave(true)}><PhoneOff size={24} /></button>
+            {!mini && <button className="send-btn call-ctl" aria-label="Minimize group call" title="ചെറുതാക്കൂ · Minimize — chat ഉപയോഗിക്കാം" onClick={() => setMini(true)}><Minimize2 size={24} /><span>Minimize</span></button>}<button className="send-btn call-end" aria-label="Leave group call" title="Leave / വിടൂ" onClick={() => leave(true)}><PhoneOff size={24} /></button>
           </div>
           {inCall.host === user.uid && <button className="profile-btn" onClick={endForAll}>എല്ലാവർക്കും അവസാനിപ്പിക്കൂ / End for everyone</button>}
           <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 440 }}>പരമാവധി {GROUP_CALL_MAX} പേർ, free mesh call. ചില VPN/NAT network-ൽ TURN server ഇല്ലാതെ media connect ആകാതിരിക്കാം; chat എവിടെ നിന്നും work ചെയ്യും.</span>

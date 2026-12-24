@@ -1,6 +1,7 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, CircleUserRound, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, SwitchCamera, MonitorUp, Volume2, Headphones, Maximize, Minimize2, PhoneOff, ArrowLeft, ChevronUp, Lock, MoreVertical } from "lucide-react";
+import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, SwitchCamera, MonitorUp, Volume2, Headphones, Maximize, Minimize2, PhoneOff, ArrowLeft, ChevronUp, Lock, MoreVertical } from "lucide-react";
 import RockAi from "../components/RockAi";
 import GroupCall from "../components/GroupCall";
 import RockExtras from "../components/RockExtras";
@@ -73,7 +74,7 @@ function ResolvedMedia({ url, alt, thumb = false }: { url: string; alt: string; 
   const resolved = useResolvedUpload(url);
   if (resolved === "error") return <span style={{ color: "var(--muted)", fontSize: 12 }}>Media unavailable / മീഡിയ ലഭ്യമല്ല</span>;
   if (!resolved) return <span style={{ color: "var(--muted)", fontSize: 12 }}>Loading media…</span>;
-  return resolved.type.startsWith("video/") ? <video src={resolved.url} controls={!thumb} muted={thumb} playsInline preload="metadata" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={resolved.url} alt={alt} referrerPolicy="no-referrer" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} />;
+  return resolved.type.startsWith("video/") ? <video src={resolved.url} controls={!thumb} muted={thumb} playsInline preload="metadata" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={resolved.url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} />;
 }
 function AttachmentView({ attachment }: { attachment: Attachment }) {
   const resolvedRaw = useResolvedUpload(attachment.url);
@@ -231,15 +232,16 @@ export default function Home() {
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
   const [storyView, setStoryView] = useState<number | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState<string | null>(null);
-  const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const storyReplyBusyRef = useRef(false); const busyActionsRef = useRef<Set<string>>(new Set()); const claimAction = (k: string) => { if (busyActionsRef.current.has(k)) return false; busyActionsRef.current.add(k); return true; }; const releaseAction = (k: string) => busyActionsRef.current.delete(k);
+  const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const [storyEmoji, setStoryEmoji] = useState<{ id: string; emoji: string } | null>(null); const [storyReplyError, setStoryReplyError] = useState<{ id: string; text: string; message: string } | null>(null); const [callMiniPos, setCallMiniPos] = useState<{ x: number; y: number } | null>(null); const storyReplyBusyRef = useRef(false); const busyActionsRef = useRef<Set<string>>(new Set()); const claimAction = (k: string) => { if (busyActionsRef.current.has(k)) return false; busyActionsRef.current.add(k); return true; }; const releaseAction = (k: string) => busyActionsRef.current.delete(k);
   useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); storyProgressRef.current = 0; setStoryProgress(0); setStoryHeld(false); setStoryReplyFocus(false); }, [storyView]);
   useEffect(() => { if (storyView === null) return; window.history.pushState({ rockStory: true }, ""); const onPop = () => setStoryView(null); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, [storyView !== null]);
+  useEffect(() => { const vv = window.visualViewport; if (!vv) return; const apply = () => { const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); document.documentElement.style.setProperty("--kb-inset", `${kb}px`); document.documentElement.dataset.keyboard = kb > 120 ? "1" : ""; }; apply(); vv.addEventListener("resize", apply); vv.addEventListener("scroll", apply); return () => { vv.removeEventListener("resize", apply); vv.removeEventListener("scroll", apply); delete document.documentElement.dataset.keyboard; }; }, []);
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
   const [accent, setAccent] = useState("#8ba7ff"); 
   const [uiLang, setUiLang] = useState<UiLang>("en"); const t = { ...STR.en, ...STR[uiLang] }; const [showHelp, setShowHelp] = useState(true); const [loginBusy, setLoginBusy] = useState(false);
   const [bgKind, setBgKind] = useState<"default"|"colour"|"gradient"|"image">("default");
   const [bgColor1, setBgColor1] = useState("#241047"); const [bgColor2, setBgColor2] = useState("#0b3b4d"); const [bgImageUrl, setBgImageUrl] = useState("");
-  const [dotsOpen, setDotsOpen] = useState(""); const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "settings" | "profile" | "ai" | "status" | "feed" | "admin">("home");
+  const [dotsOpen, setDotsOpen] = useState(""); const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "calls" | "settings" | "ai" | "status" | "feed" | "admin">("home");
   useEffect(() => { document.querySelectorAll(".home-scroll,.profile-page,.status-scroll,.admin-scroll,.panel-scroll").forEach(el => { (el as HTMLElement).scrollTop = 0; }); }, [panel]);
   const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showMsgSearch, setShowMsgSearch] = useState(false); const [showArchived, setShowArchived] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); 
@@ -264,6 +266,9 @@ export default function Home() {
   const [adminComments, setAdminComments] = useState<(Comment & { postId: string })[]>([]);
   const [adminHighlights, setAdminHighlights] = useState<{ id: string; uid: string; title: string; text: string }[]>([]);
   const [adminSearch, setAdminSearch] = useState("");
+  const [appConfig, setAppConfig] = useState<{ announcement?: string; maintenance?: boolean; aiEnabled?: boolean; feedEnabled?: boolean; storiesEnabled?: boolean; updateNotice?: string }>({});
+  const [adminAudit, setAdminAudit] = useState<{ id: string; action?: string; detail?: string; byName?: string; createdAt?: Timestamp | null }[]>([]);
+  const [aiStatusText, setAiStatusText] = useState("");
   const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }[]>([]);
   const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
   const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [msgLimit, setMsgLimit] = useState(100); const [seenRooms, setSeenRooms] = useState<Record<string, number>>({}); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState(""); const [viewOnceNext, setViewOnceNext] = useState(false); const [disappear, setDisappear] = useState(false); const [locked, setLocked] = useState(false); const [pinInput, setPinInput] = useState(""); const [openedOnce, setOpenedOnce] = useState<Set<string>>(new Set());
@@ -271,6 +276,8 @@ export default function Home() {
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callMin, setCallMin] = useState(false);
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
+  const [callHistory, setCallHistory] = useState<{ id: string; caller: string; callee: string; callerName?: string; video?: boolean; status?: string; createdAt?: Timestamp | null }[]>([]);
+  const swipeRef = useRef<{ id: string; x: number; y: number; t: number } | null>(null); const suppressChatClickRef = useRef(0); const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
   const [muted, setMuted] = useState(false); const [callSwap, setCallSwap] = useState(false); const [stickers, setStickers] = useState(false); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const [facing, setFacing] = useState<"user" | "environment">("user"); const ringRef = useRef<{ ctx: AudioContext; iv: ReturnType<typeof setInterval> } | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
   const callUnsubsRef = useRef<(() => void)[]>([]);
@@ -321,14 +328,14 @@ export default function Home() {
     if (storyView === null || !user) return;
     const list = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid)));
     if (!list.length || storyView >= list.length - 1) { if (list.length && storyView >= list.length - 1) { storyProgressRef.current = 1; setStoryProgress(1); } return; }
-    if (storyHeld || storyReplyFocus || storyReplyText.trim() || storyReplyBusy) return;
+    if (storyHeld || storyReplyFocus || storyReplyText.trim() || storyReplyBusy || storyEmoji || storyReplyError) return;
     const iv = window.setInterval(() => {
       storyProgressRef.current = Math.min(1, storyProgressRef.current + 0.05 / 5);
       setStoryProgress(storyProgressRef.current);
       if (storyProgressRef.current >= 1) { window.clearInterval(iv); storyProgressRef.current = 0; setStoryView(v => (v === null ? v : v + 1)); }
     }, 50);
     return () => window.clearInterval(iv);
-  }, [storyView, storyHeld, storyReplyFocus, storyReplyText, storyReplyBusy, statuses, blocked, user]);
+  }, [storyView, storyHeld, storyReplyFocus, storyReplyText, storyReplyBusy, storyEmoji, storyReplyError, statuses, blocked, user]);
   useEffect(() => { if (room.type !== "group" && room.type !== "channel") return; const fresh = [...myRooms, ...channels].find(r => r.id === room.id); if (fresh && (fresh.title !== room.title || fresh.description !== room.description || fresh.photoURL !== room.photoURL || JSON.stringify(fresh.members) !== JSON.stringify(room.members) || JSON.stringify(fresh.admins || []) !== JSON.stringify(room.admins || []))) setRoom(prev => prev.id === fresh.id ? { ...prev, title: fresh.title || prev.title, description: fresh.description || "", photoURL: fresh.photoURL || "", members: fresh.members, admins: fresh.admins || [], createdBy: fresh.createdBy || prev.createdBy } : prev); }, [myRooms, channels]);
   const otherUid = room.type === "dm" ? room.members.find(m => m !== user?.uid) : undefined;
   const otherProfile = profiles.find(p => p.uid === otherUid);
@@ -373,6 +380,9 @@ export default function Home() {
     }, () => {});
     return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
   }, [user, isAdmin]);
+  useEffect(() => { if (!db || !user) return; return onSnapshot(doc(db, "appConfig", "public"), s2 => setAppConfig((s2.data() || {}) as typeof appConfig), () => {}); }, [user]);
+  useEffect(() => { if (!db || !user || !isAdmin) return; return onSnapshot(query(collection(db, "adminActions"), orderBy("createdAt", "desc"), limit(30)), s2 => setAdminAudit(s2.docs.map(d => ({ id: d.id, ...d.data() } as (typeof adminAudit)[number]))), () => {}); }, [user, isAdmin]);
+  const logAdmin = async (action: string, detail: string) => { if (!db || !user) return; try { await addDoc(collection(db, "adminActions"), { action, detail: detail.slice(0, 300), by: user.uid, byName: myName(), createdAt: serverTimestamp() }); } catch {} };
   // Profile + presence (online / last seen)
   useEffect(() => {
     if (!db || !user) return;
@@ -702,17 +712,17 @@ export default function Home() {
   async function sendStoryReply(s: StatusPost, raw: string) {
     const reply = raw.trim().slice(0, 1000);
     if (!reply || !db || !user || s.uid === user.uid || storyReplyBusyRef.current) return;
-    storyReplyBusyRef.current = true; setStoryReplyBusy(true); setError("");
+    storyReplyBusyRef.current = true; setStoryReplyBusy(true); setError(""); setStoryReplyError(null);
     try {
       const author = profiles.find(p => p.uid === s.uid) || ({ uid: s.uid, displayName: s.name } as Profile);
       const roomId = await ensureDmRoom(author);
-      if (!roomId) return;
+      if (!roomId) { setStoryReplyError({ id: s.id, text: reply, message: "DM തുറക്കാൻ പറ്റിയില്ല — blocked ആണോ എന്ന് നോക്കൂ." }); return; }
       // Reuse the existing replyTo quote field: no firestore.rules change or
       // republish is needed, and the DM shows which story was replied to.
       await sendToRoom(roomId, { text: reply, replyTo: { id: s.id, text: (s.text ? `Story: ${s.text}` : "Story photo/video").slice(0, 200), senderName: s.name || "User" } });
-      setStoryReplyText(""); setStoryReplySentId(s.id);
+      setStoryReplyText(""); setStoryReplySentId(s.id); if (reply.length <= 4) { setStoryEmoji({ id: s.id, emoji: reply }); window.setTimeout(() => setStoryEmoji(cur => cur?.id === s.id ? null : cur), 2600); } if (navigator.vibrate) navigator.vibrate(20);
       setNotice(`Story reply DM-ലേക്ക് അയച്ചു ✅ / Story reply sent to ${s.name}'s DM.`);
-    } catch (e) { fail(e, "Story reply failed"); }
+    } catch (e) { const msg = e instanceof Error ? e.message : "Story reply failed"; setStoryReplyError({ id: s.id, text: reply, message: msg }); fail(e, "Story reply failed"); }
     finally { storyReplyBusyRef.current = false; setStoryReplyBusy(false); }
   }
   function openDmByUid(uid: string, name?: string) {
@@ -794,7 +804,7 @@ export default function Home() {
     catch (e) { setError(friendlyStorageError(e) + " Photo URL paste ചെയ്തും profile photo set ചെയ്യാം."); }
     finally { if (photoRef.current) photoRef.current.value = ""; }
   }
-  async function adminBan(uid: string, ban: boolean) {
+  async function adminBan(uid: string, ban: boolean) { void logAdmin(ban ? "ban" : "unban", uid);
     if (!db || !user || !isAdmin) return;
     try {
       if (ban) await setDoc(doc(db, "bannedUsers", uid), { bannedBy: user.uid, reason: "admin", createdAt: serverTimestamp() });
@@ -802,7 +812,7 @@ export default function Home() {
       setNotice(ban ? "User banned. Rules now block them everywhere." : "User unbanned.");
     } catch (e) { fail(e, "Ban failed (admin rules published?)"); }
   }
-  async function adminDelete(path: string[], label: string) {
+  async function adminDelete(path: string[], label: string) { void logAdmin("delete", `${label}: ${path.join("/")}`);
     if (!db || !isAdmin) return;
     try { await deleteDoc(doc(db, path[0], ...path.slice(1))); setNotice(`${label} deleted.`); }
     catch (e) { fail(e, `Delete ${label} failed`); }
@@ -1003,7 +1013,7 @@ export default function Home() {
     }, () => {});
   }
   async function flushIce() { remoteSetRef.current = true; const q = iceQueueRef.current; iceQueueRef.current = []; for (const init of q) await pcRef.current?.addIceCandidate(new RTCIceCandidate(init)).catch(() => {}); }
-  function toggleSpeaker() { const v = remoteVideoRef.current; const next = !speaker; setSpeaker(next); if (v) { v.volume = next ? callVol : Math.min(callVol, 0.35); const el = v as HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }; el.setSinkId?.("").catch(() => {}); } }
+  async function toggleSpeaker() { const next = !speaker; setSpeaker(next); const v = remoteVideoRef.current; if (v) { v.muted = false; v.volume = next ? Math.max(callVol, 0.9) : 0.3; if (next) setCallVol(c => Math.max(c, 0.9)); v.play().catch(() => {}); const el = v as HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }; if (el.setSinkId && navigator.mediaDevices?.enumerateDevices) { try { const devs = await navigator.mediaDevices.enumerateDevices(); const outs = devs.filter(d => d.kind === "audiooutput"); const pick = next ? outs.find(d => /speaker/i.test(d.label)) : outs.find(d => /earpiece|receiver/i.test(d.label)); if (pick) await el.setSinkId(pick.deviceId); } catch { /* browser cannot route audio */ } } } setNotice(next ? "🔊 Speaker ON — ശബ്ദം ഉച്ചത്തിൽ" : "🎧 Speaker OFF — ശബ്ദം കുറച്ചു (ചില phone browser-ൽ earpiece മാറ്റാൻ പറ്റില്ല, volume മാത്രം മാറും)"); }
   function changeCallVol(x: number) { setCallVol(x); if (remoteVideoRef.current) remoteVideoRef.current.volume = speaker ? x : Math.min(x, 0.35); }
   function sendDice() { const faces = ["⚀","⚁","⚂","⚃","⚄","⚅"]; const n = 1 + Math.floor(Math.random() * 6); sendToRoom(room.id, { text: `🎲 ${faces[n-1]} ${n}` }).catch(e => fail(e, "Dice failed")); }
   async function translateMsg(m: Msg) { try { const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent((m.text || "").slice(0, 400))}&langpair=autodetect|ml`); const j = await r.json(); setNotice("🌐 " + (j?.responseData?.translatedText || "Translation unavailable")); } catch { setError("Translation failed."); } }
@@ -1054,14 +1064,23 @@ export default function Home() {
     } finally { flippingRef.current = false; }
   }
   async function startCall(video: boolean) {
-    if (callState) { setError("Already in a call."); return; } if (!db || !user || !otherUid) { setError("Calls work in 1-1 direct messages. Open a DM first."); return; }
+    if (!otherUid) { setError("Calls work in 1-1 direct messages. Open a DM first."); return; }
+    return startCallWith(otherUid, otherProfile?.displayName || room.title, room.id, video);
+  }
+  async function startCallTo(p: Profile, video: boolean) {
+    if (callState) { setError("Already in a call. / ഇപ്പോൾ ഒരു കോൾ നടക്കുന്നു."); return; }
+    try { const id = await ensureDmRoom(p); if (!id) return; setRoom({ id, title: p.displayName || "Direct message", type: "dm", members: [user!.uid, p.uid] }); setPanel("chats"); setMobileList(false); await startCallWith(p.uid, p.displayName || "User", id, video); }
+    catch (e) { fail(e, "Call failed"); }
+  }
+  async function startCallWith(peerUid: string, peerName: string, roomId: string, video: boolean) {
+    if (callState) { setError("Already in a call."); return; } if (!db || !user) { setError("Calls work in 1-1 direct messages. Open a DM first."); return; }
     try {
       const callRef = doc(collection(db, "calls"));
       const pc = await makePc(callRef.id, "caller", video);
       const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
-      await setDoc(callRef, { caller: user.uid, callerName: myName(), callee: otherUid, roomId: room.id, video, status: "ringing", offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
-      setCallState({ id: callRef.id, peerName: otherProfile?.displayName || room.title, video, status: "Calling…" });
-      sendToRoom(room.id, { text: video ? "📹 Video call വിളിച്ചു" : "📞 Voice call വിളിച്ചു" }).catch(() => {});
+      await setDoc(callRef, { caller: user.uid, callerName: myName(), callee: peerUid, roomId, video, status: "ringing", offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
+      setCallState({ id: callRef.id, peerName, video, status: "Calling…" });
+      sendToRoom(roomId, { text: video ? "📹 Video call വിളിച്ചു" : "📞 Voice call വിളിച്ചു" }).catch(() => {});
       callUnsubsRef.current.push(watchCandidates(callRef.id, "callee"));
       callUnsubsRef.current.push(onSnapshot(callRef, async s => {
         const d = s.data(); if (!d) return;
@@ -1108,7 +1127,7 @@ export default function Home() {
     };
     window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop);
   }, [callState, callMin, profileView, groupInfo, panel]);
-  useEffect(() => { if (!callState) return; if (localVideoRef.current && localStreamRef.current && localVideoRef.current.srcObject !== localStreamRef.current) { localVideoRef.current.srcObject = localStreamRef.current; localVideoRef.current.play().catch(() => {}); } if (remoteVideoRef.current && remoteStreamRef.current && remoteVideoRef.current.srcObject !== remoteStreamRef.current) { remoteVideoRef.current.srcObject = remoteStreamRef.current; remoteVideoRef.current.play().catch(() => {}); } }, [callState, callSwap]);
+  useEffect(() => { if (!callState) return; if (localVideoRef.current && localStreamRef.current && localVideoRef.current.srcObject !== localStreamRef.current) { localVideoRef.current.srcObject = localStreamRef.current; localVideoRef.current.play().catch(() => {}); } if (remoteVideoRef.current && remoteStreamRef.current && remoteVideoRef.current.srcObject !== remoteStreamRef.current) { remoteVideoRef.current.srcObject = remoteStreamRef.current; remoteVideoRef.current.play().catch(() => {}); } }, [callState, callSwap, callMin]);
   useEffect(() => { if (!callState || callState.status !== "Connected") return; const iv = setInterval(() => setCallSecs(x => x + 1), 1000); return () => clearInterval(iv); }, [callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!callState || callState.incoming || callState.status !== "Calling…") return; const id = callState.id; const tm = setTimeout(() => { if (db) updateDoc(doc(db, "calls", id), { status: "ended" }).catch(() => {}); cleanupCall(); setCallState(null); setNotice("No answer — call ended."); }, 45000); return () => clearTimeout(tm); }, [callState?.id, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const ringing = !!callState && (callState.incoming || callState.status === "Calling…"); if (!ringing || ringRef.current) return; try { const ctx = new AudioContext(); const beep = () => { const o = ctx.createOscillator(); const g = ctx.createGain(); o.frequency.value = callState?.incoming ? 880 : 440; g.gain.setValueAtTime(0.08, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.7); o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.75); }; beep(); const iv = setInterval(beep, 2000); ringRef.current = { ctx, iv }; } catch { /* sound blocked until user tap */ } return () => { if (ringRef.current) { clearInterval(ringRef.current.iv); ringRef.current.ctx.close().catch(() => {}); ringRef.current = null; } }; }, [callState?.incoming, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1120,6 +1139,16 @@ export default function Home() {
       if (ringing) setCallState(prev => prev ? prev : { id: ringing.id, peerName: ringing.callerName || "Caller", video: !!ringing.video, status: "Incoming call", incoming: true });
     }, () => {});
   }, [user]);
+  // Recent calls (real Firestore call docs, both directions; empty if rules deny)
+  useEffect(() => {
+    if (!db || !user) return;
+    const parts: Record<string, typeof callHistory> = {};
+    const mergeCalls = () => { const all = new Map<string, (typeof callHistory)[number]>(); Object.values(parts).flat().forEach(c => all.set(c.id, c)); setCallHistory([...all.values()].sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)).slice(0, 40)); };
+    const sub = (key: string, field: string) => onSnapshot(query(collection(db!, "calls"), where(field, "==", user.uid), orderBy("createdAt", "desc"), limit(30)), s => { parts[key] = s.docs.map(d => ({ id: d.id, ...d.data() } as (typeof callHistory)[number])); mergeCalls(); }, () => {});
+    const u1 = sub("out", "caller"); const u2 = sub("in", "callee");
+    return () => { u1(); u2(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
 
   const langPicker = <div className="lang-picker" role="group" aria-label={t.chooseLanguage}>
     <strong>{t.chooseLanguage}</strong>
@@ -1127,7 +1156,7 @@ export default function Home() {
   </div>;
   const openSourceLink = <p className="open-source-link"><a href="https://github.com/SayanthRock/rockchat" target="_blank" rel="noreferrer">💻 {t.openSource}</a></p>;
   if (!firebaseConfigured) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 560, padding: 32 }}><RockLogo size={64} /><h1>ROCK CHAT setup needed</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Firebase is not connected yet. Add the Firebase Web App config in Vercel Environment Variables, enable Google in Firebase Authentication, publish firestore.rules, then redeploy.</p><p style={{ color: "var(--muted)" }}>Missing: {missingConfig.join(", ")}</p></div></main>;
-  if (!ready) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><p role="status" style={{ fontSize: 17 }}>⏳ ROCK CHAT തുറക്കുന്നു… / Loading ROCK CHAT…</p></main>;
+  if (!ready) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div role="status" aria-label="Loading ROCK CHAT" className="rock-loading"><RockLogo size={72} /><strong>ROCK CHAT തുറക്കുന്നു…</strong><span>Loading your chats…</span><i className="rock-loading-bar" aria-hidden="true" /></div></main>;
   if (!user) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
     <div style={{ maxWidth: 460, width: "100%", padding: 32, textAlign: "center" }}>
       <div style={{ display: "grid", placeItems: "center", margin: "0 auto 20px" }}><RockLogo size={88} /></div>
@@ -1142,6 +1171,7 @@ export default function Home() {
     <div style={{ maxWidth: 480, padding: 32, textAlign: "center" }}><h1>🚫 Account banned</h1>
     <p style={{ color: "var(--muted)", lineHeight: 1.7 }}>An admin has banned this account. Firestore rules block reading and sending.</p>
     <button className="send-btn" style={{ width: "auto", height: 46, padding: "0 24px", fontWeight: 800 }} onClick={logout}>Logout</button></div></main>;
+  if (appConfig.maintenance && !isAdmin && adminChecked) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 480, padding: 32, textAlign: "center" }}><h1>🛠️ Maintenance</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>{appConfig.announcement || "ROCK CHAT കുറച്ച് നേരം maintenance-ൽ ആണ്. ഉടൻ തിരികെ വരും."}</p><button className="send-btn" style={{ width: "auto", height: 48, padding: "0 24px", fontWeight: 800 }} onClick={logout}>Logout</button></div></main>;
   const visibleProfiles = profiles.filter(p => `${p.displayName || ""} ${p.email || ""} @${p.username || ""}`.toLowerCase().includes(search.toLowerCase()));
   const lobby: RoomInfo = { id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] };
   const dedupeSaved = (rooms: RoomInfo[]) => { const seen = new Set<string>(); return rooms.filter(r => { if (r.type !== "saved") return true; const key = r.createdBy || r.members.slice().sort().join(","); if (seen.has(key)) return false; seen.add(key); return true; }); };
@@ -1151,10 +1181,11 @@ export default function Home() {
   const adminMatch = (...parts: (string | undefined)[]) => !adminQ || parts.join(" ").toLowerCase().includes(adminQ);
   const chatList = dedupeSaved([lobby, ...myRooms])
     .filter(r => showArchived ? prefs[r.id]?.archived : !prefs[r.id]?.archived)
-    .filter(r => folderFilter === "All" || (folderFilter === "Groups" ? r.type === "group" : folderFilter === "Channels" ? r.type === "channel" : folderFilter === "Personal" ? r.type === "dm" || r.type === "saved" : prefs[r.id]?.folder === folderFilter))
+    .filter(r => folderFilter === "All" || (folderFilter === "Unread" ? !!(r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && r.id !== room.id) : folderFilter === "Groups" ? r.type === "group" : folderFilter === "Channels" ? r.type === "channel" : folderFilter === "Personal" ? r.type === "dm" || r.type === "saved" : prefs[r.id]?.folder === folderFilter))
     .filter(r => roomTitle(r).toLowerCase().includes(search.toLowerCase()) || (r.lastMessage || "").toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned) || (b.lastAt?.toMillis() || 0) - (a.lastAt?.toMillis() || 0));
   if (locked) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 360, padding: 32, textAlign: "center" }}><h1>🔒 ROCK CHAT locked</h1><input type="password" inputMode="numeric" aria-label="Chat lock PIN" value={pinInput} onChange={e => setPinInput(e.target.value)} placeholder="PIN" style={{ width: "100%", padding: 14, fontSize: 20, textAlign: "center" }} /><button className="profile-btn profile-btn-primary" style={{ width: "100%", marginTop: 12 }} onClick={() => { if (btoa(pinInput) === localStorage.getItem("rockchat-lock-pin")) { setLocked(false); setPinInput(""); } else setError("PIN തെറ്റാണ്"); }}>Unlock / തുറക്കൂ</button>{error && <p role="alert">{error}</p>}</div></main>;
+  const unreadRooms = dedupeSaved([lobby, ...myRooms]).filter(r => !prefs[r.id]?.archived && r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0)).length;
   const visibleMsgs = msgs.filter(m => !(m.expiresAtMs && m.expiresAtMs < Date.now()) && !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid) && (!msgSearch.trim() || (m.text || "").toLowerCase().includes(msgSearch.trim().toLowerCase())))
     .filter(m => !msgSearch || (m.text || "").toLowerCase().includes(msgSearch.toLowerCase()));
   const headerSub = typingNames.length ? `${typingNames.join(", ")} typing…`
@@ -1195,8 +1226,8 @@ export default function Home() {
           <button role="menuitem" onClick={() => goPanel("status")}><Aperture size={16} /> സ്റ്റോറി / Story</button>
           <button role="menuitem" onClick={() => goPanel("feed")}><LayoutGrid size={16} /> ഫീഡ് / Feed</button>
           <button role="menuitem" onClick={() => goPanel("ai")}><Bot size={16} /> ROCK AI</button>
-          <button role="menuitem" onClick={() => goPanel("settings")}><Settings size={16} /> സെറ്റിംഗ്സ് / Settings</button>
-          <button role="menuitem" onClick={() => goPanel("profile")}><CircleUserRound size={16} /> പ്രൊഫൈൽ / Profile</button>
+          <button role="menuitem" onClick={() => goPanel("settings")}><Settings size={16} /> സെറ്റിംഗ്സ് · പ്രൊഫൈൽ / Settings · Profile</button>
+          <button role="menuitem" onClick={() => goPanel("calls")}><Phone size={16} /> കോളുകൾ / Calls</button>
           <button role="menuitem" onClick={() => goPanel("admin")}><ShieldCheck size={16} /> അഡ്മിൻ / Admin</button>
           <button role="menuitem" onClick={() => { setDotsOpen(""); logout(); }}><LogOut size={16} /> ലോഗൗട്ട് / Logout</button>
         </span>
@@ -1209,6 +1240,7 @@ export default function Home() {
       {railBtn("home", t.home, <HomeIcon />)}
       {railBtn("chats", t.chats, <MessageCircle />)}
       {railBtn("contacts", t.contacts, <Users />)}
+      {railBtn("calls", "കോളുകൾ · Calls", <Phone />)}
       {railBtn("status", t.status, <Aperture />)}
       {railBtn("feed", t.feed, <LayoutGrid />)}
       {railBtn("ai", "ROCK AI", <Bot />)}
@@ -1222,6 +1254,7 @@ export default function Home() {
       <header className="conversation-header home-header"><div className="brand-lockup"><RockLogo size={46} /><div className="contact-heading"><strong>ROCK CHAT</strong><span>{onlineCount} {t.onlineNow}</span></div></div>
         <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button>{dotsMenu("home")}</header>
       <div className="home-scroll">
+        {(appConfig.announcement || appConfig.updateNotice) && <section className="glass-card" role="status" style={{ padding: "14px 18px", lineHeight: 1.65 }}>{appConfig.announcement && <p style={{ margin: 0 }}>📢 <strong>{appConfig.announcement}</strong></p>}{appConfig.updateNotice && <p style={{ margin: "4px 0 0" }}>⬆️ {appConfig.updateNotice}</p>}</section>}
         {showHelp && <section className="glass-card help-card" aria-label={t.helpTitle}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}><strong>{t.helpTitle}</strong>
           <button type="button" aria-label={t.helpClose} title={t.helpClose} onClick={() => setShowHelp(false)} style={{ minWidth: 44, minHeight: 44 }}>✕</button></div>
@@ -1246,6 +1279,8 @@ export default function Home() {
         <h2 className="home-title">{t.explore}</h2>
         <div className="home-grid">
           <button className="glass-card" onClick={() => { setRoom(lobby); setPanel("chats"); }}><MessageCircle /><strong>{t.lobby}</strong><span>{t.everyoneSignedIn}</span></button>
+          <button className="glass-card" onClick={() => setPanel("calls")}><Phone /><strong>കോളുകൾ · Calls</strong><span>Voice · Video — ഒരാളെ തൊട്ട് വിളിക്കൂ</span></button>
+          <button className="glass-card" onClick={() => { setFolderFilter("Unread"); setPanel("chats"); setMobileList(true); }}><MessageCircle /><strong>വായിക്കാത്തത് · Unread{unreadRooms ? ` (${unreadRooms})` : ""}</strong><span>പുതിയ സന്ദേശങ്ങളുള്ള ചാറ്റുകൾ</span></button>
           <button className="glass-card" onClick={() => setPanel("contacts")}><Users /><strong>{t.contacts}</strong><span>{t.peopleGroups}</span></button>
           <button className="glass-card" onClick={() => setPanel("feed")}><LayoutGrid /><strong>{t.feed}</strong><span>{t.postsReels}</span></button>
           <button className="glass-card" onClick={() => setPanel("ai")}><Bot /><strong>ROCK AI</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></button>
@@ -1255,10 +1290,11 @@ export default function Home() {
         </div>
       </div></section>}
 
-    {panel === "ai" && <RockAi user={user} />}
+    {panel === "ai" && (appConfig.aiEnabled === false && !isAdmin ? <section className="conversation-panel"><header className="conversation-header"><div className="contact-heading"><strong>ROCK AI</strong><span>ഇപ്പോൾ OFF ആണ്</span></div>{dotsMenu("ai-off")}</header><div className="empty-search">🤖 ROCK AI owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു. പിന്നീട് വരൂ.</div></section> : <RockAi user={user} />)}
 
 
-    {panel === "feed" && <section className="conversation-panel">
+    {panel === "feed" && appConfig.feedEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">📰 Feed owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
+    {panel === "feed" && (appConfig.feedEnabled !== false || isAdmin) && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>{t.feed}</strong><span>{t.feedSub}</span></div>{dotsMenu("feed")}</header>
       <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 14, maxWidth: 620, width: "100%", margin: "0 auto", overflowY: "auto" }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -1286,7 +1322,8 @@ export default function Home() {
         </article>)}
       </div></section>}
 
-    {panel === "status" && <section className="conversation-panel">
+    {panel === "status" && appConfig.storiesEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">⭕ Stories owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
+    {panel === "status" && (appConfig.storiesEnabled !== false || isAdmin) && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>⭕ {t.story} · Story</strong><span>{t.statusSub}</span></div>{dotsMenu("story")}</header>
       <div className="status-scroll" style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560, width: "100%", alignContent: "start" }}>
         <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} id="status-input" placeholder={t.writeStatus} aria-label={t.writeStatus} style={{ flex: 1 }} />
@@ -1305,6 +1342,27 @@ export default function Home() {
           {s.mediaUrl && <span className="story-thumb"><ResolvedMedia url={s.mediaUrl} alt="Story" thumb /></span>}
           <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={e => { e.stopPropagation(); saveHighlight(s); }}>{t.highlight}</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={e => { e.stopPropagation(); deleteDoc(doc(db!, "statuses", s.id)).catch(err => fail(err, "Delete failed")); }}><Trash2 size={15} /> {t.delete}</button>}</span>
         </div>)}
+      </div></section>}
+
+    {panel === "calls" && <section className="conversation-panel">
+      <header className="conversation-header"><div className="contact-heading"><strong>കോളുകൾ · Calls</strong><span>ഒരാളെ തൊട്ട് Voice / Video വിളിക്കൂ · Tap to call</span></div>{dotsMenu("calls")}</header>
+      <div className="panel-scroll calls-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
+        <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="വിളിക്കാൻ ആളെ തിരയൂ · Search people to call" aria-label="Search people to call" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</div>
+        {callState && <button type="button" className="conversation glass-row" onClick={() => setCallMin(false)}><span className="avatar green"><Phone size={19} /></span><span className="conversation-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"} · {callState.status} — തൊട്ട് കോൾ തുറക്കൂ</span></span></button>}
+        <h3 style={{ margin: "8px 0 0" }}>ഇപ്പോൾ വിളിക്കൂ · Call now</h3>
+        {visibleProfiles.length === 0 && <div className="empty-search"><p>ആളുകളെ കിട്ടിയില്ല. സുഹൃത്ത് ഒരിക്കൽ login ചെയ്താൽ ഇവിടെ കാണും.<br />No people found yet.</p><button className="profile-btn" onClick={() => setSearch("")}>തിരച്ചിൽ മായ്ക്കൂ · Clear search</button></div>}
+        {visibleProfiles.map(pr => <div key={pr.uid} className="call-person">
+          <button type="button" className="conversation" style={{ flex: 1, minWidth: 0 }} onClick={() => startDm(pr)}><Avatar name={pr.displayName || "U"} photo={pr.photoURL} className="avatar lavender" online={pr.online} /><span className="conversation-copy"><strong>{pr.displayName || "ROCK CHAT user"}</strong><span>{pr.username ? `@${pr.username} · ` : ""}{lastSeenText(pr)}</span></span></button>
+          <button type="button" className="call-action" aria-label={`Voice call ${pr.displayName || "user"}`} title="Voice call / വോയ്സ് കോൾ" disabled={!!callState} onClick={() => startCallTo(pr, false)}><Phone size={20} /><span>Voice</span></button>
+          <button type="button" className="call-action" aria-label={`Video call ${pr.displayName || "user"}`} title="Video call / വീഡിയോ കോൾ" disabled={!!callState} onClick={() => startCallTo(pr, true)}><Video size={20} /><span>Video</span></button>
+        </div>)}
+        <h3 style={{ margin: "14px 0 0" }}>അടുത്തിടെ · Recent calls</h3>
+        {callHistory.length === 0 && <div className="empty-search">ഇതുവരെ കോൾ ചരിത്രമില്ല. മുകളിൽ നിന്ന് ആദ്യ കോൾ വിളിക്കൂ.<br />No call history yet — make your first call above.</div>}
+        {callHistory.map(c => { const outgoing = c.caller === user.uid; const peerUid = outgoing ? c.callee : c.caller; const peer = profiles.find(x => x.uid === peerUid); const peerName = peer?.displayName || (outgoing ? "User" : c.callerName || "User"); return <div key={c.id} className="call-person">
+          <button type="button" className="conversation" style={{ flex: 1, minWidth: 0 }} onClick={() => openDmByUid(peerUid, peerName)}><Avatar name={peerName} photo={peer?.photoURL} className="avatar blue" online={peer?.online} /><span className="conversation-copy"><strong>{peerName}</strong><span>{outgoing ? "↗ വിളിച്ചു · Outgoing" : "↙ വന്നു · Incoming"} · {c.video ? "Video" : "Voice"}{c.status ? ` · ${c.status}` : ""}{c.createdAt ? ` · ${fmtTime(c.createdAt)}` : ""}</span></span></button>
+          <button type="button" className="call-action" aria-label={`Call back ${peerName}`} title="വീണ്ടും വിളിക്കൂ · Call back" disabled={!!callState || !peer} onClick={() => peer && startCallTo(peer, !!c.video)}>{c.video ? <Video size={20} /> : <Phone size={20} />}<span>വീണ്ടും</span></button>
+        </div>; })}
+        <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.6, margin: 0 }}>Group call: ഗ്രൂപ്പ് ചാറ്റ് തുറന്ന് മുകളിലെ group-call button ഉപയോഗിക്കൂ (6 പേർ വരെ, free). ചില VPN/NAT network-ൽ call media-ക്ക് TURN വേണ്ടിവരാം.</p>
       </div></section>}
 
     {panel === "contacts" && <section className="conversation-panel">
@@ -1337,15 +1395,15 @@ export default function Home() {
         {visibleProfiles.length === 0 && <div className="empty-search">ആളുകളെ കിട്ടിയില്ല. പേര്/@username ശരിയാണോ എന്ന് നോക്കൂ, അല്ലെങ്കിൽ സുഹൃത്തിനോട് ഒരിക്കൽ login ചെയ്യാൻ പറയൂ — അപ്പോൾ ഇവിടെ കാണും.<br />No people found. Check the name/@username, or ask a friend to sign in once.</div>}
         {visibleProfiles.map(p => <div key={p.uid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <button className="conversation" style={{ flex: "1 1 220px", minWidth: 0 }} onClick={() => startDm(p)}><Avatar name={p.displayName || "U"} photo={p.photoURL} className="avatar lavender" online={p.online} /><span className="conversation-copy"><strong>{p.displayName || "ROCK CHAT user"}</strong><span>{p.username ? `@${p.username} · ` : ""}{lastSeenText(p)}{p.bio ? ` · ${p.bio}` : ""}</span></span></button>
-          <button onClick={() => toggleFollow(p.uid)}>{(myProfile?.following || []).includes(p.uid) ? "Following · പിന്തുടരുന്നു" : "Follow · പിന്തുടരൂ"}</button>
+          <button type="button" className="call-action" aria-label={`Voice call ${p.displayName || "user"}`} title="Voice call" disabled={!!callState} onClick={() => startCallTo(p, false)}><Phone size={19} /><span>Voice</span></button><button type="button" className="call-action" aria-label={`Video call ${p.displayName || "user"}`} title="Video call" disabled={!!callState} onClick={() => startCallTo(p, true)}><Video size={19} /><span>Video</span></button><button onClick={() => toggleFollow(p.uid)}>{(myProfile?.following || []).includes(p.uid) ? "Following · പിന്തുടരുന്നു" : "Follow · പിന്തുടരൂ"}</button>
           <button onClick={() => toggleCloseFriend(p.uid)} title="Close friends / അടുത്ത സുഹൃത്ത്">{(myProfile?.closeFriends || []).includes(p.uid) ? "★ അടുത്ത സുഹൃത്ത്" : "☆ അടുത്ത സുഹൃത്ത്"}</button>
           <button onClick={() => reportUser(p.uid)} title="Report user / റിപ്പോർട്ട് ചെയ്യൂ">Report · റിപ്പോർട്ട്</button>
           <button aria-label={blocked.has(p.uid) ? "Unblock" : "Block"} onClick={() => toggleBlock(p.uid, !blocked.has(p.uid))}><Ban size={17} />{blocked.has(p.uid) ? " Unblock · തടസ്സം നീക്കൂ" : " Block · തടയൂ"}</button>
         </div>)}
       </div></section>}
 
-    {(panel === "settings" || panel === "profile") && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>{t.settingsPrivacy}</strong><span>{t.privateAccount}</span></div>{dotsMenu("settings")}</header>
+    {panel === "settings" && <section className="conversation-panel">
+      <header className="conversation-header"><div className="contact-heading"><strong>സെറ്റിംഗ്സ് · Settings</strong><span>പ്രൊഫൈൽ ഇവിടെ തന്നെ മാറ്റാം · Your profile is inside Settings · {t.privateAccount}</span></div>{dotsMenu("settings")}</header>
       <div className="profile-page">
         <div className="profile-hero">
           <Avatar name={myName()} photo={formPhoto || user.photoURL || undefined} className="story-ring profile-ring" />
@@ -1354,7 +1412,7 @@ export default function Home() {
           <span>{t.profile} {profilePct}% {t.complete}</span>
           <div className="profile-stats"><span><strong>{personalRooms.length}</strong>{t.personalChats}</span><span><strong>{myStories}</strong>{t.stories}</span><span><strong>{myPosts}</strong>{t.posts}</span></div>
         </div>
-        <section className="profile-section"><h3>{t.editProfile}</h3><label>{t.displayName}<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
+        <section className="profile-section" id="settings-profile"><h3>👤 എന്റെ പ്രൊഫൈൽ · My profile — {t.editProfile}</h3><p className="profile-note">ഫോട്ടോ, പേര്, @username, bio/status എല്ലാം ഇവിടെ മാറ്റാം. QR, Easy Mode, Theme Store, App Lock താഴെയുണ്ട്.</p><label>{t.displayName}<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
         <label>{t.username}<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button className="profile-btn" onClick={saveUsername}>{t.setUsername}</button></span></label>
         <label>{t.photoUrl}<input aria-label="Photo URL" value={formPhoto} onChange={e => setFormPhoto(e.target.value)} placeholder="https://…" /></label>
         <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload profile photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); }} />
@@ -1436,6 +1494,25 @@ export default function Home() {
           <strong style={{ marginTop: 6 }}>കഴിഞ്ഞ 7 ദിവസം · Last 7 days (recent messages)</strong>
           <div style={{ display: "flex", gap: 8, alignItems: "flex-end", height: 92 }}>{Array.from({ length: 7 }, (_, i) => { const day = new Date(); day.setDate(day.getDate() - (6 - i)); const key = day.toDateString(); const n = adminMsgs.filter(m => m.createdAt && new Date(m.createdAt.toMillis()).toDateString() === key).length; const max = Math.max(1, ...Array.from({ length: 7 }, (_, j) => { const d = new Date(); d.setDate(d.getDate() - (6 - j)); return adminMsgs.filter(m => m.createdAt && new Date(m.createdAt.toMillis()).toDateString() === d.toDateString()).length; })); return <div key={key} style={{ flex: 1, display: "grid", gap: 4, justifyItems: "center", fontSize: 11 }}><strong>{n}</strong><span style={{ width: "70%", height: Math.max(4, Math.round((n / max) * 56)), borderRadius: "8px 8px 3px 3px", background: "linear-gradient(180deg,#00e676,#2979ff)" }} /><span>{day.toLocaleDateString("en-IN", { weekday: "short" })}</span></div>; })}</div>
         </section>
+        <section aria-label="Owner Admin Control Center" style={{ display: "grid", gap: 10, padding: 16, border: "1px solid var(--line)", borderRadius: 24 }}>
+          <strong>🛡️ Owner Admin Control Center · പൂർണ്ണ നിയന്ത്രണം</strong>
+          <span style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65 }}>Announcement, maintenance, feature flags, AI status, audit log, export — എല്ലാം ഇവിടെ. വേറെ സുരക്ഷിത page: <Link href="/admin-control" style={{ fontWeight: 900 }}>/admin-control</Link> (PIN + timeout). Private E2EE DM / private profile / AI history വായിക്കാൻ പറ്റില്ല.</span>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input id="admin-announce" aria-label="Broadcast announcement" placeholder="📢 എല്ലാവർക്കും അറിയിപ്പ്…" maxLength={300} defaultValue={appConfig.announcement || ""} style={{ flex: "1 1 220px" }} />
+            <button type="button" className="profile-btn profile-btn-primary" onClick={async () => { const v = (document.getElementById("admin-announce") as HTMLInputElement | null)?.value.trim() || ""; try { await setDoc(doc(db!, "appConfig", "public"), { announcement: v, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("announcement", v || "(cleared)"); setNotice("📢 Announcement save ചെയ്തു — എല്ലാവർക്കും Home-ൽ കാണും."); } catch (e) { fail(e, "Announcement failed — publish new firestore.rules"); } }}>Broadcast ചെയ്യൂ</button>
+            <input id="admin-update" aria-label="Update notice" placeholder="⬆️ Update notice (APK v23…)" maxLength={300} defaultValue={appConfig.updateNotice || ""} style={{ flex: "1 1 200px" }} />
+            <button type="button" className="profile-btn" onClick={async () => { const v = (document.getElementById("admin-update") as HTMLInputElement | null)?.value.trim() || ""; try { await setDoc(doc(db!, "appConfig", "public"), { updateNotice: v, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("updateNotice", v || "(cleared)"); setNotice("⬆️ Update notice save ചെയ്തു."); } catch (e) { fail(e, "Update notice failed — publish new firestore.rules"); } }}>Update notice save</button>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {([["maintenance", "🛠️ Maintenance"], ["aiEnabled", "🤖 ROCK AI"], ["feedEnabled", "📰 Feed"], ["storiesEnabled", "⭕ Stories"]] as const).map(([k, label]) => { const on = k === "maintenance" ? appConfig[k] === true : appConfig[k] !== false; return <button key={k} type="button" className="profile-btn" aria-pressed={on} onClick={async () => { try { await setDoc(doc(db!, "appConfig", "public"), { [k]: !on, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("config", `${k}: ${!on ? "ON" : "OFF"}`); setNotice(`${label}: ${!on ? "ON" : "OFF"}`); } catch (e) { fail(e, "Config failed — publish new firestore.rules"); } }}>{label}: {on ? "✅ ON" : "⛔ OFF"}</button>; })}
+            <button type="button" className="profile-btn" onClick={async () => { try { const token = await user.getIdToken(); const r = await fetch("/api/ai/status", { headers: { Authorization: `Bearer ${token}` } }); const j = await r.json(); setAiStatusText(r.ok ? JSON.stringify(j) : `Error: ${j.error || r.status}`); } catch { setAiStatusText("AI status check failed."); } }}>🤖 AI status</button>
+            <button type="button" className="profile-btn" onClick={() => { const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), users: profiles.length + 1, rooms: adminRoomsDeduped.length, stories: adminStatuses.length, posts: posts.length, reports: adminReports.length, banned: adminBans.size, config: appConfig, publicUsers: profiles.map(u => ({ uid: u.uid, displayName: u.displayName, username: u.username, online: !!u.online })) }, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "rockchat-admin-metadata.json"; a.click(); URL.revokeObjectURL(a.href); void logAdmin("export", "metadata JSON"); }}>⬇️ Export metadata</button>
+          </div>
+          {aiStatusText && <span style={{ fontSize: 13, wordBreak: "break-word" }}>{aiStatusText}</span>}
+          <strong>🧾 Audit log</strong>
+          {adminAudit.length === 0 && <span style={{ color: "var(--muted)", fontSize: 13 }}>ഇതുവരെ log ഇല്ല (പുതിയ rules publish ചെയ്താൽ log തുടങ്ങും).</span>}
+          {adminAudit.slice(0, 15).map(a => <span key={a.id} style={{ fontSize: 13, lineHeight: 1.55 }}><strong>{a.action}</strong> · {a.detail} · {a.byName}{a.createdAt ? ` · ${fmtTime(a.createdAt)}` : ""}</span>)}
+        </section>
         <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder={t.searchAdmin} aria-label={t.searchAdmin} /></div>
         <h3 style={{ margin: 0 }}>{t.reports}</h3>
         {adminReports.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No reports.</p>}
@@ -1496,23 +1573,26 @@ export default function Home() {
             <strong style={{ fontSize: 18 }}>{t.chats}</strong>{dotsMenu("chats")}
             <button type="button" className="send-btn" aria-label="Create group / ഗ്രൂപ്പ് ഉണ്ടാക്കൂ" title="Create group" style={{ width: "auto", minHeight: 44, padding: "8px 14px", borderRadius: 14, fontWeight: 800, lineHeight: 1.15 }} onClick={() => { setPanel("contacts"); window.setTimeout(() => document.getElementById("create-group")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ<br /><small style={{ fontSize: 10, fontWeight: 700 }}>Create group</small></button>
           </div>
-          <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t.searchChats} aria-label={t.searchChats} /></div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{[["All","എല്ലാം · All"],["Personal","വ്യക്തിഗതം · Personal"],["Groups","ഗ്രൂപ്പുകൾ · Groups"],["Channels","ചാനലുകൾ · Channels"],["Work","ജോലി · Work"],["Family","കുടുംബം · Family"]].map(([f, flabel]) =>
-            <button key={f} onClick={() => setFolderFilter(f)} style={{ borderRadius: 16, padding: "4px 10px", fontSize: 11, border: "1px solid var(--line)", background: folderFilter === f ? "var(--accent)" : "transparent", color: folderFilter === f ? "#111" : "inherit" }}>{flabel}</button>)}</div>
-          <button onClick={() => setShowArchived(!showArchived)} style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)" }}><Archive size={14} /> {showArchived ? t.backToChats : t.archivedChats}</button>
+          <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t.searchChats} aria-label={t.searchChats} />{search && <button type="button" aria-label="Clear search / തിരച്ചിൽ മായ്ക്കൂ" onClick={() => setSearch("")}><X size={16} /></button>}</div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{[["All","എല്ലാം · All"],["Unread",`വായിക്കാത്തത് · Unread${unreadRooms ? ` (${unreadRooms})` : ""}`],["Personal","വ്യക്തിഗതം · Personal"],["Groups","ഗ്രൂപ്പുകൾ · Groups"],["Channels","ചാനലുകൾ · Channels"],["Work","ജോലി · Work"],["Family","കുടുംബം · Family"]].map(([f, flabel]) =>
+            <button key={f} type="button" aria-pressed={folderFilter === f} className="filter-chip" onClick={() => setFolderFilter(f)} style={{ borderRadius: 999, padding: "8px 13px", fontSize: 12.5, minHeight: 44, fontWeight: 750, border: "1px solid var(--line)", background: folderFilter === f ? "var(--accent)" : "transparent", color: folderFilter === f ? "#111" : "inherit" }}>{flabel}</button>)}</div>
+          <p className="swipe-hint">👉 വലത്തേക്ക് swipe = Pin · 👈 ഇടത്തേക്ക് = Archive · അമർത്തിപ്പിടിച്ചാൽ കൂടുതൽ ഓപ്ഷൻ</p><button onClick={() => setShowArchived(!showArchived)} style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)" }}><Archive size={14} /> {showArchived ? t.backToChats : t.archivedChats}</button>
         </div>
         <div style={{ overflowY: "auto", flex: 1 }}>
           {chatList.length === 0 && <div className="empty-search"><p>{showArchived ? t.noArchived : t.noChatsMatch}</p>{!showArchived && <div style={{display:"flex",gap:8,justifyContent:"center",flexWrap:"wrap"}}><button className="profile-btn" onClick={() => { setSearch(""); setFolderFilter("All"); }}>{t.clearSearch}</button><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}</div>}
-          {chatList.map(r => <div key={r.id} className="chat-row">
-            <button className={`conversation ${room.id === r.id ? "active" : ""}`} onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setMobileList(false); }}>
+          {chatList.map(r => <div key={r.id} className="chat-row"
+            onTouchStart={e => { const t0 = e.touches[0]; swipeRef.current = { id: r.id, x: t0.clientX, y: t0.clientY, t: Date.now() }; if (longPressRef.current) clearTimeout(longPressRef.current); longPressRef.current = setTimeout(() => { const d = document.getElementById(`chat-menu-${r.id}`) as HTMLDetailsElement | null; if (d) { d.open = true; suppressChatClickRef.current = Date.now(); if (navigator.vibrate) navigator.vibrate(15); } }, 550); }}
+            onTouchMove={e => { const st = swipeRef.current; if (st && Math.hypot(e.touches[0].clientX - st.x, e.touches[0].clientY - st.y) > 12 && longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; } }}
+            onTouchEnd={e => { if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; } const st = swipeRef.current; swipeRef.current = null; if (!st || st.id !== r.id) return; const dx = e.changedTouches[0].clientX - st.x; const dy = e.changedTouches[0].clientY - st.y; if (Math.abs(dx) > 72 && Math.abs(dx) > Math.abs(dy) * 1.6) { suppressChatClickRef.current = Date.now(); if (dx > 0) { setPref(r.id, { pinned: !prefs[r.id]?.pinned }); setNotice(prefs[r.id]?.pinned ? "📌 Pin നീക്കി" : "📌 Pin ചെയ്തു — മുകളിൽ നിൽക്കും"); } else { setPref(r.id, { archived: !prefs[r.id]?.archived }); setNotice(prefs[r.id]?.archived ? "Archive-ൽ നിന്ന് എടുത്തു" : "🗄️ Archive ചെയ്തു — Archived-ൽ കാണാം"); } if (navigator.vibrate) navigator.vibrate(12); } }}>
+            <button className={`conversation ${room.id === r.id ? "active" : ""}`} onClick={() => { if (Date.now() - suppressChatClickRef.current < 450) return; setRoom({ ...r, title: roomTitle(r) }); setMobileList(false); }}>
               <Avatar name={roomTitle(r)} photo={roomPhoto(r)} className="avatar blue" online={roomProfile(r)?.online} />
               <span className="conversation-copy">
                 <span className="chat-row-top"><strong>{prefs[r.id]?.pinned ? "📌 " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " 🔕" : ""}</strong>
                 {r.lastAt && <time>{fmtTime(r.lastAt)}</time>}</span>
-                <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? "🔵 " : ""}{(typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? `✏️ Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastMessage || (r.type === "group" ? `${r.members.length} ${r.members.length === 1 ? "member" : "members"}` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in"))}</span>
+                <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? "🔵 " : ""}{(typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? `✏️ Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastMessage || (r.type === "group" ? `${r.members.length} ${r.members.length === 1 ? "member" : "members"}` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in"))}</span>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && <span className="unread-pill">പുതിയത് · New</span>}
               </span>
             </button>
-            <details className="chat-row-menu">
+            <details className="chat-row-menu" id={`chat-menu-${r.id}`}>
               <summary aria-label={`Chat options for ${roomTitle(r)}`} title="Chat options">⋯</summary>
               <div className="chat-row-menu-pop">
               <button aria-label={prefs[r.id]?.pinned ? "Unpin chat" : "Pin chat"} onClick={e => { setPref(r.id, { pinned: !prefs[r.id]?.pinned }); (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}><Pin size={14} /> {prefs[r.id]?.pinned ? "Unpin" : "Pin"}</button>
@@ -1678,21 +1758,29 @@ export default function Home() {
         <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 420 }}>VPN / ഏത് network-ലും chat work ചെയ്യും. Call WebRTC ആണ്; ചില VPN/NAT network-ൽ TURN server വേണ്ടിവരാം.</span>
       </div></div>}
 
-    {callState && callMin && <div className="call-island" role="status" aria-label="Ongoing call">
-      <button className="call-island-main" onClick={() => setCallMin(false)} aria-label="Open call / കോൾ തുറക്കൂ">
-        <span className="call-island-avatar">{(callState.peerName || "R").slice(0, 1).toUpperCase()}</span>
-        <span className="call-island-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"} · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""} · tap ചെയ്ത് തുറക്കൂ</span></span>
-        <span className="call-island-wave" aria-hidden="true"><i /><i /><i /><i /></span>
+    {callState && callMin && <div className="call-island call-mini" role="status" aria-label="Ongoing call, minimized"
+      style={callMiniPos ? { left: callMiniPos.x, top: callMiniPos.y, right: "auto", bottom: "auto" } : undefined}
+      onPointerDown={e => { const el = e.currentTarget; const r = el.getBoundingClientRect(); const dx = e.clientX - r.left; const dy = e.clientY - r.top; let moved = false; const mv = (ev: PointerEvent) => { moved = true; setCallMiniPos({ x: Math.min(Math.max(6, ev.clientX - dx), window.innerWidth - r.width - 6), y: Math.min(Math.max(6, ev.clientY - dy), window.innerHeight - r.height - 6) }); }; const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved) suppressChatClickRef.current = Date.now(); }; window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); }}>
+      <button type="button" className="call-island-main" onClick={() => { if (Date.now() - suppressChatClickRef.current < 350) return; setCallMin(false); }} aria-label="Open call full screen / കോൾ വലുതാക്കൂ" title="തൊട്ട് വലുതാക്കൂ · വലിച്ചിടാം (drag)">
+        {callState.video
+          ? <video ref={remoteVideoRef} autoPlay playsInline className="call-mini-video" aria-label="Remote video" />
+          : <><video ref={remoteVideoRef} autoPlay playsInline style={{ display: "none" }} /><span className="call-island-avatar">{(callState.peerName || "R").slice(0, 1).toUpperCase()}</span></>}
+        <span className="call-island-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"} · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""} · തൊട്ട് തുറക്കൂ</span></span>
       </button>
-      <button className="call-island-end" aria-label={t.endCall} title={t.endCall} onClick={() => endCall(false)}><PhoneOff size={19} /></button>
+      <span className="call-mini-controls">
+        <button type="button" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? <MicOff size={19} /> : <Mic size={19} />}</button>
+        {callState.video && <button type="button" aria-label={camOff ? "Camera on" : "Camera off"} title={camOff ? "Camera on" : "Camera off"} onClick={toggleCam}>{camOff ? <VideoOff size={19} /> : <Video size={19} />}</button>}
+        <button type="button" aria-label={speaker ? "Speaker on, tap to turn off" : "Speaker off, tap to turn on"} title={speaker ? "Speaker ON" : "Speaker OFF"} onClick={toggleSpeaker}>{speaker ? <Volume2 size={19} /> : <Headphones size={19} />}</button>
+        <button type="button" className="call-island-end" aria-label={t.endCall} title={t.endCall} onClick={() => endCall(false)}><PhoneOff size={19} /></button>
+      </span>
     </div>}
     <nav className="mobile-nav" aria-label="Main">
       <button className={panel === "home" ? "selected" : ""} aria-current={panel === "home" ? "page" : undefined} onClick={() => setPanel("home")}><HomeIcon /><span>{t.home}</span></button>
-      <button className={panel === "chats" || panel === "contacts" || panel === "feed" ? "selected" : ""} aria-current={panel === "chats" ? "page" : undefined} onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle /><span>{t.chat}</span></button>
+      <button className={panel === "chats" || panel === "contacts" || panel === "feed" ? "selected" : ""} aria-current={panel === "chats" ? "page" : undefined} onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle /><span>{t.chat}</span>{unreadRooms > 0 && <b className="nav-badge" aria-label={`${unreadRooms} unread chats`}>{unreadRooms > 99 ? "99+" : unreadRooms}</b>}</button>
+      <button className={panel === "calls" ? "selected" : ""} aria-current={panel === "calls" ? "page" : undefined} onClick={() => setPanel("calls")}><Phone /><span>കോളുകൾ</span></button>
       <button className={panel === "status" ? "selected" : ""} aria-current={panel === "status" ? "page" : undefined} onClick={() => setPanel("status")} aria-label={t.story}><Aperture /><span>{t.story}</span></button>
       <button className={panel === "ai" ? "selected" : ""} aria-current={panel === "ai" ? "page" : undefined} onClick={() => setPanel("ai")}><Bot /><span>AI</span></button>
-      <button className={panel === "settings" ? "selected" : ""} aria-current={panel === "settings" ? "page" : undefined} onClick={() => setPanel("settings")}><Settings /><span>{t.settings}</span></button>
-      <button className={panel === "profile" ? "selected" : ""} aria-current={panel === "profile" ? "page" : undefined} onClick={() => setPanel("profile")}><CircleUserRound /><span>{t.profile}</span></button>
+      <button className={panel === "settings" ? "selected" : ""} aria-current={panel === "settings" ? "page" : undefined} onClick={() => setPanel("settings")}><Settings /><span>സെറ്റിംഗ്സ്</span></button>
     </nav>
     {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label={t.close} title={t.close} onClick={() => setError("")}>✕</button></div>}
     {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label={t.close} title={t.close} onClick={() => setNotice("")}>✕</button></div>}
@@ -1729,24 +1817,24 @@ export default function Home() {
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <button aria-label="Open profile" onClick={() => setProfileView(s.uid)} style={{background:"none",border:0,padding:0}}><Avatar name={s.name} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar blue" /></button>
           <span style={{ flex: 1 }}><button onClick={() => { if (s.uid !== user.uid) { setStoryView(null); openDmByUid(s.uid, s.name); } }} title="Open DM" style={{background:"none",border:0,color:"inherit",padding:0,fontWeight:800}}>{s.uid === user.uid ? "Your story" : s.name}</button><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{fmtTime(s.createdAt)}{s.closeOnly ? " · Close friends" : ""} · {idx + 1}/{viewableStories.length}</span></span>
-          <button aria-label="Close story" onClick={() => setStoryView(null)}><X size={20} /></button>
+          <button type="button" aria-label="Close story / അടയ്ക്കൂ" title="അടയ്ക്കൂ · Close" onClick={() => setStoryView(null)} style={{ minWidth: 48, minHeight: 48, borderRadius: "50%" }}><X size={22} /></button>
         </div>
         <div className="story-media-wrap" style={{ flex: 1, minHeight: 0, display: "grid", placeItems: "center", alignContent: "center", gap: 12, overflow: "hidden", width: "100%" }}>{s.mediaUrl && <ResolvedMedia url={s.mediaUrl} alt={`Story by ${s.name}`} />}{s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 20, textAlign: "center", overflowWrap: "anywhere", maxWidth: 560 }}>{s.text}</p>}</div>
         {s.uid !== user.uid && <div style={{ display: "grid", gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
-          <div className="story-emoji-row" style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }} aria-label="Quick emoji story reply">
-            {["❤️", "😂", "😮", "😢", "👏", "🔥"].map(emoji => <button key={emoji} disabled={storyReplyBusy} aria-label={`Send ${emoji} to ${s.name}'s DM`} title={`Send ${emoji} to DM`} onClick={() => sendStoryReply(s, emoji)} style={{ fontSize: 24, lineHeight: 1, width: 44, height: 44, flex: "0 0 44px", padding: 0, borderRadius: "50%", display: "grid", placeItems: "center" }}>{emoji}</button>)}
+          <p style={{ margin: 0, textAlign: "center", fontSize: 12.5, color: "#d7deee" }}>Emoji തൊടൂ — {s.name}-ന്റെ DM-ലേക്ക് reaction പോകും 👇</p>{storyEmoji?.id === s.id && <div className="story-emoji-pop" role="status" aria-label={`Sent ${storyEmoji.emoji}`}>{storyEmoji.emoji}<span>DM-ലേക്ക് അയച്ചു ✅</span></div>}<div className="story-emoji-row" onPointerDown={e => e.stopPropagation()} style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }} aria-label="Quick emoji story reply">
+            {["❤️", "😂", "😮", "😢", "👏", "🔥"].map(emoji => <button key={emoji} disabled={storyReplyBusy} aria-label={`Send ${emoji} to ${s.name}'s DM`} title={`Send ${emoji} to DM`} onClick={() => sendStoryReply(s, emoji)} className={storyEmoji?.id === s.id && storyEmoji.emoji === emoji ? "story-emoji-sent" : undefined} style={{ fontSize: 26, lineHeight: 1, width: 52, height: 52, flex: "0 0 52px", padding: 0, borderRadius: "50%", display: "grid", placeItems: "center", background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.25)" }}>{emoji}</button>)}
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <input onFocus={() => setStoryReplyFocus(true)} onBlur={() => setStoryReplyFocus(false)} value={storyReplyText} maxLength={1000} disabled={storyReplyBusy} onChange={e => setStoryReplyText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") sendStoryReply(s, storyReplyText); }} placeholder={`Reply to ${s.name}… / മറുപടി എഴുതൂ…`} aria-label={`Reply to ${s.name}'s story`} style={{ flex: 1, minWidth: 0 }} />
             <button className="send-btn" disabled={storyReplyBusy || !storyReplyText.trim()} aria-label="Send story reply to DM" title="Send to DM" onClick={() => sendStoryReply(s, storyReplyText)}><Send size={17} /></button>
           </div>
-          {storyReplyBusy && <span role="status" style={{ color: "var(--muted)", fontSize: 12 }}>DM-ലേക്ക് അയക്കുന്നു… / Sending to DM…</span>}
+          {storyReplyBusy && <span role="status" style={{ color: "#d7deee", fontSize: 13, textAlign: "center" }}>⏳ DM-ലേക്ക് അയക്കുന്നു… / Sending to DM…</span>}{storyReplyError?.id === s.id && <span role="alert" style={{ color: "#ffb4b4", fontSize: 13, textAlign: "center" }}>❌ അയക്കാൻ പറ്റിയില്ല: {storyReplyError.message} <button type="button" className="profile-btn" style={{ minHeight: 44, marginLeft: 6 }} onClick={() => sendStoryReply(s, storyReplyError.text)}>വീണ്ടും ശ്രമിക്കൂ · Retry</button></span>}
           {storyReplySentId === s.id && <span role="status" style={{ color: "#57d6a0", fontSize: 12 }}>✅ DM-ലേക്ക് അയച്ചു / Sent to DM <button onClick={() => { setStoryView(null); openDmByUid(s.uid, s.name); }} style={{ marginLeft: 6 }}>Open DM</button></span>}
         </div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
-          <button disabled={idx === 0} onClick={() => setStoryView(idx - 1)}>{t.previous}</button>
+          <button type="button" className="profile-btn" disabled={idx === 0} onClick={() => setStoryView(idx - 1)}>‹ {t.previous}</button>
           {s.uid === user.uid && <button onClick={() => saveHighlight(s)}>{t.highlight}</button>}
-          <button disabled={idx >= viewableStories.length - 1} onClick={() => setStoryView(idx + 1)}>{t.next}</button>
+          <button type="button" className="profile-btn" disabled={idx >= viewableStories.length - 1} onClick={() => setStoryView(idx + 1)}>{t.next} ›</button>
         </div>
       </div></div>; })()}
 </main>;
