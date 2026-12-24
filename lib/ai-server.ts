@@ -273,15 +273,19 @@ export async function aiImage(prompt: string, selection?: string): Promise<{ dat
     },
     {
       // Real free fallback: Pollinations Classic image API (no key/signup,
-      // Sana model, ≤768×768, small logo, ~1 image/45s per IP).
+      // Sana model, 640×640 (faster than 768, live-tested ~4s), ~1 image/45s per IP).
       id: "pollinations", ready: true,
       run: async () => {
         const seed = Math.floor(Math.random() * 1_000_000);
-        const res = await fetch(`https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 500))}?model=sana&width=768&height=768&seed=${seed}&nologo=true`, {
-          headers: { accept: "image/*" }, signal: AbortSignal.timeout(45_000),
+        const res = await fetch(`https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 500))}?model=sana&width=640&height=640&seed=${seed}&nologo=true`, {
+          headers: { accept: "image/*" }, signal: AbortSignal.timeout(40_000),
         });
         const type = res.headers.get("content-type") || "";
-        if (!res.ok || !type.startsWith("image/")) throw new Error(`Pollinations ${res.status} quota`);
+        if (!res.ok || !type.startsWith("image/")) {
+          const body = await res.text().catch(() => "");
+          const retry = body.match(/Retry after (\d+)s/i)?.[1];
+          throw new Error(retry ? `Pollinations ${res.status} quota retry-${retry}` : `Pollinations ${res.status} quota`);
+        }
         const buf = Buffer.from(await res.arrayBuffer());
         if (buf.length < 1000) throw new Error("Pollinations returned no image quota");
         return `data:${type};base64,${buf.toString("base64")}`;
@@ -294,11 +298,17 @@ export async function aiImage(prompt: string, selection?: string): Promise<{ dat
   const ordered = chosen
     ? [...ready.filter((a) => a.id === chosen.provider), ...ready.filter((a) => freeOrder.includes(a.id) && a.id !== chosen.provider)]
     : freeOrder.map((id) => ready.find((a) => a.id === id)).filter((a): a is typeof ready[number] => Boolean(a));
-  for (const a of ordered) {
-    const model = chosen && a.id === chosen.provider ? chosen.model : IMAGE_MODELS[a.id][0];
-    try {
-      return { dataUrl: await a.run(model), provider: a.id, model };
-    } catch (e) { lastError = e instanceof Error ? e : new Error(`${a.id} image failed`); }
-  }
-  throw new AiError(429, friendlyAiError(lastError?.message || "", "image"));
+  // Race every ready free route together — first image wins (faster than
+  // trying one, waiting for it to fail, then trying the next).
+  try {
+    return await Promise.any(ordered.map(async (a) => {
+      const model = chosen && a.id === chosen.provider ? chosen.model : IMAGE_MODELS[a.id][0];
+      try {
+        return { dataUrl: await a.run(model), provider: a.id, model };
+      } catch (e) { lastError = e instanceof Error ? e : new Error(`${a.id} image failed`); throw e; }
+    }));
+  } catch { /* all routes failed — friendly error below */ }
+  const retrySec = (lastError as Error | null)?.message.match(/retry-(\d+)/)?.[1];
+  if (retrySec) throw new AiError(429, `Free image limit — ${retrySec} seconds കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. / Free image limit, try again in ${retrySec} seconds.`);
+  throw new AiError(429, friendlyAiError((lastError as Error | null)?.message || "", "image"));
 }
