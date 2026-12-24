@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ROCK CHAT Lobby — everyone, everywhere">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#00c853"/><stop offset=".55" stop-color="#00bfa5"/><stop offset="1" stop-color="#2979ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" fill="url(#g)"/>
+  <!-- globe: everyone, everywhere -->
+  <circle cx="29" cy="29" r="17" fill="#ffffff" fill-opacity=".16" stroke="#fff" stroke-width="3"/>
+  <ellipse cx="29" cy="29" rx="8" ry="17" fill="none" stroke="#fff" stroke-width="2.4"/>
+  <path d="M13.5 22h31M13.5 36h31" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- orbit ring with a person-dot travelling around the world -->
+  <ellipse cx="29" cy="29" rx="25" ry="10" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2" transform="rotate(-18 29 29)"/>
+  <circle cx="52" cy="19" r="3.4" fill="#fff"/>
+  <!-- chat bubble: talk together in the Lobby -->
+  <path d="M37 42h15a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5h-7l-6 5v-5h-2a5 5 0 0 1-5-5v-5a5 5 0 0 1 5-5z" fill="#fff"/>
+  <circle cx="39" cy="49.5" r="2.2" fill="#00897b"/><circle cx="45" cy="49.5" r="2.2" fill="#00bfa5"/><circle cx="51" cy="49.5" r="2.2" fill="#2979ff"/>
+</svg>

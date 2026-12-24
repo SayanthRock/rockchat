@@ -68,6 +68,22 @@ function RockLogo({ size = 48 }: { size?: number }) {
     <circle cx="50" cy="14" r="5" fill="#00e676" stroke="#fff" strokeWidth="2.5" />
   </svg>;
 }
+// ROCK CHAT Lobby logo: a globe with an orbit ring and a chat bubble —
+// everyone, everywhere, talking together. Same artwork as /lobby.svg,
+// which roomPhoto() returns for the Lobby so every avatar shows it.
+function LobbyLogo({ size = 48 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="ROCK CHAT Lobby logo" style={{ flex: "none", display: "block", borderRadius: "50%" }}>
+    <defs><linearGradient id="lobby-logo-g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stopColor="#00c853" /><stop offset=".55" stopColor="#00bfa5" /><stop offset="1" stopColor="#2979ff" /></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#lobby-logo-g)" />
+    <circle cx="29" cy="29" r="17" fill="#ffffff" fillOpacity=".16" stroke="#fff" strokeWidth="3" />
+    <ellipse cx="29" cy="29" rx="8" ry="17" fill="none" stroke="#fff" strokeWidth="2.4" />
+    <path d="M13.5 22h31M13.5 36h31" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
+    <ellipse cx="29" cy="29" rx="25" ry="10" fill="none" stroke="#fff" strokeOpacity=".55" strokeWidth="2" transform="rotate(-18 29 29)" />
+    <circle cx="52" cy="19" r="3.4" fill="#fff" />
+    <path d="M37 42h15a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5h-7l-6 5v-5h-2a5 5 0 0 1-5-5v-5a5 5 0 0 1 5-5z" fill="#fff" />
+    <circle cx="39" cy="49.5" r="2.2" fill="#00897b" /><circle cx="45" cy="49.5" r="2.2" fill="#00bfa5" /><circle cx="51" cy="49.5" r="2.2" fill="#2979ff" />
+  </svg>;
+}
 function Avatar({ name, photo, className = "avatar blue", online, badge }: { name: string; photo?: string; className?: string; online?: boolean; badge?: React.ReactNode }) {
   const resolvedRaw = useResolvedUpload(photo);
   const resolved = resolvedRaw === "error" ? null : resolvedRaw;
@@ -1310,7 +1326,7 @@ export default function Home() {
   const viewableStories = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid))).sort((a, b) => (a.createdAt?.toMillis() || 0) - (b.createdAt?.toMillis() || 0));
   const openStory = (uid: string) => { const i = viewableStories.findIndex(x => x.uid === uid); if (i >= 0) setStoryView(i); else setPanel("status"); };
   const roomProfile = (r: RoomInfo) => r.type === "dm" ? profiles.find(p => p.uid === r.members.find(m => m !== user.uid)) : r.type === "saved" ? myProfile || undefined : undefined;
-  const roomPhoto = (r: RoomInfo) => r.photoURL || roomProfile(r)?.photoURL || (r.type === "saved" ? user.photoURL || undefined : undefined);
+  const roomPhoto = (r: RoomInfo) => r.type === "lobby" || r.id === "lobby" ? "/lobby.svg" : r.photoURL || roomProfile(r)?.photoURL || (r.type === "saved" ? user.photoURL || undefined : undefined);
   const railBtn = (p: typeof panel, label: string, icon: React.ReactNode) => (
     <button className={`rail-btn ${panel === p ? "selected" : ""}`} aria-label={label} title={label} onClick={() => { setPanel(p); if (p === "chats") setMobileList(true); }} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}>{icon}<span>{label}</span></button>
   );
@@ -1383,7 +1399,7 @@ export default function Home() {
           {r.lastAt && <time className="home-time">{fmtTime(r.lastAt)}</time>}</button>)}
         <h2 className="home-title">{t.explore}</h2>
         <div className="home-grid">
-          <button className="glass-card" onClick={() => { setRoom(lobby); setPanel("chats"); }}><MessageCircle /><strong>{t.lobby}</strong><span>{t.everyoneSignedIn}</span></button>
+          <button className="glass-card" onClick={() => { setRoom(lobby); setPanel("chats"); }}><LobbyLogo size={34} /><strong>{t.lobby}</strong><span>{t.everyoneSignedIn}</span></button>
           <button className="glass-card" onClick={() => setPanel("calls")}><Phone /><strong>കോളുകൾ · Calls</strong><span>Voice · Video — ഒരാളെ തൊട്ട് വിളിക്കൂ</span></button>
           <button className="glass-card" onClick={() => { setFolderFilter("Unread"); setPanel("chats"); setMobileList(true); }}><MessageCircle /><strong>വായിക്കാത്തത് · Unread{unreadRooms ? ` (${unreadRooms})` : ""}</strong><span>പുതിയ സന്ദേശങ്ങളുള്ള ചാറ്റുകൾ</span></button>
           <button className="glass-card" onClick={() => setPanel("contacts")}><Users /><strong>{t.contacts}</strong><span>{t.peopleGroups}</span></button>
@@ -1476,7 +1492,7 @@ export default function Home() {
         <div className="contacts-quick"><button type="button" className="contacts-quick-btn primary" onClick={() => document.getElementById("create-group")?.scrollIntoView({behavior:"smooth",block:"start"})}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ<br/><small>New group</small></button><button type="button" className="contacts-quick-btn" onClick={() => document.getElementById("create-channel")?.scrollIntoView({behavior:"smooth",block:"start"})}>📣 ചാനൽ<br/><small>Channel</small></button><button type="button" className="contacts-quick-btn" onClick={() => setPanel("ai")}>🤖 ROCK AI<br/><small>Chat · Image</small></button></div>
         <div className="search-box contacts-search"><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="പേര് / @username തിരയൂ · Search" aria-label="Search contacts" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}>✕</button>}</div>
         <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">AI</span><span className="conversation-copy"><strong>ROCK AI</strong><span>ചാറ്റ് · ചിത്രം / Chat · Image — എന്തും ചോദിക്കൂ</span></span></button>
-        <button className="conversation" onClick={() => { setRoom(lobby); setPanel("chats"); }}><span className="avatar blue">RC</span><span className="conversation-copy"><strong>ROCK CHAT Lobby</strong><span>{t.everyoneSignedIn}</span></span></button>
+        <button className="conversation" onClick={() => { setRoom(lobby); setPanel("chats"); }}><Avatar name="ROCK CHAT Lobby" photo="/lobby.svg" className="avatar blue" online /><span className="conversation-copy"><strong>ROCK CHAT Lobby</strong><span>{t.everyoneSignedIn}</span></span></button>
         <button className="conversation" onClick={openSaved}><span className="avatar blue"><Star size={19} /></span><span className="conversation-copy"><strong>{t.savedMessages}</strong><span>{t.privateNotes}</span></span></button>
         <h3 id="create-channel" className="contacts-section-title">📣 {t.channels} · ചാനലുകൾ ({channels.length})</h3><p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>ചാനൽ തൊട്ടാൽ സന്ദേശങ്ങൾ കാണാം. Join ചെയ്താൽ അംഗമാകും.</p>
         <div style={{ display: "flex", gap: 8 }}><input value={channelTitle} onChange={e => setChannelTitle(e.target.value)} placeholder={t.channelName} aria-label={t.channelName} maxLength={80} style={{ flex: 1 }} />
@@ -1810,7 +1826,7 @@ export default function Home() {
           <div ref={endRef} /></div>
         {forwardMsg && <div style={{ padding: "10px 16px", borderTop: "1px solid var(--line)", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <span>Forward to:</span>
-          {[lobby, ...myRooms].map(r => <button key={r.id} onClick={() => doForward(r)}>{roomTitle(r)}</button>)}
+          {[lobby, ...myRooms].map(r => <button key={r.id} onClick={() => doForward(r)} style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>{r.type === "lobby" && <LobbyLogo size={22} />}{roomTitle(r)}</button>)}
           <button aria-label="Cancel forward" onClick={() => setForwardMsg(null)}><X size={14} /></button>
         </div>}
         <div className="composer-wrap">
