@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, Volume2, Headphones, PhoneOff, ArrowLeft, ChevronUp, Lock, MoreVertical } from "lucide-react";
+import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, Volume2, Headphones, PhoneOff, ArrowLeft, ChevronUp, Lock, MoreVertical, PictureInPicture2 } from "lucide-react";
 import RockAi from "../components/RockAi";
 import GroupCall from "../components/GroupCall";
 import IosCallScreen from "../components/IosCallScreen";
@@ -12,6 +12,7 @@ import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, do
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
 import { applyBitrateCaps, fetchIceServers, startRelayStats } from "../lib/ice";
+import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, startCallingTone, startRingtone, stopCallLoop, unlockCallAudio } from "../lib/call-sounds";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string };
@@ -1901,6 +1902,7 @@ export default function Home() {
         {callState.incoming && <button type="button" aria-label="Accept call / കോൾ എടുക്കൂ" title="Accept / എടുക്കൂ" style={{ background: "#57d6a0", color: "#06281a", fontWeight: 900 }} onClick={acceptCall}><Phone size={19} /></button>}
         <button type="button" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? <MicOff size={19} /> : <Mic size={19} />}</button>
         {callState.video && <button type="button" aria-label={camOff ? "Camera on" : "Camera off"} title={camOff ? "Camera on" : "Camera off"} onClick={toggleCam}>{camOff ? <VideoOff size={19} /> : <Video size={19} />}</button>}
+        {callState.video && <button type="button" aria-label="Picture in picture, smallest" title="PiP · ഏറ്റവും ചെറുത്" onClick={() => void enterSmallestPip(remoteVideoRef.current)}><PictureInPicture2 size={19} /></button>}
         <button type="button" aria-label={speaker ? "Speaker on, tap to turn off" : "Speaker off, tap to turn on"} title={speaker ? "Speaker ON" : "Speaker OFF"} onClick={toggleSpeaker}>{speaker ? <Volume2 size={19} /> : <Headphones size={19} />}</button>
         <button type="button" className="call-island-end" aria-label={t.endCall} title={t.endCall} onClick={() => endCall(false)}><PhoneOff size={19} /></button>
       </span>
