@@ -1,0 +1,145 @@
+"use client";
+import { useEffect, useState } from "react";
+
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: string }>;
+};
+
+/**
+ * എല്ലാ phone-ലും എളുപ്പത്തിൽ install ചെയ്യാൻ:
+ * - PWA install-ന് വേണ്ട service worker register ചെയ്യുന്നു
+ *   (push registration ഉണ്ടെങ്കിൽ അതിനെ തൊടില്ല).
+ * - Chrome install prompt വന്നാൽ "App install ചെയ്യൂ" button കാണിക്കുന്നു.
+ * - iPhone Safari-യിൽ Share → Add to Home Screen എന്ന് പറയുന്നു.
+ * - App-നുള്ളിൽ (APK / standalone) ഒന്നും കാണിക്കില്ല.
+ */
+export default function InstallBanner() {
+  const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
+  const [iosHint, setIosHint] = useState(false);
+  const [hidden, setHidden] = useState(true);
+
+  useEffect(() => {
+    try {
+      const standalone =
+        window.matchMedia("(display-mode: standalone)").matches ||
+        (navigator as unknown as { standalone?: boolean }).standalone === true ||
+        navigator.userAgent.includes("RockChatApp") ||
+        new URLSearchParams(window.location.search).get("app") === "1";
+      if (standalone) return;
+      if (localStorage.getItem("rockchat-install-dismissed") === "1") return;
+    } catch {}
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker
+        .getRegistration()
+        .then((existing) => {
+          if (!existing) return navigator.serviceWorker.register("/firebase-messaging-sw.js");
+          return undefined;
+        })
+        .catch(() => {});
+    }
+
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setPromptEvent(e as InstallPromptEvent);
+      setHidden(false);
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+
+    const ua = navigator.userAgent;
+    const isIos = /iPhone|iPad|iPod/.test(ua) && !/CriOS|FxiOS/.test(ua);
+    if (isIos) {
+      setIosHint(true);
+      setHidden(false);
+    }
+    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
+  }, []);
+
+  if (hidden || (!promptEvent && !iosHint)) return null;
+
+  const dismiss = () => {
+    setHidden(true);
+    try { localStorage.setItem("rockchat-install-dismissed", "1"); } catch {}
+  };
+
+  const install = async () => {
+    if (!promptEvent) return;
+    try {
+      await promptEvent.prompt();
+      await promptEvent.userChoice;
+    } catch {}
+    setPromptEvent(null);
+    setHidden(true);
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-label="ROCK CHAT install"
+      style={{
+        position: "fixed",
+        left: 12,
+        right: 12,
+        bottom: "calc(12px + env(safe-area-inset-bottom))",
+        zIndex: 9998,
+        display: "flex",
+        alignItems: "center",
+        gap: 12,
+        padding: "12px 14px",
+        borderRadius: 20,
+        background: "rgba(11,14,20,.92)",
+        color: "#fff",
+        boxShadow: "0 12px 40px rgba(0,0,0,.45)",
+        backdropFilter: "blur(14px)",
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/icons/192" alt="" width={44} height={44} style={{ borderRadius: 12, flex: "0 0 auto" }} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <strong style={{ display: "block", fontSize: 15 }}>ROCK CHAT</strong>
+        <span style={{ fontSize: 13, opacity: 0.85 }}>
+          {iosHint
+            ? "Install ചെയ്യാൻ Share → Add to Home Screen തൊടൂ"
+            : "Phone-ൽ app ആയി install ചെയ്യൂ, എളുപ്പത്തിൽ തുറക്കാം"}
+        </span>
+      </div>
+      {promptEvent && (
+        <button
+          type="button"
+          onClick={install}
+          style={{
+            flex: "0 0 auto",
+            minHeight: 48,
+            padding: "0 18px",
+            border: 0,
+            borderRadius: 14,
+            background: "linear-gradient(135deg,#00c853,#2979ff)",
+            color: "#fff",
+            fontWeight: 800,
+            fontSize: 15,
+          }}
+        >
+          Install ചെയ്യൂ
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label="പിന്നീട്"
+        onClick={dismiss}
+        style={{
+          flex: "0 0 auto",
+          width: 44,
+          height: 48,
+          border: 0,
+          borderRadius: 14,
+          background: "rgba(255,255,255,.12)",
+          color: "#fff",
+          fontSize: 16,
+        }}
+      >
+        ✕
+      </button>
+    </div>
+  );
+}

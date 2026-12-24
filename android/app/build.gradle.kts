@@ -24,10 +24,10 @@ android {
 
     defaultConfig {
         applicationId = "com.sayanthrock.rockchat"
-        minSdk = 26
+        minSdk = 21
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.2.0"
+        versionCode = 24
+        versionName = "2.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
