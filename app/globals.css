@@ -1738,3 +1738,485 @@ html[data-easy="1"] .call-action{min-width:64px;min-height:64px}
   color:rgba(255,255,255,.8)!important;
 }
 
+/* =====================================================================
+   Latest iOS iPhone — Liquid Glass Whole-App UI/UX Layer (v2.8.0)
+   Authentic Apple Messages / iOS 26 feel across Chats, Messages,
+   Composer, Tab Bar, Settings, Stories, AI, and Login.
+   Preserves all options, Easy Mode, safe areas, and call UI.
+   ===================================================================== */
+:root{
+  --ios-blue:#0a84ff;
+  --ios-blue-grad:linear-gradient(180deg,#2693ff,#0a76eb);
+  --ios-green:#30d158;
+  --ios-red:#ff453a;
+  --ios-fill:rgba(120,120,128,.28);
+  --ios-sep:rgba(255,255,255,.11);
+  --bg:#000000;
+  --panel:#1c1c1e;
+  --panel2:#2c2c2e;
+  --line:rgba(255,255,255,.11);
+  --text:#ffffff;
+  --muted:#8e8e93;
+  --accent:#0a84ff;
+  --accent2:#5ac8fa;
+  --green:#30d158;
+  --glass:rgba(28,28,30,.72);
+  --glass-strong:rgba(28,28,30,.86);
+  --glass-line:rgba(255,255,255,.15);
+  --glass-shadow:0 16px 42px rgba(0,0,0,.46),inset 0 .5px 0 rgba(255,255,255,.22);
+  --shadow:0 16px 42px rgba(0,0,0,.44),inset 0 .5px 0 rgba(255,255,255,.18);
+  --bubble-in:#262629;
+  --bubble-out:linear-gradient(180deg,#2693ff 0%,#0a76eb 100%);
+  --nav-active-bg:rgba(10,132,255,.18);
+  --nav-active-fg:#409cff;
+  color-scheme:dark;
+}
+html[data-theme="light"]{
+  --ios-blue:#007aff;
+  --ios-blue-grad:linear-gradient(180deg,#1a88ff,#007aff);
+  --ios-green:#34c759;
+  --ios-red:#ff3b30;
+  --ios-fill:rgba(118,118,128,.12);
+  --ios-sep:rgba(60,60,67,.12);
+  --bg:#f2f2f7;
+  --panel:#ffffff;
+  --panel2:#f2f2f7;
+  --line:rgba(60,60,67,.12);
+  --text:#000000;
+  --muted:#636366;
+  --accent:#007aff;
+  --accent2:#007aff;
+  --green:#34c759;
+  --glass:rgba(255,255,255,.78);
+  --glass-strong:rgba(255,255,255,.92);
+  --glass-line:rgba(60,60,67,.11);
+  --glass-shadow:0 14px 36px rgba(0,0,0,.10),inset 0 .5px 0 rgba(255,255,255,.96);
+  --shadow:0 12px 30px rgba(0,0,0,.08),inset 0 .5px 0 rgba(255,255,255,.95);
+  --bubble-in:#e9e9eb;
+  --bubble-out:linear-gradient(180deg,#1a88ff 0%,#007aff 100%);
+  --nav-active-bg:rgba(0,122,255,.11);
+  --nav-active-fg:#007aff;
+  color-scheme:light;
+}
+
+/* Clean iOS system canvas (subtle ambient depth, no loud neon wash) */
+body,
+html[data-theme="dark"] body,
+html[data-theme="light"] body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",system-ui,sans-serif;
+  letter-spacing:-.012em;
+}
+.app-shell,
+html[data-theme="dark"] .app-shell,
+html[data-theme="light"] .app-shell{
+  background:var(--bg);
+  color:var(--text);
+}
+.conversation-panel,
+html[data-theme="dark"] .conversation-panel,
+html[data-theme="light"] .conversation-panel{
+  background:var(--bg);
+}
+.chat-list,
+html[data-theme="light"] .chat-list{
+  background:var(--bg);
+  border-right:.5px solid var(--ios-sep);
+}
+
+/* Liquid Glass Desktop Sidebar Rail */
+.rail,
+html[data-theme="dark"] .rail,
+html[data-theme="light"] .rail{
+  background:var(--glass);
+  border-right:.5px solid var(--ios-sep);
+  -webkit-backdrop-filter:blur(26px) saturate(1.9);
+  backdrop-filter:blur(26px) saturate(1.9);
+}
+.brand-mark{
+  background:var(--ios-blue-grad)!important;
+  border-radius:16px!important;
+  box-shadow:0 8px 22px rgba(0,122,255,.32)!important;
+}
+.rail-btn.selected{
+  background:var(--nav-active-bg)!important;
+  color:var(--nav-active-fg)!important;
+  box-shadow:none!important;
+}
+
+/* Latest iOS 26 Floating Capsule Tab Bar */
+.mobile-nav,
+html[data-theme="dark"] .mobile-nav,
+html[data-theme="light"] .mobile-nav{
+  background:var(--glass)!important;
+  border:.5px solid var(--glass-line)!important;
+  border-radius:36px!important;
+  padding:6px 8px!important;
+  box-shadow:var(--glass-shadow)!important;
+  -webkit-backdrop-filter:blur(28px) saturate(1.95)!important;
+  backdrop-filter:blur(28px) saturate(1.95)!important;
+}
+.mobile-nav button{
+  border-radius:26px!important;
+  color:var(--muted)!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  transition:color .18s ease,background .18s ease,transform .14s ease;
+}
+.mobile-nav button svg{stroke-width:1.9}
+.mobile-nav button.selected{
+  background:var(--nav-active-bg)!important;
+  color:var(--nav-active-fg)!important;
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.20)!important;
+}
+.mobile-nav button.selected svg{stroke-width:2.3}
+.mobile-nav button span{font-weight:600;letter-spacing:-.01em}
+.nav-badge{
+  background:var(--ios-red)!important;
+  color:#fff!important;
+  border:2px solid var(--bg)!important;
+  font-variant-numeric:tabular-nums;
+  box-shadow:0 2px 6px rgba(255,59,48,.4);
+}
+
+/* Large iOS Title, Pill Search, and Clean Filter Chips */
+.list-header h1{
+  font-size:clamp(28px,7.5vw,34px)!important;
+  font-weight:700!important;
+  letter-spacing:-.035em!important;
+  line-height:1.1;
+}
+.search-box,
+html[data-theme="light"] .search-box{
+  height:44px!important;
+  min-height:44px!important;
+  border-radius:999px!important;
+  background:var(--ios-fill)!important;
+  border:0!important;
+  box-shadow:none!important;
+}
+.search-box input{background:transparent!important;border:0!important;min-height:40px!important}
+.filter,
+.filter-chip{
+  min-height:36px!important;
+  padding:6px 14px!important;
+  border-radius:999px!important;
+  background:var(--ios-fill)!important;
+  border:0!important;
+  color:var(--text)!important;
+  font-size:13px!important;
+  font-weight:600!important;
+}
+.filter.active,
+.filter-chip.active{
+  background:var(--ios-blue)!important;
+  color:#fff!important;
+  box-shadow:0 4px 12px rgba(0,122,255,.26)!important;
+}
+
+/* Airy iOS Messages–Style Chat Rows */
+.chat-row{
+  margin:0!important;
+  border-radius:0!important;
+  background:transparent;
+}
+.chat-row .conversation{
+  margin:0 8px!important;
+  width:calc(100% - 16px)!important;
+  min-height:74px!important;
+  border-radius:18px!important;
+  border:0!important;
+  background:transparent;
+  box-shadow:none!important;
+  padding:10px 10px 10px 12px!important;
+  position:relative;
+}
+.chat-row .conversation::after{
+  content:"";
+  position:absolute;
+  left:76px;
+  right:12px;
+  bottom:0;
+  height:.5px;
+  background:var(--ios-sep);
+  pointer-events:none;
+}
+.chat-row:last-child .conversation::after{display:none}
+.chat-row .conversation:hover{background:var(--ios-fill)}
+.chat-row .conversation.active{
+  background:var(--nav-active-bg)!important;
+  box-shadow:none!important;
+}
+.chat-row-top strong,
+.conversation-top strong{
+  font-weight:650!important;
+  letter-spacing:-.015em;
+}
+.chat-row-preview,
+.conversation-bottom{color:var(--muted)!important}
+.unread-pill{
+  background:var(--ios-blue)!important;
+  color:#fff!important;
+  font-variant-numeric:tabular-nums;
+  font-weight:700!important;
+}
+
+/* Floating Liquid Glass Conversation Header */
+.conversation-header,
+html[data-theme="dark"] .conversation-header,
+html[data-theme="light"] .conversation-header{
+  background:var(--glass)!important;
+  border:.5px solid var(--glass-line)!important;
+  border-radius:28px!important;
+  box-shadow:var(--glass-shadow)!important;
+  -webkit-backdrop-filter:blur(26px) saturate(1.9)!important;
+  backdrop-filter:blur(26px) saturate(1.9)!important;
+  color:var(--text)!important;
+}
+.contact-heading strong{
+  color:var(--text)!important;
+  font-weight:650!important;
+  letter-spacing:-.02em;
+}
+.contact-heading span{
+  color:var(--ios-green)!important;
+  font-weight:500;
+}
+.header-tools button,
+html[data-theme="light"] .conversation-header button:not(.contact-heading){
+  background:var(--ios-fill)!important;
+  color:var(--text)!important;
+  border:0!important;
+  border-radius:50%!important;
+}
+.conversation-header button.contact-heading,
+html[data-theme="light"] .conversation-header button.contact-heading{
+  background:transparent!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  padding:2px 0!important;
+  text-align:left!important;
+}
+@media(max-width:900px){
+  .wa-list.mobile-open{
+    padding-top:env(safe-area-inset-top,0px)!important;
+  }
+}
+.header-tools button.call-btn{
+  background:rgba(52,199,89,.16)!important;
+  color:var(--ios-green)!important;
+  border:0!important;
+  box-shadow:none!important;
+}
+.header-tools button.call-btn:hover{
+  background:var(--ios-green)!important;
+  color:#fff!important;
+}
+
+/* iMessage-Style Chat Bubbles */
+.bubble,
+html[data-theme="dark"] .bubble,
+html[data-theme="light"] .bubble{
+  background:var(--bubble-in)!important;
+  color:var(--text)!important;
+  border:0!important;
+  border-radius:20px 20px 20px 6px!important;
+  box-shadow:none!important;
+  padding:9px 14px!important;
+  line-height:1.45!important;
+  letter-spacing:-.008em;
+}
+.mine .bubble,
+.message-row.mine .bubble,
+html[data-theme="dark"] .mine .bubble,
+html[data-theme="light"] .mine .bubble{
+  background:var(--bubble-out)!important;
+  color:#fff!important;
+  border:0!important;
+  border-radius:20px 20px 6px 20px!important;
+  box-shadow:0 2px 10px rgba(0,122,255,.18)!important;
+}
+.message-meta{color:var(--muted)!important;font-variant-numeric:tabular-nums}
+.reaction-chip{
+  background:var(--panel)!important;
+  border:.5px solid var(--ios-sep)!important;
+  box-shadow:0 2px 8px rgba(0,0,0,.08);
+  font-size:13px;
+}
+.day-divider{
+  background:var(--ios-fill)!important;
+  color:var(--muted)!important;
+  border:0!important;
+  font-weight:600;
+  font-size:11.5px;
+  padding:4px 12px;
+  border-radius:999px;
+}
+.encryption-note,
+html[data-theme="light"] .encryption-note{
+  background:var(--ios-fill)!important;
+  color:var(--muted)!important;
+  border:0!important;
+  border-radius:16px!important;
+  box-shadow:none!important;
+}
+
+/* Floating iOS Messages Pill Composer */
+.composer-wrap,
+html[data-theme="light"] .composer-wrap{
+  background:transparent!important;
+  border-top:0!important;
+}
+.composer,
+html[data-theme="light"] .composer{
+  background:var(--glass)!important;
+  border:.5px solid var(--glass-line)!important;
+  border-radius:30px!important;
+  box-shadow:var(--glass-shadow)!important;
+  -webkit-backdrop-filter:blur(26px) saturate(1.9)!important;
+  backdrop-filter:blur(26px) saturate(1.9)!important;
+  padding:5px 6px!important;
+}
+.composer textarea,
+.composer input{
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+  color:var(--text)!important;
+}
+.composer button{
+  background:transparent;
+  color:var(--muted);
+}
+.composer button:hover{color:var(--text);background:var(--ios-fill)}
+.composer .send-btn,
+.send-btn{
+  background:var(--ios-blue-grad)!important;
+  color:#fff!important;
+  border:0!important;
+  box-shadow:0 6px 16px rgba(0,122,255,.32)!important;
+}
+.composer-plus{
+  background:var(--ios-blue-grad)!important;
+  box-shadow:0 4px 12px rgba(0,122,255,.28)!important;
+}
+
+/* Apple Inset Grouped Settings & Cards */
+.glass-card,
+.glass-row,
+.profile-section,
+.profile-hero,
+html[data-theme="light"] .glass-card,
+html[data-theme="light"] .glass-row{
+  background:var(--panel)!important;
+  border:.5px solid var(--ios-sep)!important;
+  border-radius:22px!important;
+  box-shadow:0 1px 2px rgba(0,0,0,.04)!important;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.profile-btn{
+  background:var(--ios-fill)!important;
+  color:var(--text)!important;
+  border:0!important;
+  border-radius:999px!important;
+  font-weight:650!important;
+}
+.profile-btn-primary{
+  background:var(--ios-blue-grad)!important;
+  color:#fff!important;
+  border:0!important;
+  box-shadow:0 6px 18px rgba(0,122,255,.28)!important;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+textarea,
+select{
+  background:var(--ios-fill)!important;
+  border:.5px solid var(--ios-sep)!important;
+  color:var(--text)!important;
+  border-radius:14px!important;
+}
+.search-box input,
+.composer input,
+.composer textarea{
+  background:transparent!important;
+  border:0!important;
+}
+
+/* iOS Context Menus, Popovers & Toasts */
+.dots-pop,
+.chat-row-menu-pop,
+.toast{
+  background:var(--glass-strong)!important;
+  border:.5px solid var(--glass-line)!important;
+  border-radius:22px!important;
+  box-shadow:var(--glass-shadow)!important;
+  -webkit-backdrop-filter:blur(28px) saturate(1.9)!important;
+  backdrop-filter:blur(28px) saturate(1.9)!important;
+}
+
+/* Login Screen — Clean iOS Welcome */
+.lang-btn{
+  background:var(--panel)!important;
+  border:.5px solid var(--ios-sep)!important;
+  color:var(--text)!important;
+  border-radius:16px!important;
+  font-weight:650!important;
+  box-shadow:0 1px 3px rgba(0,0,0,.04);
+}
+.lang-btn.active,
+html[data-theme="light"] .lang-btn.active,
+html[data-theme="dark"] .lang-btn.active{
+  background:var(--ios-blue-grad)!important;
+  color:#fff!important;
+  border-color:transparent!important;
+  box-shadow:0 8px 20px rgba(0,122,255,.32)!important;
+}
+
+/* Subtle Loading Bar & Story Ring */
+.rock-loading-bar::after{background:var(--ios-blue-grad)!important}
+.story-ring{box-shadow:0 0 0 2.5px var(--bg),0 0 0 5px var(--ios-blue)!important}
+.ai-mode-btn.active{
+  background:var(--ios-blue-grad)!important;
+  color:#fff!important;
+  box-shadow:0 6px 16px rgba(0,122,255,.28)!important;
+}
+.rock-status-primary,
+.rock-update-btn{
+  background:var(--ios-blue-grad)!important;
+  box-shadow:0 8px 22px rgba(0,122,255,.32)!important;
+}
+.rock-update-icon{
+  background:var(--ios-blue-grad)!important;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible{
+  outline:2.5px solid var(--ios-blue)!important;
+  outline-offset:2px;
+}
+
+/* Preserve smooth frosted glass on iOS touch screens */
+@media(pointer:coarse){
+  .conversation-header,.composer,.mobile-nav,.dots-pop,.chat-row-menu-pop,.toast{
+    -webkit-backdrop-filter:blur(20px) saturate(1.75)!important;
+    backdrop-filter:blur(20px) saturate(1.75)!important;
+  }
+}
+
+/* Keep iOS call UI crisp regardless of global theme overrides */
+.ios-call-screen{
+  color:#fff;
+}
+.ios-call-screen button:focus-visible,
+.ios-call-screen input:focus-visible,
+.ios-call-screen video:focus-visible{
+  outline:2px solid #fff!important;
+  outline-offset:3px;
+}
+
+

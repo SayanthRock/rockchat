@@ -624,14 +624,20 @@ export default function Home() {
     if (recording) { recCancelRef.current = false; recorderRef.current?.stop(); return; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      const rec = new MediaRecorder(stream); recCancelRef.current = false; chunksRef.current = [];
-      rec.ondataavailable = e => chunksRef.current.push(e.data);
+      const preferredMime = typeof MediaRecorder.isTypeSupported === "function"
+        ? (["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find(m => MediaRecorder.isTypeSupported(m)) || "")
+        : "";
+      const rec = preferredMime ? new MediaRecorder(stream, { mimeType: preferredMime }) : new MediaRecorder(stream);
+      recCancelRef.current = false; chunksRef.current = [];
+      rec.ondataavailable = e => { if (e.data && e.data.size > 0) chunksRef.current.push(e.data); };
       rec.onstop = async () => {
         stream.getTracks().forEach(t => t.stop()); setRecording(false); if (recTimerRef.current) { clearInterval(recTimerRef.current); recTimerRef.current = null; } setRecSecs(0);
         if (recCancelRef.current) { recCancelRef.current = false; setNotice("Voice note ഒഴിവാക്കി / Voice note cancelled — അയച്ചില്ല."); return; }
-        const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
+        const mime = (rec.mimeType || preferredMime || "audio/webm").split(";")[0];
+        const ext = mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac") ? "m4a" : "webm";
+        const blob = new Blob(chunksRef.current, { type: mime });
         if (blob.size < 1000) { setError("Voice note വളരെ ചെറുതാണ് — കുറച്ച് കൂടി സംസാരിക്കൂ / Voice note too short."); return; }
-        try { const attachment = await uploadToStorage(blob, "voice-note.webm", blob.type.split(";")[0], { kind: "room", roomId: room.id }); await sendToRoom(room.id, { text: "", attachment }); setNotice("✅ Voice note അയച്ചു / Voice note sent."); }
+        try { const attachment = await uploadToStorage(blob, `voice-note.${ext}`, mime, { kind: "room", roomId: room.id }); await sendToRoom(room.id, { text: "", attachment }); setNotice("✅ Voice note അയച്ചു / Voice note sent."); }
         catch (e) { if (blob.size > FREE_UPLOAD_MAX) setStorageDown(true); setError(friendlyStorageError(e)); }
       };
       recorderRef.current = rec; rec.start(); setRecording(true); setRecSecs(0); if (recTimerRef.current) clearInterval(recTimerRef.current); recTimerRef.current = setInterval(() => setRecSecs(n => n + 1), 1000); setNotice("🔴 Voice note record ചെയ്യുന്നു — അയയ്ക്കാൻ Send, ഒഴിവാക്കാൻ Cancel തൊടൂ.");
