@@ -19,7 +19,10 @@ export default function ServiceWorkerRegister() {
       try {
         const existing = await navigator.serviceWorker.getRegistration("/");
         const script = existing?.active?.scriptURL || existing?.installing?.scriptURL || existing?.waiting?.scriptURL || "";
-        const reg = existing && (script.includes("/sw.js") || script.includes("firebase-messaging-sw"))
+        // An existing registration can briefly have no active/installing/
+        // waiting worker while it updates. Re-registering then could replace
+        // the push worker, so only replace a known unrelated script.
+        const reg = existing && (!script || script.includes("/sw.js") || script.includes("firebase-messaging-sw"))
           ? existing
           : await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
         if (cancelled) return;
@@ -29,6 +32,7 @@ export default function ServiceWorkerRegister() {
         // Periodic Background Sync: refresh app shell/version in background.
         // Chrome requires an installed PWA and granted permission; every
         // unsupported/denied path is a silent no-op.
+        if (cancelled) return;
         const periodicSync = (reg as ServiceWorkerRegistration & { periodicSync?: PeriodicSyncManager }).periodicSync;
         if (periodicSync) {
           try {
@@ -41,9 +45,9 @@ export default function ServiceWorkerRegister() {
             }
           } catch {}
         }
-        // One-off Background Sync fallback registration (same refresh tag).
-        const syncManager = (reg as ServiceWorkerRegistration & { sync?: { register: (tag: string) => Promise<void> } }).sync;
-        if (syncManager) syncManager.register("rockchat-refresh").catch(() => {});
+        // Do not register one-off Background Sync on every page load: when
+        // online it fires immediately and repeats the shell/version refresh.
+        // Periodic Sync above is the intended background refresh.
       } catch {}
     })();
     return () => { cancelled = true; if (onVisible) document.removeEventListener("visibilitychange", onVisible); };

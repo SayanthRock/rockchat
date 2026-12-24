@@ -8,7 +8,15 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 function videoModel() {
-  return process.env.GEMINI_VIDEO_MODEL || "veo-3.1-fast-generate-001" // stable ID; -preview IDs were retired (model not found);
+  const configured = process.env.GEMINI_VIDEO_MODEL || "";
+  return /^[A-Za-z0-9._-]+$/.test(configured) ? configured : "veo-3.1-fast-generate-001"; // stable ID; -preview IDs were retired
+}
+
+function safeOperation(value: string): string | null {
+  if (!value || value.length > 500 || value.includes("..") || value.includes("\\")) return null;
+  const parts = value.split("/");
+  if (parts.length < 2 || parts.some((part) => !/^[A-Za-z0-9._-]+$/.test(part))) return null;
+  return parts.map(encodeURIComponent).join("/");
 }
 
 export async function POST(req: Request) {
@@ -17,8 +25,9 @@ export async function POST(req: Request) {
     rateLimit(uid, "video", 2);
     const key = process.env.GEMINI_API_KEY;
     if (!key) throw setupError();
-    const body = (await req.json().catch(() => ({}))) as { prompt?: string; aspectRatio?: string };
-    const prompt = String(body.prompt || "").trim().slice(0, 2000);
+    const raw = await req.json().catch(() => ({}));
+    const body = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as { prompt?: unknown; aspectRatio?: string };
+    const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, 2000) : "";
     if (!prompt) return NextResponse.json({ error: "Describe the video first." }, { status: 400 });
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${videoModel()}:predictLongRunning`, {
       method: "POST",
@@ -49,8 +58,8 @@ export async function GET(req: Request) {
     await requireUser(req);
     const key = process.env.GEMINI_API_KEY;
     if (!key) throw setupError();
-    const operation = new URL(req.url).searchParams.get("operation") || "";
-    if (!/^[\w\-/.]+$/.test(operation)) return NextResponse.json({ error: "Invalid video job." }, { status: 400 });
+    const operation = safeOperation(new URL(req.url).searchParams.get("operation") || "");
+    if (!operation) return NextResponse.json({ error: "Invalid video job." }, { status: 400 });
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/${operation}`, {
       headers: { "x-goog-api-key": key },
     });
