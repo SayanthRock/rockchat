@@ -277,6 +277,8 @@ export default function Home() {
   const [recording, setRecording] = useState(false); const [recSecs, setRecSecs] = useState(0); const recorderRef = useRef<MediaRecorder | null>(null); const chunksRef = useRef<Blob[]>([]); const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null); const recCancelRef = useRef(false);
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callMin, setCallMin] = useState(false);
+  const [groupCall, setGroupCall] = useState<{ active: boolean; mini: boolean }>({ active: false, mini: false });
+  const [groupCtx, setGroupCtx] = useState<{ id: string; title: string; members: string[] } | null>(null);
   const [callState, setCallState] = useState<{ id: string; peerName: string; video: boolean; status: string; incoming?: boolean } | null>(null);
   const [callHistory, setCallHistory] = useState<{ id: string; caller: string; callee: string; callerName?: string; video?: boolean; status?: string; createdAt?: Timestamp | null }[]>([]);
   const swipeRef = useRef<{ id: string; x: number; y: number; t: number } | null>(null); const suppressChatClickRef = useRef(0); const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1129,15 +1131,29 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scheduled, user]);
   useEffect(() => { try { window.history.pushState({ rock: panel }, ""); } catch {} }, [panel]);
+  useEffect(() => { if (room.type === "group") setGroupCtx({ id: room.id, title: room.title, members: room.members }); }, [room.id, room.type, room.title, room.members]);
+  // History guard: while a 1-1 call is full-screen, push an entry so the
+  // phone/browser Back button pops it and minimizes to the small pop-up
+  // (chat usable, call continues) instead of leaving the app / ending it.
+  useEffect(() => {
+    if (!callState || callMin) return;
+    try { window.history.pushState({ rockCall: true }, ""); } catch { /* ignore */ }
+  }, [callState?.id, callMin]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onPop = () => {
       if (callState && !callMin) { setCallMin(true); return; }
+      // Group call full-screen: GroupCall's own Back handler minimizes it;
+      // do not also navigate away here.
+      if (groupCall.active && !groupCall.mini) return;
       if (profileView) { setProfileView(null); return; }
       if (groupInfo) { setGroupInfo(false); return; }
+      // Back from an open chat goes to the chat list first (call pop-up,
+      // if any, stays and keeps running).
+      if (panel === "chats" && !mobileList) { setMobileList(true); return; }
       if (panel !== "home") setPanel("home");
     };
     window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop);
-  }, [callState, callMin, profileView, groupInfo, panel]);
+  }, [callState, callMin, groupCall, profileView, groupInfo, panel, mobileList]);
   useEffect(() => { if (!callState) return; if (localVideoRef.current && localStreamRef.current && localVideoRef.current.srcObject !== localStreamRef.current) { localVideoRef.current.srcObject = localStreamRef.current; localVideoRef.current.play().catch(() => {}); } if (remoteVideoRef.current && remoteStreamRef.current && remoteVideoRef.current.srcObject !== remoteStreamRef.current) { remoteVideoRef.current.srcObject = remoteStreamRef.current; remoteVideoRef.current.play().catch(() => {}); } }, [callState, callSwap, callMin]);
   useEffect(() => { if (!callState || callState.status !== "Connected") return; const iv = setInterval(() => setCallSecs(x => x + 1), 1000); return () => clearInterval(iv); }, [callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!callState || callState.incoming || callState.status !== "Calling…") return; const id = callState.id; const tm = setTimeout(() => { if (db) updateDoc(doc(db, "calls", id), { status: "ended" }).catch(() => {}); cleanupCall(); setCallState(null); setNotice("No answer — call ended."); }, 45000); return () => clearTimeout(tm); }, [callState?.id, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1625,7 +1641,7 @@ export default function Home() {
           <span className="header-tools">
             {showMsgSearch && <input autoFocus value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search" aria-label="Search messages" className="header-search" />}
             <button aria-label={showMsgSearch ? "Close search" : "Search messages"} title="Search messages" onClick={() => { setShowMsgSearch(v => !v); if (showMsgSearch) setMsgSearch(""); }}>{showMsgSearch ? <X size={17} /> : <Search size={17} />}</button>
-            {room.type === "group" && <GroupCall user={user} roomId={room.id} roomTitle={room.title} members={room.members} myName={myName()} nameOf={uid => profiles.find(x => x.uid === uid)?.displayName || "User"} disabled={!!callState} onNotice={setNotice} onError={setError} />}
+            {room.type === "group" && <span id="group-call-slot" style={{ display: "contents" }} />}
             {room.type === "dm" && <><button className="call-btn call-btn-labelled" aria-label="Voice call / വോയ്സ് കോൾ" title="Voice call / വോയ്സ് കോൾ" onClick={() => startCall(false)}><Phone size={20} /><span>Voice</span></button>
             <button className="call-btn call-btn-labelled" aria-label="Video call / വീഡിയോ കോൾ" title="Video call / വീഡിയോ കോൾ" onClick={() => startCall(true)}><Video size={21} /><span>Video</span></button></>}
             {dotsMenu("room", <>
@@ -1771,7 +1787,7 @@ export default function Home() {
 
     {callState && callMin && <div className="call-island call-mini" role="status" aria-label="Ongoing call, minimized"
       style={callMiniPos ? { left: callMiniPos.x, top: callMiniPos.y, right: "auto", bottom: "auto" } : undefined}
-      onPointerDown={e => { const el = e.currentTarget; const r = el.getBoundingClientRect(); const dx = e.clientX - r.left; const dy = e.clientY - r.top; let moved = false; const mv = (ev: PointerEvent) => { moved = true; setCallMiniPos({ x: Math.min(Math.max(6, ev.clientX - dx), window.innerWidth - r.width - 6), y: Math.min(Math.max(6, ev.clientY - dy), window.innerHeight - r.height - 6) }); }; const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved) suppressChatClickRef.current = Date.now(); }; window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); }}>
+      onPointerDown={e => { if ((e.target as HTMLElement).closest(".call-mini-controls")) return; const el = e.currentTarget; const r = el.getBoundingClientRect(); const dx = e.clientX - r.left; const dy = e.clientY - r.top; let moved = false; const mv = (ev: PointerEvent) => { moved = true; setCallMiniPos({ x: Math.min(Math.max(6, ev.clientX - dx), window.innerWidth - r.width - 6), y: Math.min(Math.max(6, ev.clientY - dy), window.innerHeight - r.height - 6) }); }; const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved) suppressChatClickRef.current = Date.now(); }; window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); }}>
       <button type="button" className="call-island-main" onClick={() => { if (Date.now() - suppressChatClickRef.current < 350) return; setCallMin(false); }} aria-label="Open call full screen / കോൾ വലുതാക്കൂ" title="തൊട്ട് വലുതാക്കൂ · വലിച്ചിടാം (drag)">
         {callState.video
           ? <video ref={remoteVideoRef} autoPlay playsInline className="call-mini-video" aria-label="Remote video" />
@@ -1779,12 +1795,14 @@ export default function Home() {
         <span className="call-island-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"} · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""} · തൊട്ട് തുറക്കൂ</span></span>
       </button>
       <span className="call-mini-controls">
+        {callState.incoming && <button type="button" aria-label="Accept call / കോൾ എടുക്കൂ" title="Accept / എടുക്കൂ" style={{ background: "#57d6a0", color: "#06281a", fontWeight: 900 }} onClick={acceptCall}><Phone size={19} /></button>}
         <button type="button" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? <MicOff size={19} /> : <Mic size={19} />}</button>
         {callState.video && <button type="button" aria-label={camOff ? "Camera on" : "Camera off"} title={camOff ? "Camera on" : "Camera off"} onClick={toggleCam}>{camOff ? <VideoOff size={19} /> : <Video size={19} />}</button>}
         <button type="button" aria-label={speaker ? "Speaker on, tap to turn off" : "Speaker off, tap to turn on"} title={speaker ? "Speaker ON" : "Speaker OFF"} onClick={toggleSpeaker}>{speaker ? <Volume2 size={19} /> : <Headphones size={19} />}</button>
         <button type="button" className="call-island-end" aria-label={t.endCall} title={t.endCall} onClick={() => endCall(false)}><PhoneOff size={19} /></button>
       </span>
     </div>}
+    {groupCtx && <GroupCall user={user} roomId={groupCtx.id} roomTitle={groupCtx.title} members={groupCtx.members} myName={myName()} nameOf={uid => profiles.find(x => x.uid === uid)?.displayName || "User"} disabled={!!callState} headerSlot={room.type === "group" && room.id === groupCtx.id && panel === "chats"} onNotice={setNotice} onError={setError} onCallChange={(active, mini) => setGroupCall(prev => prev.active === active && prev.mini === mini ? prev : { active, mini })} />}
     <nav className="mobile-nav" aria-label="Main">
       <button className={panel === "home" ? "selected" : ""} aria-current={panel === "home" ? "page" : undefined} onClick={() => setPanel("home")}><HomeIcon /><span>{t.home}</span></button>
       <button className={panel === "chats" || panel === "contacts" || panel === "feed" ? "selected" : ""} aria-current={panel === "chats" ? "page" : undefined} onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle /><span>{t.chat}</span>{unreadRooms > 0 && <b className="nav-badge" aria-label={`${unreadRooms} unread chats`}>{unreadRooms > 99 ? "99+" : unreadRooms}</b>}</button>

@@ -1069,3 +1069,12 @@ html[data-easy="1"] .call-action{min-width:64px;min-height:64px}
 .rock-version-check{min-height:48px;padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-weight:850;transition:transform .15s ease}
 @media(max-width:420px){.rock-update-banner{align-items:flex-start}.rock-version-card{flex-wrap:wrap}.rock-version-card .rock-update-btn,.rock-version-check{width:100%}}
 @media(prefers-reduced-motion:reduce){.rock-status-card,.rock-update-banner{animation:none}}
+
+/* Group call minimized: small draggable pop-up, chat/composer stay usable */
+.gcall-screen.gcall-mini{inset:auto 10px calc(var(--nav-clear,96px) + 76px) auto;width:min(94vw,440px);touch-action:none;cursor:grab;box-shadow:0 18px 44px rgba(0,0,0,.55)}
+.gcall-screen.gcall-mini:active{cursor:grabbing}
+.gcall-mini .call-inner{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:center}
+.gcall-mini .call-controls{gap:6px}
+.gcall-mini .call-controls .call-ctl span{display:none}
+.gcall-mini .gcall-mini-main{min-height:48px;max-width:100%;white-space:normal}
+@media(max-width:700px){.gcall-screen.gcall-mini{left:10px;right:10px;width:auto}}
