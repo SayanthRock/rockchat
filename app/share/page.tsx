@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
 /** Share target: മറ്റൊരു app-ൽ നിന്ന് share ചെയ്ത text/link ഇവിടെ വരും.
  * Copy ചെയ്യാം, അല്ലെങ്കിൽ ROCK AI-യോട് ചോദിക്കാൻ തുറക്കാം. */
@@ -27,8 +28,8 @@ export default function SharePage() {
             onClick={async () => { try { await navigator.clipboard.writeText(shared); setCopied(true); } catch {} }}>
             {copied ? "Copy ആയി ✅" : "Copy ചെയ്യൂ"}
           </button>
-          <a href="/?panel=ai" style={{ minHeight: 52, padding: "0 20px", borderRadius: 16, background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 800, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>ROCK AI തുറക്കൂ</a>
-          <a href="/?panel=chats" style={{ minHeight: 52, padding: "0 20px", borderRadius: 16, background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 800, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Chats തുറക്കൂ</a>
+          <Link href="/?panel=ai" style={{ minHeight: 52, padding: "0 20px", borderRadius: 16, background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 800, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>ROCK AI തുറക്കൂ</Link>
+          <Link href="/?panel=chats" style={{ minHeight: 52, padding: "0 20px", borderRadius: 16, background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 800, display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Chats തുറക്കൂ</Link>
         </div>
       </div>
     </main>
