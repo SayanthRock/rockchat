@@ -226,11 +226,11 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
         <button type="button" className="call-btn call-btn-labelled" aria-label="Group voice call" title="Group voice call — normal call, no camera" disabled={busy} onClick={() => start(false)} style={{ minWidth: 52, flexDirection: "column", gap: 0, padding: "3px 5px" }}><Phone size={19} /><span style={{ display: "block", fontSize: 9.5, lineHeight: 1.1 }}>Voice</span></button>
         <button type="button" className="call-btn call-btn-labelled" aria-label="Group video call" title="Group video call" disabled={busy} onClick={() => start(true)} style={{ minWidth: 52, flexDirection: "column", gap: 0, padding: "3px 5px" }}><Video size={20} /><span style={{ display: "block", fontSize: 9.5, lineHeight: 1.1 }}>Video</span></button>
       </> : (
-        <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-          <button type="button" className="profile-btn" style={{ minHeight: 48, fontWeight: 800, background: "#57d6a0", color: "#06281a", whiteSpace: "nowrap" }} disabled={busy} onClick={() => join(active, !active.video)} aria-label={active.video ? "Join group video call" : "Join group voice call"}>
+        <span className="group-join-actions">
+          <button type="button" className="profile-btn group-join-btn group-join-btn-primary" style={{ fontWeight: 800, background: "#57d6a0", color: "#06281a" }} disabled={busy} onClick={() => join(active, !active.video)} aria-label={active.video ? "Join group video call" : "Join group voice call"}>
             {active.video ? "📹 Join video" : "📞 Join voice"}
           </button>
-          {active.video && <button type="button" className="profile-btn" style={{ minHeight: 48, fontWeight: 800, whiteSpace: "nowrap" }} disabled={busy} onClick={() => join(active, true)} aria-label="Join group call with voice only, camera off">📞 Voice only</button>}
+          {active.video && <button type="button" className="profile-btn group-join-btn" style={{ fontWeight: 800 }} disabled={busy} onClick={() => join(active, true)} aria-label="Join group call with voice only, camera off">📞 Voice only</button>}
         </span>
       ));
   const totalTiles = Math.max(1, joined.length + (joined.length <= 1 ? 1 : 0));
