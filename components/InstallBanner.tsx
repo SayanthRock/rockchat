@@ -32,9 +32,12 @@ export default function InstallBanner() {
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker
-        .getRegistration()
+        .getRegistration("/")
         .then((existing) => {
-          if (!existing) return navigator.serviceWorker.register("/firebase-messaging-sw.js");
+          const script = existing?.active?.scriptURL || existing?.installing?.scriptURL || existing?.waiting?.scriptURL || "";
+          if (!existing || (!script.includes("/sw.js") && !script.includes("firebase-messaging-sw"))) {
+            return navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
+          }
           return undefined;
         })
         .catch(() => {});
@@ -48,7 +51,8 @@ export default function InstallBanner() {
     window.addEventListener("beforeinstallprompt", onPrompt);
 
     const ua = navigator.userAgent;
-    const isIos = /iPhone|iPad|iPod/.test(ua) && !/CriOS|FxiOS/.test(ua);
+    const isIpadOs = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+    const isIos = /iPhone|iPad|iPod/.test(ua) || isIpadOs;
     if (isIos) {
       setIosHint(true);
       setHidden(false);

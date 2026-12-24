@@ -23,7 +23,12 @@ function RemoteVideo({ stream, name, video }: { stream?: MediaStream; name: stri
   useEffect(() => { if (ref.current && stream && ref.current.srcObject !== stream) { ref.current.srcObject = stream; ref.current.play().catch(() => {}); } }, [stream]);
   return (
     <div className="gcall-tile">
-      <video ref={ref} autoPlay playsInline style={video && stream ? undefined : { display: "none" }} />
+      <video
+        ref={ref}
+        autoPlay
+        playsInline
+        style={video && stream ? undefined : { position: "fixed", width: 1, height: 1, opacity: 0, pointerEvents: "none", bottom: 0, left: 0 }}
+      />
       {(!video || !stream) && <div className="gcall-avatar" aria-hidden="true">{(name || "R").slice(0, 1).toUpperCase()}</div>}
       <span className="gcall-name">{name}</span>
     </div>
@@ -203,12 +208,17 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
 
   const toggleSpeaker = () => {
     const next = !speaker; setSpeaker(next);
+    const isIos = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
     document.querySelectorAll<HTMLVideoElement>(".gcall-screen video").forEach(v => {
+      v.muted = false;
       v.volume = next ? 1 : 0.35;
+      v.play().catch(() => {});
       const el = v as HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> };
       el.setSinkId?.("").catch(() => {});
     });
-    onNotice(next ? "Speaker ON 🔊" : "Speaker OFF — ശബ്ദം കുറച്ചു");
+    onNotice(isIos
+      ? "iPhone: side volume buttons അല്ലെങ്കിൽ Control Center / AirPods ഉപയോഗിച്ച് speaker മാറ്റൂ / Use iPhone volume buttons or Control Center for audio."
+      : next ? "Speaker ON 🔊" : "Speaker OFF — ശബ്ദം കുറച്ചു");
   };
   const mm = String(Math.floor(secs / 60)).padStart(2, "0"); const ss = String(secs % 60).padStart(2, "0");
   const headerButtons = !inCall && (!active ? <>

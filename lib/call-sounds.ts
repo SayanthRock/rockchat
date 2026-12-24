@@ -32,17 +32,19 @@ function getSfxContext(): AudioContext | null {
       return null;
     }
   }
-  if (sfxCtx.state === "suspended") {
+  if (sfxCtx.state !== "running") {
     sfxCtx.resume().catch(() => {});
   }
   return sfxCtx;
 }
 
-/** Call on a user gesture (tap/click) so mobile browsers allow ring/SFX playback. */
+/** Call on user gestures and visibilitychange so iOS Safari unlocks/recovers audio (handles "interrupted" state). */
 export function unlockCallAudio(): void {
   const ctx = getSfxContext();
-  if (!ctx || ctx.state !== "suspended") return;
-  ctx.resume().catch(() => {});
+  if (ctx && ctx.state !== "running") ctx.resume().catch(() => {});
+  if (loopCtx && loopCtx.state !== "closed" && loopCtx.state !== "running") {
+    loopCtx.resume().catch(() => {});
+  }
 }
 
 function playTone(
@@ -90,7 +92,7 @@ function triggerRingtonePhrase(ctx: AudioContext): void {
     playTone(ctx, freq * 2, at, dur * 0.65, 0.022, "sine", 3200);
   }
   try {
-    navigator.vibrate?.([260, 140, 260]);
+    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([260, 140, 260]);
   } catch {
     /* vibration unavailable */
   }
@@ -139,7 +141,7 @@ export function stopCallLoop(): void {
     ctx.close().catch(() => {});
   }
   try {
-    navigator.vibrate?.(0);
+    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(0);
   } catch {
     /* ignore */
   }
@@ -152,13 +154,13 @@ export function startRingtone(): void {
   if (!Ctor) return;
   try {
     const ctx = new Ctor();
-    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
     loopCtx = ctx;
     loopKind = "ringtone";
     triggerRingtonePhrase(ctx);
     loopTimer = setInterval(() => {
       if (!loopCtx || loopCtx.state === "closed") return;
-      if (loopCtx.state === "suspended") loopCtx.resume().catch(() => {});
+      if (loopCtx.state !== "running") loopCtx.resume().catch(() => {});
       triggerRingtonePhrase(loopCtx);
     }, 2800);
   } catch {
@@ -173,13 +175,13 @@ export function startCallingTone(): void {
   if (!Ctor) return;
   try {
     const ctx = new Ctor();
-    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
     loopCtx = ctx;
     loopKind = "calling";
     triggerCallingPulse(ctx);
     loopTimer = setInterval(() => {
       if (!loopCtx || loopCtx.state === "closed") return;
-      if (loopCtx.state === "suspended") loopCtx.resume().catch(() => {});
+      if (loopCtx.state !== "running") loopCtx.resume().catch(() => {});
       triggerCallingPulse(loopCtx);
     }, 3600);
   } catch {
