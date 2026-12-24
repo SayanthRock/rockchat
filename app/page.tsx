@@ -1478,7 +1478,7 @@ export default function Home() {
     {panel === "status" && appConfig.storiesEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">⭕ Stories owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
     {panel === "status" && (appConfig.storiesEnabled !== false || isAdmin) && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>⭕ {t.story} · Story</strong><span>{t.statusSub}</span></div></header>
-      <div className="status-scroll" style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560, width: "100%", alignContent: "start" }}>
+      <div className="status-scroll story-page-scroll" style={{ padding: 12, display: "grid", gap: 10, maxWidth: 720, width: "100%", alignContent: "start" }}>
         <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} id="status-input" placeholder={t.writeStatus} aria-label={t.writeStatus} style={{ flex: 1 }} />
           <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={postStatus}>{t.postStatus}</button></div>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
@@ -1486,15 +1486,30 @@ export default function Home() {
           <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
           <button onClick={() => storyPhotoRef.current?.click()}>📷 സ്റ്റോറി ഫോട്ടോ/വീഡിയോ · Story photo/video (free, 10 MB)</button>
         </div>
-        {highlights.length > 0 && <div><strong>⭐ ഹൈലൈറ്റുകൾ · Highlights</strong><div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-          {highlights.map(h => <span key={h.id} className="bubble" style={{ padding: "8px 12px" }}>⭐ {(h.text || "").slice(0, 60)}</span>)}
+        <div className="story-bubble-rail" aria-label="Story bubbles">
+          <button type="button" className="story-item" onClick={() => myStories > 0 ? openStory(user.uid) : document.getElementById("status-input")?.focus()}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-ring add" badge={<i>+</i>} /><span>{t.yourStory}{myStories > 0 ? ` (${myStories})` : ""}</span></button>
+          {storyPeople.map(x => <button type="button" key={x.id} className="story-item" onClick={() => openStory(x.uid)} aria-label={`Open story by ${x.name || "User"}`}><Avatar name={x.name} photo={profiles.find(pr => pr.uid === x.uid)?.photoURL} className="story-ring" /><span>{(x.name || "User").split(" ")[0]}</span></button>)}
+        </div>
+        {highlights.length > 0 && <div className="story-highlights"><strong>⭐ Highlights</strong><div className="story-highlight-scroll">
+          {highlights.map(h => <span key={h.id} className="story-highlight-chip">⭐ {(h.text || "").slice(0, 60)}</span>)}
         </div></div>}
         {statuses.length === 0 && <div className="empty-search"><p>{t.noStatus}</p><button className="profile-btn" onClick={() => document.getElementById("status-input")?.focus()}>{t.writeStatus}</button></div>}
-        {viewableStories.map((s, si) => <div key={s.id} className="bubble" role="button" tabIndex={0} aria-label={`Open story by ${s.name}`} style={{ maxWidth: 520, width: "100%", cursor: "pointer" }} onClick={() => setStoryView(si)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setStoryView(si); } }} title="സ്റ്റോറി തുറക്കൂ · Open story">
-          <button onClick={e => { e.stopPropagation(); openDmByUid(s.uid, s.name); }} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center", background: "transparent", border: 0, color: "inherit" }}><Avatar name={s.name || "User"} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{s.name}</button>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 12 }}> · {t.closeFriendsOnly}</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
-          {s.mediaUrl && <span className="story-thumb"><ResolvedMedia url={s.mediaUrl} alt="Story" thumb /></span>}
-          <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={e => { e.stopPropagation(); saveHighlight(s); }}>{t.highlight}</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={e => { e.stopPropagation(); deleteDoc(doc(db!, "statuses", s.id)).catch(err => fail(err, "Delete failed")); }}><Trash2 size={15} /> {t.delete}</button>}</span>
-        </div>)}
+        {viewableStories.length > 0 && <div className="story-mini-head"><strong>Stories</strong><span>Swipe sideways · tap a bubble to open</span></div>}
+        {viewableStories.length > 0 && <div className="story-mini-scroll" aria-label="Stories, swipe sideways">
+          {viewableStories.map((s, si) => <article key={s.id} className="story-mini-card">
+            <button type="button" className="story-mini-open" onClick={() => setStoryView(si)} aria-label={`Open story by ${s.name}`} title="Open story">
+              <span className="story-mini-media">{s.mediaUrl ? <ResolvedMedia url={s.mediaUrl} alt="Story" thumb /> : <Avatar name={s.name || "User"} photo={profiles.find(pr => pr.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="story-mini-avatar" />}</span>
+              <strong>{s.name}</strong>
+              <span className="story-mini-text">{s.text || "Story"}</span>
+              <small>{fmtTime(s.createdAt)}{s.closeOnly ? ` · ${t.closeFriendsOnly}` : ""}</small>
+            </button>
+            <div className="story-mini-actions">
+              <button type="button" onClick={() => openDmByUid(s.uid, s.name)} title="Open DM">DM</button>
+              {s.uid === user.uid && <button type="button" onClick={() => saveHighlight(s)}>{t.highlight}</button>}
+              {s.uid === user.uid && db && <button type="button" aria-label="Delete my status" onClick={() => deleteDoc(doc(db!, "statuses", s.id)).catch(err => fail(err, "Delete failed"))}><Trash2 size={14} /> {t.delete}</button>}
+            </div>
+          </article>)}
+        </div>}
       </div></section>}
 
     {panel === "calls" && <section className="conversation-panel">
