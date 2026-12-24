@@ -65,11 +65,16 @@ export function checkLinkSafety(rawUrl: string): LinkSafety {
 
   const hostWords = host.replace(/[^a-z0-9]+/g, " ");
   if (!KNOWN_SERVICE_LABELS.has(mainLabel)) {
+    // Brand name used as a name-part, but the real site name is not the
+    // brand itself (e.g. paypal-secure.com, google-login.xyz,
+    // secure.paypal.com.evil-site.com) — classic impersonation shape.
+    // Plain substring is not enough: pineapple.com must not flag "apple".
+    const tokens = host.split(/[.-]+/).filter(Boolean);
+    const lure = "(secure|login|verify|support|official|online|free|claim|update|account|help|care|service|download|converter|mp3|to|\\d+)";
     for (const brand of BRANDS) {
-      // Brand name appears in the host, but the real site name is not the
-      // brand itself (e.g. paypal-secure.com, google-login.xyz,
-      // secure.paypal.com.evil-site.com) — classic impersonation shape.
-      const brandInHost = brand.length < 4 ? hostWords.split(" ").includes(brand) : host.includes(brand);
+      const brandInHost = tokens.some(
+        (tok) => tok === brand || new RegExp(`^${brand}${lure}`).test(tok) || new RegExp(`${lure}${brand}$`).test(tok),
+      );
       if (brandInHost && mainLabel !== brand) {
         reasons.push(`"${brand}" എന്ന പേര് ഉപയോഗിക്കുന്നു, പക്ഷേ യഥാർത്ഥ site ${host} ആണ് / Uses the name "${brand}" but the real site is ${host}`);
         break;
