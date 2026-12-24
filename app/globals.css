@@ -2289,3 +2289,9 @@ button,a,[role="button"]{touch-action:manipulation}
 input[type="search"]{height:36px!important;min-height:36px!important;padding:6px 12px!important}
 @media(max-width:700px){.header-search{width:82px}}
 @media(max-width:400px){.header-search{width:68px}}
+
+/* Notice toast: small dark pill, never a big white empty box v2.9.3 */
+.toast{left:50%!important;right:auto!important;transform:translateX(-50%)!important;width:fit-content;max-width:min(92vw,480px)!important;height:auto!important;min-height:0!important;padding:9px 12px!important;border-radius:999px!important;background:#172033!important;color:#fff!important;border:1px solid #2c3a57!important;font-size:13px!important;line-height:1.35!important;align-items:center!important;gap:8px!important}
+.toast span{flex:0 1 auto;color:#fff!important}
+.toast button{width:26px!important;height:26px!important;min-width:26px!important;min-height:26px!important;border-radius:999px!important;background:rgba(255,255,255,.16)!important;color:#fff!important;font-size:13px!important;padding:0!important}
+@media(max-width:900px){.toast{left:50%!important;right:auto!important;max-width:min(92vw,480px)!important}}
