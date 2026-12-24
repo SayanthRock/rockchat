@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, SwitchCamera, MonitorUp, Volume2, Headphones, Maximize, Minimize2, PhoneOff, ArrowLeft, ChevronUp, Lock, MoreVertical } from "lucide-react";
+import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, Volume2, Headphones, PhoneOff, ArrowLeft, ChevronUp, Lock, MoreVertical } from "lucide-react";
 import RockAi from "../components/RockAi";
 import GroupCall from "../components/GroupCall";
+import IosCallScreen from "../components/IosCallScreen";
 import RockExtras from "../components/RockExtras";
 import { SettingsVersion } from "../components/UpdateBanner";
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
@@ -1766,25 +1767,51 @@ export default function Home() {
       </div>
     </section>}
 
-    {callState && !callMin && <div role="dialog" aria-label="Call" className="call-screen">
-      {callState.video && <><video ref={remoteVideoRef} autoPlay playsInline onClick={() => setCallSwap(v => !v)} className={callSwap ? "call-video-pip" : "call-video-main"} aria-label="Remote video, tap to switch" />
-      <video ref={localVideoRef} autoPlay playsInline muted onClick={() => setCallSwap(v => !v)} className={callSwap ? "call-video-main" : "call-video-pip"} style={{ transform: facing === "user" ? "scaleX(-1)" : "none" }} aria-label="Your video, tap to switch" /></>}
-      {!callState.video && <><video ref={remoteVideoRef} autoPlay playsInline style={{ display: "none" }} /><video ref={localVideoRef} autoPlay playsInline muted style={{ display: "none" }} /></>}
-      <div className="call-inner">
-        {!callState.video && <div className="call-avatar" aria-hidden="true">{(callState.peerName || "R").slice(0, 1).toUpperCase()}</div>}<strong style={{ fontSize: 22 }}>{callState.peerName}</strong><span style={{ color: "var(--muted)" }}>{callState.video ? "Video" : "Voice"} call · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""}</span>
-        <button className="profile-btn" style={{ alignSelf: "center" }} onClick={() => setCallMin(true)}><Minimize2 size={16} /> ചെറുതാക്കൂ · Minimize — chat ഉപയോഗിക്കാം, call തുടരും</button><div className="call-controls">
-          {!callState.incoming && <><button className="send-btn call-ctl" aria-label={muted ? t.unmute : t.mute} title={muted ? t.unmute : t.mute} onClick={toggleMute}>{muted ? <MicOff size={21} /> : <Mic size={21} />}<span>{muted ? t.unmute : t.mute}</span></button>
-          {callState.video && <button className="send-btn call-ctl" aria-label={camOff ? t.cameraOn : t.cameraOff} title={camOff ? t.cameraOn : t.cameraOff} onClick={toggleCam}>{camOff ? <Video size={21} /> : <VideoOff size={21} />}<span>{camOff ? t.cameraOn : t.cameraOff}</span></button>}
-          {callState.video && <button className="send-btn call-ctl" aria-label={t.flipCamera} title={t.flipCamera} onClick={() => switchCamera()}><SwitchCamera size={21} /><span>{t.flipCamera}</span></button>}
-          {callState.video && <button className="send-btn call-ctl" aria-label={t.shareScreen} title={t.shareScreen} onClick={shareScreen}><MonitorUp size={21} /><span>{t.shareScreen}</span></button>}
-          <button className="send-btn call-ctl" aria-label={speaker ? t.speaker : t.earpiece} title={speaker ? t.speaker : t.earpiece} onClick={toggleSpeaker}>{speaker ? <Volume2 size={21} /> : <Headphones size={21} />}<span>{speaker ? t.speaker : t.earpiece}</span></button>
-          <label style={{ display: "flex", alignItems: "center", gap: 6, color: "#fff", fontSize: 12 }}>🔉<input aria-label="Call volume" type="range" min={0} max={1} step={0.05} value={callVol} onChange={e => changeCallVol(Number(e.target.value))} />🔊</label></>}
-          <button className="send-btn call-ctl" onClick={() => { const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> }; (el.requestFullscreen?.() || el.webkitRequestFullscreen?.())?.catch?.(() => {}); }} aria-label={t.fullScreen} title={t.fullScreen}><Maximize size={20} /><span>{t.fullScreen}</span></button>
-          {callState.incoming && <button className="send-btn call-ctl call-accept" style={{ width: "auto", padding: "0 20px", height: 48, fontWeight: 800, background: "#57d6a0" }} onClick={acceptCall}>{t.accept}</button>}
-          <button className="send-btn call-end" aria-label={callState.incoming ? t.reject : t.endCall} onClick={() => endCall(!!callState.incoming)}><PhoneOff size={20} /> {callState.incoming ? t.reject : t.endCall}</button>
-        </div>
-        <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 420 }}>VPN / ഏത് network-ലും chat work ചെയ്യും. Call WebRTC ആണ്; ചില VPN/NAT network-ൽ TURN server വേണ്ടിവരാം.</span>
-      </div></div>}
+    {callState && !callMin && (
+      <IosCallScreen
+        peerName={callState.peerName}
+        video={callState.video}
+        status={callState.status}
+        incoming={callState.incoming}
+        callSecs={callSecs}
+        muted={muted}
+        camOff={camOff}
+        speaker={speaker}
+        callVol={callVol}
+        callSwap={callSwap}
+        facing={facing}
+        labels={{
+          mute: t.mute,
+          unmute: t.unmute,
+          cameraOn: t.cameraOn,
+          cameraOff: t.cameraOff,
+          flipCamera: t.flipCamera,
+          shareScreen: t.shareScreen,
+          speaker: t.speaker,
+          earpiece: t.earpiece,
+          fullScreen: t.fullScreen,
+          accept: t.accept,
+          reject: t.reject,
+          endCall: t.endCall,
+        }}
+        remoteVideoRef={remoteVideoRef}
+        localVideoRef={localVideoRef}
+        onMinimize={() => setCallMin(true)}
+        onSwap={() => setCallSwap(v => !v)}
+        onToggleMute={toggleMute}
+        onToggleCam={toggleCam}
+        onFlipCamera={() => switchCamera()}
+        onShareScreen={shareScreen}
+        onToggleSpeaker={toggleSpeaker}
+        onChangeVol={changeCallVol}
+        onFullScreen={() => {
+          const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+          (el.requestFullscreen?.() || el.webkitRequestFullscreen?.())?.catch?.(() => {});
+        }}
+        onAccept={acceptCall}
+        onEnd={(reject) => endCall(reject)}
+      />
+    )}
 
     {callState && callMin && <div className="call-island call-mini" role="status" aria-label="Ongoing call, minimized"
       style={callMiniPos ? { left: callMiniPos.x, top: callMiniPos.y, right: "auto", bottom: "auto" } : undefined}
