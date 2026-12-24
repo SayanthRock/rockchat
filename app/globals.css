@@ -2248,3 +2248,14 @@ button,a,[role="button"]{touch-action:manipulation}
 .ai-panel .message-meta{display:flex!important;align-items:center;gap:6px;flex-wrap:wrap;position:static!important}
 .ai-panel .ai-copy-btn{min-height:32px!important;padding:3px 9px!important}
 .ai-panel .bubble-wrap{min-width:0;max-width:100%}
+
+/* All search bars slightly smaller v2.8.7 */
+.search-box{height:36px!important;min-height:36px!important;padding-inline:12px!important;gap:7px!important}
+.chats-head .search-box{height:36px!important;min-height:36px!important}
+.search-box input{min-height:32px!important;font-size:15px!important}
+.search-box button{min-width:32px!important;min-height:32px!important}
+.search-box svg{width:16px;height:16px;flex:none}
+.header-search{height:34px!important;width:96px;padding:6px 9px!important;border-radius:999px!important;font-size:14px!important}
+input[type="search"]{height:36px!important;min-height:36px!important;padding:6px 12px!important}
+@media(max-width:700px){.header-search{width:82px}}
+@media(max-width:400px){.header-search{width:68px}}
