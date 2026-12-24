@@ -1,11 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Headphones, Mic, MicOff, Minimize2, Phone, PhoneOff, Video, VideoOff, Volume2 } from "lucide-react";
+import { ChevronDown, Headphones, Mic, MicOff, Minimize2, PictureInPicture2, Phone, PhoneOff, Video, VideoOff, Volume2 } from "lucide-react";
 import type { User } from "firebase/auth";
 import { addDoc, collection, doc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { applyBitrateCaps, fetchIceServers, startRelayStats, STUN_SERVERS } from "../lib/ice";
+import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, unlockCallAudio } from "../lib/call-sounds";
 
 // Free small-group mesh call (max 6 people). Every pair gets its own
@@ -355,6 +356,13 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
                 <span className="ios-dock-label">{muted ? "Muted" : "Mute"}</span>
               </button>
 
+              {inCall.video && (
+                <button type="button" className="ios-dock-btn" aria-label="Picture in picture, smallest" title="PiP · ചെറുത്"
+                  onClick={async () => { const v = document.querySelector<HTMLVideoElement>(".gcall-screen .gcall-tile video"); const ok = await enterSmallestPip(v); if (!ok) setMini(true); }}>
+                  <span className="ios-dock-circle"><PictureInPicture2 size={21} aria-hidden="true" /></span>
+                  <span className="ios-dock-label">PiP</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="ios-dock-btn"

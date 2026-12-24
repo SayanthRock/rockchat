@@ -10,12 +10,14 @@ import {
   MoreHorizontal,
   Phone,
   PhoneOff,
+  PictureInPicture2,
   SwitchCamera,
   Video,
   VideoOff,
   Volume2,
   X,
 } from "lucide-react";
+import { enterSmallestPip } from "../lib/pip";
 
 type PipCorner = "top-right" | "top-left" | "bottom-right" | "bottom-left";
 
@@ -132,6 +134,13 @@ export default function IosCallScreen({
     scheduleHide();
     return clearHideTimer;
   }, [canAutoHide, scheduleHide, clearHideTimer]);
+
+  useEffect(() => {
+    if (!video || !isConnected || incoming) return;
+    const onVis = () => { if (document.visibilityState === "hidden") void enterSmallestPip(remoteVideoRef.current); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [video, isConnected, incoming, remoteVideoRef]);
 
   // Escape closes the More sheet first, or reveals hidden controls.
   useEffect(() => {
@@ -442,6 +451,20 @@ export default function IosCallScreen({
                   <span>{labels.shareScreen}</span>
                 </button>
               </>
+            )}
+            {video && (
+              <button
+                type="button"
+                className="ios-more-tile"
+                onClick={async () => {
+                  const ok = await enterSmallestPip(remoteVideoRef.current);
+                  setMoreOpen(false);
+                  if (!ok) onMinimize();
+                }}
+              >
+                <PictureInPicture2 size={22} aria-hidden="true" />
+                <span>PiP · ചെറുത്</span>
+              </button>
             )}
             <button
               type="button"
