@@ -106,6 +106,7 @@ export default function RockAi({ user }: { user: User }) {
   const [text, setText] = useState("");
   const [mode, setMode] = useState<Mode>("chat");
   const [busy, setBusy] = useState("");
+  const [countdown, setCountdown] = useState(0); // image waiting time, counts backwards
   const [error, setError] = useState(""); const [bannerOff, setBannerOff] = useState(false);
   const [language, setLanguage] = useState(() => { try { return localStorage.getItem("rock-ai-language") || LANGUAGES[0]; } catch { return LANGUAGES[0]; } });
   const [chatModel, setChatModel] = useState(() => { try { const v = localStorage.getItem("rock-ai-chat-model") || "auto"; return CHAT_MODELS.some((m) => m.value === v) ? v : "auto"; } catch { return "auto"; } });
@@ -127,15 +128,21 @@ export default function RockAi({ user }: { user: User }) {
   }, [user.uid]);
   useEffect(() => () => { try { recRef.current?.stop(); } catch {} try { window.speechSynthesis?.cancel(); } catch {} }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
+  // Waiting-time countdown: 20 -> 19 -> ... -> 0 while the image is created.
+  useEffect(() => {
+    if (countdown <= 0) return;
+    const t = setTimeout(() => setCountdown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [countdown]);
   useEffect(() => { api("/api/ai/status").then(setStatus).catch(() => setStatus(null)); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function api(path: string, init: RequestInit = {}) {
+  async function api(path: string, init: RequestInit = {}, timeoutMs = 35_000) {
     const token = await user.getIdToken();
     try {
       const res = await fetch(path, {
         ...init,
-        signal: AbortSignal.timeout(35_000),
+        signal: AbortSignal.timeout(timeoutMs),
         headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...(init.headers || {}) },
       });
       const data = await res.json().catch(() => ({}));
@@ -254,8 +261,9 @@ export default function RockAi({ user }: { user: User }) {
         void save("rock-ai", data.text);
         if (voiceReply) speak(cleanAiText(data.text), "latest");
       } else if (mode === "image") {
-        setBusy("ചിത്രം ഉണ്ടാക്കുന്നു… കുറച്ച് seconds കാത്തിരിക്കൂ / Creating your image…");
-        const data = await api("/api/ai/image", { method: "POST", body: JSON.stringify({ prompt, model: imageModel }) });
+        setBusy("ചിത്രം ഉണ്ടാക്കുന്നു… / Creating your image…");
+        setCountdown(20);
+        const data = await api("/api/ai/image", { method: "POST", body: JSON.stringify({ prompt, model: imageModel }) }, 55_000);
         setMsgs((m) => [...m, { id: `local-${Date.now()}-i`, text: prompt, senderId: "rock-ai", imageUrl: data.dataUrl, mode: "image" as Mode }]);
         void save("rock-ai", `Image created for: ${prompt}`);
       }
@@ -265,7 +273,7 @@ export default function RockAi({ user }: { user: User }) {
         : /permission|insufficient/i.test(raw) ? "🤖 Permission പ്രശ്നം / Permission problem — latest firestore.rules publish ചെയ്ത് reload ചെയ്യൂ."
         : /quota|limit/i.test(raw) && !raw.includes("കഴിഞ്ഞു") ? "🤖 Free limit കഴിഞ്ഞു / Free limit reached — കുറച്ച് കഴിഞ്ഞ് try ചെയ്യൂ."
         : raw || "ROCK AI failed. Try again.");
-    } finally { setBusy(""); }
+    } finally { setBusy(""); setCountdown(0); }
   }
 
   const msgMode = (m: AiMsg): Mode => m.mode === "image" || m.imageUrl || m.text.startsWith("🖼️ Image created") || m.text.startsWith("Image created") ? "image" : "chat";
@@ -344,7 +352,16 @@ export default function RockAi({ user }: { user: User }) {
             </div>
           </div>
         ))}
-        {busy && <div role="status" style={{ padding: "8px 16px", color: "var(--muted)" }}>{busy}</div>}
+        {busy && <div role="status" aria-live="polite" style={{ padding: "8px 16px", color: "var(--muted)" }}>
+          {busy}
+          {countdown > 0 && <>
+            <span style={{ display: "block", fontSize: 28, fontWeight: 800, color: "var(--text)", lineHeight: 1.2 }}>{countdown} <span style={{ fontSize: 13, fontWeight: 600 }}>seconds ബാക്കി / left</span></span>
+            <span style={{ display: "block", height: 6, borderRadius: 999, background: "rgba(127,127,127,.25)", overflow: "hidden", marginTop: 6 }}>
+              <span style={{ display: "block", height: "100%", width: `${(countdown / 20) * 100}%`, background: "#00a86b", borderRadius: 999, transition: "width 1s linear" }} />
+            </span>
+          </>}
+          {busy.includes("ചിത്രം") && countdown === 0 && <span style={{ display: "block", marginTop: 4 }}>കുറച്ചുകൂടി കാത്തിരിക്കൂ… / Almost there…</span>}
+        </div>}
         {error && <div role="alert" style={{ padding: "8px 16px", color: "#ff9a9a", lineHeight: 1.6 }}>{error}</div>}
         <div ref={endRef} />
       </div>
