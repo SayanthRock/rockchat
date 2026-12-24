@@ -1,6 +1,8 @@
-# ROCK CHAT ❤️
+# ROCK CHAT — Connect Beyond Limits
 
-Connect Beyond Limits — a real-time messaging platform for Web (Android sync via the same Firebase backend).
+Chat, call, story and ROCK AI — free, for everyone.
+
+Website and application are one: same logo, title, description, screens and data. Install from the website (PWA) or use the Android APK (Android 5.0 and above).
 
 **Live:** https://rockchat-sigma.vercel.app
 
