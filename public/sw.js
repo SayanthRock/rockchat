@@ -12,7 +12,7 @@ if (q.get("apiKey")) {
     self.registration.showNotification(title, { body, icon: "/icons/192", badge: "/icons/192", tag: data.roomId || "rockchat", data: { url: data.url || "/" } });
   });
 }
-const VERSION = "rockchat-pwa-v2.6.1";
+const VERSION = "rockchat-pwa-v2.6.2";
 const STATIC_CACHE = VERSION + "-static";
 const PAGE_CACHE = VERSION + "-pages";
 const PRECACHE = ["/offline.html", "/manifest.webmanifest", "/icon.svg", "/icons/192", "/icons/512", "/icons/maskable"];
@@ -24,7 +24,31 @@ self.addEventListener("activate", (e) => {
 });
 self.addEventListener("message", (e) => { if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting(); });
 self.addEventListener("push", () => {});
-self.addEventListener("sync", () => {});
+// Real background refresh: revalidate the app shell assets and check for a
+// newer deployed version. No private/chat data is fetched or cached here.
+async function refreshAppShell() {
+  const cache = await caches.open(STATIC_CACHE);
+  await Promise.allSettled(PRECACHE.map(async (path) => {
+    const res = await fetch(path, { cache: "no-cache" });
+    if (res.ok) await cache.put(path, res.clone());
+  }));
+  try {
+    const res = await fetch("/api/version", { cache: "no-store" });
+    if (res.ok) {
+      const info = await res.clone().json().catch(() => null);
+      await cache.put("/__rockchat-last-sync", new Response(JSON.stringify({ at: new Date().toISOString(), version: (info && info.version) || null }), { headers: { "Content-Type": "application/json" } }));
+      const clientsList = await clients.matchAll({ type: "window", includeUncontrolled: true });
+      clientsList.forEach((c) => c.postMessage({ type: "ROCKCHAT_PERIODIC_SYNC", version: (info && info.version) || null }));
+    }
+  } catch {}
+  await self.registration.update().catch(() => {});
+}
+self.addEventListener("periodicsync", (e) => {
+  if (e.tag === "rockchat-refresh") e.waitUntil(refreshAppShell());
+});
+self.addEventListener("sync", (e) => {
+  if (e.tag === "rockchat-refresh") e.waitUntil(refreshAppShell());
+});
 function isCacheableStatic(url) {
   return url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/screenshots/") || /\.(?:css|js|woff2?|png|jpg|jpeg|webp|svg|ico)$/.test(url.pathname);
 }
