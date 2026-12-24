@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, CircleUserRound, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, SwitchCamera, MonitorUp, Volume2, Headphones, Maximize, Minimize2, PhoneOff, ArrowLeft, ChevronUp, Lock, MoreVertical } from "lucide-react";
 import RockAi from "../components/RockAi";
 import GroupCall from "../components/GroupCall";
+import RockExtras from "../components/RockExtras";
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
@@ -1203,7 +1204,7 @@ export default function Home() {
     </span>
   );
 
-  return <main className="app-shell" style={{ gridTemplateColumns: "76px 1fr" }}>
+  return <main className="app-shell" style={{ gridTemplateColumns: "76px 1fr" }}><RockExtras lockOnly />
     <aside className="rail"><button aria-label="ROCK CHAT home" title="ROCK CHAT" onClick={() => setPanel("home")} style={{ background: "none", border: 0, padding: 0, minWidth: 52, minHeight: 52, display: "grid", placeItems: "center" }}><RockLogo size={48} /><span style={{ fontSize: 9, fontWeight: 900, letterSpacing: .4, color: "inherit" }}>ROCK CHAT</span></button>
       {railBtn("home", t.home, <HomeIcon />)}
       {railBtn("chats", t.chats, <MessageCircle />)}
@@ -1382,6 +1383,7 @@ export default function Home() {
         <h3>{t.language}</h3>
         {langPicker}
         <button className="profile-btn profile-btn-primary" onClick={saveSettings}>{t.saveSettings}</button></section>
+        <RockExtras username={myProfile?.username} />
         <section className="profile-section"><h3>{t.notifications}</h3>
         {(["messages", "groups", "status"] as const).map(k => <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", textTransform: "capitalize" }}>
           <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { notifPrefs: { ...(myProfile?.notifPrefs || {}), [k]: e.target.checked }, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Notification setting failed"))} /> {k === "messages" ? "സന്ദേശങ്ങൾ" : k === "groups" ? "ഗ്രൂപ്പുകൾ" : "സ്റ്റാറ്റസ്"} അറിയിപ്പുകൾ / {k} notifications</label>)}

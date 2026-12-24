@@ -1,0 +1,157 @@
+"use client";
+import { useEffect, useState } from "react";
+
+type Reminder = { id: string; text: string; at: number };
+const THEMES = [
+  { name: "Aurora", ml: "അറോറ", accent: "#00c853", mode: "dark" },
+  { name: "Ocean", ml: "സമുദ്രം", accent: "#2979ff", mode: "dark" },
+  { name: "Sunset", ml: "സൂര്യാസ്തമയം", accent: "#ff7043", mode: "dark" },
+  { name: "Rose", ml: "റോസ്", accent: "#ec407a", mode: "light" },
+  { name: "Mint Light", ml: "മിന്റ് ലൈറ്റ്", accent: "#00bfa5", mode: "light" },
+  { name: "Violet", ml: "വയലറ്റ്", accent: "#7c4dff", mode: "dark" },
+] as const;
+
+async function hashPin(pin: string) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("rockchat:" + pin));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+export default function RockExtras({ username, lockOnly }: { username?: string; lockOnly?: boolean }) {
+  const [msg, setMsg] = useState("");
+  const [pin, setPin] = useState("");
+  const [locked, setLocked] = useState(false);
+  const [hasPin, setHasPin] = useState(false);
+  const [qrName, setQrName] = useState(username || "");
+  const [remText, setRemText] = useState("");
+  const [remMins, setRemMins] = useState(10);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [easy, setEasy] = useState(false);
+
+  useEffect(() => { if (username) setQrName(username); }, [username]);
+  useEffect(() => {
+    const ez = localStorage.getItem("rockchat-easy-mode") === "1"; setEasy(ez); document.documentElement.dataset.easy = ez ? "1" : "";
+    const h = localStorage.getItem("rockchat-app-lock");
+    setHasPin(!!h);
+    if (h && sessionStorage.getItem("rockchat-unlocked") !== "1") setLocked(true);
+    try { setReminders(JSON.parse(localStorage.getItem("rockchat-reminders") || "[]")); } catch { setReminders([]); }
+    const tick = () => {
+      try {
+        const list: Reminder[] = JSON.parse(localStorage.getItem("rockchat-reminders") || "[]");
+        const due = list.filter(r => r.at <= Date.now());
+        if (due.length) {
+          due.forEach(r => { try { if ("Notification" in window && Notification.permission === "granted") new Notification("ROCK CHAT ഓർമ്മപ്പെടുത്തൽ", { body: r.text }); } catch { /* ignore */ } });
+          setMsg("⏰ ഓർമ്മപ്പെടുത്തൽ: " + due.map(r => r.text).join(" · "));
+          const left = list.filter(r => r.at > Date.now());
+          localStorage.setItem("rockchat-reminders", JSON.stringify(left)); setReminders(left);
+        }
+      } catch { /* ignore */ }
+    };
+    tick(); const id = setInterval(tick, 20000); return () => clearInterval(id);
+  }, []);
+
+  const applyTheme = (accent: string, mode: string, name: string) => {
+    localStorage.setItem("rockchat-accent", accent);
+    localStorage.setItem("rockchat-theme", mode);
+    document.documentElement.dataset.theme = mode;
+    document.documentElement.style.setProperty("--accent", accent);
+    setMsg(`🎨 ${name} theme set ചെയ്തു. വീണ്ടും തുറക്കുമ്പോഴും ഇതുതന്നെ വരും.`);
+  };
+  const savePin = async () => {
+    if (!/^\d{4,8}$/.test(pin)) { setMsg("PIN 4–8 അക്കങ്ങൾ വേണം."); return; }
+    localStorage.setItem("rockchat-app-lock", await hashPin(pin));
+    sessionStorage.setItem("rockchat-unlocked", "1"); setHasPin(true); setPin("");
+    setMsg("🔐 App Lock PIN set ചെയ്തു. അടുത്ത തവണ തുറക്കുമ്പോൾ PIN ചോദിക്കും.");
+  };
+  const unlock = async () => {
+    if (await hashPin(pin) === localStorage.getItem("rockchat-app-lock")) {
+      sessionStorage.setItem("rockchat-unlocked", "1"); setLocked(false); setPin(""); setMsg("");
+    } else setMsg("PIN തെറ്റാണ്, വീണ്ടും ശ്രമിക്കൂ.");
+  };
+  const addReminder = async () => {
+    if (!remText.trim()) { setMsg("ഓർമ്മപ്പെടുത്തേണ്ടത് എഴുതൂ."); return; }
+    try { if ("Notification" in window && Notification.permission === "default") await Notification.requestPermission(); } catch { /* ignore */ }
+    const list = [...reminders, { id: String(Date.now()), text: remText.trim().slice(0, 200), at: Date.now() + Math.max(1, remMins) * 60000 }];
+    localStorage.setItem("rockchat-reminders", JSON.stringify(list)); setReminders(list); setRemText("");
+    setMsg(`⏰ ${remMins} മിനിറ്റിൽ ഓർമ്മപ്പെടുത്തും.`);
+  };
+  const qrData = qrName.trim() ? `https://rockchat-app.vercel.app/?user=${encodeURIComponent(qrName.trim().replace(/^@/, ""))}` : "";
+
+  if (locked) return (
+    <div className="rock-lock" role="dialog" aria-label="App Lock">
+      <div className="rock-lock-card">
+        <div className="rock-lock-logo">R</div>
+        <h2>ROCK CHAT Lock</h2><p>PIN അടിച്ച് തുറക്കൂ · Enter your PIN</p>
+        <input aria-label="App Lock PIN" inputMode="numeric" type="password" value={pin} maxLength={8}
+          onChange={e => setPin(e.target.value.replace(/\D/g, ""))} onKeyDown={e => e.key === "Enter" && unlock()} placeholder="••••" />
+        <button className="profile-btn profile-btn-primary" onClick={unlock}>തുറക്കൂ · Unlock</button>
+        {msg && <p role="status">{msg}</p>}
+      </div>
+    </div>
+  );
+
+  if (lockOnly) return null;
+  return (
+    <section className="profile-section rock-extras">
+      <h3>✨ പുതിയ options · New options</h3>
+      {msg && <p className="rock-extras-msg" role="status">{msg}</p>}
+
+      <h4>♿ Easy Mode · എളുപ്പ രീതി</h4>
+      <p className="profile-note">വലിയ അക്ഷരം, വലിയ button, കൂടുതൽ വ്യക്തത. പ്രായമായവർക്കും ആദ്യമായി ഉപയോഗിക്കുന്നവർക്കും എളുപ്പം.</p>
+      <button className="profile-btn profile-btn-primary" aria-pressed={easy} onClick={() => {
+        const v = !easy; setEasy(v); localStorage.setItem("rockchat-easy-mode", v ? "1" : "0");
+        document.documentElement.dataset.easy = v ? "1" : "";
+        setMsg(v ? "♿ Easy Mode ON — അക്ഷരവും button-ഉം വലുതായി." : "Easy Mode OFF.");
+      }}>{easy ? "Easy Mode OFF ചെയ്യൂ" : "♿ Easy Mode ON ചെയ്യൂ"}</button>
+      <ol className="rock-help">
+        <li>💬 <strong>Chats</strong> — സുഹൃത്തിനെ തൊട്ട് message അയക്കൂ</li>
+        <li>👥 <strong>Contacts</strong> — പുതിയ ആളെ കണ്ടെത്തൂ</li>
+        <li>⭕ <strong>Story</strong> — photo അല്ലെങ്കിൽ എഴുത്ത് ഇടൂ</li>
+        <li>🤖 <strong>ROCK AI</strong> — എന്തും ചോദിക്കൂ, മലയാളത്തിലും</li>
+        <li>📞 Chat തുറന്ന് മുകളിലെ phone button — voice/video call</li>
+      </ol>
+
+      <h4>🎨 Theme Store</h4>
+      <div className="rock-theme-grid">
+        {THEMES.map(t => (
+          <button key={t.name} type="button" className="rock-theme-card" onClick={() => applyTheme(t.accent, t.mode, t.name)}>
+            <span className="rock-theme-swatch" style={{ background: `linear-gradient(145deg, ${t.accent}, #2979ff)` }} />
+            <strong>{t.ml}</strong><small>{t.name} · {t.mode}</small>
+          </button>
+        ))}
+      </div>
+
+      <h4>🔐 App Lock PIN</h4>
+      <p className="profile-note">{hasPin ? "App Lock ON ആണ്. മാറ്റാൻ പുതിയ PIN അടിക്കൂ, നീക്കാൻ Remove അമർത്തൂ." : "App തുറക്കുമ്പോൾ PIN ചോദിക്കാൻ 4–8 അക്ക PIN set ചെയ്യൂ. PIN ഈ phone-ൽ മാത്രം, hash ആയി സൂക്ഷിക്കും."}</p>
+      <span className="rock-inline">
+        <input aria-label="Set App Lock PIN" inputMode="numeric" type="password" value={pin} maxLength={8} placeholder="4–8 അക്ക PIN"
+          onChange={e => setPin(e.target.value.replace(/\D/g, ""))} />
+        <button className="profile-btn" onClick={savePin}>PIN set ചെയ്യൂ</button>
+        {hasPin && <button className="profile-btn" onClick={() => { localStorage.removeItem("rockchat-app-lock"); setHasPin(false); setMsg("App Lock നീക്കി."); }}>Remove</button>}
+        {hasPin && <button className="profile-btn" onClick={() => { sessionStorage.removeItem("rockchat-unlocked"); setLocked(true); }}>ഇപ്പോൾ lock ചെയ്യൂ</button>}
+      </span>
+
+      <h4>📷 Profile QR</h4>
+      <span className="rock-inline">
+        <input aria-label="Username for QR" value={qrName} onChange={e => setQrName(e.target.value)} placeholder="@username" maxLength={30} />
+        {qrData && <button className="profile-btn" onClick={() => navigator.clipboard?.writeText(qrData).then(() => setMsg("Profile link copy ചെയ്തു."))}>Link copy</button>}
+      </span>
+      {qrData
+        ? <div className="rock-qr"><img alt={`Profile QR @${qrName}`} width={180} height={180}
+            src={`https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=12&data=${encodeURIComponent(qrData)}`} />
+            <small>Scan ചെയ്താൽ @{qrName.replace(/^@/, "")} profile link തുറക്കും</small></div>
+        : <p className="profile-note">Username set ചെയ്താൽ QR ഇവിടെ വരും.</p>}
+
+      <h4>⏰ Message Reminder</h4>
+      <span className="rock-inline">
+        <input aria-label="Reminder text" value={remText} onChange={e => setRemText(e.target.value)} placeholder="ഓർമ്മപ്പെടുത്തേണ്ടത് എഴുതൂ" maxLength={200} />
+        <input aria-label="Reminder minutes" type="number" min={1} max={10080} value={remMins}
+          onChange={e => setRemMins(Number(e.target.value) || 10)} style={{ width: 90 }} />
+        <button className="profile-btn" onClick={addReminder}>മിനിറ്റിൽ ഓർമ്മപ്പെടുത്തൂ</button>
+      </span>
+      {reminders.map(r => (
+        <p key={r.id} className="rock-reminder">⏰ {r.text} · {new Date(r.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+          <button className="profile-btn" onClick={() => { const l = reminders.filter(x => x.id !== r.id); localStorage.setItem("rockchat-reminders", JSON.stringify(l)); setReminders(l); }}>Delete</button></p>
+      ))}
+    </section>
+  );
+}
