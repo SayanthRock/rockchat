@@ -528,17 +528,28 @@ export default function Home() {
   async function enableNotifications() {
     if (!app || !db || !user) return;
     if (!vapidKey) { setNotifState("Push setup needed: add NEXT_PUBLIC_FIREBASE_VAPID_KEY in Vercel, then redeploy."); return; }
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+    const isIos = /iPhone|iPad|iPod/.test(ua) || (typeof navigator !== "undefined" && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isStandalone = typeof window !== "undefined" && (window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
+    if (isIos && !isStandalone) {
+      setNotifState("📲 iPhone-ൽ notifications കിട്ടാൻ: Safari → Share → Add to Home Screen ചെയ്ത് Home Screen icon-ൽ നിന്ന് തുറക്കൂ (iOS 16.4+ വേണം). / On iPhone, add ROCK CHAT to your Home Screen from Safari and open it there first (iOS 16.4+).");
+      return;
+    }
+    if (typeof Notification === "undefined") {
+      setNotifState("Push notifications are not supported in this browser.");
+      return;
+    }
     try {
       const { getMessaging, getToken, isSupported } = await import("firebase/messaging");
-      if (!(await isSupported())) { setNotifState("Push notifications are not supported in this browser."); return; }
+      if (!(await isSupported())) { setNotifState(isIos ? "iOS 16.4+ Home Screen app-ൽ മാത്രമേ push notifications പ്രവർത്തിക്കൂ / Push notifications require iOS 16.4+ opened from the Home Screen." : "Push notifications are not supported in this browser."); return; }
       const permission = await Notification.requestPermission();
-      if (permission !== "granted") { setNotifState("അറിയിപ്പ് permission ഈ browser-ൽ off ആണ് — browser settings-ൽ allow ചെയ്യൂ / Notifications permission was not granted in this browser."); return; }
+      if (permission !== "granted") { setNotifState("അറിയിപ്പ് permission ഈ browser-ൽ off ആണ് — Settings-ൽ allow ചെയ്യൂ / Notifications permission was not granted."); return; }
       const params = new URLSearchParams(Object.entries(firebaseConfig).filter(([, v]) => !!v) as [string, string][]);
-      const registration = await navigator.serviceWorker.register(`/firebase-messaging-sw.js?${params.toString()}`);
+      const registration = await navigator.serviceWorker.register(`/firebase-messaging-sw.js?${params.toString()}`, { scope: "/", updateViaCache: "none" });
       const token = await getToken(getMessaging(app!), { vapidKey, serviceWorkerRegistration: registration });
       if (!token) { setNotifState("No push token was returned. Check the VAPID key."); return; }
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { fcmTokens: arrayUnion(token), updatedAt: serverTimestamp() }, { merge: true });
-      setNotifState("✅ അറിയിപ്പുകൾ ഈ phone-ൽ ON ആയി / Push notifications enabled on this device.");
+      setNotifState("✅ അറിയിപ്പുകൾ ഈ phone-ൽ ON ആയി / Push notifications enabled on this device. (Background messages also require a server push sender.)");
     } catch (e) { setNotifState(e instanceof Error ? e.message : "Could not enable notifications"); }
   }
   async function uploadViaStorage(file: File | Blob, fileName: string, contentType: string): Promise<Attachment> {
@@ -637,7 +648,14 @@ export default function Home() {
   }
   async function providerLogin(provider: typeof googleProvider, label: string) {
     if (!auth || loginBusy) return; setError(""); setNotice(""); setLoginBusy(true);
-    const inApp = typeof window !== "undefined" && (new URLSearchParams(window.location.search).has("app") || /RockChatApp|; wv\)/.test(navigator.userAgent));
+    const ua = navigator.userAgent;
+    const isIosInApp = /Instagram|FBAN|FBAV|Line\/|Twitter|MicroMessenger|WhatsApp|Snapchat|TikTok/i.test(ua);
+    if (isIosInApp) {
+      setError("Google login ഇവിടുത്തെ in-app browser-ൽ block ആണ് — Safari-ൽ (⋯ → Open in Safari) തുറന്ന് login ചെയ്യൂ. / Google blocks login inside in-app browsers — open this link in Safari to sign in.");
+      setLoginBusy(false);
+      return;
+    }
+    const inApp = typeof window !== "undefined" && (new URLSearchParams(window.location.search).has("app") || /RockChatApp|; wv\)/.test(ua));
     try { provider.setCustomParameters({ prompt: "select_account" }); } catch {}
     const nativeBridge = (window as unknown as { RockAndroid?: { googleSignIn?: () => void } }).RockAndroid;
     if (nativeBridge?.googleSignIn) { try { nativeBridge.googleSignIn(); setTimeout(() => setLoginBusy(false), 120000); return; } catch { /* fall through */ } }
@@ -1040,7 +1058,7 @@ export default function Home() {
     }, () => {});
   }
   async function flushIce() { remoteSetRef.current = true; const q = iceQueueRef.current; iceQueueRef.current = []; for (const init of q) await pcRef.current?.addIceCandidate(new RTCIceCandidate(init)).catch(() => {}); }
-  async function toggleSpeaker() { const next = !speaker; setSpeaker(next); const v = remoteVideoRef.current; if (v) { v.muted = false; v.volume = next ? Math.max(callVol, 0.9) : 0.3; if (next) setCallVol(c => Math.max(c, 0.9)); v.play().catch(() => {}); const el = v as HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }; if (el.setSinkId && navigator.mediaDevices?.enumerateDevices) { try { const devs = await navigator.mediaDevices.enumerateDevices(); const outs = devs.filter(d => d.kind === "audiooutput"); const pick = next ? outs.find(d => /speaker/i.test(d.label)) : outs.find(d => /earpiece|receiver/i.test(d.label)); if (pick) await el.setSinkId(pick.deviceId); } catch { /* browser cannot route audio */ } } } setNotice(next ? "🔊 Speaker ON — ശബ്ദം ഉച്ചത്തിൽ" : "🎧 Speaker OFF — ശബ്ദം കുറച്ചു (ചില phone browser-ൽ earpiece മാറ്റാൻ പറ്റില്ല, volume മാത്രം മാറും)"); }
+  async function toggleSpeaker() { const next = !speaker; setSpeaker(next); const isIos = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)); const v = remoteVideoRef.current; if (v) { v.muted = false; v.volume = next ? Math.max(callVol, 0.9) : 0.3; if (next) setCallVol(c => Math.max(c, 0.9)); v.play().catch(() => {}); const el = v as HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }; if (el.setSinkId && navigator.mediaDevices?.enumerateDevices) { try { const devs = await navigator.mediaDevices.enumerateDevices(); const outs = devs.filter(d => d.kind === "audiooutput"); const pick = next ? outs.find(d => /speaker/i.test(d.label)) : outs.find(d => /earpiece|receiver/i.test(d.label)); if (pick) await el.setSinkId(pick.deviceId); } catch { /* browser cannot route audio */ } } } setNotice(isIos ? "iPhone: side volume buttons അല്ലെങ്കിൽ Control Center / AirPods ഉപയോഗിച്ച് speaker/volume മാറ്റൂ / Use iPhone volume buttons or Control Center for audio." : next ? "🔊 Speaker ON — ശബ്ദം ഉച്ചത്തിൽ" : "🎧 Speaker OFF — ശബ്ദം കുറച്ചു (ചില phone browser-ൽ earpiece മാറ്റാൻ പറ്റില്ല, volume മാത്രം മാറും)"); }
   function changeCallVol(x: number) { setCallVol(x); if (remoteVideoRef.current) remoteVideoRef.current.volume = speaker ? x : Math.min(x, 0.35); }
   function sendDice() { const faces = ["⚀","⚁","⚂","⚃","⚄","⚅"]; const n = 1 + Math.floor(Math.random() * 6); sendToRoom(room.id, { text: `🎲 ${faces[n-1]} ${n}` }).catch(e => fail(e, "Dice failed")); }
   async function translateMsg(m: Msg) { try { const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent((m.text || "").slice(0, 400))}&langpair=autodetect|ml`); const j = await r.json(); setNotice("🌐 " + (j?.responseData?.translatedText || "Translation unavailable")); } catch { setError("Translation failed."); } }
@@ -1149,11 +1167,16 @@ export default function Home() {
   }
   useEffect(() => {
     const unlock = () => unlockCallAudio();
-    window.addEventListener("pointerdown", unlock, { once: true, passive: true });
-    window.addEventListener("keydown", unlock, { once: true });
+    const onVis = () => { if (!document.hidden) unlockCallAudio(); };
+    window.addEventListener("pointerup", unlock, { passive: true });
+    window.addEventListener("touchend", unlock, { passive: true });
+    window.addEventListener("keydown", unlock);
+    document.addEventListener("visibilitychange", onVis);
     return () => {
-      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("pointerup", unlock);
+      window.removeEventListener("touchend", unlock);
       window.removeEventListener("keydown", unlock);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
   useEffect(() => {
@@ -1238,7 +1261,7 @@ export default function Home() {
       <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>{t.welcome} · {t.loginHelp}</p>{langPicker}
       {error && <p role="alert" style={{ color: "#ff9a9a" }}>{error}</p>}{notice && <p role="status" style={{ color: "#9fe8b1" }}>{notice}</p>}
       <div style={{ display: "grid", gap: 10, justifyItems: "center" }}>
-      <button className="send-btn" disabled={loginBusy} aria-busy={loginBusy} style={{ width: "100%", maxWidth: 360, padding: "0 26px", height: 58, minHeight: 58, fontWeight: 900, fontSize: 17, borderRadius: 18 }} onClick={googleLogin}>{loginBusy ? "⏳ ലോഗിൻ ചെയ്യുന്നു… / Logging in…" : `🔐 ${t.loginGoogle} / Login with Google`}</button>
+      <button className="send-btn" disabled={loginBusy} aria-busy={loginBusy} style={{ width: "100%", maxWidth: 360, padding: "0 26px", height: 58, minHeight: 58, fontWeight: 900, fontSize: 17, borderRadius: 18 }} onClick={googleLogin}>{loginBusy ? "⏳ ലോഗിൻ ചെയ്യുന്നു… / Logging in…" : uiLang === "en" ? `🔐 ${t.loginGoogle}` : `🔐 ${t.loginGoogle} / Login with Google`}</button>
       <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0, fontSize: 14 }}>1. ഭാഷ തിരഞ്ഞെടുക്കൂ · 2. Google button തൊടൂ · 3. നിങ്ങളുടെ Google account തിരഞ്ഞെടുക്കൂ<br />Choose language, tap the Google button, pick your account. നിങ്ങളുടെ Gmail മറ്റുള്ളവർക്ക് കാണിക്കില്ല.</p>
       </div>{openSourceLink}</div></main>;
 
@@ -1865,7 +1888,7 @@ export default function Home() {
       <button type="button" className="call-island-main" onClick={() => { if (Date.now() - suppressChatClickRef.current < 350) return; setCallMin(false); }} aria-label="Open call full screen / കോൾ വലുതാക്കൂ" title="തൊട്ട് വലുതാക്കൂ · വലിച്ചിടാം (drag)">
         {callState.video
           ? <video ref={remoteVideoRef} autoPlay playsInline className="call-mini-video" aria-label="Remote video" />
-          : <><video ref={remoteVideoRef} autoPlay playsInline style={{ display: "none" }} /><span className="call-island-avatar">{(callState.peerName || "R").slice(0, 1).toUpperCase()}</span></>}
+          : <><video ref={remoteVideoRef} autoPlay playsInline className="ios-hidden-media" /><span className="call-island-avatar">{(callState.peerName || "R").slice(0, 1).toUpperCase()}</span></>}
         <span className="call-island-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"} · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""} · തൊട്ട് തുറക്കൂ</span></span>
       </button>
       <span className="call-mini-controls">

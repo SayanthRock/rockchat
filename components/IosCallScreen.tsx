@@ -302,8 +302,8 @@ export default function IosCallScreen({
           </>
         ) : (
           <>
-            <video ref={remoteVideoRef} autoPlay playsInline style={{ display: "none" }} />
-            <video ref={localVideoRef} autoPlay playsInline muted style={{ display: "none" }} />
+            <video ref={remoteVideoRef} autoPlay playsInline className="ios-hidden-media" />
+            <video ref={localVideoRef} autoPlay playsInline muted className="ios-hidden-media" />
           </>
         )}
 
