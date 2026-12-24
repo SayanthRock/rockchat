@@ -14,6 +14,7 @@ import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvi
 import { applyBitrateCaps, fetchIceServers, startRelayStats } from "../lib/ice";
 import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, startCallingTone, startRingtone, stopCallLoop, unlockCallAudio } from "../lib/call-sounds";
+import { applySpeakerToMedia } from "../lib/call-audio";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string; sticker?: boolean };
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
@@ -1151,8 +1152,18 @@ export default function Home() {
     }, () => {});
   }
   async function flushIce() { remoteSetRef.current = true; const q = iceQueueRef.current; iceQueueRef.current = []; for (const init of q) await pcRef.current?.addIceCandidate(new RTCIceCandidate(init)).catch(() => {}); }
-  async function toggleSpeaker() { const next = !speaker; setSpeaker(next); const isIos = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)); const v = remoteVideoRef.current; if (v) { v.muted = false; v.volume = next ? Math.max(callVol, 0.9) : 0.3; if (next) setCallVol(c => Math.max(c, 0.9)); v.play().catch(() => {}); const el = v as HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }; if (el.setSinkId && navigator.mediaDevices?.enumerateDevices) { try { const devs = await navigator.mediaDevices.enumerateDevices(); const outs = devs.filter(d => d.kind === "audiooutput"); const pick = next ? outs.find(d => /speaker/i.test(d.label)) : outs.find(d => /earpiece|receiver/i.test(d.label)); if (pick) await el.setSinkId(pick.deviceId); } catch { /* browser cannot route audio */ } } } setNotice(isIos ? "iPhone: side volume buttons അല്ലെങ്കിൽ Control Center / AirPods ഉപയോഗിച്ച് speaker/volume മാറ്റൂ / Use iPhone volume buttons or Control Center for audio." : next ? "🔊 Speaker ON — ശബ്ദം ഉച്ചത്തിൽ" : "🎧 Speaker OFF — ശബ്ദം കുറച്ചു (ചില phone browser-ൽ earpiece മാറ്റാൻ പറ്റില്ല, volume മാത്രം മാറും)"); }
-  function changeCallVol(x: number) { setCallVol(x); if (remoteVideoRef.current) remoteVideoRef.current.volume = speaker ? x : Math.min(x, 0.35); }
+  async function toggleSpeaker() {
+    const next = !speaker; setSpeaker(next);
+    const isIos = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+    const vol = next ? Math.max(callVol, 0.9) : callVol;
+    if (next) setCallVol(vol);
+    const els = remoteVideoRef.current ? [remoteVideoRef.current] : [];
+    const routed = await applySpeakerToMedia(els, next, vol);
+    setNotice(isIos
+      ? "iPhone: side volume buttons അല്ലെങ്കിൽ Control Center / AirPods ഉപയോഗിച്ച് speaker/volume മാറ്റൂ / Use iPhone volume buttons or Control Center for audio."
+      : next ? "🔊 Speaker ON — ശബ്ദം ഉച്ചത്തിൽ" : routed ? "🎧 Speaker OFF — earpiece" : "🎧 Speaker OFF — ശബ്ദം കുറച്ചു (ഈ phone browser-ൽ earpiece മാറ്റാൻ പറ്റില്ല, volume മാത്രം മാറും)");
+  }
+  function changeCallVol(x: number) { setCallVol(x); const v = remoteVideoRef.current; if (v) { v.muted = false; v.volume = speaker ? x : Math.min(x, 0.3); } }
   function sendDice() { const faces = ["⚀","⚁","⚂","⚃","⚄","⚅"]; const n = 1 + Math.floor(Math.random() * 6); sendToRoom(room.id, { text: `🎲 ${faces[n-1]} ${n}` }).catch(e => fail(e, "Dice failed")); }
   async function translateMsg(m: Msg) { try { const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent((m.text || "").slice(0, 400))}&langpair=autodetect|ml`); const j = await r.json(); setNotice("🌐 " + (j?.responseData?.translatedText || "Translation unavailable")); } catch { setError("Translation failed."); } }
   function shareLocation() { if (!navigator.geolocation) { setError("Location not available on this device."); return; } navigator.geolocation.getCurrentPosition(pos => { const { latitude, longitude } = pos.coords; sendToRoom(room.id, { text: `📍 Location: https://maps.google.com/?q=${latitude},${longitude}` }).then(() => setNotice("Location sent.")).catch(e => fail(e, "Location send failed")); }, () => setError("Location permission denied.")); }
@@ -1307,7 +1318,7 @@ export default function Home() {
     };
     window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop);
   }, [callState, callMin, groupCall, profileView, groupInfo, panel, mobileList]);
-  useEffect(() => { if (!callState) return; if (localVideoRef.current && localStreamRef.current && localVideoRef.current.srcObject !== localStreamRef.current) { localVideoRef.current.srcObject = localStreamRef.current; localVideoRef.current.play().catch(() => {}); } if (remoteVideoRef.current && remoteStreamRef.current && remoteVideoRef.current.srcObject !== remoteStreamRef.current) { remoteVideoRef.current.srcObject = remoteStreamRef.current; remoteVideoRef.current.play().catch(() => {}); } }, [callState, callSwap, callMin]);
+  useEffect(() => { if (!callState) return; if (localVideoRef.current && localStreamRef.current && localVideoRef.current.srcObject !== localStreamRef.current) { localVideoRef.current.srcObject = localStreamRef.current; localVideoRef.current.play().catch(() => {}); } const rv = remoteVideoRef.current; if (rv && remoteStreamRef.current) { if (rv.srcObject !== remoteStreamRef.current) rv.srcObject = remoteStreamRef.current; rv.muted = false; rv.volume = speaker ? callVol : Math.min(callVol, 0.3); rv.play().catch(() => {}); } }, [callState, callSwap, callMin, speaker, callVol]);
   useEffect(() => { if (!callState || callState.status !== "Connected") return; const iv = setInterval(() => setCallSecs(x => x + 1), 1000); return () => clearInterval(iv); }, [callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!callState || callState.incoming || callState.status !== "Calling…") return; const id = callState.id; const tm = setTimeout(() => { playEndOnce(id); if (db) updateDoc(doc(db, "calls", id), { status: "ended" }).catch(() => {}); cleanupCall(); setCallState(null); setNotice("No answer — call ended."); }, 45000); return () => clearTimeout(tm); }, [callState?.id, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
