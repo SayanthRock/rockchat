@@ -129,11 +129,13 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
     if (e?.prompt) { await e.prompt(); setInstallEvt(null); setMsg("Install ചോദ്യം കാണിച്ചു. Install അമർത്തൂ."); }
     else setMsg("📲 Install ചെയ്യാൻ: browser menu (⋮) → Add to Home screen / Install app അമർത്തൂ. APK ഉള്ളവർക്ക് അതും ഉപയോഗിക്കാം.");
   };
+  // Never back up or restore PIN/lock secrets (admin PIN, app-lock PIN, any *pin* key).
+  const isSecretKey = (k: string) => /pin|lock/i.test(k);
   const backupSettings = () => {
     const out: Record<string, string> = {};
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i) || "";
-      if (k.startsWith("rockchat-") && k !== "rockchat-app-lock" && k !== "rockchat-lock-pin") out[k] = localStorage.getItem(k) || "";
+      if (k.startsWith("rockchat-") && !isSecretKey(k)) out[k] = localStorage.getItem(k) || "";
     }
     const blob = new Blob([JSON.stringify({ app: "ROCK CHAT", version: "2.8.0", settings: out }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -152,7 +154,7 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
       const j = JSON.parse(await f.text()) as { settings?: Record<string, string> };
       if (!j.settings) throw new Error("bad");
       Object.entries(j.settings).forEach(([k, v]) => {
-        if (k.startsWith("rockchat-") && k !== "rockchat-app-lock" && k !== "rockchat-lock-pin" && typeof v === "string") localStorage.setItem(k, v);
+        if (k.startsWith("rockchat-") && !isSecretKey(k) && typeof v === "string") localStorage.setItem(k, v);
       });
       setMsg("✅ Settings restore ആയി. App വീണ്ടും തുറക്കുന്നു…"); setTimeout(() => location.reload(), 900);
     } catch { setMsg("ഈ file ശരിയല്ല. ROCK CHAT backup file തന്നെ തിരഞ്ഞെടുക്കൂ."); }
