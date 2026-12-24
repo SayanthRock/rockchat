@@ -31,7 +31,7 @@ export async function requireUser(req: Request): Promise<string> {
   if (!idToken) throw new AiError(401, "Sign in to use ROCK AI.");
   if (!apiKey) throw new AiError(503, "ROCK AI setup needed: Firebase web config is missing on the server.");
   const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`, {
-    method: "POST",
+    method: "POST", signal: AbortSignal.timeout(8_000),
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ idToken }),
   });
@@ -136,10 +136,11 @@ function pick(selection: string | undefined, catalog: Record<string, string[]>):
 
 export type ChatTurn = { role: "user" | "assistant"; text: string };
 
-const PROVIDER_TIMEOUT_MS = 20_000;
+const PROVIDER_TIMEOUT_MS = 12_000;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function fetchJson(url: string, init: RequestInit, timeoutMs = PROVIDER_TIMEOUT_MS): Promise<{ res: Response; data: any }> {
-  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+async function fetchJson(url: string, init: RequestInit, timeoutMs = PROVIDER_TIMEOUT_MS, signal?: AbortSignal): Promise<{ res: Response; data: any }> {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const res = await fetch(url, { ...init, signal: signal ? AbortSignal.any([timeout, signal]) : timeout });
   const data = await res.json().catch(() => ({}));
   return { res, data };
 }
@@ -156,41 +157,41 @@ export function cleanAiReply(text: string): string {
     .trim();
 }
 
-async function openAiCompatibleChat(url: string, key: string, model: string, turns: ChatTurn[], extraHeaders: Record<string, string> = {}, language?: string, timeoutMs = PROVIDER_TIMEOUT_MS): Promise<string> {
+async function openAiCompatibleChat(url: string, key: string, model: string, turns: ChatTurn[], extraHeaders: Record<string, string> = {}, language?: string, timeoutMs = PROVIDER_TIMEOUT_MS, signal?: AbortSignal): Promise<string> {
   const { res, data } = await fetchJson(url, {
     method: "POST",
     headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}), ...extraHeaders },
-    body: JSON.stringify({ model, max_tokens: 1200, messages: [{ role: "system", content: systemPrompt(language) }, ...turns.map((t) => ({ role: t.role, content: t.text }))] }),
-  }, timeoutMs);
+    body: JSON.stringify({ model, max_tokens: 700, messages: [{ role: "system", content: systemPrompt(language) }, ...turns.map((t) => ({ role: t.role, content: t.text }))] }),
+  }, timeoutMs, signal);
   if (!res.ok) throw new Error(data?.error?.message || data?.message || `Provider error ${res.status}`);
   const text = cleanAiReply(data?.choices?.[0]?.message?.content || "");
   if (!text) throw new Error("Provider returned an empty reply.");
   return text;
 }
 
-type ChatProvider = { id: string; ready: boolean; run: (model: string) => Promise<string> };
+type ChatProvider = { id: string; ready: boolean; run: (model: string, signal?: AbortSignal) => Promise<string> };
 
 function chatProviders(turns: ChatTurn[], language?: string): ChatProvider[] {
   // Order = live-tested quality/speed on 2026-12-23. No-key routes first so
   // ROCK AI works with no key at all; keyed free tiers only if configured.
   return [
-    { id: "kilo", ready: true, run: (m) => openAiCompatibleChat("https://api.kilo.ai/api/gateway/chat/completions", env("KILO_API_KEY"), m, turns, {}, language) },
-    { id: "freeai", ready: true, run: (m) => openAiCompatibleChat("https://api.free.ai/v1/chat/completions", env("FREEAI_API_KEY"), m, turns, {}, language) },
-    { id: "ovh", ready: true, run: (m) => openAiCompatibleChat("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", env("OVH_API_KEY"), m, turns, {}, language) },
-    { id: "pollinations", ready: true, run: (m) => openAiCompatibleChat("https://text.pollinations.ai/openai", env("POLLINATIONS_API_KEY"), m, turns, {}, language) },
-    { id: "groq", ready: Boolean(env("GROQ_API_KEY")), run: (m) => openAiCompatibleChat("https://api.groq.com/openai/v1/chat/completions", env("GROQ_API_KEY"), m, turns, {}, language) },
-    { id: "openrouter", ready: Boolean(env("OPENROUTER_API_KEY")), run: (m) => openAiCompatibleChat("https://openrouter.ai/api/v1/chat/completions", env("OPENROUTER_API_KEY"), m, turns, { "x-title": "ROCK CHAT" }, language) },
+    { id: "kilo", ready: true, run: (m, signal) => openAiCompatibleChat("https://api.kilo.ai/api/gateway/chat/completions", env("KILO_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
+    { id: "freeai", ready: true, run: (m, signal) => openAiCompatibleChat("https://api.free.ai/v1/chat/completions", env("FREEAI_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
+    { id: "ovh", ready: true, run: (m, signal) => openAiCompatibleChat("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", env("OVH_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
+    { id: "pollinations", ready: true, run: (m, signal) => openAiCompatibleChat("https://text.pollinations.ai/openai", env("POLLINATIONS_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
+    { id: "groq", ready: Boolean(env("GROQ_API_KEY")), run: (m, signal) => openAiCompatibleChat("https://api.groq.com/openai/v1/chat/completions", env("GROQ_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
+    { id: "openrouter", ready: Boolean(env("OPENROUTER_API_KEY")), run: (m, signal) => openAiCompatibleChat("https://openrouter.ai/api/v1/chat/completions", env("OPENROUTER_API_KEY"), m, turns, { "x-title": "ROCK CHAT" }, language, PROVIDER_TIMEOUT_MS, signal) },
     {
       id: "cloudflare", ready: cloudflareReady(),
-      run: (m) => openAiCompatibleChat(`https://api.cloudflare.com/client/v4/accounts/${env("CLOUDFLARE_ACCOUNT_ID")}/ai/v1/chat/completions`, env("CLOUDFLARE_API_TOKEN"), m, turns, {}, language),
+      run: (m, signal) => openAiCompatibleChat(`https://api.cloudflare.com/client/v4/accounts/${env("CLOUDFLARE_ACCOUNT_ID")}/ai/v1/chat/completions`, env("CLOUDFLARE_API_TOKEN"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal),
     },
-    { id: "zai", ready: Boolean(env("ZAI_API_KEY")), run: (m) => openAiCompatibleChat("https://api.z.ai/api/paas/v4/chat/completions", env("ZAI_API_KEY"), m, turns, {}, language) },
-    { id: "sambanova", ready: Boolean(env("SAMBANOVA_API_KEY")), run: (m) => openAiCompatibleChat("https://api.sambanova.ai/v1/chat/completions", env("SAMBANOVA_API_KEY"), m, turns, {}, language) },
-    { id: "cohere", ready: Boolean(env("COHERE_API_KEY")), run: (m) => openAiCompatibleChat("https://api.cohere.com/compatibility/v1/chat/completions", env("COHERE_API_KEY"), m, turns, {}, language) },
-    { id: "nvidia", ready: Boolean(env("NVIDIA_API_KEY")), run: (m) => openAiCompatibleChat("https://integrate.api.nvidia.com/v1/chat/completions", env("NVIDIA_API_KEY"), m, turns, {}, language) },
+    { id: "zai", ready: Boolean(env("ZAI_API_KEY")), run: (m, signal) => openAiCompatibleChat("https://api.z.ai/api/paas/v4/chat/completions", env("ZAI_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
+    { id: "sambanova", ready: Boolean(env("SAMBANOVA_API_KEY")), run: (m, signal) => openAiCompatibleChat("https://api.sambanova.ai/v1/chat/completions", env("SAMBANOVA_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
+    { id: "cohere", ready: Boolean(env("COHERE_API_KEY")), run: (m, signal) => openAiCompatibleChat("https://api.cohere.com/compatibility/v1/chat/completions", env("COHERE_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
+    { id: "nvidia", ready: Boolean(env("NVIDIA_API_KEY")), run: (m, signal) => openAiCompatibleChat("https://integrate.api.nvidia.com/v1/chat/completions", env("NVIDIA_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
     // Slow anonymous fallbacks last (volunteer queue / slow gateway).
-    { id: "aihorde", ready: true, run: (m) => openAiCompatibleChat("https://oai.aihorde.net/v1/chat/completions", env("AIHORDE_API_KEY") || "0000000000", m, turns, {}, language, 45_000) },
-    { id: "flm", ready: true, run: (m) => openAiCompatibleChat("https://flm.stonech.at/v1/chat/completions", "", m, turns, {}, language, 45_000) },
+    { id: "aihorde", ready: true, run: (m, signal) => openAiCompatibleChat("https://oai.aihorde.net/v1/chat/completions", env("AIHORDE_API_KEY") || "0000000000", m, turns, {}, language, 45_000, signal) },
+    { id: "flm", ready: true, run: (m, signal) => openAiCompatibleChat("https://flm.stonech.at/v1/chat/completions", "", m, turns, {}, language, 45_000, signal) },
   ];
 }
 
@@ -205,35 +206,49 @@ const ENV_MODEL: Record<string, string> = {
 export async function aiChat(turns: ChatTurn[], language?: string, selection?: string): Promise<{ text: string; provider: string; model: string }> {
   const chosen = pick(selection, CHAT_MODELS);
   const providers = chatProviders(turns, language).filter((p) => p.ready);
-  // Chosen model first, then the rest of the free chain as fallback.
-  const ordered = chosen
-    ? [...providers.filter((p) => p.id === chosen.provider), ...providers.filter((p) => p.id !== chosen.provider)]
-    : providers;
-  let lastError: Error | null = null;
-  const deadline = Date.now() + 55_000;
-  for (const p of ordered) {
-    if (Date.now() > deadline) break;
-    const models = chosen && p.id === chosen.provider
-      ? [chosen.model]
-      : [env(ENV_MODEL[p.id]) || CHAT_MODELS[p.id][0], ...CHAT_MODELS[p.id].slice(1, 2)].filter(Boolean);
-    for (const model of [...new Set(models)]) {
-      // One retry for transient disconnects/empty replies, which the free
-      // gateways showed in live tests; rate-limit errors move on at once.
-      for (let attempt = 0; attempt < 2; attempt++) {
-        if (Date.now() > deadline) break;
-        try {
-          const text = await p.run(model);
-          if (text) return { text, provider: p.id, model };
-          throw new Error("Provider returned an empty reply.");
-        } catch (e) {
-          lastError = e instanceof Error ? e : new Error(`${p.id} failed`);
-          if (/quota|rate|429|402|limit|not found|404|permission|403/i.test(lastError.message)) break;
-          if (attempt === 0) await new Promise((r) => setTimeout(r, 700));
-        }
-      }
-    }
+  const byId = new Map(providers.map((p) => [p.id, p]));
+  type Attempt = { provider: ChatProvider; model: string };
+  const attempt = (id: string, model?: string): Attempt | null => {
+    const provider = byId.get(id);
+    return provider ? { provider, model: model || env(ENV_MODEL[id]) || CHAT_MODELS[id][0] } : null;
+  };
+  // Race the fast free routes together: first real reply wins and the rest
+  // are aborted. The old one-by-one chain could pass Vercel's 60s limit
+  // (a live /api/ai timeout was recorded 2026-12-23), so the whole chat
+  // now finishes or fails clearly well inside it. Slow volunteer routes
+  // (AI Horde/flm) run only when the user picks them in the picker.
+  const groups: Attempt[][] = [];
+  if (chosen) {
+    const first = attempt(chosen.provider, chosen.model);
+    if (first) groups.push([first]);
   }
-  const msg = lastError?.message || "ROCK AI provider failed.";
+  const race1 = [attempt("kilo", "kilo-auto/small"), attempt("freeai"), attempt("pollinations")].filter(Boolean) as Attempt[];
+  const race2 = [attempt("kilo", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"), attempt("ovh", "Qwen3.5-9B"), attempt("ovh", "gemma-4-26b-a4b")].filter(Boolean) as Attempt[];
+  const keyed = providers.filter((p) => !["kilo", "freeai", "ovh", "pollinations", "aihorde", "flm"].includes(p.id))
+    .map((p) => attempt(p.id)).filter(Boolean) as Attempt[];
+  groups.push(race1, race2, keyed);
+  let lastError: Error | null = null;
+  const deadline = Date.now() + 28_000;
+  for (const group of groups) {
+    const todo = group.filter((a) => !(chosen && a.provider.id === chosen.provider && a.model === chosen.model && group !== groups[0]));
+    if (!todo.length || Date.now() > deadline) continue;
+    const controllers = todo.map(() => new AbortController());
+    try {
+      const result = await Promise.any(todo.map(async (a, i) => {
+        try {
+          const text = await a.provider.run(a.model, controllers[i].signal);
+          if (!text) throw new Error("Provider returned an empty reply.");
+          return { text, provider: a.provider.id, model: a.model };
+        } catch (e) {
+          if (!controllers[i].signal.aborted) lastError = e instanceof Error ? e : new Error(`${a.provider.id} failed`);
+          throw e;
+        }
+      }));
+      controllers.forEach((c) => c.abort());
+      return result;
+    } catch { controllers.forEach((c) => c.abort()); }
+  }
+  const msg = (lastError as Error | null)?.message || "ROCK AI provider failed.";
   if (/quota|rate|429|402|limit/i.test(msg)) throw new AiError(429, "Free AI limit ഇപ്പോൾ കഴിഞ്ഞു. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. / Free AI limit reached for now, try again in a little while.");
   throw new AiError(502, friendlyAiError(msg, "chat"));
 }
