@@ -256,17 +256,17 @@ export async function aiChat(turns: ChatTurn[], language?: string, selection?: s
 export async function aiImage(prompt: string, selection?: string): Promise<{ dataUrl: string; provider: string; model: string }> {
   const chosen = pick(selection, IMAGE_MODELS);
   let lastError: Error | null = null;
-  const attempts: { id: string; ready: boolean; run: (model: string) => Promise<string> }[] = [
+  const attempts: { id: string; ready: boolean; run: (model: string, signal: AbortSignal) => Promise<string> }[] = [
     {
       // Cloudflare Workers AI FLUX.1 schnell — 10,000 free Neurons/day
       // shared with chat; roughly 57–170 images/day depending on size/steps.
       id: "cloudflare", ready: cloudflareReady(),
-      run: async (model) => {
+      run: async (model, signal) => {
         const { res, data } = await fetchJson(`https://api.cloudflare.com/client/v4/accounts/${env("CLOUDFLARE_ACCOUNT_ID")}/ai/run/${model}`, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${env("CLOUDFLARE_API_TOKEN")}` },
           body: JSON.stringify({ prompt: prompt.slice(0, 2000), steps: 4 }),
-        });
+        }, 30_000, signal);
         if (!res.ok || !data?.result?.image) throw new Error(data?.errors?.[0]?.message || `Cloudflare image error ${res.status} quota`);
         return `data:image/png;base64,${data.result.image}`;
       },
@@ -275,10 +275,10 @@ export async function aiImage(prompt: string, selection?: string): Promise<{ dat
       // Real free fallback: Pollinations Classic image API (no key/signup,
       // Sana model, 640×640 (faster than 768, live-tested ~4s), ~1 image/45s per IP).
       id: "pollinations", ready: true,
-      run: async () => {
+      run: async (_model, signal) => {
         const seed = Math.floor(Math.random() * 1_000_000);
         const res = await fetch(`https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 500))}?model=sana&width=640&height=640&seed=${seed}&nologo=true`, {
-          headers: { accept: "image/*" }, signal: AbortSignal.timeout(40_000),
+          headers: { accept: "image/*" }, signal,
         });
         const type = res.headers.get("content-type") || "";
         if (!res.ok || !type.startsWith("image/")) {
@@ -298,17 +298,27 @@ export async function aiImage(prompt: string, selection?: string): Promise<{ dat
   const ordered = chosen
     ? [...ready.filter((a) => a.id === chosen.provider), ...ready.filter((a) => freeOrder.includes(a.id) && a.id !== chosen.provider)]
     : freeOrder.map((id) => ready.find((a) => a.id === id)).filter((a): a is typeof ready[number] => Boolean(a));
-  // Race every ready free route together — first image wins (faster than
-  // trying one, waiting for it to fail, then trying the next).
-  try {
-    return await Promise.any(ordered.map(async (a) => {
-      const model = chosen && a.id === chosen.provider ? chosen.model : IMAGE_MODELS[a.id][0];
-      try {
-        return { dataUrl: await a.run(model), provider: a.id, model };
-      } catch (e) { lastError = e instanceof Error ? e : new Error(`${a.id} image failed`); throw e; }
-    }));
-  } catch { /* all routes failed — friendly error below */ }
-  const retrySec = (lastError as Error | null)?.message.match(/retry-(\d+)/)?.[1];
-  if (retrySec) throw new AiError(429, `Free image limit — ${retrySec} seconds കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. / Free image limit, try again in ${retrySec} seconds.`);
-  throw new AiError(429, friendlyAiError((lastError as Error | null)?.message || "", "image"));
+  // Current provider first (Pollinations in Auto). The second free route
+  // (Cloudflare Workers AI, only when its Vercel env vars are set) runs
+  // ONLY if the first is slow, rate-limited or fails — never as a race,
+  // so the free Cloudflare allowance is not spent on every image.
+  // If Cloudflare env is absent it is simply skipped (ready=false above).
+  const errors: Error[] = [];
+  for (let i = 0; i < ordered.length; i++) {
+    const a = ordered[i];
+    const model = chosen && a.id === chosen.provider ? chosen.model : IMAGE_MODELS[a.id][0];
+    // Primary gets a slow threshold; the fallback gets the remaining time.
+    const timeoutMs = i === 0 && ordered.length > 1 ? 20_000 : 30_000;
+    try {
+      const dataUrl = await a.run(model, AbortSignal.timeout(timeoutMs));
+      return { dataUrl, provider: a.id, model };
+    } catch (e) {
+      lastError = e instanceof Error ? e : new Error(`${a.id} image failed`);
+      errors.push(lastError);
+      // fall through to the next free route, if any
+    }
+  }
+  const retrySec = errors.map((e) => Number(e.message.match(/retry-(\d+)/)?.[1] || 0)).sort((x, y) => y - x)[0];
+  if (retrySec) throw new AiError(429, `Free image service ഇപ്പോൾ busy ആണ് — ${retrySec} seconds കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. / Free image service is busy, please wait ${retrySec} seconds and try again.`);
+  throw new AiError(429, "ചിത്രം ഉണ്ടാക്കാൻ പറ്റിയില്ല. Free image service ഇപ്പോൾ busy ആണ് — 1 minute കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. / Could not create the image. The free image service is busy, please wait a minute and try again.");
 }
