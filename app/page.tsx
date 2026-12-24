@@ -1346,6 +1346,21 @@ export default function Home() {
   const visibleStories = statuses.filter(x => !blocked.has(x.uid)).length;
   const viewableStories = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid))).sort((a, b) => (a.createdAt?.toMillis() || 0) - (b.createdAt?.toMillis() || 0));
   const openStory = (uid: string) => { const i = viewableStories.findIndex(x => x.uid === uid); if (i >= 0) setStoryView(i); else setPanel("status"); };
+  const storyCards = (onAdd: () => void) => (
+    <div className="story-rail story-cards" aria-label="Stories">
+      <button type="button" className="story-card story-card-add" onClick={onAdd} aria-label={myStories > 0 ? "Open your story" : "Add status"}>
+        <Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-card-avatar add" badge={<i>+</i>} />
+        <span className="story-card-name">{myStories > 0 ? `${t.yourStory} (${myStories})` : "Add status"}</span>
+      </button>
+      {storyPeople.map(x => { const latest = statuses.filter(st => st.uid === x.uid).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0))[0] || x; return (
+        <button type="button" key={x.id} className="story-card" onClick={() => openStory(x.uid)} aria-label={`Open story by ${x.name || "User"}`}>
+          <span className="story-card-preview">{latest.mediaUrl ? <ResolvedMedia url={latest.mediaUrl} alt="" thumb /> : <span className="story-card-text">{latest.text || "Story"}</span>}</span>
+          <span className="story-card-shade" aria-hidden="true" />
+          <Avatar name={x.name} photo={profiles.find(pr => pr.uid === x.uid)?.photoURL} className="story-card-avatar" />
+          <span className="story-card-name">{x.name || "User"}</span>
+        </button>); })}
+    </div>
+  );
   const roomProfile = (r: RoomInfo) => r.type === "dm" ? profiles.find(p => p.uid === r.members.find(m => m !== user.uid)) : r.type === "saved" ? myProfile || undefined : undefined;
   const roomPhoto = (r: RoomInfo) => r.type === "lobby" || r.id === "lobby" ? "/lobby.svg" : r.photoURL || roomProfile(r)?.photoURL || (r.type === "saved" ? user.photoURL || undefined : undefined);
   const railBtn = (p: typeof panel, label: string, icon: React.ReactNode) => (
@@ -1394,11 +1409,8 @@ export default function Home() {
             <button type="button" onClick={() => setPanel("ai")}><Bot size={17} /> ROCK AI</button>
           </div>
         </section>}
-        <div className="story-rail" aria-label="Stories">
-          <button className="story-item" onClick={() => myStories > 0 ? openStory(user.uid) : setPanel("status")}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-ring add" badge={<i>+</i>} /><span>{t.yourStory}{myStories > 0 ? ` (${myStories})` : ""}</span></button>
-          {storyPeople.map(x => <button key={x.id} className="story-item" onClick={() => openStory(x.uid)}><Avatar name={x.name} photo={profiles.find(p => p.uid === x.uid)?.photoURL} className="story-ring" /><span>{(x.name || "User").split(" ")[0]}</span></button>)}
-          {visibleStories === 0 && <p className="home-note">{t.noStories}</p>}
-        </div>
+        {storyCards(() => myStories > 0 ? openStory(user.uid) : setPanel("status"))}
+        {visibleStories === 0 && <p className="home-note">{t.noStories}</p>}
         <h2 className="home-title">{t.personal}</h2>
         {personalRooms.length === 0 && <div className="glass-card home-note"><p style={{margin:"0 0 10px"}}>{t.noPersonal}</p><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}
         {personalRooms.slice(0,8).map(r => <button key={r.id} className="conversation glass-row" onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setPanel("chats"); }}>
@@ -1462,6 +1474,7 @@ export default function Home() {
           <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
           <button onClick={() => storyPhotoRef.current?.click()}>📷 സ്റ്റോറി ഫോട്ടോ/വീഡിയോ · Story photo/video (free, 10 MB)</button>
         </div>
+        {storyCards(() => myStories > 0 ? openStory(user.uid) : document.getElementById("status-input")?.focus())}
         {highlights.length > 0 && <div><strong>⭐ ഹൈലൈറ്റുകൾ · Highlights</strong><div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
           {highlights.map(h => <span key={h.id} className="bubble" style={{ padding: "8px 12px" }}>⭐ {(h.text || "").slice(0, 60)}</span>)}
         </div></div>}
