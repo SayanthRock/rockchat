@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Minimize2, Phone, PhoneOff, Video, VideoOff } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Headphones, Mic, MicOff, Minimize2, Phone, PhoneOff, Video, VideoOff, Volume2 } from "lucide-react";
 import type { User } from "firebase/auth";
 import { addDoc, collection, doc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
@@ -28,10 +29,11 @@ function RemoteVideo({ stream, name, video }: { stream?: MediaStream; name: stri
   );
 }
 
-export default function GroupCall({ user, roomId, roomTitle, members, myName, nameOf, disabled, onNotice, onError }: {
+export default function GroupCall({ user, roomId, roomTitle, members, myName, nameOf, disabled, headerSlot, onNotice, onError, onCallChange }: {
   user: User; roomId: string; roomTitle: string; members: string[]; myName: string;
-  nameOf: (uid: string) => string; disabled?: boolean;
+  nameOf: (uid: string) => string; disabled?: boolean; headerSlot?: boolean;
   onNotice: (s: string) => void; onError: (s: string) => void;
+  onCallChange?: (active: boolean, mini: boolean) => void;
 }) {
   const [active, setActive] = useState<CallDoc | null>(null); // active call in this room (joinable)
   const [inCall, setInCall] = useState<CallDoc | null>(null);
@@ -39,6 +41,8 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
   const [joined, setJoined] = useState<string[]>([]);
   const [muted, setMuted] = useState(false); const [camOff, setCamOff] = useState(false);
   const [secs, setSecs] = useState(0); const [busy, setBusy] = useState(false); const [mini, setMini] = useState(false);
+  const [speaker, setSpeaker] = useState(true); const [miniPos, setMiniPos] = useState<{ x: number; y: number } | null>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null); const suppressClickRef = useRef(0);
   const localRef = useRef<MediaStream | null>(null); const localVideoRef = useRef<HTMLVideoElement>(null);
   const peersRef = useRef(new Map<string, Peer>()); const unsubsRef = useRef<(() => void)[]>([]);
   const iceRef = useRef<RTCIceServer[]>(STUN_SERVERS); const relayStopsRef = useRef<(() => Promise<void>)[]>([]);
@@ -59,6 +63,21 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
   }, [user.uid, roomId]);
 
   useEffect(() => { if (!inCall) return; const iv = setInterval(() => setSecs(x => x + 1), 1000); return () => clearInterval(iv); }, [inCall]);
+  // Start/Join buttons live in the room header (portal), but this component
+  // itself stays mounted at app level: navigating to a DM / another panel
+  // while minimized must NOT unmount it (unmount = leave = call ends).
+  useEffect(() => { setSlot(headerSlot ? document.getElementById("group-call-slot") : null); }, [headerSlot, roomId, inCall, active]);
+  useEffect(() => { onCallChange?.(!!inCall, mini); }, [inCall, mini]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Phone/browser Back during a full-screen group call: minimize to the
+  // small pop-up instead of leaving. A history guard entry is pushed while
+  // full-screen so Back pops it and we shrink; chat stays usable.
+  useEffect(() => {
+    if (!inCall || mini) return;
+    try { window.history.pushState({ rockGroupCall: true }, ""); } catch { /* ignore */ }
+    const onPop = () => setMini(true);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [inCall, mini]);
   useEffect(() => () => { void leave(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cleanup = useCallback(() => {
@@ -66,7 +85,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     relayStopsRef.current.forEach(stop => void stop()); relayStopsRef.current = [];
     peersRef.current.forEach(p => p.pc.close()); peersRef.current.clear();
     localRef.current?.getTracks().forEach(t => t.stop()); localRef.current = null;
-    setPeers({}); setJoined([]); setMuted(false); setCamOff(false); setSecs(0); setInCall(null);
+    setPeers({}); setJoined([]); setMuted(false); setCamOff(false); setSecs(0); setMini(false); setMiniPos(null); setInCall(null);
   }, []);
 
   async function leave(mark = true) {
@@ -168,21 +187,32 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     } catch { setBusy(false); onError("Group call തുടങ്ങാൻ പറ്റിയില്ല. / Could not start group call."); }
   }
 
+  const toggleSpeaker = () => {
+    const next = !speaker; setSpeaker(next);
+    document.querySelectorAll<HTMLVideoElement>(".gcall-screen video").forEach(v => {
+      v.volume = next ? 1 : 0.35;
+      const el = v as HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> };
+      el.setSinkId?.("").catch(() => {});
+    });
+    onNotice(next ? "Speaker ON 🔊" : "Speaker OFF — ശബ്ദം കുറച്ചു");
+  };
   const mm = String(Math.floor(secs / 60)).padStart(2, "0"); const ss = String(secs % 60).padStart(2, "0");
-  return (
-    <>
-      {!inCall && !active && <>
+  const headerButtons = !inCall && (!active ? <>
         <button className="call-btn call-btn-labelled" aria-label="Group voice call / ഗ്രൂപ്പ് വോയ്സ് കോൾ" title="Group voice call" disabled={busy} onClick={() => start(false)}><Phone size={20} /><span>Group</span></button>
         <button className="call-btn call-btn-labelled" aria-label="Group video call / ഗ്രൂപ്പ് വീഡിയോ കോൾ" title="Group video call" disabled={busy} onClick={() => start(true)}><Video size={21} /><span>Group</span></button>
-      </>}
-      {!inCall && active && (
+      </> : (
         <button className="profile-btn" style={{ minHeight: 48, fontWeight: 800, background: "#57d6a0", color: "#06281a" }} disabled={busy} onClick={() => join(active)}>
           {active.video ? "📹" : "📞"} {active.hostName} group call-ൽ ഉണ്ട് · Join ചെയ്യൂ / Join group call
         </button>
-      )}
-      {inCall && <div role="dialog" aria-label="Group call" className={`call-screen gcall-screen ${mini ? "gcall-mini" : ""}`}>
+      ));
+  return (
+    <>
+      {slot && headerButtons ? createPortal(headerButtons, slot) : null}
+      {inCall && <div role="dialog" aria-label="Group call" className={`call-screen gcall-screen ${mini ? "gcall-mini" : ""}`}
+        style={mini && miniPos ? { left: miniPos.x, top: miniPos.y, right: "auto", bottom: "auto" } : undefined}
+        onPointerDown={mini ? e => { if ((e.target as HTMLElement).closest("button") && !(e.target as HTMLElement).closest(".gcall-mini-main")) return; const el = e.currentTarget; const r = el.getBoundingClientRect(); const dx = e.clientX - r.left; const dy = e.clientY - r.top; let moved = false; const mv = (ev: PointerEvent) => { moved = true; setMiniPos({ x: Math.min(Math.max(6, ev.clientX - dx), window.innerWidth - r.width - 6), y: Math.min(Math.max(6, ev.clientY - dy), window.innerHeight - r.height - 6) }); }; const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved) suppressClickRef.current = Date.now(); }; window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); } : undefined}>
         <div className="call-inner" style={{ pointerEvents: "auto" }}>
-          {mini && <button type="button" className="profile-btn" style={{ fontWeight: 900 }} onClick={() => setMini(false)}>📞 {inCall.title} · {mm}:{ss} — തൊട്ട് വലുതാക്കൂ</button>}{!mini && <strong style={{ fontSize: 24 }}>{inCall.title}</strong>}
+          {mini && <button type="button" className="profile-btn gcall-mini-main" style={{ fontWeight: 900 }} onClick={() => { if (Date.now() - suppressClickRef.current < 350) return; setMini(false); }}>📞 {inCall.title} · {mm}:{ss} — തൊട്ട് വലുതാക്കൂ, chat ചെയ്യാം</button>}{!mini && <strong style={{ fontSize: 24 }}>{inCall.title}</strong>}
           <span style={{ color: "var(--muted)" }}>{inCall.video ? "Group video" : "Group voice"} · {joined.length}/{GROUP_CALL_MAX} പേർ · {mm}:{ss}</span>
           <div className="gcall-grid">
             <div className="gcall-tile">
@@ -196,9 +226,9 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
           <div className="call-controls">
             <button className="send-btn call-ctl" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={() => { const t = localRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }}>{muted ? <MicOff size={24} /> : <Mic size={24} />}<span>{muted ? "Unmute" : "Mute"}</span></button>
             {inCall.video && <button className="send-btn call-ctl" aria-label={camOff ? "Camera on" : "Camera off"} title={camOff ? "Camera on" : "Camera off"} onClick={() => { const t = localRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setCamOff(!t.enabled); } }}>{camOff ? <VideoOff size={24} /> : <Video size={24} />}<span>{camOff ? "Cam on" : "Cam off"}</span></button>}
-            {!mini && <button className="send-btn call-ctl" aria-label="Minimize group call" title="ചെറുതാക്കൂ · Minimize — chat ഉപയോഗിക്കാം" onClick={() => setMini(true)}><Minimize2 size={24} /><span>Minimize</span></button>}<button className="send-btn call-end" aria-label="Leave group call" title="Leave / വിടൂ" onClick={() => leave(true)}><PhoneOff size={24} /></button>
+            <button className="send-btn call-ctl" aria-label={speaker ? "Speaker on, tap to turn off" : "Speaker off, tap to turn on"} title={speaker ? "Speaker ON" : "Speaker OFF"} onClick={toggleSpeaker}>{speaker ? <Volume2 size={24} /> : <Headphones size={24} />}<span>{speaker ? "Speaker" : "Earpiece"}</span></button>{!mini && <button className="send-btn call-ctl" aria-label="Minimize group call" title="ചെറുതാക്കൂ · Minimize — chat ഉപയോഗിക്കാം" onClick={() => setMini(true)}><Minimize2 size={24} /><span>Minimize</span></button>}<button className="send-btn call-end" aria-label="Leave group call" title="Leave / വിടൂ" onClick={() => leave(true)}><PhoneOff size={24} /></button>
           </div>
-          {inCall.host === user.uid && <button className="profile-btn" onClick={endForAll}>എല്ലാവർക്കും അവസാനിപ്പിക്കൂ / End for everyone</button>}
+          {!mini && inCall.host === user.uid && <button className="profile-btn" onClick={endForAll}>എല്ലാവർക്കും അവസാനിപ്പിക്കൂ / End for everyone</button>}
           <span style={{ color: "var(--muted)", fontSize: 11, maxWidth: 440 }}>പരമാവധി {GROUP_CALL_MAX} പേർ, free mesh call. ചില VPN/NAT network-ൽ TURN server ഇല്ലാതെ media connect ആകാതിരിക്കാം; chat എവിടെ നിന്നും work ചെയ്യും.</span>
         </div>
       </div>}
