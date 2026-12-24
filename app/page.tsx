@@ -1331,26 +1331,13 @@ export default function Home() {
   );
 
 
-  const goPanel = (p: typeof panel) => { setDotsOpen(""); setPanel(p); if (p === "chats") setMobileList(true); };
   const dotsMenu = (id: string, extra?: React.ReactNode) => (
     <span className="dots-wrap">
-      <button type="button" className="dots-btn" aria-label="All options" aria-haspopup="menu" aria-expanded={dotsOpen === id}
-        title="All options" onClick={() => setDotsOpen(dotsOpen === id ? "" : id)}><MoreVertical size={20} /></button>
+      <button type="button" className="dots-btn" aria-label="Chat options" aria-haspopup="menu" aria-expanded={dotsOpen === id}
+        title="Chat options" onClick={() => setDotsOpen(dotsOpen === id ? "" : id)}><MoreVertical size={20} /></button>
       {dotsOpen === id && <>
         <button type="button" className="dots-backdrop" aria-label="Close menu" onClick={() => setDotsOpen("")} />
-        <span className="dots-pop" role="menu">
-          {extra}
-          <button role="menuitem" onClick={() => goPanel("home")}><HomeIcon size={16} />Home</button>
-          <button role="menuitem" onClick={() => goPanel("chats")}><MessageCircle size={16} />Chats</button>
-          <button role="menuitem" onClick={() => goPanel("contacts")}><Users size={16} />Contacts</button>
-          <button role="menuitem" onClick={() => goPanel("status")}><Aperture size={16} />Story</button>
-          <button role="menuitem" onClick={() => goPanel("feed")}><LayoutGrid size={16} />Feed</button>
-          <button role="menuitem" onClick={() => goPanel("ai")}><Bot size={16} /> ROCK AI</button>
-          <button role="menuitem" onClick={() => goPanel("settings")}><Settings size={16} />Settings · Profile</button>
-          <button role="menuitem" onClick={() => goPanel("calls")}><Phone size={16} />Calls</button>
-          <button role="menuitem" onClick={() => goPanel("admin")}><ShieldCheck size={16} />Admin</button>
-          <button role="menuitem" onClick={() => { setDotsOpen(""); logout(); }}><LogOut size={16} />Logout</button>
-        </span>
+        <span className="dots-pop" role="menu">{extra}</span>
       </>}
     </span>
   );
@@ -1372,7 +1359,7 @@ export default function Home() {
 
     {panel === "home" && <section className="conversation-panel home-panel">
       <header className="conversation-header home-header"><div className="brand-lockup"><RockLogo size={46} /><div className="contact-heading"><strong>ROCK CHAT</strong><span>{onlineCount} {t.onlineNow}</span></div></div>
-        <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button>{dotsMenu("home")}</header>
+        <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button></header>
       <div className="home-scroll">
         {(appConfig.announcement || appConfig.updateNotice) && <section className="glass-card" role="status" style={{ padding: "14px 18px", lineHeight: 1.65 }}>{appConfig.announcement && <p style={{ margin: 0 }}>📢 <strong>{appConfig.announcement}</strong></p>}{appConfig.updateNotice && <p style={{ margin: "4px 0 0" }}>⬆️ {appConfig.updateNotice}</p>}</section>}
         {showHelp && <section className="glass-card help-card" aria-label={t.helpTitle}>
@@ -1410,12 +1397,12 @@ export default function Home() {
         </div>
       </div></section>}
 
-    {panel === "ai" && (appConfig.aiEnabled === false && !isAdmin ? <section className="conversation-panel"><header className="conversation-header"><div className="contact-heading"><strong>ROCK AI</strong><span>OFF right now</span></div>{dotsMenu("ai-off")}</header><div className="empty-search">🤖 ROCK AI is temporarily OFF by the owner. Come back later.</div></section> : <RockAi user={user} />)}
+    {panel === "ai" && (appConfig.aiEnabled === false && !isAdmin ? <section className="conversation-panel"><header className="conversation-header"><div className="contact-heading"><strong>ROCK AI</strong><span>OFF right now</span></div></header><div className="empty-search">🤖 ROCK AI is temporarily OFF by the owner. Come back later.</div></section> : <RockAi user={user} />)}
 
 
     {panel === "feed" && appConfig.feedEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">📰 Feed is temporarily OFF by the owner.</div></section>}
     {panel === "feed" && (appConfig.feedEnabled !== false || isAdmin) && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>{t.feed}</strong><span>{t.feedSub}</span></div>{dotsMenu("feed")}</header>
+      <header className="conversation-header"><div className="contact-heading"><strong>{t.feed}</strong><span>{t.feedSub}</span></div></header>
       <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 14, maxWidth: 620, width: "100%", margin: "0 auto", overflowY: "auto" }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input value={postText} maxLength={1000} onChange={e => setPostText(e.target.value)} id="feed-post-input" placeholder={t.writePost} aria-label={t.writePost} style={{ flex: 1, minWidth: 200 }} />
@@ -1444,7 +1431,7 @@ export default function Home() {
 
     {panel === "status" && appConfig.storiesEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">⭕ Stories are temporarily OFF by the owner.</div></section>}
     {panel === "status" && (appConfig.storiesEnabled !== false || isAdmin) && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>⭕ {t.story} · Story</strong><span>{t.statusSub}</span></div>{dotsMenu("story")}</header>
+      <header className="conversation-header"><div className="contact-heading"><strong>⭕ {t.story} · Story</strong><span>{t.statusSub}</span></div></header>
       <div className="status-scroll" style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560, width: "100%", alignContent: "start" }}>
         <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} id="status-input" placeholder={t.writeStatus} aria-label={t.writeStatus} style={{ flex: 1 }} />
           <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={postStatus}>{t.postStatus}</button></div>
@@ -1465,7 +1452,7 @@ export default function Home() {
       </div></section>}
 
     {panel === "calls" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>Calls</strong><span>Tap to call</span></div>{dotsMenu("calls")}</header>
+      <header className="conversation-header"><div className="contact-heading"><strong>Calls</strong><span>Tap a person for Voice / Video call</span></div></header>
       <div className="panel-scroll calls-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
         <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search people to call" aria-label="Search people to call" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</div>
         {callState && <button type="button" className="conversation glass-row" onClick={() => setCallMin(false)}><span className="avatar green"><Phone size={19} /></span><span className="conversation-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"}</span></span></button>}
@@ -1486,7 +1473,7 @@ export default function Home() {
       </div></section>}
 
     {panel === "contacts" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>👥 {t.contacts}</strong><span>{visibleProfiles.length} people · {profiles.filter(p=>p.online).length} online</span></div>{dotsMenu("contacts")}</header>
+      <header className="conversation-header"><div className="contact-heading"><strong>👥 {t.contacts}</strong><span>{visibleProfiles.length} people · {profiles.filter(p=>p.online).length} online · tap a person = chat</span></div></header>
       <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
         <div className="contacts-quick"><button type="button" className="contacts-quick-btn primary" onClick={() => document.getElementById("create-group")?.scrollIntoView({behavior:"smooth",block:"start"})}>👥 New group</button><button type="button" className="contacts-quick-btn" onClick={() => document.getElementById("create-channel")?.scrollIntoView({behavior:"smooth",block:"start"})}>📣 Channel</button><button type="button" className="contacts-quick-btn" onClick={() => setPanel("ai")}>🤖 ROCK AI<br/><small>Chat · Image</small></button></div>
         <div className="search-box contacts-search"><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name / @username" aria-label="Search contacts" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}>✕</button>}</div>
@@ -1530,7 +1517,7 @@ export default function Home() {
       </div></section>}
 
     {panel === "settings" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>Settings</strong><span>Your profile is inside Settings · {t.privateAccount}</span></div>{dotsMenu("settings")}</header>
+      <header className="conversation-header"><div className="contact-heading"><strong>Settings</strong><span>Your profile is inside Settings · {t.privateAccount}</span></div></header>
       <div className="profile-page">
         <div className="profile-hero">
           <Avatar name={myName()} photo={formPhoto || user.photoURL || undefined} className="story-ring profile-ring" />
@@ -1595,7 +1582,7 @@ export default function Home() {
       </div></section>}
 
     {panel === "admin" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>{t.adminPanel}</strong><span>{t.adminOnly}</span></div>{dotsMenu("admin")}</header>
+      <header className="conversation-header"><div className="contact-heading"><strong>{t.adminPanel}</strong><span>{t.adminOnly}</span></div></header>
       {!adminChecked ? <div style={{ padding: 20 }}><p>Checking admin access…</p></div> : !isAdmin ? <div className="admin-scroll" style={{ padding: 20, display: "grid", gap: 12, maxWidth: 560 }}>
         <h3 style={{ margin: 0 }}>🔒 Admin access missing for this account</h3>
         <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0 }}>You are signed in, but this Google account is not an admin yet, so reports, users and moderation stay hidden. The owner must add this account in Firebase Console → Firestore → create <code>admins/{"{uid}"}</code> with the UID below (or set custom claim <code>admin: true</code>), then reload. Clients cannot grant admin — that keeps the app safe.</p>
@@ -1697,7 +1684,7 @@ export default function Home() {
       <div className={`wa-list ${mobileList ? "mobile-open" : ""}`} style={{ width: 300, flex: "none", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", minHeight: 0 }}>
         <div className="chats-head">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <strong style={{ fontSize: 18 }}>{t.chats}</strong>{dotsMenu("chats")}
+            <strong style={{ fontSize: 18 }}>{t.chats}</strong>
             <button type="button" className="send-btn" aria-label="Create group" title="Create group" style={{ width: "auto", minHeight: 40, padding: "6px 12px", borderRadius: 999, fontWeight: 800, fontSize: 13, whiteSpace: "nowrap" }} onClick={() => { setPanel("contacts"); window.setTimeout(() => document.getElementById("create-group")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>👥 Group +</button>
           </div>
           <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t.searchChats} aria-label={t.searchChats} />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</div>
