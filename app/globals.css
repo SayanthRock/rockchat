@@ -1956,8 +1956,15 @@ html[data-theme="light"] .search-box{
 .chat-row-preview,
 .conversation-bottom{color:var(--muted)!important}
 .unread-pill{
+  align-self:flex-start;
+  width:fit-content;
+  max-width:fit-content;
+  margin-top:1px;
+  padding:1px 7px;
   background:var(--ios-blue)!important;
   color:#fff!important;
+  font-size:10px;
+  line-height:1.35;
   font-variant-numeric:tabular-nums;
   font-weight:700!important;
 }
