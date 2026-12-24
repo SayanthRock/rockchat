@@ -232,6 +232,7 @@ const STR: Record<UiLang, Record<string,string>> = {
 // Single IST conversion only (no manual offset = no double shift). Pending
 // server timestamps can read slightly in the future; clamp those to now.
 const fmtTime = (t?: Timestamp | null) => { if (!t) return ""; const ms = Math.min(t.toMillis(), Date.now()); return new Date(ms).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" }); };
+const storyAgo = (t?: Timestamp | null) => { if (!t) return ""; const sec = Math.max(0, Math.floor((Date.now() - Math.min(t.toMillis(), Date.now())) / 1000)); if (sec < 60) return "just now"; const m = Math.floor(sec / 60); if (m < 60) return `${m}m ago`; const h = Math.floor(m / 60); return h < 24 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`; };
 const istDay = (d: Date) => d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
 function lastSeenText(p?: Profile | null) {
   if (!p) return "";
@@ -255,7 +256,7 @@ export default function Home() {
   const [storyView, setStoryView] = useState<number | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState<string | null>(null);
   const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const [storyEmoji, setStoryEmoji] = useState<{ id: string; emoji: string } | null>(null); const [storyReplyError, setStoryReplyError] = useState<{ id: string; text: string; message: string } | null>(null); const [callMiniPos, setCallMiniPos] = useState<{ x: number; y: number } | null>(null); const storyReplyBusyRef = useRef(false); const busyActionsRef = useRef<Set<string>>(new Set()); const claimAction = (k: string) => { if (busyActionsRef.current.has(k)) return false; busyActionsRef.current.add(k); return true; }; const releaseAction = (k: string) => busyActionsRef.current.delete(k);
   useEffect(() => { if (!notice) return; const tm = setTimeout(() => setNotice(""), 4000); return () => clearTimeout(tm); }, [notice]);
-  useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); storyProgressRef.current = 0; setStoryProgress(0); setStoryHeld(false); setStoryReplyFocus(false); }, [storyView]);
+  useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); storyProgressRef.current = 0; setStoryProgress(0); setStoryHeld(false); setStoryReplyFocus(false); setStoryMenuOpen(false); setStoryViewers(null); setStoryViewersFor(""); setStoryViewersError(""); }, [storyView]);
   useEffect(() => { if (storyView === null) return; window.history.pushState({ rockStory: true }, ""); const onPop = () => setStoryView(null); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, [storyView !== null]);
   useEffect(() => { const vv = window.visualViewport; if (!vv) return; const apply = () => { const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); document.documentElement.style.setProperty("--kb-inset", `${kb}px`); document.documentElement.dataset.keyboard = kb > 120 ? "1" : ""; }; apply(); vv.addEventListener("resize", apply); vv.addEventListener("scroll", apply); return () => { vv.removeEventListener("resize", apply); vv.removeEventListener("scroll", apply); delete document.documentElement.dataset.keyboard; }; }, []);
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
@@ -279,7 +280,11 @@ export default function Home() {
   const [posts, setPosts] = useState<Post[]>([]); const [postText, setPostText] = useState("");
   const [comments, setComments] = useState<Record<string, Comment[]>>({}); const [commentText, setCommentText] = useState<Record<string, string>>({});
   const [highlights, setHighlights] = useState<{ id: string; uid: string; title: string; text: string }[]>([]);
-  const [closeOnly, setCloseOnly] = useState(false); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null);
+  const [storyAudienceMode, setStoryAudienceMode] = useState<"everyone" | "close" | "selected">("everyone"); const [storySelected, setStorySelected] = useState<Set<string>>(new Set()); const [storyPickSearch, setStoryPickSearch] = useState("");
+  const [seenStories, setSeenStories] = useState<Set<string>>(new Set()); const [storyMenuOpen, setStoryMenuOpen] = useState(false);
+  const [storyViewers, setStoryViewers] = useState<{ uid: string; name: string; seenAt?: Timestamp | null }[] | null>(null); const [storyViewersFor, setStoryViewersFor] = useState(""); const [storyViewersError, setStoryViewersError] = useState("");
+  useEffect(() => { try { const raw = localStorage.getItem("rockchat-seen-stories"); if (raw) setSeenStories(new Set(JSON.parse(raw) as string[])); const aud = JSON.parse(localStorage.getItem("rockchat-story-audience") || "null") as { mode?: string; selected?: string[] } | null; if (aud && (aud.mode === "close" || aud.mode === "selected" || aud.mode === "everyone")) { setStoryAudienceMode(aud.mode); setStorySelected(new Set(aud.selected || [])); } } catch {} }, []);
+  useEffect(() => { try { localStorage.setItem("rockchat-story-audience", JSON.stringify({ mode: storyAudienceMode, selected: [...storySelected] })); } catch {} }, [storyAudienceMode, storySelected]); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null);
   const [isAdmin, setIsAdmin] = useState(false); const [adminChecked, setAdminChecked] = useState(false); const [banned, setBanned] = useState(false);
   const [adminReports, setAdminReports] = useState<{ id: string; reporterId: string; reportedUid: string; reason?: string }[]>([]);
   const [adminBans, setAdminBans] = useState<Set<string>>(new Set());
@@ -351,16 +356,26 @@ export default function Home() {
   // Story auto-advance: 5s per story, pause on hold / typing reply, stop at last.
   useEffect(() => {
     if (storyView === null || !user) return;
-    const list = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid)));
+    const list = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid))).sort((a, b) => (a.createdAt?.toMillis() || 0) - (b.createdAt?.toMillis() || 0));
     if (!list.length || storyView >= list.length - 1) { if (list.length && storyView >= list.length - 1) { storyProgressRef.current = 1; setStoryProgress(1); } return; }
-    if (storyHeld || storyReplyFocus || storyReplyText.trim() || storyReplyBusy || storyEmoji || storyReplyError) return;
+    if (storyHeld || storyMenuOpen || storyReplyFocus || storyReplyText.trim() || storyReplyBusy || storyEmoji || storyReplyError) return;
     const iv = window.setInterval(() => {
       storyProgressRef.current = Math.min(1, storyProgressRef.current + 0.05 / 5);
       setStoryProgress(storyProgressRef.current);
       if (storyProgressRef.current >= 1) { window.clearInterval(iv); storyProgressRef.current = 0; setStoryView(v => (v === null ? v : v + 1)); }
     }, 50);
     return () => window.clearInterval(iv);
-  }, [storyView, storyHeld, storyReplyFocus, storyReplyText, storyReplyBusy, storyEmoji, storyReplyError, statuses, blocked, user]);
+  }, [storyView, storyHeld, storyMenuOpen, storyReplyFocus, storyReplyText, storyReplyBusy, storyEmoji, storyReplyError, statuses, blocked, user]);
+  // Seen state: remember on this phone + record a viewer doc so the story
+  // owner can see who viewed (statuses/{id}/views/{viewerUid}, rules-guarded).
+  useEffect(() => {
+    if (storyView === null || !user) return;
+    const list = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid))).sort((a, b) => (a.createdAt?.toMillis() || 0) - (b.createdAt?.toMillis() || 0));
+    const cur = list[Math.min(storyView, list.length - 1)]; if (!cur || cur.uid === user.uid) return;
+    setSeenStories(prev => { if (prev.has(cur.id)) return prev; const next = new Set(prev); next.add(cur.id); try { localStorage.setItem("rockchat-seen-stories", JSON.stringify([...next].slice(-500))); } catch {} return next; });
+    if (db) setDoc(doc(db, "statuses", cur.id, "views", user.uid), { uid: user.uid, name: myName(), seenAt: serverTimestamp() }, { merge: true }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storyView, statuses, blocked, user]);
   useEffect(() => { if (room.type !== "group" && room.type !== "channel") return; const fresh = [...myRooms, ...channels].find(r => r.id === room.id); if (fresh && (fresh.title !== room.title || fresh.description !== room.description || fresh.photoURL !== room.photoURL || JSON.stringify(fresh.members) !== JSON.stringify(room.members) || JSON.stringify(fresh.admins || []) !== JSON.stringify(room.admins || []))) setRoom(prev => prev.id === fresh.id ? { ...prev, title: fresh.title || prev.title, description: fresh.description || "", photoURL: fresh.photoURL || "", members: fresh.members, admins: fresh.admins || [], createdBy: fresh.createdBy || prev.createdBy } : prev); }, [myRooms, channels]);
   const otherUid = room.type === "dm" ? room.members.find(m => m !== user?.uid) : undefined;
   const otherProfile = profiles.find(p => p.uid === otherUid);
@@ -970,9 +985,22 @@ export default function Home() {
       await sendToRoom(target.id, { text: forwardMsg.text || "", forwarded: true, ...(attachment ? { attachment } : {}) }); setForwardMsg(null); setNotice(`Forwarded to ${roomTitle(target)}.`); }
     catch (e) { fail(e, "Forward failed"); }
   }
+  const storyAudience = () => storyAudienceMode === "selected" ? { closeOnly: true, audience: [...storySelected] } : storyAudienceMode === "close" ? { closeOnly: true, audience: myProfile?.closeFriends || [] } : { closeOnly: false, audience: [] as string[] };
+  const storyAudienceReady = () => { const a = storyAudience(); if (a.closeOnly && a.audience.length === 0) { setError(storyAudienceMode === "selected" ? "Select at least one person for this story, or choose Everyone. / ഒരാളെയെങ്കിലും തിരഞ്ഞെടുക്കൂ." : "No close friends yet — add close friends in Contacts, or choose Selected people. / അടുത്ത സുഹൃത്തുക്കൾ ഇല്ല."); return false; } return true; };
+  async function loadStoryViewers(storyId: string) {
+    if (!db) return; setStoryViewersFor(storyId); setStoryViewers(null); setStoryViewersError("");
+    try { const snap = await getDocs(query(collection(db, "statuses", storyId, "views"), orderBy("seenAt", "desc"), limit(100))); setStoryViewers(snap.docs.map(d => ({ uid: d.id, ...(d.data() as Record<string, unknown>) } as { uid: string; name: string; seenAt?: Timestamp | null }))); }
+    catch { setStoryViewers([]); setStoryViewersError("Viewer list needs the latest firestore.rules published in Firebase Console. / Viewer list-ന് പുതിയ rules publish ചെയ്യണം."); }
+  }
+  async function deleteStory(st: StatusPost) {
+    if (!db || !user || st.uid !== user.uid) return;
+    if (!window.confirm("Delete this story? / ഈ story delete ചെയ്യണോ?")) return;
+    try { await deleteDoc(doc(db, "statuses", st.id)); setStoryMenuOpen(false); setStoryView(null); setNotice("Story deleted. / Story delete ചെയ്തു."); } catch (e) { fail(e, "Delete failed"); }
+  }
   async function postStatus() {
-    if (!db || !user || !statusText.trim() || !claimAction("status")) return;
-    try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300), closeOnly, audience: closeOnly ? (myProfile?.closeFriends || []) : [], createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setNotice("Status posted for 24 hours."); }
+    if (!db || !user || !statusText.trim() || !storyAudienceReady() || !claimAction("status")) return;
+    const aud = storyAudience();
+    try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300), closeOnly: aud.closeOnly, audience: aud.audience, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setNotice(aud.closeOnly ? `Story posted for ${aud.audience.length} selected ${aud.audience.length === 1 ? "person" : "people"} only — 24 hours.` : "Status posted for 24 hours."); }
     catch (e) { fail(e, "Status failed (publish updated firestore.rules?)"); } finally { releaseAction("status"); }
   }
 
@@ -1062,16 +1090,17 @@ export default function Home() {
     catch (e) { fail(e, "Comment failed"); } finally { releaseAction(`comment:${postId}`); }
   }
   async function storyPhoto(file: File) {
-    if (!db || !user) return;
+    if (!db || !user || !storyAudienceReady()) return;
     const storyType = fileTypeOf(file);
     if (!/^(image\/|video\/)/.test(storyType) || storyType === "image/svg+xml") { setError("Story must be an image or video."); return; }
     if (storyType.startsWith("video/") && file.size > FREE_UPLOAD_MAX) { setError("Story video is over 10 MB — free upload limit is 10 MB; larger videos need Firebase Storage (Blaze). Try a shorter video."); return; }
     try { let prepared: Blob = storyType.startsWith("image/") ? await compressImage(file, 1920) : file;
       if (prepared.size > FREE_UPLOAD_MAX && storyType.startsWith("image/")) prepared = await compressImage(file, 1024);
       if (prepared.size > FREE_UPLOAD_MAX) { setError("Story photo is too large even after compression. Try a smaller photo."); return; }
-      const audience = closeOnly ? (myProfile?.closeFriends || []) : [];
-      const a = await uploadToStorage(prepared, file.name, prepared.type || storyType, { kind: "story", closeOnly, audience });
-      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "📷 Story", mediaUrl: a.url, closeOnly, audience, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
+      if (!storyAudienceReady()) return;
+      const aud = storyAudience();
+      const a = await uploadToStorage(prepared, file.name, prepared.type || storyType, { kind: "story", closeOnly: aud.closeOnly, audience: aud.audience });
+      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "📷 Story", mediaUrl: a.url, closeOnly: aud.closeOnly, audience: aud.audience, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
       setStatusText(""); setNotice("Story posted for 24 hours — free upload, no Blaze needed."); }
     catch (e) { setError(friendlyStorageError(e) + " Text status work ചെയ്യും."); }
     finally { if (storyPhotoRef.current) storyPhotoRef.current.value = ""; }
@@ -1362,10 +1391,26 @@ export default function Home() {
   const myPosts = posts.filter(x => x.uid === user.uid).length;
   const personalRooms = myRooms.filter(r => r.type === "dm");
   const onlineCount = profiles.filter(x => x.online).length + 1;
-  const storyPeople = [...new Map(statuses.filter(x => x.uid !== user.uid && !blocked.has(x.uid)).map(x => [x.uid, x])).values()];
+  const storyAllSeen = (uid: string) => { const mine = statuses.filter(x => x.uid === uid && (!x.closeOnly || (x.audience || []).includes(user.uid))); return mine.length > 0 && mine.every(x => seenStories.has(x.id)); };
+  const storyPeople = [...new Map(statuses.filter(x => x.uid !== user.uid && !blocked.has(x.uid) && (!x.closeOnly || (x.audience || []).includes(user.uid))).map(x => [x.uid, x])).values()].sort((a, b) => Number(storyAllSeen(a.uid)) - Number(storyAllSeen(b.uid)));
   const visibleStories = statuses.filter(x => !blocked.has(x.uid)).length;
   const viewableStories = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid))).sort((a, b) => (a.createdAt?.toMillis() || 0) - (b.createdAt?.toMillis() || 0));
   const openStory = (uid: string) => { const i = viewableStories.findIndex(x => x.uid === uid); if (i >= 0) setStoryView(i); else setPanel("status"); };
+  const storyCards = (onAdd: () => void) => (
+    <div className="story-rail story-cards" aria-label="Stories">
+      <button type="button" className="story-card story-card-add" onClick={onAdd} aria-label={myStories > 0 ? "Open your story" : "Add status"}>
+        <Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-card-avatar add" badge={<i>+</i>} />
+        <span className="story-card-name">{myStories > 0 ? `${t.yourStory} (${myStories})` : "Add status"}</span>
+      </button>
+      {storyPeople.map(x => { const latest = statuses.filter(st => st.uid === x.uid).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0))[0] || x; return (
+        <button type="button" key={x.id} className={`story-card${storyAllSeen(x.uid) ? " story-card-seen" : ""}`} onClick={() => openStory(x.uid)} aria-label={`Open story by ${x.name || "User"}${storyAllSeen(x.uid) ? " (seen)" : ""}`}>
+          <span className="story-card-preview">{latest.mediaUrl ? <ResolvedMedia url={latest.mediaUrl} alt="" thumb /> : <span className="story-card-text">{latest.text || "Story"}</span>}</span>
+          <span className="story-card-shade" aria-hidden="true" />
+          <Avatar name={x.name} photo={profiles.find(pr => pr.uid === x.uid)?.photoURL} className="story-card-avatar" />
+          <span className="story-card-name">{x.name || "User"}{storyAllSeen(x.uid) ? " · Seen ✓" : ""}</span>
+        </button>); })}
+    </div>
+  );
   const roomProfile = (r: RoomInfo) => r.type === "dm" ? profiles.find(p => p.uid === r.members.find(m => m !== user.uid)) : r.type === "saved" ? myProfile || undefined : undefined;
   const roomPhoto = (r: RoomInfo) => r.type === "lobby" || r.id === "lobby" ? "/lobby.svg" : r.photoURL || roomProfile(r)?.photoURL || (r.type === "saved" ? user.photoURL || undefined : undefined);
   const railBtn = (p: typeof panel, label: string, icon: React.ReactNode) => (
@@ -1414,11 +1459,8 @@ export default function Home() {
             <button type="button" onClick={() => setPanel("ai")}><Bot size={17} /> ROCK AI</button>
           </div>
         </section>}
-        <div className="story-rail" aria-label="Stories">
-          <button className="story-item" onClick={() => myStories > 0 ? openStory(user.uid) : setPanel("status")}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-ring add" badge={<i>+</i>} /><span>{t.yourStory}{myStories > 0 ? ` (${myStories})` : ""}</span></button>
-          {storyPeople.map(x => <button key={x.id} className="story-item" onClick={() => openStory(x.uid)}><Avatar name={x.name} photo={profiles.find(p => p.uid === x.uid)?.photoURL} className="story-ring" /><span>{(x.name || "User").split(" ")[0]}</span></button>)}
-          {visibleStories === 0 && <p className="home-note">{t.noStories}</p>}
-        </div>
+        {storyCards(() => myStories > 0 ? openStory(user.uid) : setPanel("status"))}
+        {visibleStories === 0 && <p className="home-note">{t.noStories}</p>}
         <h2 className="home-title">{t.personal}</h2>
         {personalRooms.length === 0 && <div className="glass-card home-note"><p style={{margin:"0 0 10px"}}>{t.noPersonal}</p><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}
         {personalRooms.slice(0,8).map(r => <button key={r.id} className="conversation glass-row" onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setPanel("chats"); }}>
@@ -1474,23 +1516,52 @@ export default function Home() {
     {panel === "status" && appConfig.storiesEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">⭕ Stories owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
     {panel === "status" && (appConfig.storiesEnabled !== false || isAdmin) && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>⭕ {t.story} · Story</strong><span>{t.statusSub}</span></div></header>
-      <div className="status-scroll" style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560, width: "100%", alignContent: "start" }}>
+      <div className="status-scroll story-page-scroll" style={{ padding: 12, display: "grid", gap: 10, maxWidth: 720, width: "100%", alignContent: "start" }}>
         <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} id="status-input" placeholder={t.writeStatus} aria-label={t.writeStatus} style={{ flex: 1 }} />
           <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={postStatus}>{t.postStatus}</button></div>
+        <div className="story-audience" aria-label="Who can see this story">
+          <strong>👁️ Who can see · ആർക്കൊക്കെ കാണാം</strong>
+          <div className="story-audience-chips" role="radiogroup" aria-label="Story audience">
+            <button type="button" role="radio" aria-checked={storyAudienceMode === "everyone"} className={storyAudienceMode === "everyone" ? "selected" : ""} onClick={() => setStoryAudienceMode("everyone")}>🌍 Everyone</button>
+            <button type="button" role="radio" aria-checked={storyAudienceMode === "close"} className={storyAudienceMode === "close" ? "selected" : ""} onClick={() => setStoryAudienceMode("close")}>⭐ Close friends ({(myProfile?.closeFriends || []).length})</button>
+            <button type="button" role="radio" aria-checked={storyAudienceMode === "selected"} className={storyAudienceMode === "selected" ? "selected" : ""} onClick={() => setStoryAudienceMode("selected")}>🔒 Selected people ({storySelected.size})</button>
+          </div>
+          {storyAudienceMode === "selected" && <div className="story-pick">
+            <div className="search-box" style={{ margin: 0 }}><Search size={16} /><input value={storyPickSearch} onChange={e => setStoryPickSearch(e.target.value)} placeholder="Search people · ആളെ തിരയൂ" aria-label="Search people for story" /></div>
+            <div className="story-pick-actions"><button type="button" onClick={() => setStorySelected(new Set(myProfile?.closeFriends || []))}>Select close friends</button><button type="button" onClick={() => setStorySelected(new Set())}>Clear</button><span>{storySelected.size} selected — only they can see this story</span></div>
+            <div className="story-pick-list">
+              {profiles.filter(pr => !blocked.has(pr.uid) && `${pr.displayName || ""} ${pr.username || ""}`.toLowerCase().includes(storyPickSearch.trim().toLowerCase())).map(pr => { const on = storySelected.has(pr.uid); return <button type="button" key={pr.uid} className={`story-pick-row${on ? " selected" : ""}`} aria-pressed={on} onClick={() => setStorySelected(prev => { const next = new Set(prev); if (next.has(pr.uid)) next.delete(pr.uid); else next.add(pr.uid); return next; })}><Avatar name={pr.displayName || "User"} photo={pr.photoURL} className="avatar tiny blue" /><span><strong>{pr.displayName || "User"}</strong>{pr.username ? <small>@{pr.username}</small> : null}</span><i>{on ? "✓" : "+"}</i></button>; })}
+              {profiles.length === 0 && <span className="empty-search">No people yet — a friend must login once first.</span>}
+            </div>
+          </div>}
+          {storyAudienceMode === "close" && <span className="story-audience-note">Only your close friends can see this story. Add close friends in Contacts (☆).</span>}
+        </div>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12 }}><input type="checkbox" checked={closeOnly} onChange={e => setCloseOnly(e.target.checked)} /> {t.closeFriendsOnly}</label>
           <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
           <button onClick={() => storyPhotoRef.current?.click()}>📷 സ്റ്റോറി ഫോട്ടോ/വീഡിയോ · Story photo/video (free, 10 MB)</button>
         </div>
-        {highlights.length > 0 && <div><strong>⭐ ഹൈലൈറ്റുകൾ · Highlights</strong><div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-          {highlights.map(h => <span key={h.id} className="bubble" style={{ padding: "8px 12px" }}>⭐ {(h.text || "").slice(0, 60)}</span>)}
+        {storyCards(() => myStories > 0 ? openStory(user.uid) : document.getElementById("status-input")?.focus())}
+        {highlights.length > 0 && <div className="story-highlights"><strong>⭐ Highlights</strong><div className="story-highlight-scroll">
+          {highlights.map(h => <span key={h.id} className="story-highlight-chip">⭐ {(h.text || "").slice(0, 60)}</span>)}
         </div></div>}
         {statuses.length === 0 && <div className="empty-search"><p>{t.noStatus}</p><button className="profile-btn" onClick={() => document.getElementById("status-input")?.focus()}>{t.writeStatus}</button></div>}
-        {viewableStories.map((s, si) => <div key={s.id} className="bubble" role="button" tabIndex={0} aria-label={`Open story by ${s.name}`} style={{ maxWidth: 520, width: "100%", cursor: "pointer" }} onClick={() => setStoryView(si)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setStoryView(si); } }} title="സ്റ്റോറി തുറക്കൂ · Open story">
-          <button onClick={e => { e.stopPropagation(); openDmByUid(s.uid, s.name); }} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center", background: "transparent", border: 0, color: "inherit" }}><Avatar name={s.name || "User"} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{s.name}</button>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 12 }}> · {t.closeFriendsOnly}</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
-          {s.mediaUrl && <span className="story-thumb"><ResolvedMedia url={s.mediaUrl} alt="Story" thumb /></span>}
-          <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={e => { e.stopPropagation(); saveHighlight(s); }}>{t.highlight}</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={e => { e.stopPropagation(); deleteDoc(doc(db!, "statuses", s.id)).catch(err => fail(err, "Delete failed")); }}><Trash2 size={15} /> {t.delete}</button>}</span>
-        </div>)}
+        {viewableStories.length > 0 && <div className="story-mini-head"><strong>Stories</strong><span>Swipe sideways · tap a card to open</span></div>}
+        {viewableStories.length > 0 && <div className="story-mini-scroll" aria-label="Stories, swipe sideways">
+          {[...viewableStories].map(s => { const si = viewableStories.findIndex(x => x.id === s.id); const seen = s.uid !== user.uid && seenStories.has(s.id); return <article key={s.id} className={`story-mini-card${seen ? " story-mini-seen" : ""}`}>
+            <button type="button" className="story-mini-open" onClick={() => setStoryView(si)} aria-label={`Open story by ${s.name}${seen ? " (seen)" : ""}`} title="Open story">
+              <span className="story-mini-media">{s.mediaUrl ? <ResolvedMedia url={s.mediaUrl} alt="Story" thumb /> : <Avatar name={s.name || "User"} photo={profiles.find(pr => pr.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="story-mini-avatar" />}</span>
+              <strong>{s.uid === user.uid ? "Your story" : s.name}{seen ? " · Seen ✓" : ""}</strong>
+              <span className="story-mini-text">{s.text || "Story"}</span>
+              <small>{storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST{s.closeOnly ? ` · 🔒 ${(s.audience || []).length} people only` : ""}</small>
+            </button>
+            <div className="story-mini-actions">
+              {s.uid !== user.uid && <button type="button" onClick={() => openDmByUid(s.uid, s.name)} title="Open DM">DM</button>}
+              {s.uid === user.uid && <button type="button" onClick={() => { setStoryView(si); window.setTimeout(() => { setStoryMenuOpen(true); void loadStoryViewers(s.id); }, 80); }}>👁️ Viewers</button>}
+              {s.uid === user.uid && <button type="button" onClick={() => saveHighlight(s)}>{t.highlight}</button>}
+              {s.uid === user.uid && db && <button type="button" aria-label="Delete my story" onClick={() => deleteStory(s)}><Trash2 size={14} /> {t.delete}</button>}
+            </div>
+          </article>; })}
+        </div>}
       </div></section>}
 
     {panel === "calls" && <section className="conversation-panel">
@@ -2020,9 +2091,29 @@ export default function Home() {
         <div aria-label={`Story ${idx + 1} of ${viewableStories.length}`} style={{ display: "flex", gap: 4 }}>{viewableStories.map((x, i) => <span key={x.id} style={{ flex: 1, height: 3, borderRadius: 99, background: "rgba(255,255,255,.3)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${i < idx ? 100 : i === idx ? Math.round(storyProgress * 100) : 0}%`, background: "#fff", transition: "width 50ms linear" }} /></span>)}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <button aria-label="Open profile" onClick={() => setProfileView(s.uid)} style={{background:"none",border:0,padding:0}}><Avatar name={s.name} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar blue" /></button>
-          <span style={{ flex: 1 }}><button onClick={() => { if (s.uid !== user.uid) { setStoryView(null); openDmByUid(s.uid, s.name); } }} title="Open DM" style={{background:"none",border:0,color:"inherit",padding:0,fontWeight:800}}>{s.uid === user.uid ? "Your story" : s.name}</button><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{fmtTime(s.createdAt)}{s.closeOnly ? " · Close friends" : ""} · {idx + 1}/{viewableStories.length}</span></span>
+          <span style={{ flex: 1 }}><button onClick={() => { if (s.uid !== user.uid) { setStoryView(null); openDmByUid(s.uid, s.name); } }} title="Open DM" style={{background:"none",border:0,color:"inherit",padding:0,fontWeight:800}}>{s.uid === user.uid ? "Your story" : s.name}</button><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST{s.closeOnly ? ` · 🔒 ${(s.audience || []).length} people only` : ""} · {idx + 1}/{viewableStories.length}</span></span>
+          <span className="story-menu-wrap" onPointerDown={e => e.stopPropagation()}>
+            <button type="button" aria-label="Story options" aria-haspopup="menu" aria-expanded={storyMenuOpen} title="Story options · Delete / time / details" onClick={() => { const next = !storyMenuOpen; setStoryMenuOpen(next); if (next && s.uid === user.uid && storyViewersFor !== s.id) void loadStoryViewers(s.id); }} style={{ minWidth: 48, minHeight: 48, borderRadius: "50%" }}><MoreVertical size={22} /></button>
+            {storyMenuOpen && <span className="story-menu" role="menu">
+              <span className="story-menu-info">🕐 Posted {storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST</span>
+              <span className="story-menu-info">{s.closeOnly ? `🔒 Private story — ${(s.audience || []).length} selected ${(s.audience || []).length === 1 ? "person" : "people"} only` : "🌍 Everyone signed in can see this story"}</span>
+              {s.uid === user.uid && s.closeOnly && (s.audience || []).length > 0 && <span className="story-menu-info">Who: {(s.audience || []).map(uid => profiles.find(pr => pr.uid === uid)?.displayName || "User").slice(0, 12).join(", ")}{(s.audience || []).length > 12 ? "…" : ""}</span>}
+              {s.uid === user.uid && <button type="button" role="menuitem" onClick={() => void loadStoryViewers(s.id)}>👁️ Viewers{storyViewersFor === s.id && storyViewers ? ` (${storyViewers.length})` : ""}</button>}
+              {s.uid === user.uid && <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); saveHighlight(s); }}>⭐ {t.highlight}</button>}
+              <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); setProfileView(s.uid); }}>👤 Open profile</button>
+              {s.uid !== user.uid && <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); setStoryView(null); openDmByUid(s.uid, s.name); }}>💬 Open DM</button>}
+              {s.uid === user.uid && <button type="button" role="menuitem" className="story-menu-danger" onClick={() => deleteStory(s)}><Trash2 size={15} /> Delete story</button>}
+            </span>}
+          </span>
           <button type="button" aria-label="Close story / അടയ്ക്കൂ" title="അടയ്ക്കൂ · Close" onClick={() => setStoryView(null)} style={{ minWidth: 48, minHeight: 48, borderRadius: "50%" }}><X size={22} /></button>
         </div>
+        {s.uid === user.uid && storyMenuOpen && <div className="story-viewers" onPointerDown={e => e.stopPropagation()}>
+          <strong>👁️ Seen by{storyViewersFor === s.id && storyViewers ? ` · ${storyViewers.length}` : ""}</strong>
+          {storyViewersError && <span className="story-viewers-note">{storyViewersError}</span>}
+          {storyViewersFor === s.id && storyViewers === null && !storyViewersError && <span className="story-viewers-note">Loading viewers…</span>}
+          {storyViewersFor === s.id && storyViewers !== null && storyViewers.length === 0 && !storyViewersError && <span className="story-viewers-note">No one has seen this story yet.</span>}
+          {storyViewersFor === s.id && (storyViewers || []).map(v => { const vp = profiles.find(pr => pr.uid === v.uid); return <button type="button" key={v.uid} className="story-viewer-row" onClick={() => { setStoryMenuOpen(false); setStoryView(null); setProfileView(v.uid); }} aria-label={`Open profile of ${vp?.displayName || v.name || "viewer"}`}><Avatar name={vp?.displayName || v.name || "User"} photo={vp?.photoURL} className="avatar tiny blue" /><span><strong>{vp?.displayName || v.name || "User"}</strong>{vp?.username ? <small>@{vp.username}</small> : null}</span><small>{storyAgo(v.seenAt)} · {fmtTime(v.seenAt)} IST</small></button>; })}
+        </div>}
         <div className="story-media-wrap" style={{ flex: 1, minHeight: 0, display: "grid", placeItems: "center", alignContent: "center", gap: 12, overflow: "hidden", width: "100%" }}>{s.mediaUrl && <ResolvedMedia url={s.mediaUrl} alt={`Story by ${s.name}`} />}{s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 20, textAlign: "center", overflowWrap: "anywhere", maxWidth: 560 }}>{s.text}</p>}</div>
         {s.uid !== user.uid && <div style={{ display: "grid", gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
           <p style={{ margin: 0, textAlign: "center", fontSize: 12.5, color: "#d7deee" }}>Emoji തൊടൂ — {s.name}-ന്റെ DM-ലേക്ക് reaction പോകും 👇</p>{storyEmoji?.id === s.id && <div className="story-emoji-pop" role="status" aria-label={`Sent ${storyEmoji.emoji}`}>{storyEmoji.emoji}<span>DM-ലേക്ക് അയച്ചു ✅</span></div>}<div className="story-emoji-row" onPointerDown={e => e.stopPropagation()} style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }} aria-label="Quick emoji story reply">

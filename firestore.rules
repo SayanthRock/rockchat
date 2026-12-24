@@ -288,9 +288,28 @@ service cloud.firestore {
         && request.resource.data.text is string && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 300
         && request.resource.data.keys().hasOnly(['uid','name','text','mediaUrl','closeOnly','audience','createdAt','expiresAt'])
+        && request.resource.data.get('closeOnly', false) is bool
+        && request.resource.data.get('audience', []) is list
         && request.resource.data.get('audience', []).size() <= 500;
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       allow update: if false;
+      // Story viewers: a viewer records only their own view, only on a story
+      // they are allowed to see; only the story owner (or admin) can list them.
+      match /views/{viewerUid} {
+        allow read: if signedIn() && (request.auth.uid == viewerUid || isAdmin()
+          || (exists(/databases/$(database)/documents/statuses/$(statusId))
+            && get(/databases/$(database)/documents/statuses/$(statusId)).data.uid == request.auth.uid));
+        allow create, update: if signedIn() && request.auth.uid == viewerUid
+          && exists(/databases/$(database)/documents/statuses/$(statusId))
+          && get(/databases/$(database)/documents/statuses/$(statusId)).data.uid != request.auth.uid
+          && canSeeAudience(get(/databases/$(database)/documents/statuses/$(statusId)).data)
+          && request.resource.data.keys().hasOnly(['uid','name','seenAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80;
+        allow delete: if signedIn() && (request.auth.uid == viewerUid || isAdmin()
+          || (exists(/databases/$(database)/documents/statuses/$(statusId))
+            && get(/databases/$(database)/documents/statuses/$(statusId)).data.uid == request.auth.uid));
+      }
     }
     // WebRTC 1-1 call signalling.
     match /calls/{callId} {
