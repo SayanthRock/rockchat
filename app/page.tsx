@@ -9,6 +9,7 @@ import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectRes
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
+import { applyBitrateCaps, fetchIceServers, startRelayStats } from "../lib/ice";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string };
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
@@ -987,7 +988,9 @@ export default function Home() {
     catch (e) { fail(e, "Highlight failed"); } finally { releaseAction(`highlight:${s.id}`); }
   }
   // ---- WebRTC calls ----
+  const relayStatsStopRef = useRef<(() => Promise<void>) | null>(null);
   const cleanupCall = useCallback(() => {
+    void relayStatsStopRef.current?.(); relayStatsStopRef.current = null;
     callUnsubsRef.current.forEach(u => u()); callUnsubsRef.current = [];
     if (ringRef.current) { clearInterval(ringRef.current.iv); ringRef.current.ctx.close().catch(() => {}); ringRef.current = null; } iceQueueRef.current = []; remoteSetRef.current = false; setMuted(false); setCamOff(false); setCallSecs(0);
     pcRef.current?.close(); pcRef.current = null;
@@ -997,11 +1000,12 @@ export default function Home() {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: video ? { facingMode: facingRef.current, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } : false }); stream.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
     localStreamRef.current = stream;
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-    const turnUrl = process.env.NEXT_PUBLIC_TURN_URL; const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 4, iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }, ...(turnUrl ? [{ urls: turnUrl, username: process.env.NEXT_PUBLIC_TURN_USERNAME || "", credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL || "" }] : [])] });
+    const ice = user ? await fetchIceServers(user) : null; if (ice?.message) setNotice(ice.message);
+    const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 4, iceServers: ice?.iceServers });
     pc.onconnectionstatechange = () => { const st = pc.connectionState; setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? (pc.restartIce?.(), "Reconnecting…") : st === "failed" ? "Connection failed — check network" : c.status } : c); };
     pcRef.current = pc;
-    stream.getTracks().forEach(t => pc.addTrack(t, stream));
-    pc.getSenders().forEach(sender => { if (sender.track?.kind === "video") { const params = sender.getParameters(); params.degradationPreference = "maintain-framerate"; params.encodings = [{ ...(params.encodings?.[0] || {}), maxBitrate: 1500000, maxFramerate: 30 }]; sender.setParameters(params).catch(() => {}); } });
+    stream.getTracks().forEach(t => pc.addTrack(t, stream)); applyBitrateCaps(pc, "one");
+    if (user && ice) relayStatsStopRef.current = startRelayStats(pc, user, ice.iceServers);
     pc.ontrack = e => { remoteStreamRef.current = e.streams[0]; if (remoteVideoRef.current) { remoteVideoRef.current.srcObject = e.streams[0]; remoteVideoRef.current.play().catch(() => {}); } };
     pc.onicecandidate = e => { if (e.candidate && db) addDoc(collection(db, "calls", callId, mine === "caller" ? "callerCandidates" : "calleeCandidates"), e.candidate.toJSON()).catch(() => {}); };
     return pc;
