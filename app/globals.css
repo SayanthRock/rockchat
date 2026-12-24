@@ -2295,3 +2295,19 @@ input[type="search"]{height:36px!important;min-height:36px!important;padding:6px
 .toast span{flex:0 1 auto;color:#fff!important}
 .toast button{width:26px!important;height:26px!important;min-width:26px!important;min-height:26px!important;border-radius:999px!important;background:rgba(255,255,255,.16)!important;color:#fff!important;font-size:13px!important;padding:0!important}
 @media(max-width:900px){.toast{left:50%!important;right:auto!important;max-width:min(92vw,480px)!important}}
+
+/* Profile photo zoom + clear action icons v2.9.5 */
+.profile-close-btn{justify-self:end;width:48px;height:48px;min-width:48px;min-height:48px;display:grid;place-items:center;border-radius:16px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
+.profile-close-btn:active{transform:scale(.96)}
+.profile-photo-zoom{position:relative;display:block;width:min(92vw,420px);max-height:52dvh;padding:0;border:0;border-radius:24px;background:transparent;cursor:zoom-in;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.profile-photo-zoom img{display:block;width:100%;height:auto;max-width:100%!important;max-height:52dvh;object-fit:cover;border-radius:24px!important;transition:transform .25s ease}
+.profile-photo-zoom.zoomed{width:min(96vw,760px);max-height:72dvh;overflow:auto;cursor:zoom-out;touch-action:pan-x pan-y}
+.profile-photo-zoom.zoomed img{width:190%;max-width:none!important;max-height:none;object-fit:contain}
+.profile-zoom-badge{position:absolute;right:12px;bottom:12px;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;background:rgba(8,12,20,.78);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:13px;font-weight:800;backdrop-filter:blur(8px);pointer-events:none}
+.profile-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:min(560px,100%)}
+.profile-action-btn{flex:1 1 150px;min-height:54px;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:12px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.16);color:#fff;font-size:16px;font-weight:800;cursor:pointer}
+.profile-action-btn svg{flex:none;color:#fff}
+.profile-action-btn.primary{flex-basis:100%;border:0;background:linear-gradient(135deg,#1687ff,#006fe8);box-shadow:0 12px 28px rgba(0,111,232,.38)}
+.profile-action-btn:active{transform:scale(.98)}
+@media(max-width:480px){.profile-photo-zoom{width:min(92vw,340px)}.profile-action-btn{flex-basis:calc(50% - 5px);font-size:15px;padding-inline:10px}.profile-action-btn.primary{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){.profile-photo-zoom img{transition:none}}
