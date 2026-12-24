@@ -2248,3 +2248,33 @@ button,a,[role="button"]{touch-action:manipulation}
 .ai-panel .message-meta{display:flex!important;align-items:center;gap:6px;flex-wrap:wrap;position:static!important}
 .ai-panel .ai-copy-btn{min-height:32px!important;padding:3px 9px!important}
 .ai-panel .bubble-wrap{min-width:0;max-width:100%}
+
+/* Contacts + Group create clear UI v2.8.6 */
+.contacts-quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.contacts-quick-btn{min-height:52px;border-radius:16px;padding:7px 6px;font-weight:800;font-size:13px;line-height:1.25}
+.contacts-quick-btn small{font-weight:600;opacity:.75;font-size:11px}
+.contacts-quick-btn.primary{background:var(--accent,#0a84ff);color:#fff;border-color:transparent}
+.contacts-search{margin:0!important;height:44px!important}
+.contacts-search button{min-width:36px;min-height:36px;border-radius:999px}
+.contacts-section-title{margin:14px 0 0;scroll-margin-top:16px;font-size:16px}
+.group-create-card{display:grid;gap:9px;padding:14px;border:1px solid var(--line);border-radius:20px;background:var(--card,rgba(127,127,127,.08));scroll-margin-top:14px}
+.group-create-card h3{margin:0;font-size:18px}.group-create-card h3 small{color:var(--muted);font-size:12px}
+.group-steps{margin:0;color:var(--muted);font-size:12.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.group-steps b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:999px;background:var(--accent,#0a84ff);color:#fff;font-size:12px}
+.group-field{display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:13px}
+.group-field small{color:var(--muted);font-weight:600}
+.group-members-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.group-members-head span{color:var(--muted)}
+.group-members-head button{min-height:34px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.group-member-grid{display:flex;flex-wrap:wrap;gap:7px}
+.group-member-chip{display:flex;gap:7px;align-items:center;min-height:42px;padding:4px 10px 4px 5px;border-radius:999px;border:1.5px solid var(--line);font-size:13px;font-weight:650;max-width:100%}
+.group-member-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.group-member-chip.selected{border-color:var(--accent,#0a84ff);background:color-mix(in srgb,var(--accent,#0a84ff) 18%,transparent)}
+.group-member-chip b{font-size:16px}
+.group-member-avatar{width:32px!important;height:32px!important;flex:none}
+.group-create-btn{width:100%;height:48px;font-weight:850;border-radius:16px}
+.group-create-btn:disabled{opacity:.45}
+.group-hint{color:var(--muted);font-size:12.5px;margin:0;line-height:1.5}
+.contact-person-card{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:8px;border:1px solid var(--line);border-radius:18px}
+.contact-mini-btn{min-height:36px;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:700}
+@media(max-width:480px){.contacts-quick-btn{font-size:12px}.group-create-card{padding:12px}}
