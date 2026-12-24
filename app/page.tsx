@@ -1899,7 +1899,7 @@ export default function Home() {
     )}
 
     {callState && callMin && <div className="call-island call-mini" role="status" aria-label="Ongoing call, minimized"
-      style={callMiniPos ? { left: callMiniPos.x, top: callMiniPos.y, right: "auto", bottom: "auto" } : undefined}
+      style={callMiniPos ? { left: callMiniPos.x, top: callMiniPos.y, right: "auto", bottom: "auto", transform: "none" } : undefined}
       onPointerDown={e => { if ((e.target as HTMLElement).closest(".call-mini-controls")) return; const el = e.currentTarget; const r = el.getBoundingClientRect(); const dx = e.clientX - r.left; const dy = e.clientY - r.top; let moved = false; const mv = (ev: PointerEvent) => { moved = true; setCallMiniPos({ x: Math.min(Math.max(6, ev.clientX - dx), window.innerWidth - r.width - 6), y: Math.min(Math.max(6, ev.clientY - dy), window.innerHeight - r.height - 6) }); }; const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved) suppressChatClickRef.current = Date.now(); }; window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); }}>
       <button type="button" className="call-island-main" onClick={() => { if (Date.now() - suppressChatClickRef.current < 350) return; setCallMin(false); }} aria-label="Open call full screen / കോൾ വലുതാക്കൂ" title="തൊട്ട് വലുതാക്കൂ · വലിച്ചിടാം (drag)">
         {callState.video
