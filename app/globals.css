@@ -2291,7 +2291,7 @@ input[type="search"]{height:36px!important;min-height:36px!important;padding:6px
 @media(max-width:400px){.header-search{width:68px}}
 
 
-/* Story small bubbles + sideways scroll v2.9.1 */
+/* Story small bubbles + sideways scroll v2.9.2 */
 .story-page-scroll{min-width:0}
 .story-page-scroll>*{min-width:0}
 .story-rail,.story-bubble-rail{display:flex!important;gap:8px!important;overflow-x:auto!important;overflow-y:hidden!important;padding:8px 2px 9px!important;min-height:0!important;scroll-snap-type:x proximity;scroll-padding-inline:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
