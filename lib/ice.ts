@@ -26,14 +26,15 @@ function validServers(raw: unknown): RTCIceServer[] {
   for (const item of raw.slice(0, 8)) {
     if (!item || typeof item !== "object") continue;
     const s = item as { urls?: unknown; username?: unknown; credential?: unknown };
-    const urls = (Array.isArray(s.urls) ? s.urls : [s.urls])
-      .filter((u): u is string => typeof u === "string" && /^(stun|turn|turns):/.test(u))
+    const urls = [...new Set((Array.isArray(s.urls) ? s.urls : [s.urls])
+      .filter((u): u is string => typeof u === "string" && /^(stun|turn|turns):[^\s]+$/.test(u)))]
       .slice(0, 8);
     if (!urls.length) continue;
+    const hasTurn = urls.some((u) => /^turns?:/.test(u));
     out.push({
       urls,
-      ...(typeof s.username === "string" && s.username ? { username: s.username } : {}),
-      ...(typeof s.credential === "string" && s.credential ? { credential: s.credential } : {}),
+      ...(hasTurn && typeof s.username === "string" && s.username ? { username: s.username } : {}),
+      ...(hasTurn && typeof s.credential === "string" && s.credential ? { credential: s.credential } : {}),
     });
   }
   return out;
@@ -42,11 +43,15 @@ function validServers(raw: unknown): RTCIceServer[] {
 // Ask the server for ICE servers. Any failure = STUN-only direct call,
 // never a broken call screen.
 export async function fetchIceServers(user: User): Promise<IceConfig> {
+  // AbortSignal.timeout is missing in older Android WebViews; calling it
+  // there threw and silently disabled TURN for every call.
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 6000) : null;
   try {
     const token = await user.getIdToken();
     const res = await fetch("/api/ice-servers", {
       headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(6000),
+      ...(controller ? { signal: controller.signal } : {}),
       cache: "no-store",
     });
     const data = (await res.json().catch(() => null)) as
@@ -64,6 +69,8 @@ export async function fetchIceServers(user: User): Promise<IceConfig> {
     return { iceServers: STUN_SERVERS, relayConfigured: false, turnEnabled: false, message: data?.message || undefined };
   } catch {
     return { iceServers: STUN_SERVERS, relayConfigured: false, turnEnabled: false };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -76,11 +83,14 @@ export function applyBitrateCaps(pc: RTCPeerConnection, kind: "one" | "group") {
     try {
       const params = sender.getParameters();
       if (trackKind === "video") params.degradationPreference = "maintain-framerate";
-      params.encodings = [{
-        ...(params.encodings?.[0] || {}),
-        maxBitrate: trackKind === "audio" ? 64_000 : kind === "group" ? 500_000 : 1_200_000,
+      const encodings = params.encodings?.length ? params.encodings : [{}];
+      const totalCap = trackKind === "audio" ? 64_000 : kind === "group" ? 500_000 : 1_200_000;
+      params.encodings = encodings.map((encoding) => ({
+        ...encoding,
+        // Simulcast has several encodings; cap their combined bitrate.
+        maxBitrate: Math.max(8_000, Math.floor(totalCap / encodings.length)),
         ...(trackKind === "video" ? { maxFramerate: 30 } : {}),
-      }];
+      }));
       sender.setParameters(params).catch(() => {});
     } catch { /* older browser: call still works without the cap */ }
   });
@@ -115,8 +125,10 @@ export function startRelayStats(pc: RTCPeerConnection, user: User, servers: RTCI
   let lastExpress = 0;
   let lastMetered = 0;
   let stopped = false;
+  let sampling: Promise<void> | null = null;
+  let stopPromise: Promise<void> | null = null;
 
-  async function sample(final = false) {
+  async function sampleOnce(final = false) {
     try {
       const stats = await pc.getStats();
       const candidates = new Map<string, CandidateStat>();
@@ -146,12 +158,12 @@ export function startRelayStats(pc: RTCPeerConnection, user: User, servers: RTCI
       const now = new Date();
       const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
       const day = `${month}-${String(now.getUTCDate()).padStart(2, "0")}`;
-      const patch = {
-        expressBytes: increment(dExpress),
-        meteredBytes: increment(dMetered),
+      const patch: Record<string, unknown> = {
         totalBytes: increment(total),
         updatedAt: serverTimestamp(),
       };
+      if (dExpress > 0) patch.expressBytes = increment(dExpress);
+      if (dMetered > 0) patch.meteredBytes = increment(dMetered);
       await Promise.all([
         setDoc(doc(db, "turnUsage", month), patch, { merge: true }).catch(() => {}),
         setDoc(doc(db, "turnUserUsage", `${day}_${user.uid}`), { uid: user.uid, day, ...patch }, { merge: true }).catch(() => {}),
@@ -160,11 +172,23 @@ export function startRelayStats(pc: RTCPeerConnection, user: User, servers: RTCI
     } catch { /* stats are best-effort; never break the call */ }
   }
 
+  function sample(final = false): Promise<void> {
+    // Overlapping samples used the same last-byte counters and could report
+    // the same relay bytes twice.
+    if (sampling) return sampling;
+    sampling = sampleOnce(final).finally(() => { sampling = null; });
+    return sampling;
+  }
+
   const iv = setInterval(() => { if (!stopped) void sample(); }, 15_000);
-  return async () => {
-    if (stopped) return;
+  return () => {
+    if (stopPromise) return stopPromise;
     stopped = true;
     clearInterval(iv);
-    await sample(true);
+    stopPromise = (async () => {
+      if (sampling) await sampling;
+      await sample(true);
+    })();
+    return stopPromise;
   };
 }

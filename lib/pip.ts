@@ -4,6 +4,7 @@
 type PipVideo = HTMLVideoElement & {
   requestPictureInPicture?: () => Promise<unknown>;
   webkitSetPresentationMode?: (mode: string) => void;
+  webkitSupportsPresentationMode?: (mode: string) => boolean;
   webkitPresentationMode?: string;
   disablePictureInPicture?: boolean;
 };
@@ -11,17 +12,28 @@ export async function enterSmallestPip(video: HTMLVideoElement | null): Promise<
   if (!video) return false;
   const v = video as PipVideo;
   try {
-    if (document.pictureInPictureElement) { await document.exitPictureInPicture(); return true; }
+    if (document.pictureInPictureElement === v) { await document.exitPictureInPicture(); return true; }
     if (v.webkitPresentationMode === "picture-in-picture") { v.webkitSetPresentationMode?.("inline"); return true; }
     v.disablePictureInPicture = false;
     await v.play().catch(() => {});
-    if (v.requestPictureInPicture) { await v.requestPictureInPicture(); return true; }
-    if (v.webkitSetPresentationMode) { v.webkitSetPresentationMode("picture-in-picture"); return true; }
+    // If another video is in PiP, requesting PiP for this one switches to
+    // it instead of merely exiting and reporting success for the wrong video.
+    if (v.requestPictureInPicture) {
+      try { await v.requestPictureInPicture(); return true; }
+      catch { if (!v.webkitSetPresentationMode) throw new Error("pip-unavailable"); }
+    }
+    if (v.webkitSetPresentationMode && (!v.webkitSupportsPresentationMode || v.webkitSupportsPresentationMode("picture-in-picture"))) {
+      v.webkitSetPresentationMode("picture-in-picture");
+      return true;
+    }
   } catch { return false; }
   return false;
 }
 export function pipSupported(video: HTMLVideoElement | null): boolean {
   if (!video) return false;
   const v = video as PipVideo;
-  return Boolean(document.pictureInPictureEnabled || v.requestPictureInPicture || v.webkitSetPresentationMode);
+  return Boolean(
+    v.requestPictureInPicture ||
+    (v.webkitSetPresentationMode && (!v.webkitSupportsPresentationMode || v.webkitSupportsPresentationMode("picture-in-picture")))
+  );
 }

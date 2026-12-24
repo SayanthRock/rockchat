@@ -73,6 +73,9 @@ function playTone(
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
 
   osc.connect(filter).connect(gain).connect(ctx.destination);
+  osc.onended = () => {
+    try { osc.disconnect(); filter.disconnect(); gain.disconnect(); } catch { /* already disconnected */ }
+  };
   osc.start(t0);
   osc.stop(t0 + duration + 0.03);
 }
@@ -123,6 +126,9 @@ function triggerCallingPulse(ctx: AudioContext): void {
   o2.connect(filter);
   filter.connect(gain).connect(ctx.destination);
 
+  o1.onended = () => {
+    try { o1.disconnect(); o2.disconnect(); filter.disconnect(); gain.disconnect(); } catch { /* already disconnected */ }
+  };
   o1.start(t0);
   o2.start(t0);
   o1.stop(t0 + dur + 0.04);
@@ -130,6 +136,7 @@ function triggerCallingPulse(ctx: AudioContext): void {
 }
 
 export function stopCallLoop(): void {
+  const hadLoop = Boolean(loopTimer || loopCtx || loopKind);
   if (loopTimer) {
     clearInterval(loopTimer);
     loopTimer = null;
@@ -141,14 +148,14 @@ export function stopCallLoop(): void {
     ctx.close().catch(() => {});
   }
   try {
-    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(0);
+    if (hadLoop && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(0);
   } catch {
     /* ignore */
   }
 }
 
 export function startRingtone(): void {
-  if (loopKind === "ringtone" && loopCtx) return;
+  if (loopKind === "ringtone" && loopCtx && loopCtx.state !== "closed") return;
   stopCallLoop();
   const Ctor = getAudioCtor();
   if (!Ctor) return;
@@ -159,9 +166,9 @@ export function startRingtone(): void {
     loopKind = "ringtone";
     triggerRingtonePhrase(ctx);
     loopTimer = setInterval(() => {
-      if (!loopCtx || loopCtx.state === "closed") return;
-      if (loopCtx.state !== "running") loopCtx.resume().catch(() => {});
-      triggerRingtonePhrase(loopCtx);
+      if (loopCtx !== ctx || ctx.state === "closed") return;
+      if (ctx.state !== "running") ctx.resume().catch(() => {});
+      triggerRingtonePhrase(ctx);
     }, 2800);
   } catch {
     stopCallLoop();
@@ -169,7 +176,7 @@ export function startRingtone(): void {
 }
 
 export function startCallingTone(): void {
-  if (loopKind === "calling" && loopCtx) return;
+  if (loopKind === "calling" && loopCtx && loopCtx.state !== "closed") return;
   stopCallLoop();
   const Ctor = getAudioCtor();
   if (!Ctor) return;
@@ -180,9 +187,9 @@ export function startCallingTone(): void {
     loopKind = "calling";
     triggerCallingPulse(ctx);
     loopTimer = setInterval(() => {
-      if (!loopCtx || loopCtx.state === "closed") return;
-      if (loopCtx.state !== "running") loopCtx.resume().catch(() => {});
-      triggerCallingPulse(loopCtx);
+      if (loopCtx !== ctx || ctx.state === "closed") return;
+      if (ctx.state !== "running") ctx.resume().catch(() => {});
+      triggerCallingPulse(ctx);
     }, 3600);
   } catch {
     stopCallLoop();
