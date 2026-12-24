@@ -2410,3 +2410,9 @@ html[data-easy="1"] .call-action{min-width:60px!important;min-height:60px!import
   .conversation-header:has(.group-join-actions) .header-tools{flex:1 1 100%;order:5;justify-content:flex-end;margin-left:0}
   .header-tools button.group-join-btn{height:40px;min-height:40px!important;padding:0 10px!important;font-size:12.5px}
 }
+
+/* Tappable links in messages/feed/story/bio/AI (also inside app WebView) */
+.msg-link{color:#38bdf8;font-weight:700;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere;word-break:break-word}
+.mine .bubble .msg-link{color:#fff;text-decoration-color:rgba(255,255,255,.85)}
+html[data-theme="light"] .msg-link{color:#0369a1}
+html[data-theme="light"] .mine .bubble .msg-link{color:#fff}

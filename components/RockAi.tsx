@@ -4,6 +4,7 @@ import { Check, ChevronDown, Copy, Image as ImageIcon, Mic, MoreVertical, Send, 
 import type { User } from "firebase/auth";
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, writeBatch, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
+import LinkText from "./LinkText";
 
 // AI replies must read like a real chat message: no emojis, no markdown stars.
 export function cleanAiText(text: string): string {
@@ -346,7 +347,7 @@ export default function RockAi({ user }: { user: User }) {
                 <button className="ai-copy-btn" aria-label="Copy this reply / മറുപടി copy ചെയ്യൂ" title="Copy / Copy ചെയ്യൂ" onClick={() => copyReply(m)}>
                   {copiedId === m.id ? <Check size={14} /> : <Copy size={14} />}{copiedId === m.id ? " Copied" : " Copy"}
                 </button></div>}
-              <div className="bubble" style={{ whiteSpace: "pre-wrap" }}>{m.senderId === "rock-ai" ? cleanAiText(m.text) : m.text}
+              <div className="bubble" style={{ whiteSpace: "pre-wrap" }}><LinkText text={m.senderId === "rock-ai" ? cleanAiText(m.text) : m.text} />
                 {m.imageUrl && <a href={m.imageUrl} download="rock-ai-image.png" className="ai-download">ചിത്രം Download ചെയ്യൂ / Download image</a>}{m.imageUrl && <img src={m.imageUrl} alt={m.text} style={{ display: "block", width: "100%", height: "auto", objectFit: "contain", borderRadius: 12, marginTop: 8 }} />}
               </div>
             </div>
