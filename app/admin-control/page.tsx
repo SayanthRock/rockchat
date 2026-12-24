@@ -49,7 +49,7 @@ export default function AdminControl() {
     if (!db || !unlocked || !isAdmin) return;
     const u1 = onSnapshot(doc(db, "appConfig", "public"), s => setConfig((s.data() || {}) as AppConfig), () => setMsg("⚠️ appConfig വായിക്കാൻ പറ്റിയില്ല — പുതിയ firestore.rules Firebase Console-ൽ publish ചെയ്യൂ."));
     const u2 = onSnapshot(query(collection(db, "adminActions"), orderBy("createdAt", "desc"), limit(30)), s => setAudit(s.docs.map(d => ({ id: d.id, ...d.data() } as Audit))), () => {});
-    const subs = ["users", "rooms", "statuses", "posts", "reports", "bannedUsers"].map(name =>
+    const subs = ["users", "rooms", "statuses", "posts", "reports", "feedback", "bannedUsers"].map(name =>
       onSnapshot(query(collection(db!, name), limit(200)), s => setCounts(c => ({ ...c, [name]: s.size })), () => {}));
     const now = new Date();
     const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
@@ -123,7 +123,7 @@ export default function AdminControl() {
   return shell(<>
     <section style={{ display: "grid", gap: 10, borderRadius: 28, padding: 18, border: "1px solid var(--glass-line,var(--line))", background: "var(--glass-strong,var(--panel))" }}>
       <h2 style={{ margin: 0 }}>📊 ഇപ്പോഴത്തെ അവസ്ഥ · Live counts</h2>
-      <p style={{ margin: 0, lineHeight: 1.8 }}>👥 Users {counts.users ?? "…"} · 💬 Rooms {counts.rooms ?? "…"} · ⭕ Stories {counts.statuses ?? "…"} · 📰 Posts {counts.posts ?? "…"} · 🚨 Reports {counts.reports ?? "…"} · 🚫 Banned {counts.bannedUsers ?? "…"}</p>
+      <p style={{ margin: 0, lineHeight: 1.8 }}>👥 Users {counts.users ?? "…"} · 💬 Rooms {counts.rooms ?? "…"} · ⭕ Stories {counts.statuses ?? "…"} · 📰 Posts {counts.posts ?? "…"} · 🚨 Reports {counts.reports ?? "…"} · 💬 Feedback {counts.feedback ?? "…"} · 🚫 Banned {counts.bannedUsers ?? "…"}</p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <Link className="profile-btn profile-btn-primary" href="/?panel=admin" style={{ display: "inline-flex", alignItems: "center", minHeight: 54, fontWeight: 900, textDecoration: "none" }}>👥 Users / Ban / Delete / Reports — Full Admin തുറക്കൂ</Link>
         <button type="button" className="profile-btn" onClick={exportMeta}>⬇️ Metadata export (JSON)</button>
