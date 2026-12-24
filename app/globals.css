@@ -820,3 +820,220 @@ html[data-easy="1"]{--muted:#c3cee6}
 html[data-theme="light"][data-easy="1"]{--muted:#33415c}
 .rock-help{line-height:2;padding-left:22px;margin:14px 0 4px}
 @media(pointer:coarse){button{min-height:48px}.dots-pop button{min-height:52px}}
+
+/* ============================================================
+   ROCK Flow v2 — mobile-first real chatting-app layout
+   DPI/density scaling, curved edges everywhere, floating curved
+   top bar + bottom nav, safe areas, keyboard-safe composer.
+   Own profile lives inside Settings only (no Profile tab).
+   ============================================================ */
+:root{
+  --kb-inset:0px;
+  --nav-h:72px;
+  --nav-gap:10px;
+  --safe-b:env(safe-area-inset-bottom,0px);
+  --safe-t:env(safe-area-inset-top,0px);
+  --safe-l:env(safe-area-inset-left,0px);
+  --safe-r:env(safe-area-inset-right,0px);
+  --nav-clear:calc(var(--nav-h) + var(--nav-gap) + var(--safe-b) + 14px);
+  --r-sm:14px; --r-md:20px; --r-lg:28px; --r-xl:34px;
+  --pad:clamp(10px,3.2vw,20px);
+  --fs-body:clamp(14px,3.9vw,16px);
+  --fs-small:clamp(12px,3.3vw,13.5px);
+  --fs-title:clamp(17px,4.8vw,21px);
+  --tap:48px;
+}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{font-size:var(--fs-body);overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent}
+button{touch-action:manipulation}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.app-shell{height:100svh;height:100dvh;min-height:0;max-width:100vw;overflow:hidden}
+.conversation-panel,.home-scroll,.panel-scroll,.profile-page,.status-scroll,.admin-scroll,.message-area{
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-gutter:stable}
+img,video{max-width:100%;height:auto}
+/* Curved everywhere */
+.glass-card,.glass-row,.profile-section,.profile-hero,.bubble,.empty-search,.toast,
+.dots-pop,.chat-row-menu-pop,.rock-theme-card,.rock-reminder,.call-person,.encryption-note{
+  border-radius:var(--r-lg)!important}
+input,textarea,select{border-radius:var(--r-md)!important;min-height:var(--tap);font-size:max(16px,var(--fs-body))}
+.profile-btn,.send-btn,.filter-chip,.ai-mode-btn,.ai-quick-btn{border-radius:999px!important;min-height:var(--tap)}
+.search-box{border-radius:999px!important;min-height:52px;padding-inline:16px}
+.search-box input{font-size:16px;min-height:44px}
+.search-box button{min-width:44px;min-height:44px;border-radius:50%;flex:none}
+/* Curved floating top bar */
+.conversation-header{
+  margin:calc(8px + var(--safe-t)) max(8px,var(--safe-r)) 0 max(8px,var(--safe-l));
+  border-radius:var(--r-xl)!important;min-height:64px;padding:8px 10px 8px 14px;
+  gap:8px;flex-wrap:nowrap;position:relative;z-index:5}
+.contact-heading{min-width:0;flex:1}
+.contact-heading strong{font-size:var(--fs-title);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.contact-heading span{font-size:var(--fs-small);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.header-tools button,.dots-btn,.back-btn{min-width:44px!important;min-height:44px!important;border-radius:50%!important;flex:none}
+.call-btn-labelled{min-width:52px;min-height:48px;border-radius:999px!important;padding:4px 8px}
+.call-btn-labelled span{font-size:10.5px;font-weight:800}
+/* Floating curved bottom navigation */
+.mobile-nav{
+  position:fixed;z-index:40;left:max(10px,var(--safe-l));right:max(10px,var(--safe-r));
+  bottom:calc(var(--nav-gap) + var(--safe-b));height:var(--nav-h);margin:0!important;
+  border-radius:36px!important;padding:7px!important;display:flex;gap:2px;
+  box-shadow:0 18px 44px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.22)}
+.mobile-nav button{position:relative;flex:1 1 0;min-width:0;min-height:56px;border-radius:28px!important;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 1px}
+.mobile-nav button span{font-size:clamp(9.5px,2.7vw,11px);font-weight:750;line-height:1.15;
+  max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
+.mobile-nav svg{width:22px;height:22px;flex:none}
+.nav-badge{position:absolute;top:3px;right:calc(50% - 24px);min-width:20px;height:20px;padding:0 5px;
+  border-radius:999px;background:#00c853;color:#fff;font-size:11px;font-weight:900;
+  display:grid;place-items:center;border:2px solid var(--bg)}
+/* Content never hidden behind floating nav */
+@media(max-width:900px){
+  .home-scroll,.panel-scroll,.profile-page,.status-scroll,.admin-scroll{padding-bottom:var(--nav-clear)!important}
+  .conversation-panel{padding-bottom:0!important}
+  .composer-wrap{padding:8px max(8px,var(--safe-r)) calc(var(--nav-clear) - 6px) max(8px,var(--safe-l))}
+  .wa-list.mobile-open{inset:0!important;bottom:0!important;padding-bottom:var(--nav-clear)}
+  .toast{bottom:calc(var(--nav-clear) + 6px)!important;left:12px;right:12px;max-width:none}
+  .call-island{bottom:calc(var(--nav-clear) + 4px)!important}
+}
+/* Keyboard open: nav hides, composer sits on keyboard */
+html[data-keyboard="1"] .mobile-nav{display:none!important}
+html[data-keyboard="1"] .composer-wrap{padding-bottom:calc(8px + var(--safe-b))}
+html[data-keyboard="1"] .home-scroll,html[data-keyboard="1"] .panel-scroll,
+html[data-keyboard="1"] .profile-page,html[data-keyboard="1"] .status-scroll{padding-bottom:16px!important}
+/* Chat list */
+.wa-list{width:clamp(280px,32vw,380px)!important}
+.chat-row{margin:3px 8px;border-radius:24px;content-visibility:auto;contain-intrinsic-size:auto 76px}
+.chat-row .conversation{min-height:76px;border-radius:24px!important;padding:10px 8px 10px 12px;gap:11px}
+.chat-row .avatar{width:52px;height:52px;border-radius:50%!important;flex:none}
+.chat-row-top strong{font-size:clamp(15px,4.2vw,16.5px)}
+.chat-row-preview{font-size:var(--fs-small);line-height:1.4}
+.unread-pill{display:inline-block;margin-top:3px;padding:2px 9px;border-radius:999px;
+  background:#00c853;color:#fff;font-size:11px;font-weight:900}
+.filter-chip{flex:none}
+.swipe-hint{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
+.chat-row-menu>summary{min-width:44px;min-height:44px;border-radius:50%}
+.chat-row-menu-pop{border-radius:24px!important;min-width:min(230px,78vw)}
+.chat-row-menu-pop button,.chat-row-menu-pop select{min-height:48px;border-radius:16px!important}
+/* Messages */
+.message-area{padding:16px clamp(10px,3.5vw,56px) 10px;gap:8px}
+.message-row{max-width:min(86%,620px);content-visibility:auto;contain-intrinsic-size:auto 64px}
+.bubble{font-size:var(--fs-body);line-height:1.55;padding:11px 15px;overflow-wrap:anywhere}
+.message-row.mine .bubble,.mine .bubble{border-radius:26px 26px 8px 26px!important}
+.message-row:not(.mine) .bubble{border-radius:26px 26px 26px 8px!important}
+.message-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px;font-size:11.5px}
+.message-meta button{min-width:44px;min-height:44px;border-radius:50%;display:inline-grid;place-items:center}
+.reaction-chip{min-height:40px;border-radius:999px!important;padding:4px 11px}
+.reaction-picker summary{min-width:44px;min-height:44px;display:grid;place-items:center;border-radius:50%;cursor:pointer;list-style:none}
+.reaction-picker-pop{border-radius:999px!important;padding:6px}
+.reaction-picker-pop button{min-width:48px;min-height:48px;font-size:22px;border-radius:50%}
+/* Composer: curved pill, big targets, wraps on tiny screens */
+.composer{display:flex;flex-wrap:wrap;align-items:flex-end;gap:2px;border-radius:32px!important;padding:6px}
+.composer textarea{flex:1 1 120px;min-width:0;font-size:16px!important;line-height:1.45}
+.composer button{min-width:48px;min-height:48px;border-radius:50%!important;flex:none}
+.composer .send-btn{width:52px;height:52px}
+.composer-more summary{min-height:48px;border-radius:999px;padding:8px 14px;cursor:pointer}
+.composer-more-body button,.composer-more-body label{min-height:48px;border-radius:16px}
+.composer-hint{font-size:11.5px;padding:4px 10px 0}
+/* Stories / home / contacts / calls */
+.story-rail{gap:14px;padding:12px 6px;scroll-snap-type:x proximity}
+.story-item{scroll-snap-align:start;min-width:72px;min-height:92px;border-radius:24px}
+.story-item span{font-size:12px;max-width:76px;overflow-wrap:anywhere}
+.home-grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,42vw),1fr));gap:10px}
+.home-grid .glass-card{min-height:104px;padding:16px}
+.conversation{min-height:68px;border-radius:24px!important}
+.conversation .avatar{border-radius:50%!important}
+.call-person{display:flex;align-items:center;gap:8px;padding:6px;border:1px solid var(--glass-line,var(--line));
+  background:var(--glass-strong,var(--panel))}
+.call-action{min-width:56px;min-height:56px;border-radius:20px!important;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:1px;font-weight:800;flex:none}
+.call-action span{font-size:10.5px}
+.call-action:disabled{opacity:.45}
+/* Profile inside Settings */
+.profile-page{gap:12px;padding:12px var(--pad)}
+.profile-hero{border-radius:var(--r-xl)!important;padding:24px 16px}
+.profile-section{border-radius:var(--r-lg)!important;padding:18px 16px;display:grid;gap:10px}
+.profile-section label{display:grid;gap:6px;font-weight:700}
+.profile-btn{min-height:52px;padding:10px 18px;font-weight:800;white-space:normal;line-height:1.3}
+.rock-theme-grid{grid-template-columns:repeat(auto-fill,minmax(min(140px,42vw),1fr))}
+/* Sheets / dialogs / call */
+.profile-full,.story-viewer{padding:calc(12px + var(--safe-t)) max(12px,var(--safe-r)) calc(12px + var(--safe-b)) max(12px,var(--safe-l))}
+.call-controls{gap:10px;flex-wrap:wrap;justify-content:center}
+.call-controls button{min-width:60px;min-height:60px;border-radius:50%!important}
+.call-ctl{flex-direction:column;gap:1px}
+.call-ctl span{font-size:10px;font-weight:800}
+.dots-pop{border-radius:26px!important;max-width:min(320px,88vw);max-height:min(72dvh,560px);overflow-y:auto}
+.dots-pop button{min-height:52px;border-radius:16px!important}
+/* Loading / empty / error */
+.rock-loading{display:grid;justify-items:center;gap:10px;text-align:center;padding:28px}
+.rock-loading span{color:var(--muted)}
+.rock-loading-bar{width:min(220px,60vw);height:8px;border-radius:999px;overflow:hidden;background:rgba(127,127,127,.25);position:relative}
+.rock-loading-bar::after{content:"";position:absolute;inset:0;width:45%;border-radius:999px;
+  background:linear-gradient(90deg,#00c853,#2979ff);animation:rock-load 1.1s ease-in-out infinite alternate}
+@keyframes rock-load{from{transform:translateX(-60%)}to{transform:translateX(180%)}}
+.empty-search{border-radius:var(--r-lg)!important;line-height:1.65}
+/* Small phones (realme 11 5G ~360-412 CSS px, and smaller) */
+@media(max-width:430px){
+  :root{--nav-h:70px;--tap:48px}
+  .conversation-header{margin-inline:6px;border-radius:28px!important;padding:7px 8px}
+  .header-tools{gap:2px}
+  .call-btn-labelled{min-width:48px;padding:3px 5px}
+  .call-btn-labelled span{display:none}
+  .message-row{max-width:90%}
+  .composer button{min-width:44px;min-height:48px}
+  .home-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .call-action{min-width:52px}
+}
+@media(max-width:350px){
+  .mobile-nav{left:6px;right:6px;border-radius:30px!important}
+  .mobile-nav button span{font-size:9px}
+  .home-grid{grid-template-columns:1fr}
+  .composer textarea{flex-basis:100%;order:-1;padding:10px 12px!important}
+  .chat-row .avatar{width:46px;height:46px}
+}
+/* Landscape phones: short height, nav slimmer, header compact */
+@media(max-height:500px) and (orientation:landscape){
+  :root{--nav-h:58px}
+  .mobile-nav button{min-height:46px;flex-direction:row;gap:5px}
+  .conversation-header{min-height:54px}
+  .story-item{min-height:76px}
+  .call-avatar{width:72px!important;height:72px!important}
+}
+/* Tablet / large: two-pane, centred reading width */
+@media(min-width:701px){
+  .mobile-nav{display:none!important}
+  .wa-list{border-right:1px solid var(--line)}
+  .home-scroll,.panel-scroll,.profile-page,.status-scroll,.admin-scroll{max-width:860px;width:100%;margin-inline:auto}
+  .composer-wrap{padding-bottom:calc(12px + var(--safe-b))}
+}
+@media(min-width:1200px){.message-area{padding-inline:clamp(40px,8vw,120px)}}
+/* High-DPI: crisper hairlines, no layout change */
+@media(min-resolution:2dppx){.chat-row,.call-person,.profile-section{border-width:.5px}}
+/* Performance: cheaper blur on touch devices, none when reduced */
+@media(pointer:coarse){
+  .conversation-header,.composer,.mobile-nav,.glass-card,.glass-row,.dots-pop,.chat-row-menu-pop,.toast{
+    -webkit-backdrop-filter:blur(12px) saturate(1.3)!important;backdrop-filter:blur(12px) saturate(1.3)!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .rock-loading-bar::after{animation:none}
+  *{scroll-behavior:auto!important}
+}
+/* Easy Mode preserved + stronger */
+html[data-easy="1"]{--nav-h:84px;--tap:56px;--fs-body:17.5px;--fs-small:15px}
+html[data-easy="1"] .mobile-nav button{min-height:68px}
+html[data-easy="1"] .mobile-nav button span{font-size:12px}
+html[data-easy="1"] .chat-row .conversation{min-height:88px}
+html[data-easy="1"] .call-action{min-width:64px;min-height:64px}
+
+/* Story emoji feedback + call mini window */
+.story-emoji-pop{display:grid;justify-items:center;gap:2px;font-size:64px;line-height:1.1;animation:rock-emoji-pop .45s cubic-bezier(.22,1.4,.36,1)}
+.story-emoji-pop span{font-size:14px;font-weight:850;color:#9fe8b1}
+@keyframes rock-emoji-pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.25)}100%{transform:scale(1);opacity:1}}
+.story-emoji-sent{background:#00c853!important;transform:scale(1.15)}
+.call-mini{touch-action:none;cursor:grab;max-width:min(94vw,460px);border-radius:30px!important;padding:8px!important;gap:6px}
+.call-mini:active{cursor:grabbing}
+.call-mini-video{width:76px;height:56px;object-fit:cover;border-radius:18px;flex:none;background:#000}
+.call-mini-controls{display:flex;gap:4px;flex:none}
+.call-mini-controls button{min-width:48px;min-height:48px;border-radius:50%!important;display:grid;place-items:center}
+.gcall-screen.gcall-mini{inset:auto 10px calc(var(--nav-clear,96px) + 4px) 10px;height:auto;border-radius:30px;z-index:45}
+.gcall-mini .gcall-grid,.gcall-mini .call-inner>span:last-child{display:none!important}
+.gcall-mini .call-inner{padding:12px;gap:8px}
+@media(prefers-reduced-motion:reduce){.story-emoji-pop{animation:none}}
