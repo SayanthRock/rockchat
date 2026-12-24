@@ -128,6 +128,20 @@ service cloud.firestore {
       allow read, delete: if isAdmin();
       allow update: if false;
     }
+    match /feedback/{feedbackId} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid','name','username','category','message','appVersion','status','createdAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.username is string && request.resource.data.username.size() <= 30
+        && request.resource.data.category in ['Idea','How the app should work','Bug / problem','Other']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 1
+        && request.resource.data.message.size() <= 1000
+        && request.resource.data.appVersion is string && request.resource.data.appVersion.size() <= 20
+        && request.resource.data.status == 'new';
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
     match /rooms/{roomId} {
       // get on a not-yet-created DM/Saved room must succeed (returns
       // not-exists) so the client can create it: resource is null there,
