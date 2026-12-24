@@ -22,7 +22,7 @@ async function fetchBuild(): Promise<string> {
   return String(d.build || "");
 }
 
-/** Settings-ൽ മാത്രം: version + build + update check. Floating pill ഇല്ല. */
+/** Settings only: version + build + update check. No floating pill. */
 export function SettingsVersion() {
   const [build, setBuild] = useState("");
   const [state, setState] = useState<"idle" | "checking" | "latest" | "update" | "error">("idle");
@@ -44,11 +44,11 @@ export function SettingsVersion() {
       <div className="rock-version-icon" aria-hidden="true">R</div>
       <div className="rock-version-copy">
         <strong>ROCK CHAT v{APP_VERSION}</strong>
-        <span>{build ? `Build ${build.slice(0, 7)} · ` : ""}{state === "checking" ? "Update check ചെയ്യുന്നു…" : state === "update" ? "പുതിയ update വന്നിട്ടുണ്ട്" : state === "latest" ? "ഏറ്റവും പുതിയ version ആണ് ✅" : state === "error" ? "Check ചെയ്യാൻ പറ്റിയില്ല, വീണ്ടും നോക്കൂ" : "Version വിവരം"}</span>
+        <span>{build ? `Build ${build.slice(0, 7)} · ` : ""}{state === "checking" ? "Checking for updates…" : state === "update" ? "New update available" : state === "latest" ? "Latest version ✅" : state === "error" ? "Could not check, try again" : "Version info"}</span>
       </div>
       {state === "update" && build
-        ? <button type="button" className="rock-update-btn" onClick={() => hardReload(build)}>Update ചെയ്യൂ</button>
-        : <button type="button" className="rock-version-check" disabled={state === "checking"} onClick={check}>{state === "checking" ? "നോക്കുന്നു…" : "Update check"}</button>}
+        ? <button type="button" className="rock-update-btn" onClick={() => hardReload(build)}>Update</button>
+        : <button type="button" className="rock-version-check" disabled={state === "checking"} onClick={check}>{state === "checking" ? "Checking…" : "Update check"}</button>}
     </div>
   );
 }
@@ -78,12 +78,12 @@ export default function UpdateBanner() {
     <div role="alert" className="rock-update-banner">
       <div className="rock-update-icon" aria-hidden="true">⬆️</div>
       <div className="rock-update-copy">
-        <strong>പുതിയ update വന്നിട്ടുണ്ട്</strong>
-        <span>ROCK CHAT പുതിയ version തയ്യാറാണ്. Update ചെയ്താൽ പുതിയത് കിട്ടും.</span>
+        <strong>New update available</strong>
+        <span>A new ROCK CHAT version is ready. Update to get it.</span>
       </div>
       <div className="rock-update-actions">
-        <button type="button" className="rock-update-btn" onClick={() => hardReload(update)}>Update ചെയ്യൂ</button>
-        <button type="button" className="rock-update-later" onClick={() => setLater(true)}>പിന്നീട്</button>
+        <button type="button" className="rock-update-btn" onClick={() => hardReload(update)}>Update</button>
+        <button type="button" className="rock-update-later" onClick={() => setLater(true)}>Later</button>
       </div>
     </div>
   );
