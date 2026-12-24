@@ -41,13 +41,13 @@ export default function AdminControl() {
     if (!unlocked) return;
     lastActive.current = Date.now();
     const bump = () => { lastActive.current = Date.now(); };
-    const iv = setInterval(() => { if (Date.now() - lastActive.current > 10 * 60 * 1000) { setUnlocked(false); setMsg("⏰ Session timeout — PIN വീണ്ടും ഇടൂ."); } }, 15000);
+    const iv = setInterval(() => { if (Date.now() - lastActive.current > 10 * 60 * 1000) { setUnlocked(false); setMsg("⏰ Session timeout — enter the PIN again."); } }, 15000);
     window.addEventListener("pointerdown", bump); window.addEventListener("keydown", bump);
     return () => { clearInterval(iv); window.removeEventListener("pointerdown", bump); window.removeEventListener("keydown", bump); };
   }, [unlocked]);
   useEffect(() => {
     if (!db || !unlocked || !isAdmin) return;
-    const u1 = onSnapshot(doc(db, "appConfig", "public"), s => setConfig((s.data() || {}) as AppConfig), () => setMsg("⚠️ appConfig വായിക്കാൻ പറ്റിയില്ല — പുതിയ firestore.rules Firebase Console-ൽ publish ചെയ്യൂ."));
+    const u1 = onSnapshot(doc(db, "appConfig", "public"), s => setConfig((s.data() || {}) as AppConfig), () => setMsg("⚠️ Could not read appConfig — publish the new firestore.rules in Firebase Console."));
     const u2 = onSnapshot(query(collection(db, "adminActions"), orderBy("createdAt", "desc"), limit(30)), s => setAudit(s.docs.map(d => ({ id: d.id, ...d.data() } as Audit))), () => {});
     const subs = ["users", "rooms", "statuses", "posts", "reports", "bannedUsers"].map(name =>
       onSnapshot(query(collection(db!, name), limit(200)), s => setCounts(c => ({ ...c, [name]: s.size })), () => {}));
@@ -61,10 +61,10 @@ export default function AdminControl() {
   function tryUnlock() {
     const saved = localStorage.getItem("rockchat-admin-pin") || localStorage.getItem("rockchat-lock-pin");
     if (!saved) {
-      if (pin.length < 4) { setMsg("കുറഞ്ഞത് 4 അക്ക PIN ഉണ്ടാക്കൂ."); return; }
-      localStorage.setItem("rockchat-admin-pin", btoa(pin)); setPin(""); setUnlocked(true); setMsg("✅ Admin PIN ഈ phone/browser-ൽ set ചെയ്തു."); return;
+      if (pin.length < 4) { setMsg("Create a PIN of at least 4 digits."); return; }
+      localStorage.setItem("rockchat-admin-pin", btoa(pin)); setPin(""); setUnlocked(true); setMsg("✅ Admin PIN set on this phone/browser."); return;
     }
-    if (btoa(pin) === saved) { setPin(""); setUnlocked(true); setMsg(""); } else setMsg("❌ PIN തെറ്റാണ്.");
+    if (btoa(pin) === saved) { setPin(""); setUnlocked(true); setMsg(""); } else setMsg("❌ Wrong PIN.");
   }
   async function log(action: string, detail: string) {
     if (!db || !user) return;
@@ -73,7 +73,7 @@ export default function AdminControl() {
   async function saveConfig(patch: Partial<AppConfig>, label: string) {
     if (!db) return;
     try { await setDoc(doc(db, "appConfig", "public"), { ...patch, updatedAt: serverTimestamp() }, { merge: true }); await log("config", label); setMsg(`✅ ${label}`); }
-    catch (e) { setMsg(`❌ പറ്റിയില്ല: ${e instanceof Error ? e.message : "error"} — പുതിയ firestore.rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ.`); }
+    catch (e) { setMsg(`❌ Failed: ${e instanceof Error ? e.message : "error"} — check the new firestore.rules are published.`); }
   }
   async function checkAi() {
     if (!user) return;
@@ -90,30 +90,30 @@ export default function AdminControl() {
     <div style={{ width: "min(720px,100%)", display: "grid", gap: 14 }}>
       <header style={{ borderRadius: 32, padding: "20px 22px", border: "1px solid var(--glass-line,var(--line))", background: "var(--glass-strong,var(--panel))" }}>
         <h1 style={{ margin: 0, fontSize: 26 }}>🛡️ Owner Admin Control</h1>
-        <p style={{ color: "var(--muted)", lineHeight: 1.65, margin: "8px 0 0" }}>ROCK CHAT പൂർണ്ണ നിയന്ത്രണം — owner-ക്ക് മാത്രം. Google login + Admin അനുമതി + PIN + 10 മിനിറ്റ് timeout. Private DM (E2EE), private profile, ROCK AI history admin-നും വായിക്കാൻ പറ്റില്ല.</p>
+        <p style={{ color: "var(--muted)", lineHeight: 1.65, margin: "8px 0 0" }}>Full ROCK CHAT control — owner only. Google login + Admin permission + PIN + 10-minute timeout. Private DMs (E2EE), private profiles and ROCK AI history cannot be read even by Admin.</p>
       </header>
       {msg && <p role="status" style={{ lineHeight: 1.6 }}>{msg}</p>}
       {children}
-      <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.7 }}>Safety layers വേറെയും ഉണ്ട്: Firebase Console (database/rules), Vercel (website deploy/env), GitHub (code) — ഓരോന്നും owner login കൊണ്ട് മാത്രം. ഈ page free ആണ്, secret key ഒന്നും ഇവിടെ ഇല്ല.</p>
-      <Link href="/" style={{ fontWeight: 800 }}>← ROCK CHAT-ലേക്ക് തിരികെ</Link>
+      <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.7 }}>More safety layers: Firebase Console (database/rules), Vercel (website deploy/env) and GitHub (code) — each needs the owner login. This page is free and holds no secret keys.</p>
+      <Link href="/" style={{ fontWeight: 800 }}>← Back to ROCK CHAT</Link>
     </div></main>;
 
-  if (!ready) return shell(<p>⏳ തുറക്കുന്നു…</p>);
+  if (!ready) return shell(<p>⏳ Opening…</p>);
   if (!user) return shell(<>
-    <p>ആദ്യം owner Google account കൊണ്ട് login ചെയ്യൂ.</p>
+    <p>First sign in with the owner Google account.</p>
     <button className="profile-btn profile-btn-primary" style={{ minHeight: 56, fontWeight: 900 }} onClick={() => auth && signInWithPopup(auth, googleProvider).catch(e => setMsg(e instanceof Error ? e.message : "Login failed"))}>🔐 Google login (owner)</button>
   </>);
-  if (isAdmin === null) return shell(<p>⏳ Admin അനുമതി check ചെയ്യുന്നു…</p>);
+  if (isAdmin === null) return shell(<p>⏳ Checking admin permission…</p>);
   if (!isAdmin) return shell(<>
-    <h2>🚫 പ്രവേശനം ഇല്ല · Access denied</h2>
-    <p style={{ lineHeight: 1.7 }}>ഈ Google account owner/admin അല്ല. Owner Firebase Console-ൽ <code>admins/{"{uid}"}</code> ഉണ്ടാക്കിയാൽ മാത്രം പ്രവേശനം കിട്ടും. നിങ്ങളുടെ UID: <code style={{ wordBreak: "break-all" }}>{user.uid}</code></p>
+    <h2>Access denied</h2>
+    <p style={{ lineHeight: 1.7 }}>This Google account is not the owner/admin. Access is granted only when the owner creates <code>admins/{"{uid}"}</code> in Firebase Console. Your UID: <code style={{ wordBreak: "break-all" }}>{user.uid}</code></p>
     <button className="profile-btn" onClick={() => auth && signOut(auth)}>Logout</button>
   </>);
   if (!unlocked) return shell(<>
-    <h2>🔒 PIN ഇടൂ</h2>
-    <p style={{ color: "var(--muted)", lineHeight: 1.65 }}>{hasPin ? "Admin PIN (അല്ലെങ്കിൽ App Lock PIN) ഇടൂ." : "ആദ്യ തവണ: ഈ phone/browser-ന് ഒരു Admin PIN ഉണ്ടാക്കൂ (കുറഞ്ഞത് 4 അക്കം)."}</p>
+    <h2>🔒 Enter PIN</h2>
+    <p style={{ color: "var(--muted)", lineHeight: 1.65 }}>{hasPin ? "Enter the Admin PIN (or App Lock PIN)." : "First time: create an Admin PIN for this phone/browser (at least 4 digits)."}</p>
     <input type="password" inputMode="numeric" autoComplete="off" aria-label="Admin PIN" value={pin} onChange={e => setPin(e.target.value)} onKeyDown={e => { if (e.key === "Enter") tryUnlock(); }} placeholder="PIN" style={{ minHeight: 58, fontSize: 22, textAlign: "center", borderRadius: 20 }} />
-    <button className="profile-btn profile-btn-primary" style={{ minHeight: 56, fontWeight: 900 }} onClick={tryUnlock}>തുറക്കൂ · Unlock</button>
+    <button className="profile-btn profile-btn-primary" style={{ minHeight: 56, fontWeight: 900 }} onClick={tryUnlock}>Unlock</button>
   </>);
 
   const toggle = (key: "maintenance" | "aiEnabled" | "feedEnabled" | "storiesEnabled" | "turnEnabled", label: string, invert = false) => {
@@ -122,10 +122,10 @@ export default function AdminControl() {
   };
   return shell(<>
     <section style={{ display: "grid", gap: 10, borderRadius: 28, padding: 18, border: "1px solid var(--glass-line,var(--line))", background: "var(--glass-strong,var(--panel))" }}>
-      <h2 style={{ margin: 0 }}>📊 ഇപ്പോഴത്തെ അവസ്ഥ · Live counts</h2>
+      <h2 style={{ margin: 0 }}>Live counts</h2>
       <p style={{ margin: 0, lineHeight: 1.8 }}>👥 Users {counts.users ?? "…"} · 💬 Rooms {counts.rooms ?? "…"} · ⭕ Stories {counts.statuses ?? "…"} · 📰 Posts {counts.posts ?? "…"} · 🚨 Reports {counts.reports ?? "…"} · 🚫 Banned {counts.bannedUsers ?? "…"}</p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <Link className="profile-btn profile-btn-primary" href="/?panel=admin" style={{ display: "inline-flex", alignItems: "center", minHeight: 54, fontWeight: 900, textDecoration: "none" }}>👥 Users / Ban / Delete / Reports — Full Admin തുറക്കൂ</Link>
+        <Link className="profile-btn profile-btn-primary" href="/?panel=admin" style={{ display: "inline-flex", alignItems: "center", minHeight: 54, fontWeight: 900, textDecoration: "none" }}>👥 Users · Ban · Delete</Link>
         <button type="button" className="profile-btn" onClick={exportMeta}>⬇️ Metadata export (JSON)</button>
         <button type="button" className="profile-btn" onClick={checkAi}>🤖 ROCK AI status check</button>
       </div>
@@ -133,12 +133,12 @@ export default function AdminControl() {
     </section>
     <section style={{ display: "grid", gap: 10, borderRadius: 28, padding: 18, border: "1px solid var(--glass-line,var(--line))", background: "var(--glass-strong,var(--panel))" }}>
       <h2 style={{ margin: 0 }}>📢 Announcement · Maintenance · Features</h2>
-      <label>എല്ലാവർക്കും കാണുന്ന അറിയിപ്പ് · Broadcast announcement
-        <input value={config.announcement || ""} maxLength={300} onChange={e => setConfig(c => ({ ...c, announcement: e.target.value }))} placeholder="ഉദാ: പുതിയ update വന്നു!" style={{ width: "100%", minHeight: 54, borderRadius: 18, marginTop: 6 }} /></label>
-      <button type="button" className="profile-btn profile-btn-primary" onClick={() => saveConfig({ announcement: (config.announcement || "").trim() }, "Announcement saved")}>📢 Announcement save ചെയ്യൂ</button>
+      <label>Broadcast announcement
+        <input value={config.announcement || ""} maxLength={300} onChange={e => setConfig(c => ({ ...c, announcement: e.target.value }))} placeholder="Example: New update is here!" style={{ width: "100%", minHeight: 54, borderRadius: 18, marginTop: 6 }} /></label>
+      <button type="button" className="profile-btn profile-btn-primary" onClick={() => saveConfig({ announcement: (config.announcement || "").trim() }, "Announcement saved")}>📢 Save announcement</button>
       <label>Update notice (APK/website)
-        <input value={config.updateNotice || ""} maxLength={300} onChange={e => setConfig(c => ({ ...c, updateNotice: e.target.value }))} placeholder="ഉദാ: APK v23 install ചെയ്യൂ" style={{ width: "100%", minHeight: 54, borderRadius: 18, marginTop: 6 }} /></label>
-      <button type="button" className="profile-btn" onClick={() => saveConfig({ updateNotice: (config.updateNotice || "").trim() }, "Update notice saved")}>Update notice save ചെയ്യൂ</button>
+        <input value={config.updateNotice || ""} maxLength={300} onChange={e => setConfig(c => ({ ...c, updateNotice: e.target.value }))} placeholder="Example: Install APK v23" style={{ width: "100%", minHeight: 54, borderRadius: 18, marginTop: 6 }} /></label>
+      <button type="button" className="profile-btn" onClick={() => saveConfig({ updateNotice: (config.updateNotice || "").trim() }, "Update notice saved")}>Save update notice</button>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {toggle("maintenance", "🛠️ Maintenance mode", true)}
         {toggle("aiEnabled", "🤖 ROCK AI")}
@@ -147,15 +147,15 @@ export default function AdminControl() {
         {toggle("turnEnabled", "📞 Call relay (TURN)")}
       </div>
       <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: 0 }}>
-        📞 ഈ മാസത്തെ free relay usage: ExpressTURN {((turnUsage.expressBytes || 0) / 1073741824).toFixed(2)} / 800 GB cap ·
+        📞 Free relay usage this month: ExpressTURN {((turnUsage.expressBytes || 0) / 1073741824).toFixed(2)} / 800 GB cap ·
         Metered {((turnUsage.meteredBytes || 0) / 1073741824).toFixed(2)} / 15 GB cap.
-        Cap കഴിഞ്ഞാൽ relay സ്വയം നിൽക്കും, direct call മാത്രം — bill വരില്ല (card ഇടരുത്). Setup: docs/TURN.md.
+        When the cap is reached the relay stops by itself and only direct calls are tried — no bill (never add a card). Setup: docs/TURN.md.
       </p>
-      <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: 0 }}>Maintenance ON ആയാൽ admin അല്ലാത്തവർക്ക് app തുറക്കില്ല (അറിയിപ്പ് കാണും). Feature OFF ആയാൽ ആ screen എല്ലാവർക്കും നിൽക്കും.</p>
+      <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: 0 }}>With Maintenance ON, non-admins cannot open the app (they see a notice). With a feature OFF, that screen stops for everyone.</p>
     </section>
     <section style={{ display: "grid", gap: 8, borderRadius: 28, padding: 18, border: "1px solid var(--glass-line,var(--line))", background: "var(--glass-strong,var(--panel))" }}>
-      <h2 style={{ margin: 0 }}>🧾 Audit log · ആര് എന്ത് ചെയ്തു</h2>
-      {audit.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>ഇതുവരെ admin action log ഇല്ല.</p>}
+      <h2 style={{ margin: 0 }}>🧾 Audit log</h2>
+      {audit.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No admin action log yet.</p>}
       {audit.map(a => <p key={a.id} style={{ margin: 0, lineHeight: 1.6 }}><strong>{a.action}</strong> · {a.detail} · {a.byName}{a.createdAt ? ` · ${new Date(a.createdAt.toMillis()).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}` : ""}</p>)}
       <button type="button" className="profile-btn" onClick={() => { setUnlocked(false); if (auth) signOut(auth); }}>🔒 Lock + Logout</button>
     </section>

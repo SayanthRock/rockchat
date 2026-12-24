@@ -1,4 +1,4 @@
-// ഒരേ branding എല്ലായിടത്തും: website, PWA install, APK.
+// Same branding everywhere: website, PWA install, APK.
 // Same name/title/description/logo colours on website and app.
 export const APP_NAME = "ROCK CHAT";
 export const APP_TITLE = "ROCK CHAT — Connect Beyond Limits";

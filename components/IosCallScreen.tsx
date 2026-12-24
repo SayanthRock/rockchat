@@ -361,7 +361,7 @@ export default function IosCallScreen({
           className="ios-top-btn"
           onClick={onMinimize}
           aria-label="Minimize call to chat"
-          title="Minimize · ചെറുതാക്കൂ"
+          title="Minimize"
         >
           <ChevronDown size={24} aria-hidden="true" />
         </button>
@@ -463,7 +463,7 @@ export default function IosCallScreen({
                 }}
               >
                 <PictureInPicture2 size={22} aria-hidden="true" />
-                <span>PiP · ചെറുത്</span>
+                <span>PiP</span>
               </button>
             )}
             <button

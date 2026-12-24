@@ -61,21 +61,21 @@ export function setupError() {
 }
 
 // Never show raw provider errors (quota JSON, model-not-found, permission
-// walls) to users — map them to a short Malayalam+English explanation.
+// walls) to users — map them to a short English explanation.
 export function friendlyAiError(msg: string, kind: "chat" | "image" | "video" = "chat"): string {
   if (/quota|resource_exhausted|rate|429|402|limit.*0|free tier/i.test(msg))
     return kind === "image"
-      ? "ചിത്രം ഉണ്ടാക്കാൻ പറ്റിയില്ല. Free image limit കഴിഞ്ഞിരിക്കാം — 1 minute കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. / Image free limit reached, try again in a minute."
-      : "AI free limit കഴിഞ്ഞു / Free AI limit reached — കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ.";
+      ? "Image free limit reached, try again in a minute."
+      : "Free AI limit reached — try again in a little while.";
   if (/not found|not supported|no longer available|404/i.test(msg))
     return kind === "video"
-      ? "Video model ഈ key-യിൽ available അല്ല / Veo video is not available on this free key — video paid feature ആണ്. Chat + Image free ആയി work ചെയ്യും."
-      : "ഈ AI model ഇപ്പോൾ available അല്ല / This AI model is not available right now — വീണ്ടും try ചെയ്യൂ.";
+      ? "Veo video is not available on this free key — video is a paid feature. Chat + Image work free."
+      : "This AI model is not available right now — try again.";
   if (/permission|denied|403|billing|paid/i.test(msg))
     return kind === "chat"
-      ? "AI permission പ്രശ്നം / AI permission problem — owner Vercel-ൽ free key check ചെയ്യണം. Key chat-ൽ അയക്കരുത്."
-      : `${kind === "video" ? "Video" : "Image"} paid feature ആണ് / ${kind === "video" ? "Video" : "Image"} needs a paid/billing-enabled key on this provider — free chat work ചെയ്യും.`;
-  return "ROCK AI ഇപ്പോൾ work ചെയ്യുന്നില്ല / ROCK AI failed — വീണ്ടും try ചെയ്യൂ.";
+      ? "AI permission problem — owner, check the free key in Vercel. Never send keys in chat."
+      : `${kind === "video" ? "Video" : "Image"} needs a paid key / ${kind === "video" ? "Video" : "Image"} needs a paid/billing-enabled key on this provider — free chat still works.`;
+  return "ROCK AI failed — try again.";
 }
 
 const env = (name: string) => (process.env[name] || "").trim();
@@ -249,7 +249,7 @@ export async function aiChat(turns: ChatTurn[], language?: string, selection?: s
     } catch { controllers.forEach((c) => c.abort()); }
   }
   const msg = (lastError as Error | null)?.message || "ROCK AI provider failed.";
-  if (/quota|rate|429|402|limit/i.test(msg)) throw new AiError(429, "Free AI limit ഇപ്പോൾ കഴിഞ്ഞു. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. / Free AI limit reached for now, try again in a little while.");
+  if (/quota|rate|429|402|limit/i.test(msg)) throw new AiError(429, "Free AI limit reached for now, try again in a little while.");
   throw new AiError(502, friendlyAiError(msg, "chat"));
 }
 
