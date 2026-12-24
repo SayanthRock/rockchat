@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, SwitchCamera, MonitorUp, Volume2, Headphones, Maximize, Minimize2, PhoneOff, ArrowLeft, ChevronUp, Lock, MoreVertical } from "lucide-react";
 import RockAi from "../components/RockAi";
@@ -1495,7 +1496,7 @@ export default function Home() {
         </section>
         <section aria-label="Owner Admin Control Center" style={{ display: "grid", gap: 10, padding: 16, border: "1px solid var(--line)", borderRadius: 24 }}>
           <strong>🛡️ Owner Admin Control Center · പൂർണ്ണ നിയന്ത്രണം</strong>
-          <span style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65 }}>Announcement, maintenance, feature flags, AI status, audit log, export — എല്ലാം ഇവിടെ. വേറെ സുരക്ഷിത page: <a href="/admin-control" style={{ fontWeight: 900 }}>/admin-control</a> (PIN + timeout). Private E2EE DM / private profile / AI history വായിക്കാൻ പറ്റില്ല.</span>
+          <span style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65 }}>Announcement, maintenance, feature flags, AI status, audit log, export — എല്ലാം ഇവിടെ. വേറെ സുരക്ഷിത page: <Link href="/admin-control" style={{ fontWeight: 900 }}>/admin-control</Link> (PIN + timeout). Private E2EE DM / private profile / AI history വായിക്കാൻ പറ്റില്ല.</span>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <input id="admin-announce" aria-label="Broadcast announcement" placeholder="📢 എല്ലാവർക്കും അറിയിപ്പ്…" maxLength={300} defaultValue={appConfig.announcement || ""} style={{ flex: "1 1 220px" }} />
             <button type="button" className="profile-btn profile-btn-primary" onClick={async () => { const v = (document.getElementById("admin-announce") as HTMLInputElement | null)?.value.trim() || ""; try { await setDoc(doc(db!, "appConfig", "public"), { announcement: v, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("announcement", v || "(cleared)"); setNotice("📢 Announcement save ചെയ്തു — എല്ലാവർക്കും Home-ൽ കാണും."); } catch (e) { fail(e, "Announcement failed — publish new firestore.rules"); } }}>Broadcast ചെയ്യൂ</button>

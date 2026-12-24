@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 // Owner-only Admin Control Center (separate route, same site/app).
 // Safety layers: Google login -> admins/{uid} or admin claim (Firestore
 // rules enforce) -> device PIN gate -> 10-minute session timeout.
@@ -6,7 +7,7 @@
 // history cannot be read by admin — rules keep them owner-only.
 import { useEffect, useRef, useState } from "react";
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
-import { addDoc, collection, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, type Timestamp } from "firebase/firestore";
+import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, type Timestamp } from "firebase/firestore";
 import { auth, db, googleProvider } from "../../lib/firebase";
 
 type AppConfig = { announcement?: string; maintenance?: boolean; aiEnabled?: boolean; feedEnabled?: boolean; storiesEnabled?: boolean; updateNotice?: string; appVersion?: string };
@@ -89,7 +90,7 @@ export default function AdminControl() {
       {msg && <p role="status" style={{ lineHeight: 1.6 }}>{msg}</p>}
       {children}
       <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.7 }}>Safety layers വേറെയും ഉണ്ട്: Firebase Console (database/rules), Vercel (website deploy/env), GitHub (code) — ഓരോന്നും owner login കൊണ്ട് മാത്രം. ഈ page free ആണ്, secret key ഒന്നും ഇവിടെ ഇല്ല.</p>
-      <a href="/" style={{ fontWeight: 800 }}>← ROCK CHAT-ലേക്ക് തിരികെ</a>
+      <Link href="/" style={{ fontWeight: 800 }}>← ROCK CHAT-ലേക്ക് തിരികെ</Link>
     </div></main>;
 
   if (!ready) return shell(<p>⏳ തുറക്കുന്നു…</p>);
@@ -119,7 +120,7 @@ export default function AdminControl() {
       <h2 style={{ margin: 0 }}>📊 ഇപ്പോഴത്തെ അവസ്ഥ · Live counts</h2>
       <p style={{ margin: 0, lineHeight: 1.8 }}>👥 Users {counts.users ?? "…"} · 💬 Rooms {counts.rooms ?? "…"} · ⭕ Stories {counts.statuses ?? "…"} · 📰 Posts {counts.posts ?? "…"} · 🚨 Reports {counts.reports ?? "…"} · 🚫 Banned {counts.bannedUsers ?? "…"}</p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <a className="profile-btn profile-btn-primary" href="/?panel=admin" style={{ display: "inline-flex", alignItems: "center", minHeight: 54, fontWeight: 900, textDecoration: "none" }}>👥 Users / Ban / Delete / Reports — Full Admin തുറക്കൂ</a>
+        <Link className="profile-btn profile-btn-primary" href="/?panel=admin" style={{ display: "inline-flex", alignItems: "center", minHeight: 54, fontWeight: 900, textDecoration: "none" }}>👥 Users / Ban / Delete / Reports — Full Admin തുറക്കൂ</Link>
         <button type="button" className="profile-btn" onClick={exportMeta}>⬇️ Metadata export (JSON)</button>
         <button type="button" className="profile-btn" onClick={checkAi}>🤖 ROCK AI status check</button>
       </div>
