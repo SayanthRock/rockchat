@@ -27,7 +27,8 @@ export default function InstallBanner() {
         navigator.userAgent.includes("RockChatApp") ||
         new URLSearchParams(window.location.search).get("app") === "1";
       if (standalone) return;
-      if (localStorage.getItem("rockchat-install-dismissed") === "1") return;
+      const dismissedAt = Number(localStorage.getItem("rockchat-install-dismissed-at") || 0);
+      if (dismissedAt && Date.now() - dismissedAt < 14 * 24 * 60 * 60 * 1000) return;
     } catch {}
 
     if ("serviceWorker" in navigator) {
@@ -53,7 +54,8 @@ export default function InstallBanner() {
     const ua = navigator.userAgent;
     const isIpadOs = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
     const isIos = /iPhone|iPad|iPod/.test(ua) || isIpadOs;
-    if (isIos) {
+    const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+    if (isIos && isSafari) {
       setIosHint(true);
       setHidden(false);
     }
@@ -64,7 +66,7 @@ export default function InstallBanner() {
 
   const dismiss = () => {
     setHidden(true);
-    try { localStorage.setItem("rockchat-install-dismissed", "1"); } catch {}
+    try { localStorage.setItem("rockchat-install-dismissed-at", String(Date.now())); localStorage.removeItem("rockchat-install-dismissed"); } catch {}
   };
 
   const install = async () => {
@@ -110,7 +112,7 @@ export default function InstallBanner() {
         <strong style={{ display: "block", fontSize: 15 }}>ROCK CHAT</strong>
         <span style={{ fontSize: 13, opacity: 0.85 }}>
           {iosHint
-            ? "Install ചെയ്യാൻ Share → Add to Home Screen തൊടൂ"
+            ? "Safari Share (⬆) → Add to Home Screen → Add തൊടൂ"
             : "Phone-ൽ app ആയി install ചെയ്യൂ, എളുപ്പത്തിൽ തുറക്കാം"}
         </span>
       </div>

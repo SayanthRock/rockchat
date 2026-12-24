@@ -17,10 +17,20 @@ export const metadata: Metadata = {
       { url: "/icons/192", sizes: "192x192", type: "image/png" },
       { url: "/icon.svg", sizes: "any", type: "image/svg+xml" },
     ],
-    apple: [{ url: "/icons/192", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/icons/180", sizes: "180x180", type: "image/png" }],
   },
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "black-translucent" },
+  appleWebApp: {
+    capable: true,
+    title: APP_NAME,
+    statusBarStyle: "black-translucent",
+    startupImage: [
+      { url: "/screenshots/startup", media: "(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" },
+      { url: "/screenshots/startup", media: "(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" },
+      { url: "/screenshots/startup", media: "(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" },
+      { url: "/screenshots/startup", media: "(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" },
+    ],
+  },
   openGraph: {
     title: APP_TITLE,
     description: APP_DESCRIPTION,
@@ -34,7 +44,7 @@ export const metadata: Metadata = {
     description: APP_DESCRIPTION,
     images: ["/icons/512"],
   },
-  formatDetection: { telephone: false },
+  formatDetection: { telephone: false, email: false, address: false },
   other: { "rockchat-version": APP_VERSION, "mobile-web-app-capable": "yes" }
 };
 
@@ -42,6 +52,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  interactiveWidget: "resizes-content",
   themeColor: [{ media: "(prefers-color-scheme: light)", color: "#eef2f9" }, { media: "(prefers-color-scheme: dark)", color: "#0b0e14" }]
 };
 
