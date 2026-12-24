@@ -97,7 +97,9 @@ export default function IosCallScreen({
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isConnected = status === "Connected";
-  const showAmbient = !video || !isConnected;
+  const isReconnecting = /reconnecting/i.test(status);
+  const isFailed = /failed/i.test(status);
+  const showAmbient = !video || (!isConnected && !isReconnecting && !isFailed);
   const canAutoHide = video && isConnected && !incoming && !moreOpen;
 
   const timer = `${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(
@@ -358,7 +360,12 @@ export default function IosCallScreen({
         <div className="ios-call-identity">
           <strong className="ios-call-name">{peerName}</strong>
           <span className="ios-call-status" role="status" aria-live="polite">
-            {isConnected && <i className="ios-live-dot" aria-hidden="true" />}
+            {(isConnected || isReconnecting || isFailed) && (
+              <i
+                className={`ios-live-dot${isReconnecting ? " is-warn" : isFailed ? " is-fail" : ""}`}
+                aria-hidden="true"
+              />
+            )}
             {statusText}
             {video && isConnected ? " · Video" : ""}
           </span>

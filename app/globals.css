@@ -1382,6 +1382,14 @@ html[data-easy="1"] .call-action{min-width:64px;min-height:64px}
   background:#30d158;
   box-shadow:0 0 8px rgba(48,209,88,.85);
 }
+.ios-live-dot.is-warn{
+  background:#ffd60a;
+  box-shadow:0 0 8px rgba(255,214,10,.85);
+}
+.ios-live-dot.is-fail{
+  background:#ff453a;
+  box-shadow:0 0 8px rgba(255,69,58,.85);
+}
 .ios-end-all-pill{
   min-height:44px;
   padding:0 14px;

@@ -12,6 +12,7 @@ import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, do
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
 import { applyBitrateCaps, fetchIceServers, startRelayStats } from "../lib/ice";
+import { playEndCallSound, playNetworkPing, startCallingTone, startRingtone, stopCallLoop, unlockCallAudio } from "../lib/call-sounds";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string };
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
@@ -285,7 +286,7 @@ export default function Home() {
   const [callHistory, setCallHistory] = useState<{ id: string; caller: string; callee: string; callerName?: string; video?: boolean; status?: string; createdAt?: Timestamp | null }[]>([]);
   const swipeRef = useRef<{ id: string; x: number; y: number; t: number } | null>(null); const suppressChatClickRef = useRef(0); const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
-  const [muted, setMuted] = useState(false); const [callSwap, setCallSwap] = useState(false); const [stickers, setStickers] = useState(false); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const [facing, setFacing] = useState<"user" | "environment">("user"); const ringRef = useRef<{ ctx: AudioContext; iv: ReturnType<typeof setInterval> } | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
+  const [muted, setMuted] = useState(false); const [callSwap, setCallSwap] = useState(false); const [stickers, setStickers] = useState(false); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const [facing, setFacing] = useState<"user" | "environment">("user"); const lastConnStateRef = useRef<RTCPeerConnectionState | null>(null); const endedCallSoundIdRef = useRef<string | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
   const callUnsubsRef = useRef<(() => void)[]>([]);
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null); const remoteStreamRef = useRef<MediaStream | null>(null);
   useEffect(() => {
@@ -1003,7 +1004,7 @@ export default function Home() {
   const cleanupCall = useCallback(() => {
     void relayStatsStopRef.current?.(); relayStatsStopRef.current = null;
     callUnsubsRef.current.forEach(u => u()); callUnsubsRef.current = [];
-    if (ringRef.current) { clearInterval(ringRef.current.iv); ringRef.current.ctx.close().catch(() => {}); ringRef.current = null; } iceQueueRef.current = []; remoteSetRef.current = false; setMuted(false); setCamOff(false); setCallSecs(0);
+    stopCallLoop(); lastConnStateRef.current = null; iceQueueRef.current = []; remoteSetRef.current = false; setMuted(false); setCamOff(false); setCallSecs(0);
     pcRef.current?.close(); pcRef.current = null;
     localStreamRef.current?.getTracks().forEach(t => t.stop()); localStreamRef.current = null; remoteStreamRef.current = null; setCallSwap(false);
   }, []);
@@ -1013,7 +1014,18 @@ export default function Home() {
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
     const ice = user ? await fetchIceServers(user) : null; if (ice?.message) setNotice(ice.message);
     const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 4, iceServers: ice?.iceServers });
-    pc.onconnectionstatechange = () => { const st = pc.connectionState; setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? (pc.restartIce?.(), "Reconnecting…") : st === "failed" ? "Connection failed — check network" : c.status } : c); };
+    pc.onconnectionstatechange = () => {
+      const st = pc.connectionState;
+      const prev = lastConnStateRef.current;
+      if (st === "connected") {
+        playNetworkPing(prev === "disconnected" || prev === "failed" ? "recovered" : "connected");
+      } else if (st === "disconnected" || st === "failed") {
+        if (st === "disconnected") pc.restartIce?.();
+        playNetworkPing("warning");
+      }
+      lastConnStateRef.current = st;
+      setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? "Reconnecting…" : st === "failed" ? "Connection failed — check network" : c.status } : c);
+    };
     pcRef.current = pc;
     stream.getTracks().forEach(t => pc.addTrack(t, stream)); applyBitrateCaps(pc, "one");
     if (user && ice) relayStatsStopRef.current = startRelayStats(pc, user, ice.iceServers);
@@ -1087,10 +1099,18 @@ export default function Home() {
     try { const id = await ensureDmRoom(p); if (!id) return; setRoom({ id, title: p.displayName || "Direct message", type: "dm", members: [user!.uid, p.uid] }); setPanel("chats"); setMobileList(false); await startCallWith(p.uid, p.displayName || "User", id, video); }
     catch (e) { fail(e, "Call failed"); }
   }
+  const playEndOnce = useCallback((id?: string) => {
+    const key = id || "__call__";
+    if (endedCallSoundIdRef.current === key) return;
+    endedCallSoundIdRef.current = key;
+    playEndCallSound();
+  }, []);
   async function startCallWith(peerUid: string, peerName: string, roomId: string, video: boolean) {
     if (callState) { setError("Already in a call."); return; } if (!db || !user) { setError("Calls work in 1-1 direct messages. Open a DM first."); return; }
+    unlockCallAudio();
     try {
       const callRef = doc(collection(db, "calls"));
+      endedCallSoundIdRef.current = null;
       const pc = await makePc(callRef.id, "caller", video);
       const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
       await setDoc(callRef, { caller: user.uid, callerName: myName(), callee: peerUid, roomId, video, status: "ringing", offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
@@ -1100,12 +1120,14 @@ export default function Home() {
       callUnsubsRef.current.push(onSnapshot(callRef, async s => {
         const d = s.data(); if (!d) return;
         if (d.answer && pc.signalingState !== "stable") { await pc.setRemoteDescription(new RTCSessionDescription(d.answer)).catch(() => {}); await flushIce(); setCallState(c => c && c.id === callRef.id ? { ...c, status: "Connected" } : c); }
-        if (d.status === "rejected" || d.status === "ended") { setNotice(d.status === "rejected" ? "Call declined." : "Call ended."); cleanupCall(); setCallState(null); }
+        if (d.status === "rejected" || d.status === "ended") { playEndOnce(callRef.id); setNotice(d.status === "rejected" ? "Call declined." : "Call ended."); cleanupCall(); setCallState(null); }
       }));
     } catch (e) { cleanupCall(); setCallState(null); fail(e, "Call failed (camera/mic permission?)"); }
   }
   async function acceptCall() {
     if (!db || !user || !callState) return;
+    unlockCallAudio();
+    endedCallSoundIdRef.current = null;
     try {
       const snap = await getDoc(doc(db, "calls", callState.id)); const d = snap.data(); if (!d?.offer) return;
       const pc = await makePc(callState.id, "callee", !!d.video);
@@ -1114,13 +1136,26 @@ export default function Home() {
       await updateDoc(doc(db, "calls", callState.id), { answer: { type: answer.type, sdp: answer.sdp }, status: "connected" });
       callUnsubsRef.current.push(watchCandidates(callState.id, "caller"));
       setCallState({ ...callState, status: "Connected", incoming: false });
-      callUnsubsRef.current.push(onSnapshot(doc(db, "calls", callState.id), s => { if (s.data()?.status === "ended") { cleanupCall(); setCallState(null); setNotice("Call ended."); } }));
+      const acceptedId = callState.id;
+      callUnsubsRef.current.push(onSnapshot(doc(db, "calls", acceptedId), s => { if (s.data()?.status === "ended") { playEndOnce(acceptedId); cleanupCall(); setCallState(null); setNotice("Call ended."); } }));
     } catch (e) { cleanupCall(); fail(e, "Could not accept call"); }
   }
-  async function endCall(reject = false) { setCallMin(false);
+  async function endCall(reject = false) {
+    unlockCallAudio();
+    playEndOnce(callState?.id);
+    setCallMin(false);
     if (db && callState) await updateDoc(doc(db, "calls", callState.id), { status: reject ? "rejected" : "ended" }).catch(() => {});
     cleanupCall(); setCallState(null);
   }
+  useEffect(() => {
+    const unlock = () => unlockCallAudio();
+    window.addEventListener("pointerdown", unlock, { once: true, passive: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, []);
   useEffect(() => {
     if (!db || !user) return;
     const iv = setInterval(() => {
@@ -1158,8 +1193,19 @@ export default function Home() {
   }, [callState, callMin, groupCall, profileView, groupInfo, panel, mobileList]);
   useEffect(() => { if (!callState) return; if (localVideoRef.current && localStreamRef.current && localVideoRef.current.srcObject !== localStreamRef.current) { localVideoRef.current.srcObject = localStreamRef.current; localVideoRef.current.play().catch(() => {}); } if (remoteVideoRef.current && remoteStreamRef.current && remoteVideoRef.current.srcObject !== remoteStreamRef.current) { remoteVideoRef.current.srcObject = remoteStreamRef.current; remoteVideoRef.current.play().catch(() => {}); } }, [callState, callSwap, callMin]);
   useEffect(() => { if (!callState || callState.status !== "Connected") return; const iv = setInterval(() => setCallSecs(x => x + 1), 1000); return () => clearInterval(iv); }, [callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!callState || callState.incoming || callState.status !== "Calling…") return; const id = callState.id; const tm = setTimeout(() => { if (db) updateDoc(doc(db, "calls", id), { status: "ended" }).catch(() => {}); cleanupCall(); setCallState(null); setNotice("No answer — call ended."); }, 45000); return () => clearTimeout(tm); }, [callState?.id, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const ringing = !!callState && (callState.incoming || callState.status === "Calling…"); if (!ringing || ringRef.current) return; try { const ctx = new AudioContext(); const beep = () => { const o = ctx.createOscillator(); const g = ctx.createGain(); o.frequency.value = callState?.incoming ? 880 : 440; g.gain.setValueAtTime(0.08, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.7); o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.75); }; beep(); const iv = setInterval(beep, 2000); ringRef.current = { ctx, iv }; } catch { /* sound blocked until user tap */ } return () => { if (ringRef.current) { clearInterval(ringRef.current.iv); ringRef.current.ctx.close().catch(() => {}); ringRef.current = null; } }; }, [callState?.incoming, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!callState || callState.incoming || callState.status !== "Calling…") return; const id = callState.id; const tm = setTimeout(() => { playEndOnce(id); if (db) updateDoc(doc(db, "calls", id), { status: "ended" }).catch(() => {}); cleanupCall(); setCallState(null); setNotice("No answer — call ended."); }, 45000); return () => clearTimeout(tm); }, [callState?.id, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (callState?.incoming) {
+      startRingtone();
+    } else if (callState?.status === "Calling…") {
+      startCallingTone();
+    } else {
+      stopCallLoop();
+    }
+    return () => {
+      stopCallLoop();
+    };
+  }, [callState?.incoming, callState?.status]);
   // Incoming calls
   useEffect(() => {
     if (!db || !user) return;

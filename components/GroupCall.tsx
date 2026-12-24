@@ -6,6 +6,7 @@ import type { User } from "firebase/auth";
 import { addDoc, collection, doc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { applyBitrateCaps, fetchIceServers, startRelayStats, STUN_SERVERS } from "../lib/ice";
+import { playEndCallSound, playNetworkPing, unlockCallAudio } from "../lib/call-sounds";
 
 // Free small-group mesh call (max 6 people). Every pair gets its own
 // RTCPeerConnection; Firestore is only the signalling channel. This is
@@ -90,6 +91,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
 
   async function leave(mark = true) {
     const call = inCallRef.current;
+    if (mark && call) playEndCallSound();
     if (mark && db && call) await setDoc(doc(db, "groupCalls", call.id, "participants", user.uid), { name: myName, left: true }, { merge: true }).catch(() => {});
     cleanup();
   }
@@ -108,7 +110,17 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     relayStopsRef.current.push(startRelayStats(pc, user, iceRef.current));
     pc.ontrack = e => setPeers(prev => ({ ...prev, [otherUid]: e.streams[0] }));
     pc.onicecandidate = e => { if (e.candidate && db) addDoc(collection(db, "groupCalls", call.id, "candidates"), { from: user.uid, to: otherUid, candidate: e.candidate.toJSON(), createdAt: serverTimestamp() }).catch(() => {}); };
-    pc.onconnectionstatechange = () => { if (pc.connectionState === "disconnected") pc.restartIce?.(); };
+    let prevConn: RTCPeerConnectionState | null = null;
+    pc.onconnectionstatechange = () => {
+      const st = pc.connectionState;
+      if (st === "disconnected" || st === "failed") {
+        if (st === "disconnected") pc.restartIce?.();
+        playNetworkPing("warning");
+      } else if (st === "connected" && (prevConn === "disconnected" || prevConn === "failed")) {
+        playNetworkPing("recovered");
+      }
+      prevConn = st;
+    };
     return peer;
   }
   async function flush(peer: Peer) {
@@ -125,6 +137,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
   async function join(call: CallDoc) {
     if (!db || busy || inCall) return;
     if (disabled) { onError("ആദ്യം നിലവിലെ 1-1 call അവസാനിപ്പിക്കൂ. / End the current 1-1 call first."); return; }
+    unlockCallAudio();
     setBusy(true);
     try {
       const parts = await getDocs(collection(db, "groupCalls", call.id, "participants"));
@@ -134,6 +147,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       localRef.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: call.video ? { facingMode: "user", width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 30, max: 30 } } : false }); localRef.current.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
       await setDoc(doc(db, "groupCalls", call.id, "participants", user.uid), { name: myName, left: false, joinedAt: serverTimestamp() });
       setInCall(call); setJoined([user.uid, ...present.map(p => p.uid)]);
+      playNetworkPing("connected");
       // Newcomer offers to everyone already present (deterministic, no glare).
       for (const p of present) await offerTo(call, p.uid).catch(() => {});
       unsubsRef.current.push(onSnapshot(query(collection(db, "groupCalls", call.id, "signals"), where("to", "==", user.uid)), s => {
@@ -163,7 +177,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
         peersRef.current.forEach((peer, uid) => { if (!presentNow.includes(uid)) { peer.pc.close(); peersRef.current.delete(uid); setPeers(prev => { const n = { ...prev }; delete n[uid]; return n; }); } });
       }, () => {}));
       unsubsRef.current.push(onSnapshot(doc(db, "groupCalls", call.id), s => {
-        if (s.data()?.status === "ended") { cleanup(); onNotice("Group call അവസാനിച്ചു. / Group call ended."); }
+        if (s.data()?.status === "ended") { playEndCallSound(); cleanup(); onNotice("Group call അവസാനിച്ചു. / Group call ended."); }
       }, () => {}));
     } catch (e) {
       cleanup();
