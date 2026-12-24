@@ -2234,3 +2234,17 @@ button,a,[role="button"]{touch-action:manipulation}
 .chats-filters{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;-webkit-overflow-scrolling:touch}
 .chats-filters::-webkit-scrollbar{display:none}
 .chats-filters .filter-chip{flex:none;min-height:34px!important;padding:5px 11px!important}
+
+/* Compact ROCK AI v2.8.4 */
+.ai-panel .conversation-header{min-height:56px!important;padding:6px 10px!important;gap:8px}
+.ai-toolbar{padding:6px 10px 2px!important;gap:6px!important}
+.ai-mode-switch{padding:3px!important}
+.ai-toolbar .ai-mode-btn{min-height:36px!important;padding:6px 14px!important;font-size:13.5px!important}
+.ai-settings-btn{min-height:36px!important;padding:6px 11px!important;font-size:13px!important}
+.ai-panel .ai-clear-btn{min-height:36px!important;padding:6px 11px!important;font-size:13px!important}
+.ai-settings-panel{max-height:38dvh!important}
+.ai-setting-row{padding:8px 12px 0!important}
+.ai-setting-row select{min-height:40px!important;max-width:100%}
+.ai-panel .message-meta{display:flex!important;align-items:center;gap:6px;flex-wrap:wrap;position:static!important}
+.ai-panel .ai-copy-btn{min-height:32px!important;padding:3px 9px!important}
+.ai-panel .bubble-wrap{min-width:0;max-width:100%}

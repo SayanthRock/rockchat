@@ -222,7 +222,7 @@ export async function aiChat(turns: ChatTurn[], language?: string, selection?: s
     const first = attempt(chosen.provider, chosen.model);
     if (first) groups.push([first]);
   }
-  const race1 = [attempt("kilo", "kilo-auto/small"), attempt("freeai"), attempt("pollinations")].filter(Boolean) as Attempt[];
+  const race1 = [attempt("kilo", "kilo-auto/small"), attempt("freeai"), attempt("ovh", "gpt-oss-120b")].filter(Boolean) as Attempt[];
   const race2 = [attempt("kilo", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"), attempt("ovh", "Qwen3.5-9B"), attempt("ovh", "gemma-4-26b-a4b")].filter(Boolean) as Attempt[];
   const keyed = providers.filter((p) => !["kilo", "freeai", "ovh", "pollinations", "aihorde", "flm"].includes(p.id))
     .map((p) => attempt(p.id)).filter(Boolean) as Attempt[];
@@ -277,7 +277,7 @@ export async function aiImage(prompt: string, selection?: string): Promise<{ dat
       id: "pollinations", ready: true,
       run: async () => {
         const seed = Math.floor(Math.random() * 1_000_000);
-        const res = await fetch(`https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 500))}?width=1024&height=1024&seed=${seed}&nologo=true`, {
+        const res = await fetch(`https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 500))}?model=sana&width=768&height=768&seed=${seed}&nologo=true`, {
           headers: { accept: "image/*" }, signal: AbortSignal.timeout(45_000),
         });
         const type = res.headers.get("content-type") || "";
