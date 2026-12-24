@@ -1332,26 +1332,13 @@ export default function Home() {
   );
 
 
-  const goPanel = (p: typeof panel) => { setDotsOpen(""); setPanel(p); if (p === "chats") setMobileList(true); };
   const dotsMenu = (id: string, extra?: React.ReactNode) => (
     <span className="dots-wrap">
-      <button type="button" className="dots-btn" aria-label="എല്ലാ ഓപ്ഷനുകളും / All options" aria-haspopup="menu" aria-expanded={dotsOpen === id}
-        title="എല്ലാ ഓപ്ഷനുകളും / All options" onClick={() => setDotsOpen(dotsOpen === id ? "" : id)}><MoreVertical size={20} /></button>
+      <button type="button" className="dots-btn" aria-label="ചാറ്റ് ഓപ്ഷനുകൾ / Chat options" aria-haspopup="menu" aria-expanded={dotsOpen === id}
+        title="ചാറ്റ് ഓപ്ഷനുകൾ / Chat options" onClick={() => setDotsOpen(dotsOpen === id ? "" : id)}><MoreVertical size={20} /></button>
       {dotsOpen === id && <>
         <button type="button" className="dots-backdrop" aria-label="Close menu / മെനു അടയ്ക്കൂ" onClick={() => setDotsOpen("")} />
-        <span className="dots-pop" role="menu">
-          {extra}
-          <button role="menuitem" onClick={() => goPanel("home")}><HomeIcon size={16} /> ഹോം / Home</button>
-          <button role="menuitem" onClick={() => goPanel("chats")}><MessageCircle size={16} /> ചാറ്റുകൾ / Chats</button>
-          <button role="menuitem" onClick={() => goPanel("contacts")}><Users size={16} /> കോൺടാക്ടുകൾ / Contacts</button>
-          <button role="menuitem" onClick={() => goPanel("status")}><Aperture size={16} /> സ്റ്റോറി / Story</button>
-          <button role="menuitem" onClick={() => goPanel("feed")}><LayoutGrid size={16} /> ഫീഡ് / Feed</button>
-          <button role="menuitem" onClick={() => goPanel("ai")}><Bot size={16} /> ROCK AI</button>
-          <button role="menuitem" onClick={() => goPanel("settings")}><Settings size={16} /> സെറ്റിംഗ്സ് · പ്രൊഫൈൽ / Settings · Profile</button>
-          <button role="menuitem" onClick={() => goPanel("calls")}><Phone size={16} /> കോളുകൾ / Calls</button>
-          <button role="menuitem" onClick={() => goPanel("admin")}><ShieldCheck size={16} /> അഡ്മിൻ / Admin</button>
-          <button role="menuitem" onClick={() => { setDotsOpen(""); logout(); }}><LogOut size={16} /> ലോഗൗട്ട് / Logout</button>
-        </span>
+        <span className="dots-pop" role="menu">{extra}</span>
       </>}
     </span>
   );
@@ -1373,7 +1360,7 @@ export default function Home() {
 
     {panel === "home" && <section className="conversation-panel home-panel">
       <header className="conversation-header home-header"><div className="brand-lockup"><RockLogo size={46} /><div className="contact-heading"><strong>ROCK CHAT</strong><span>{onlineCount} {t.onlineNow}</span></div></div>
-        <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button>{dotsMenu("home")}</header>
+        <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button></header>
       <div className="home-scroll">
         {(appConfig.announcement || appConfig.updateNotice) && <section className="glass-card" role="status" style={{ padding: "14px 18px", lineHeight: 1.65 }}>{appConfig.announcement && <p style={{ margin: 0 }}>📢 <strong>{appConfig.announcement}</strong></p>}{appConfig.updateNotice && <p style={{ margin: "4px 0 0" }}>⬆️ {appConfig.updateNotice}</p>}</section>}
         {showHelp && <section className="glass-card help-card" aria-label={t.helpTitle}>
@@ -1411,12 +1398,12 @@ export default function Home() {
         </div>
       </div></section>}
 
-    {panel === "ai" && (appConfig.aiEnabled === false && !isAdmin ? <section className="conversation-panel"><header className="conversation-header"><div className="contact-heading"><strong>ROCK AI</strong><span>ഇപ്പോൾ OFF ആണ്</span></div>{dotsMenu("ai-off")}</header><div className="empty-search">🤖 ROCK AI owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു. പിന്നീട് വരൂ.</div></section> : <RockAi user={user} />)}
+    {panel === "ai" && (appConfig.aiEnabled === false && !isAdmin ? <section className="conversation-panel"><header className="conversation-header"><div className="contact-heading"><strong>ROCK AI</strong><span>ഇപ്പോൾ OFF ആണ്</span></div></header><div className="empty-search">🤖 ROCK AI owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു. പിന്നീട് വരൂ.</div></section> : <RockAi user={user} />)}
 
 
     {panel === "feed" && appConfig.feedEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">📰 Feed owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
     {panel === "feed" && (appConfig.feedEnabled !== false || isAdmin) && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>{t.feed}</strong><span>{t.feedSub}</span></div>{dotsMenu("feed")}</header>
+      <header className="conversation-header"><div className="contact-heading"><strong>{t.feed}</strong><span>{t.feedSub}</span></div></header>
       <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 14, maxWidth: 620, width: "100%", margin: "0 auto", overflowY: "auto" }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input value={postText} maxLength={1000} onChange={e => setPostText(e.target.value)} id="feed-post-input" placeholder={t.writePost} aria-label={t.writePost} style={{ flex: 1, minWidth: 200 }} />
@@ -1446,7 +1433,7 @@ export default function Home() {
     {panel === "status" && appConfig.storiesEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">⭕ Stories owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
     {panel === "status" && (appConfig.storiesEnabled !== false || isAdmin) && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>⭕ {t.story} · Story</strong><span>{t.statusSub}</span></div>{dotsMenu("story")}</header>
-      <div className="status-scroll" style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560, width: "100%", alignContent: "start" }}>
+      <div className="status-scroll story-page-scroll" style={{ padding: 12, display: "grid", gap: 10, maxWidth: 720, width: "100%", alignContent: "start" }}>
         <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} id="status-input" placeholder={t.writeStatus} aria-label={t.writeStatus} style={{ flex: 1 }} />
           <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={postStatus}>{t.postStatus}</button></div>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
@@ -1454,19 +1441,34 @@ export default function Home() {
           <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
           <button onClick={() => storyPhotoRef.current?.click()}>📷 സ്റ്റോറി ഫോട്ടോ/വീഡിയോ · Story photo/video (free, 10 MB)</button>
         </div>
-        {highlights.length > 0 && <div><strong>⭐ ഹൈലൈറ്റുകൾ · Highlights</strong><div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-          {highlights.map(h => <span key={h.id} className="bubble" style={{ padding: "8px 12px" }}>⭐ {(h.text || "").slice(0, 60)}</span>)}
+        <div className="story-bubble-rail" aria-label="Story bubbles">
+          <button type="button" className="story-item" onClick={() => myStories > 0 ? openStory(user.uid) : document.getElementById("status-input")?.focus()}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-ring add" badge={<i>+</i>} /><span>{t.yourStory}{myStories > 0 ? ` (${myStories})` : ""}</span></button>
+          {storyPeople.map(x => <button type="button" key={x.id} className="story-item" onClick={() => openStory(x.uid)} aria-label={`Open story by ${x.name || "User"}`}><Avatar name={x.name} photo={profiles.find(pr => pr.uid === x.uid)?.photoURL} className="story-ring" /><span>{(x.name || "User").split(" ")[0]}</span></button>)}
+        </div>
+        {highlights.length > 0 && <div className="story-highlights"><strong>⭐ Highlights</strong><div className="story-highlight-scroll">
+          {highlights.map(h => <span key={h.id} className="story-highlight-chip">⭐ {(h.text || "").slice(0, 60)}</span>)}
         </div></div>}
         {statuses.length === 0 && <div className="empty-search"><p>{t.noStatus}</p><button className="profile-btn" onClick={() => document.getElementById("status-input")?.focus()}>{t.writeStatus}</button></div>}
-        {viewableStories.map((s, si) => <div key={s.id} className="bubble" role="button" tabIndex={0} aria-label={`Open story by ${s.name}`} style={{ maxWidth: 520, width: "100%", cursor: "pointer" }} onClick={() => setStoryView(si)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setStoryView(si); } }} title="സ്റ്റോറി തുറക്കൂ · Open story">
-          <button onClick={e => { e.stopPropagation(); openDmByUid(s.uid, s.name); }} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center", background: "transparent", border: 0, color: "inherit" }}><Avatar name={s.name || "User"} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{s.name}</button>{s.closeOnly && <span style={{ color: "#57d6a0", fontSize: 12 }}> · {t.closeFriendsOnly}</span>}<div style={{ margin: "6px 0" }}>{s.text}</div>
-          {s.mediaUrl && <span className="story-thumb"><ResolvedMedia url={s.mediaUrl} alt="Story" thumb /></span>}
-          <span className="message-meta">{fmtTime(s.createdAt)}{s.uid === user.uid && <button onClick={e => { e.stopPropagation(); saveHighlight(s); }}>{t.highlight}</button>}{s.uid === user.uid && db && <button aria-label="Delete my status" onClick={e => { e.stopPropagation(); deleteDoc(doc(db!, "statuses", s.id)).catch(err => fail(err, "Delete failed")); }}><Trash2 size={15} /> {t.delete}</button>}</span>
-        </div>)}
+        {viewableStories.length > 0 && <div className="story-mini-head"><strong>Stories</strong><span>Swipe sideways · tap a bubble to open</span></div>}
+        {viewableStories.length > 0 && <div className="story-mini-scroll" aria-label="Stories, swipe sideways">
+          {viewableStories.map((s, si) => <article key={s.id} className="story-mini-card">
+            <button type="button" className="story-mini-open" onClick={() => setStoryView(si)} aria-label={`Open story by ${s.name}`} title="Open story">
+              <span className="story-mini-media">{s.mediaUrl ? <ResolvedMedia url={s.mediaUrl} alt="Story" thumb /> : <Avatar name={s.name || "User"} photo={profiles.find(pr => pr.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="story-mini-avatar" />}</span>
+              <strong>{s.name}</strong>
+              <span className="story-mini-text">{s.text || "Story"}</span>
+              <small>{fmtTime(s.createdAt)}{s.closeOnly ? ` · ${t.closeFriendsOnly}` : ""}</small>
+            </button>
+            <div className="story-mini-actions">
+              <button type="button" onClick={() => openDmByUid(s.uid, s.name)} title="Open DM">DM</button>
+              {s.uid === user.uid && <button type="button" onClick={() => saveHighlight(s)}>{t.highlight}</button>}
+              {s.uid === user.uid && db && <button type="button" aria-label="Delete my status" onClick={() => deleteDoc(doc(db!, "statuses", s.id)).catch(err => fail(err, "Delete failed"))}><Trash2 size={14} /> {t.delete}</button>}
+            </div>
+          </article>)}
+        </div>}
       </div></section>}
 
     {panel === "calls" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>കോളുകൾ · Calls</strong><span>ഒരാളെ തൊട്ട് Voice / Video വിളിക്കൂ · Tap to call</span></div>{dotsMenu("calls")}</header>
+      <header className="conversation-header"><div className="contact-heading"><strong>കോളുകൾ · Calls</strong><span>ഒരാളെ തൊട്ട് Voice / Video വിളിക്കൂ · Tap to call</span></div></header>
       <div className="panel-scroll calls-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
         <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="വിളിക്കാൻ ആളെ തിരയൂ · Search people to call" aria-label="Search people to call" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</div>
         {callState && <button type="button" className="conversation glass-row" onClick={() => setCallMin(false)}><span className="avatar green"><Phone size={19} /></span><span className="conversation-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"} · {callState.status} — തൊട്ട് കോൾ തുറക്കൂ</span></span></button>}
@@ -1487,7 +1489,7 @@ export default function Home() {
       </div></section>}
 
     {panel === "contacts" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>👥 {t.contacts} · കോൺടാക്ടുകൾ</strong><span>{visibleProfiles.length} ആളുകൾ · {profiles.filter(p=>p.online).length} online · ഒരാളെ തൊടൂ = chat</span></div>{dotsMenu("contacts")}</header>
+      <header className="conversation-header"><div className="contact-heading"><strong>👥 {t.contacts} · കോൺടാക്ടുകൾ</strong><span>{visibleProfiles.length} ആളുകൾ · {profiles.filter(p=>p.online).length} online · ഒരാളെ തൊടൂ = chat</span></div></header>
       <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
         <div className="contacts-quick"><button type="button" className="contacts-quick-btn primary" onClick={() => document.getElementById("create-group")?.scrollIntoView({behavior:"smooth",block:"start"})}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ<br/><small>New group</small></button><button type="button" className="contacts-quick-btn" onClick={() => document.getElementById("create-channel")?.scrollIntoView({behavior:"smooth",block:"start"})}>📣 ചാനൽ<br/><small>Channel</small></button><button type="button" className="contacts-quick-btn" onClick={() => setPanel("ai")}>🤖 ROCK AI<br/><small>Chat · Image</small></button></div>
         <div className="search-box contacts-search"><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="പേര് / @username തിരയൂ · Search" aria-label="Search contacts" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}>✕</button>}</div>
@@ -1531,7 +1533,7 @@ export default function Home() {
       </div></section>}
 
     {panel === "settings" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>സെറ്റിംഗ്സ് · Settings</strong><span>പ്രൊഫൈൽ ഇവിടെ തന്നെ മാറ്റാം · Your profile is inside Settings · {t.privateAccount}</span></div>{dotsMenu("settings")}</header>
+      <header className="conversation-header"><div className="contact-heading"><strong>സെറ്റിംഗ്സ് · Settings</strong><span>പ്രൊഫൈൽ ഇവിടെ തന്നെ മാറ്റാം · Your profile is inside Settings · {t.privateAccount}</span></div></header>
       <div className="profile-page">
         <div className="profile-hero">
           <Avatar name={myName()} photo={formPhoto || user.photoURL || undefined} className="story-ring profile-ring" />
@@ -1596,7 +1598,7 @@ export default function Home() {
       </div></section>}
 
     {panel === "admin" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>{t.adminPanel}</strong><span>{t.adminOnly}</span></div>{dotsMenu("admin")}</header>
+      <header className="conversation-header"><div className="contact-heading"><strong>{t.adminPanel}</strong><span>{t.adminOnly}</span></div></header>
       {!adminChecked ? <div style={{ padding: 20 }}><p>⏳ Admin access check ചെയ്യുന്നു… / Checking admin access…</p></div> : !isAdmin ? <div className="admin-scroll" style={{ padding: 20, display: "grid", gap: 12, maxWidth: 560 }}>
         <h3 style={{ margin: 0 }}>🔒 Admin access missing for this account</h3>
         <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0 }}>You are signed in, but this Google account is not an admin yet, so reports, users and moderation stay hidden. The owner must add this account in Firebase Console → Firestore → create <code>admins/{"{uid}"}</code> with the UID below (or set custom claim <code>admin: true</code>), then reload. Clients cannot grant admin — that keeps the app safe.</p>
@@ -1698,7 +1700,7 @@ export default function Home() {
       <div className={`wa-list ${mobileList ? "mobile-open" : ""}`} style={{ width: 300, flex: "none", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", minHeight: 0 }}>
         <div className="chats-head">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <strong style={{ fontSize: 18 }}>{t.chats}</strong>{dotsMenu("chats")}
+            <strong style={{ fontSize: 18 }}>{t.chats}</strong>
             <button type="button" className="send-btn" aria-label="Create group / ഗ്രൂപ്പ് ഉണ്ടാക്കൂ" title="Create group" style={{ width: "auto", minHeight: 40, padding: "6px 12px", borderRadius: 999, fontWeight: 800, fontSize: 13, whiteSpace: "nowrap" }} onClick={() => { setPanel("contacts"); window.setTimeout(() => document.getElementById("create-group")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>👥 Group +</button>
           </div>
           <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t.searchChats} aria-label={t.searchChats} />{search && <button type="button" aria-label="Clear search / തിരച്ചിൽ മായ്ക്കൂ" onClick={() => setSearch("")}><X size={16} /></button>}</div>
