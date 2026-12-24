@@ -9,6 +9,33 @@ service cloud.firestore {
       return request.auth != null
         && (isAdmin() || !exists(/databases/$(database)/documents/bannedUsers/$(request.auth.uid)));
     }
+    function strMax(v, n) { return v is string && v.size() <= n; }
+    function optStrMax(data, k, n) { return !(k in data) || strMax(data[k], n); }
+    function sdpOk(v) {
+      return v is map && v.keys().hasOnly(['type','sdp'])
+        && v.type in ['offer','answer'] && strMax(v.sdp, 65536);
+    }
+    function iceOk(data) {
+      return data is map
+        && data.keys().hasOnly(['candidate','sdpMid','sdpMLineIndex','usernameFragment'])
+        && strMax(data.candidate, 2048)
+        && (!( 'sdpMid' in data) || data.sdpMid == null || strMax(data.sdpMid, 64))
+        && (!( 'sdpMLineIndex' in data) || data.sdpMLineIndex == null || data.sdpMLineIndex is int)
+        && (!( 'usernameFragment' in data) || data.usernameFragment == null || strMax(data.usernameFragment, 64));
+    }
+    // Public-profile field shapes (create: all present fields; update: only
+    // affected fields are checked by the caller via profileFieldOk below).
+    function profileFieldOk(data, k) {
+      return (k == 'displayName' && strMax(data[k], 80))
+        || (k == 'photoURL' && strMax(data[k], 2048))
+        || (k == 'bio' && strMax(data[k], 300))
+        || (k == 'online' && data[k] is bool)
+        || (k == 'username' && (data[k] == '' || (data[k] is string && data[k].matches('[a-z0-9_]{3,30}'))))
+        || (k == 'e2eePublicKey' && data[k] is map
+            && data[k].keys().hasOnly(['kty','crv','x','y','ext','key_ops'])
+            && strMax(data[k].get('x',''), 200) && strMax(data[k].get('y',''), 200))
+        || k in ['lastSeen','createdAt','updatedAt'];
+    }
     function ownListToggle(before, after) {
       return after.toSet().difference(before.toSet()).hasOnly([request.auth.uid])
         && before.toSet().difference(after.toSet()).hasOnly([request.auth.uid]);
@@ -42,7 +69,16 @@ service cloud.firestore {
       allow read: if signedIn();
       // Public profile only. Private fields live in users/{uid}/private/profile.
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']);
+        && request.resource.data.keys().hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey'])
+        && optStrMax(request.resource.data, 'displayName', 80)
+        && optStrMax(request.resource.data, 'photoURL', 2048)
+        && optStrMax(request.resource.data, 'bio', 300)
+        && (!('online' in request.resource.data) || request.resource.data.online is bool)
+        && (!('username' in request.resource.data) || request.resource.data.username == ''
+            || (request.resource.data.username.matches('[a-z0-9_]{3,30}')
+                && exists(/databases/$(database)/documents/usernames/$(request.resource.data.username))
+                && get(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid))
+        && (!('e2eePublicKey' in request.resource.data) || profileFieldOk(request.resource.data, 'e2eePublicKey'));
       // Update by affected keys, not resulting keys: presence/settings must
       // still work on a legacy doc that still holds private fields, and the
       // migration update (deleting every non-public key) must be allowed.
@@ -56,7 +92,29 @@ service cloud.firestore {
         && (request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey'])
             || request.resource.data.keys()
-              .hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']));
+              .hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']))
+        // A changed public field must have a sane shape/size (legacy fields
+        // that are not being touched do not block presence updates).
+        && (!('displayName' in request.resource.data.diff(resource.data).affectedKeys())
+            || !('displayName' in request.resource.data) || profileFieldOk(request.resource.data, 'displayName'))
+        && (!('photoURL' in request.resource.data.diff(resource.data).affectedKeys())
+            || !('photoURL' in request.resource.data) || profileFieldOk(request.resource.data, 'photoURL'))
+        && (!('bio' in request.resource.data.diff(resource.data).affectedKeys())
+            || !('bio' in request.resource.data) || profileFieldOk(request.resource.data, 'bio'))
+        && (!('online' in request.resource.data.diff(resource.data).affectedKeys())
+            || !('online' in request.resource.data) || profileFieldOk(request.resource.data, 'online'))
+        && (!('e2eePublicKey' in request.resource.data.diff(resource.data).affectedKeys())
+            || !('e2eePublicKey' in request.resource.data) || profileFieldOk(request.resource.data, 'e2eePublicKey'))
+        // Username impersonation guard: a new/changed @username on the
+        // public profile must be owned via usernames/{username} first
+        // (the app already claims it there before updating the profile).
+        && (!('username' in request.resource.data.diff(resource.data).affectedKeys())
+            || !('username' in request.resource.data)
+            || request.resource.data.username == ''
+            || request.resource.data.username == resource.data.get('username', '')
+            || (request.resource.data.username.matches('[a-z0-9_]{3,30}')
+                && exists(/databases/$(database)/documents/usernames/$(request.resource.data.username))
+                && get(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid));
       allow delete: if isAdmin() && request.auth.uid != uid;
       match /private/{docId} {
         allow read, delete: if signedIn() && request.auth.uid == uid && docId == 'profile';
@@ -288,9 +346,22 @@ service cloud.firestore {
         && request.resource.data.text is string && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 300
         && request.resource.data.keys().hasOnly(['uid','name','text','mediaUrl','closeOnly','audience','createdAt','expiresAt'])
+        && strMax(request.resource.data.name, 80)
+        && optStrMax(request.resource.data, 'mediaUrl', 2048)
         && request.resource.data.get('closeOnly', false) is bool
         && request.resource.data.get('audience', []) is list
-        && request.resource.data.get('audience', []).size() <= 500;
+        && request.resource.data.get('audience', []).size() <= 500
+        // Audience must match the mode the app sends: Everyone = empty
+        // audience; Close friends / Selected = at least one person.
+        && (request.resource.data.get('closeOnly', false) == false
+            ? request.resource.data.get('audience', []).size() == 0
+            : request.resource.data.get('audience', []).size() >= 1)
+        // Stories are 24 hours in the app; a far-future expiresAt would
+        // otherwise keep a story alive indefinitely. 25h allows clock skew.
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(25, 'h');
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       allow update: if false;
       // Story viewers: a viewer records only their own view, only on a story
@@ -305,7 +376,8 @@ service cloud.firestore {
           && canSeeAudience(get(/databases/$(database)/documents/statuses/$(statusId)).data)
           && request.resource.data.keys().hasOnly(['uid','name','seenAt'])
           && request.resource.data.uid == request.auth.uid
-          && request.resource.data.name is string && request.resource.data.name.size() <= 80;
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80
+          && request.resource.data.seenAt is timestamp;
         allow delete: if signedIn() && (request.auth.uid == viewerUid || isAdmin()
           || (exists(/databases/$(database)/documents/statuses/$(statusId))
             && get(/databases/$(database)/documents/statuses/$(statusId)).data.uid == request.auth.uid));
@@ -316,19 +388,40 @@ service cloud.firestore {
       allow read: if signedIn() && (resource.data.caller == request.auth.uid || resource.data.callee == request.auth.uid);
       allow create: if signedIn() && request.resource.data.caller == request.auth.uid
         && request.resource.data.callee != request.auth.uid
+        && request.resource.data.callee is string
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.callee))
+        // A blocked caller cannot ring the person who blocked them.
+        && !(exists(/databases/$(database)/documents/users/$(request.resource.data.callee)/private/profile)
+             && request.auth.uid in get(/databases/$(database)/documents/users/$(request.resource.data.callee)/private/profile).data.get('blocked', []))
+        && strMax(request.resource.data.callerName, 80)
+        && strMax(request.resource.data.roomId, 200)
+        && request.resource.data.video is bool
         && request.resource.data.status == 'ringing'
+        && sdpOk(request.resource.data.offer) && request.resource.data.offer.type == 'offer'
+        && request.resource.data.createdAt is timestamp
         && request.resource.data.keys().hasOnly(['caller','callerName','callee','roomId','video','status','offer','createdAt']);
       allow update: if signedIn() && (resource.data.caller == request.auth.uid || resource.data.callee == request.auth.uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status'])
+        && request.resource.data.status in ['ringing','connected','rejected','ended']
+        // Only the callee can answer / connect / reject; the caller can
+        // only end (cancel or no-answer timeout). Nobody can re-ring.
+        && request.resource.data.status != 'ringing'
+        && (request.resource.data.status != 'connected' || resource.data.callee == request.auth.uid)
+        && (request.resource.data.status != 'rejected' || resource.data.callee == request.auth.uid)
+        && (!('answer' in request.resource.data.diff(resource.data).affectedKeys())
+            || (resource.data.callee == request.auth.uid
+                && sdpOk(request.resource.data.answer) && request.resource.data.answer.type == 'answer'));
       allow delete: if false;
       match /callerCandidates/{candId} {
         allow read: if signedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.callee == request.auth.uid;
-        allow create: if signedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.caller == request.auth.uid;
+        allow create: if signedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.caller == request.auth.uid
+          && iceOk(request.resource.data);
         allow update, delete: if false;
       }
       match /calleeCandidates/{candId} {
         allow read: if signedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.caller == request.auth.uid;
-        allow create: if signedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.callee == request.auth.uid;
+        allow create: if signedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.callee == request.auth.uid
+          && iceOk(request.resource.data);
         allow update, delete: if false;
       }
     }
@@ -341,16 +434,27 @@ service cloud.firestore {
         && request.resource.data.members.size() >= 2 && request.resource.data.members.size() <= 100
         && request.resource.data.status == 'active'
         && request.resource.data.keys().hasOnly(['roomId','title','host','hostName','video','status','members','createdAt'])
+        && strMax(request.resource.data.title, 120)
+        && strMax(request.resource.data.hostName, 80)
+        && request.resource.data.video is bool
+        && request.resource.data.createdAt is timestamp
         && exists(/databases/$(database)/documents/rooms/$(request.resource.data.roomId))
-        && request.auth.uid in get(/databases/$(database)/documents/rooms/$(request.resource.data.roomId)).data.get('members', []);
+        && request.auth.uid in get(/databases/$(database)/documents/rooms/$(request.resource.data.roomId)).data.get('members', [])
+        // Every group-call member must actually be in the room; an outsider
+        // added to members could otherwise read the call and its signals.
+        && request.resource.data.members.hasOnly(get(/databases/$(database)/documents/rooms/$(request.resource.data.roomId)).data.get('members', []));
       allow update: if inGroupCall() && resource.data.host == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['active','ended'];
       allow delete: if false;
       match /participants/{uid} {
         allow read: if signedIn() && request.auth.uid in get(/databases/$(database)/documents/groupCalls/$(callId)).data.members;
         allow create, update: if signedIn() && request.auth.uid == uid
           && uid in get(/databases/$(database)/documents/groupCalls/$(callId)).data.members
-          && request.resource.data.keys().hasOnly(['name','left','joinedAt']);
+          && request.resource.data.keys().hasOnly(['name','left','joinedAt'])
+          && strMax(request.resource.data.name, 80)
+          && request.resource.data.left is bool
+          && (!('joinedAt' in request.resource.data) || request.resource.data.joinedAt is timestamp);
         allow delete: if false;
       }
       match /signals/{signalId} {
@@ -358,7 +462,11 @@ service cloud.firestore {
         allow create: if signedIn() && request.resource.data.from == request.auth.uid
           && request.resource.data.to in get(/databases/$(database)/documents/groupCalls/$(callId)).data.members
           && request.auth.uid in get(/databases/$(database)/documents/groupCalls/$(callId)).data.members
-          && request.resource.data.keys().hasOnly(['from','to','type','sdp','createdAt']);
+          && request.resource.data.keys().hasOnly(['from','to','type','sdp','createdAt'])
+          && request.resource.data.type in ['offer','answer']
+          && sdpOk(request.resource.data.sdp)
+          && request.resource.data.sdp.type == request.resource.data.type
+          && request.resource.data.createdAt is timestamp;
         allow update, delete: if false;
       }
       match /candidates/{candId} {
@@ -366,7 +474,9 @@ service cloud.firestore {
         allow create: if signedIn() && request.resource.data.from == request.auth.uid
           && request.resource.data.to in get(/databases/$(database)/documents/groupCalls/$(callId)).data.members
           && request.auth.uid in get(/databases/$(database)/documents/groupCalls/$(callId)).data.members
-          && request.resource.data.keys().hasOnly(['from','to','candidate','createdAt']);
+          && request.resource.data.keys().hasOnly(['from','to','candidate','createdAt'])
+          && iceOk(request.resource.data.candidate)
+          && request.resource.data.createdAt is timestamp;
         allow update, delete: if false;
       }
     }
@@ -401,14 +511,20 @@ service cloud.firestore {
     match /aiRooms/{uid} {
       allow read, delete: if signedIn() && request.auth.uid == uid;
       allow create, update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['updatedAt','title']);
+        && request.resource.data.keys().hasOnly(['updatedAt','title'])
+        && optStrMax(request.resource.data, 'title', 120)
+        && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp);
       match /messages/{messageId} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
         allow create: if signedIn() && request.auth.uid == uid
           && (request.resource.data.senderId == uid || request.resource.data.senderId == 'rock-ai')
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 8000
-          && request.resource.data.keys().hasOnly(['text','senderId','createdAt']);
+          // 'mode' is sent by the app (chat/image); without it here every
+          // ROCK AI history save was denied. Enum keeps it tight.
+          && request.resource.data.keys().hasOnly(['text','senderId','mode','createdAt'])
+          && (!('mode' in request.resource.data) || request.resource.data.mode in ['chat','image'])
+          && request.resource.data.createdAt is timestamp;
         allow update: if false;
       }
     }
