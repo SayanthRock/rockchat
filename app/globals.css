@@ -2295,3 +2295,34 @@ input[type="search"]{height:36px!important;min-height:36px!important;padding:6px
 .toast span{flex:0 1 auto;color:#fff!important}
 .toast button{width:26px!important;height:26px!important;min-width:26px!important;min-height:26px!important;border-radius:999px!important;background:rgba(255,255,255,.16)!important;color:#fff!important;font-size:13px!important;padding:0!important}
 @media(max-width:900px){.toast{left:50%!important;right:auto!important;max-width:min(92vw,480px)!important}}
+
+
+/* Story small bubbles + sideways scroll v2.9.4 */
+.story-page-scroll{min-width:0}
+.story-page-scroll>*{min-width:0}
+.story-rail,.story-bubble-rail{display:flex!important;gap:8px!important;overflow-x:auto!important;overflow-y:hidden!important;padding:8px 2px 9px!important;min-height:0!important;scroll-snap-type:x proximity;scroll-padding-inline:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+.story-rail::-webkit-scrollbar,.story-bubble-rail::-webkit-scrollbar,.story-mini-scroll::-webkit-scrollbar,.story-highlight-scroll::-webkit-scrollbar{display:none}
+.story-item{flex:0 0 60px!important;width:60px!important;min-width:60px!important;max-width:60px!important;min-height:80px!important;padding:2px!important;gap:5px!important;scroll-snap-align:start;border-radius:18px!important}
+.story-item .story-ring{width:52px!important;height:52px!important;flex:none}
+.story-item>span:last-child{max-width:58px!important;font-size:11px!important;line-height:1.2!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.story-bubble-rail{border:1px solid var(--line);border-radius:20px;padding-inline:8px!important;background:var(--card,rgba(127,127,127,.07))}
+.story-highlights{display:grid;gap:6px;min-width:0}
+.story-highlight-scroll{display:flex;gap:7px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.story-highlight-chip{flex:none;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:7px 10px;border-radius:999px;border:1px solid var(--line);font-size:12px}
+.story-mini-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.story-mini-head span{color:var(--muted);font-size:12px}
+.story-mini-scroll{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;padding:3px 2px 11px;scroll-snap-type:x proximity;scroll-padding-inline:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+.story-mini-card{flex:0 0 134px;width:134px;height:202px;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;border:1px solid var(--line);border-radius:22px;background:var(--card,rgba(127,127,127,.08));scroll-snap-align:start;box-shadow:0 8px 24px rgba(0,0,0,.10)}
+.story-mini-open{min-width:0;min-height:0;display:grid;grid-template-rows:88px auto minmax(0,1fr) auto;gap:5px;padding:8px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
+.story-mini-media{display:grid;place-items:center;overflow:hidden;border-radius:16px;background:linear-gradient(145deg,color-mix(in srgb,var(--accent,#0a84ff) 28%,transparent),rgba(127,127,127,.14))}
+.story-mini-media img,.story-mini-media video{width:100%!important;height:100%!important;object-fit:cover!important;display:block}
+.story-mini-avatar{width:54px!important;height:54px!important}
+.story-mini-open strong,.story-mini-text{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical}
+.story-mini-open strong{font-size:13px;line-height:1.25;-webkit-line-clamp:1}
+.story-mini-text{font-size:12px;line-height:1.35;color:var(--muted);-webkit-line-clamp:2;overflow-wrap:anywhere}
+.story-mini-open small{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.story-mini-actions{display:flex;gap:4px;padding:0 6px 7px}
+.story-mini-actions button{flex:1;min-width:0;min-height:34px;padding:4px 6px;border-radius:999px;font-size:11px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.story-item:focus-visible,.story-mini-open:focus-visible,.story-mini-actions button:focus-visible{outline:2px solid var(--accent,#0a84ff);outline-offset:2px}
+@media(max-width:480px){.story-mini-card{flex-basis:126px;width:126px;height:196px}.story-mini-open{grid-template-rows:82px auto minmax(0,1fr) auto}}
+@media(prefers-reduced-motion:reduce){.story-rail,.story-bubble-rail,.story-mini-scroll{scroll-behavior:auto}}
