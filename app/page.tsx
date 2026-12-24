@@ -7,7 +7,6 @@ import GroupCall from "../components/GroupCall";
 import IosCallScreen from "../components/IosCallScreen";
 import RockExtras from "../components/RockExtras";
 import { SettingsVersion } from "../components/UpdateBanner";
-import { APP_VERSION } from "../lib/version";
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
@@ -16,7 +15,7 @@ import { applyBitrateCaps, fetchIceServers, startRelayStats } from "../lib/ice";
 import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, startCallingTone, startRingtone, stopCallLoop, unlockCallAudio } from "../lib/call-sounds";
 
-type Attachment = { name: string; url: string; type: string; size: number; path: string };
+type Attachment = { name: string; url: string; type: string; size: number; path: string; sticker?: boolean };
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
 const FREE_UPLOAD_MAX = 10 * 1024 * 1024;
 const UPLOAD_CHUNK_CHARS = 700000;
@@ -103,10 +102,10 @@ function AttachmentView({ attachment }: { attachment: Attachment }) {
   const resolved = resolvedRaw === "error" ? null : resolvedRaw;
   if (resolvedRaw === "error") return <span style={{ color: "var(--muted)", fontSize: 12 }}>📎 {attachment.name} — unavailable / ലഭ്യമല്ല</span>;
   return <div style={{ display: "grid", gap: 6 }}>
-    {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
+    {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={attachment.sticker ? { width: 180, maxWidth: "70vw", height: "auto", borderRadius: 18, display: "block" } : { maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
     {attachment.type.startsWith("video/") && (resolved ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading video…</span>)}
     {attachment.type.startsWith("audio/") && (resolved ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}><audio src={resolved.url} controls style={{ maxWidth: "100%" }} /><button type="button" aria-label="Voice note speed" onClick={e => { const a = e.currentTarget.parentElement?.querySelector("audio"); if (a) { a.playbackRate = a.playbackRate >= 2 ? 1 : a.playbackRate + 0.5; e.currentTarget.textContent = `${a.playbackRate}×`; } }}>1×</button></span> : <span>Loading audio…</span>)}
-    {resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>}
+    {!attachment.sticker && (resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>)}
   </div>;
 }
 // Some Android pickers return an empty MIME type; infer from extension.
@@ -253,8 +252,7 @@ export default function Home() {
   const [prefs, setPrefs] = useState<Record<string, Pref>>({});
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
-  const [storyView, setStoryView] = useState<number | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState<string | null>(null); const [viewedProfile, setViewedProfile] = useState<Profile | null>(null);
-  useEffect(() => { setViewedProfile(null); if (!db || !user || !profileView) return; return onSnapshot(doc(db, "users", profileView), snap => setViewedProfile(snap.exists() ? { uid: profileView, ...(snap.data() || {}) } as Profile : null), () => {}); }, [user, profileView]);
+  const [storyView, setStoryView] = useState<number | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState<string | null>(null);
   const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const [storyEmoji, setStoryEmoji] = useState<{ id: string; emoji: string } | null>(null); const [storyReplyError, setStoryReplyError] = useState<{ id: string; text: string; message: string } | null>(null); const [callMiniPos, setCallMiniPos] = useState<{ x: number; y: number } | null>(null); const storyReplyBusyRef = useRef(false); const busyActionsRef = useRef<Set<string>>(new Set()); const claimAction = (k: string) => { if (busyActionsRef.current.has(k)) return false; busyActionsRef.current.add(k); return true; }; const releaseAction = (k: string) => busyActionsRef.current.delete(k);
   useEffect(() => { if (!notice) return; const tm = setTimeout(() => setNotice(""), 4000); return () => clearTimeout(tm); }, [notice]);
   useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); storyProgressRef.current = 0; setStoryProgress(0); setStoryHeld(false); setStoryReplyFocus(false); }, [storyView]);
@@ -284,10 +282,6 @@ export default function Home() {
   const [closeOnly, setCloseOnly] = useState(false); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null);
   const [isAdmin, setIsAdmin] = useState(false); const [adminChecked, setAdminChecked] = useState(false); const [banned, setBanned] = useState(false);
   const [adminReports, setAdminReports] = useState<{ id: string; reporterId: string; reportedUid: string; reason?: string }[]>([]);
-  const [feedbackCategory, setFeedbackCategory] = useState("Idea");
-  const [feedbackText, setFeedbackText] = useState("");
-  const [feedbackBusy, setFeedbackBusy] = useState(false);
-  const [adminFeedback, setAdminFeedback] = useState<{ id: string; uid: string; name?: string; username?: string; category?: string; message?: string; appVersion?: string; createdAt?: Timestamp | null }[]>([]);
   const [adminBans, setAdminBans] = useState<Set<string>>(new Set());
   const [adminMsgs, setAdminMsgs] = useState<(Msg & { roomId: string })[]>([]);
   const [adminStatuses, setAdminStatuses] = useState<StatusPost[]>([]);
@@ -310,7 +304,7 @@ export default function Home() {
   const [callHistory, setCallHistory] = useState<{ id: string; caller: string; callee: string; callerName?: string; video?: boolean; status?: string; createdAt?: Timestamp | null }[]>([]);
   const swipeRef = useRef<{ id: string; x: number; y: number; t: number } | null>(null); const suppressChatClickRef = useRef(0); const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
-  const [muted, setMuted] = useState(false); const [callSwap, setCallSwap] = useState(false); const [stickers, setStickers] = useState(false); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const [facing, setFacing] = useState<"user" | "environment">("user"); const lastConnStateRef = useRef<RTCPeerConnectionState | null>(null); const endedCallSoundIdRef = useRef<string | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
+  const [muted, setMuted] = useState(false); const [callSwap, setCallSwap] = useState(false); const [stickers, setStickers] = useState(false); const [customStickers, setCustomStickers] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem("rockchat-custom-stickers") || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string").slice(0, 24) : []; } catch { return []; } }); const stickerFileRef = useRef<HTMLInputElement | null>(null); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const [facing, setFacing] = useState<"user" | "environment">("user"); const lastConnStateRef = useRef<RTCPeerConnectionState | null>(null); const endedCallSoundIdRef = useRef<string | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
   const callUnsubsRef = useRef<(() => void)[]>([]);
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null); const remoteStreamRef = useRef<MediaStream | null>(null);
   useEffect(() => {
@@ -409,8 +403,7 @@ export default function Home() {
       }));
       setAdminComments(perPost.flat().slice(0, 50));
     }, () => {});
-    const u7 = onSnapshot(query(collection(db, "feedback"), orderBy("createdAt", "desc"), limit(50)), s => setAdminFeedback(s.docs.map(d => ({ id: d.id, ...d.data() } as (typeof adminFeedback)[number]))), () => {});
-    return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); };
+    return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
   }, [user, isAdmin]);
   useEffect(() => { if (!db || !user) return; return onSnapshot(doc(db, "appConfig", "public"), s2 => setAppConfig((s2.data() || {}) as typeof appConfig), () => {}); }, [user]);
   useEffect(() => { if (!db || !user || !isAdmin) return; return onSnapshot(query(collection(db, "adminActions"), orderBy("createdAt", "desc"), limit(30)), s2 => setAdminAudit(s2.docs.map(d => ({ id: d.id, ...d.data() } as (typeof adminAudit)[number]))), () => {}); }, [user, isAdmin]);
@@ -620,6 +613,26 @@ export default function Home() {
       throw e;
     } finally { setUploadPct(null); }
   }
+  async function addCustomSticker(file: File) {
+    const ft = fileTypeOf(file);
+    if (!ft.startsWith("image/") || ft === "image/svg+xml") { setError("Sticker-ന് photo തിരഞ്ഞെടുക്കൂ / Choose a photo for the sticker."); return; }
+    try {
+      const blob = await compressImage(file, 320);
+      if (blob.size > 500 * 1024) { setError("Sticker photo വലുതാണ്, ചെറിയ photo തിരഞ്ഞെടുക്കൂ / Sticker photo is too large."); return; }
+      const dataUrl = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
+      setCustomStickers(prev => { const next = [dataUrl, ...prev.filter(x => x !== dataUrl)].slice(0, 24); try { localStorage.setItem("rockchat-custom-stickers", JSON.stringify(next)); } catch { setError("Phone storage നിറഞ്ഞു / Phone storage is full."); } return next; });
+      setNotice("✅ Sticker add ചെയ്തു / Sticker added. താഴെ tap ചെയ്ത് അയയ്ക്കൂ.");
+    } catch (e) { fail(e, "Sticker add failed"); } finally { if (stickerFileRef.current) stickerFileRef.current.value = ""; }
+  }
+  async function sendCustomSticker(dataUrl: string) {
+    try {
+      const blob = await (await fetch(dataUrl)).blob();
+      const attachment = await uploadToStorage(blob, "sticker.webp", blob.type || "image/webp", { kind: "room", roomId: room.id });
+      await sendToRoom(room.id, { text: "", attachment: { ...attachment, sticker: true } });
+      setStickers(false);
+    } catch (e) { fail(e, "Sticker failed"); }
+  }
+  function removeCustomSticker(dataUrl: string) { setCustomStickers(prev => { const next = prev.filter(x => x !== dataUrl); try { localStorage.setItem("rockchat-custom-stickers", JSON.stringify(next)); } catch {} return next; }); }
   async function uploadFile(file: File) {
     if (!db || !user) return;
     const fileType = fileTypeOf(file);
@@ -851,15 +864,11 @@ export default function Home() {
   }
   async function saveSettings() {
     if (!db || !user || !auth?.currentUser) return; setError("");
-    const u = formUsername.trim().toLowerCase().replace(/^@/, "");
-    if (u && !/^[a-z0-9_]{3,30}$/.test(u)) { setError("Username: 3-30 letters, numbers or underscore."); return; }
     try {
-      if (u && u !== myProfile?.username) { const taken = await getDoc(doc(db, "usernames", u)); if (taken.exists() && taken.data()?.uid !== user.uid) { setError(`@${u} is already taken.`); return; } await setDoc(doc(db, "usernames", u), { uid: user.uid, createdAt: serverTimestamp() }); }
       await updateProfile(auth.currentUser, { displayName: formName.trim() || null, ...(/^https?:\/\//.test(formPhoto.trim()) || !formPhoto.trim() ? { photoURL: formPhoto.trim() || null } : {}) });
-      await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), username: u || deleteField(), updatedAt: serverTimestamp() });
-      const oldU = myProfile?.username; if (oldU && oldU !== u) await deleteDoc(doc(db, "usernames", oldU)).catch(() => {});
+      await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { ...(user.email ? { email: user.email } : {}), uiLanguage: uiLang, bgKind, bgColor1, bgColor2, bgImageUrl: /^https:\/\//.test(bgImageUrl.trim()) ? bgImageUrl.trim().slice(0, 500) : "", updatedAt: serverTimestamp() }, { merge: true });
-      setNotice("✅ Profile saved — other people can now see your name, @username, photo and bio when they open your profile. Your Gmail stays hidden.");
+      setNotice("✅ സെറ്റിംഗ്സ് സേവ് ആയി / Settings saved.");
     } catch (e) { fail(e, "Save failed"); }
   }
   async function uploadPhoto(file: File) {
@@ -900,39 +909,6 @@ export default function Home() {
     if (!db || !user) return;
     try { await addDoc(collection(db, "reports"), { reporterId: user.uid, reportedUid: uid, reason: "user-report", createdAt: serverTimestamp() }); setNotice("Reported. Thank you — the report is private."); }
     catch (e) { fail(e, "Report failed"); }
-  }
-  async function sendFeedback() {
-    const message = feedbackText.trim();
-    if (!db || !user || !message || feedbackBusy) return;
-    setFeedbackBusy(true); setError("");
-    try {
-      try {
-        await addDoc(collection(db, "feedback"), {
-          uid: user.uid,
-          name: myName().slice(0, 80),
-          username: (myProfile?.username || "").slice(0, 30),
-          category: feedbackCategory,
-          message: message.slice(0, 1000),
-          appVersion: APP_VERSION,
-          status: "new",
-          createdAt: serverTimestamp(),
-        });
-      } catch (e) {
-        // Until the feedback rules are published in Firebase, keep feedback
-        // working through the existing private reports collection. The Admin
-        // panel reads both, so the owner still receives every message.
-        if (!String((e as { code?: string })?.code || "").includes("permission-denied")) throw e;
-        await addDoc(collection(db, "reports"), {
-          reporterId: user.uid,
-          reportedUid: user.uid,
-          reason: `feedback:${feedbackCategory}:v${APP_VERSION}:${message.slice(0, 1000)}`,
-          createdAt: serverTimestamp(),
-        });
-      }
-      setFeedbackText("");
-      setNotice("✅ Feedback sent to the owner. Thank you!");
-    } catch (e) { fail(e, "Feedback failed"); }
-    finally { setFeedbackBusy(false); }
   }
   async function toggleBlock(uid: string, block: boolean) {
     if (!db || !user) return;
@@ -1578,7 +1554,7 @@ export default function Home() {
         <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload profile photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); }} />
         <button className="profile-btn profile-btn-wide" onClick={() => photoRef.current?.click()}>📷 പ്രൊഫൈൽ ഫോട്ടോ upload / മാറ്റൂ · Upload profile photo (free)</button>
         <label>{t.bio}<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
-        <p className="profile-note">👀 What you type here — name, @username, photo and bio — is shown to other people when they open your profile. {t.emailPrivate}</p><button className="profile-btn profile-btn-primary profile-btn-wide" onClick={saveSettings}>💾 Save profile</button></section>
+        <p className="profile-note">{t.emailPrivate}</p></section>
         <section className="profile-section"><h3>{t.appearance}</h3>
         <label>{t.themeMode}
           <span className="theme-mode-row">{(["system","dark","light"] as const).map(m => <button key={m} type="button" aria-pressed={themeMode===m} className={`ai-mode-btn ${themeMode===m?"active":""}`} onClick={() => setThemeMode(m)}>{m==="system"?t.system:m==="dark"?t.dark:t.light}</button>)}</span>
@@ -1622,22 +1598,6 @@ export default function Home() {
         <section className="profile-section"><h3>{t.blockedUsers}</h3>
         {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>{t.noBlocked}</p>}
         {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button className="profile-btn" onClick={() => toggleBlock(uid, false)}>{t.unblock}</button></div>; })}
-        </section>
-        <section className="profile-section"><h3>💬 Feedback to owner</h3>
-        <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Tell the owner how ROCK CHAT should work, share an idea, or report a problem. Only the owner can read your feedback. Your email is not sent.</p>
-        <label>Type
-          <select aria-label="Feedback type" value={feedbackCategory} onChange={e => setFeedbackCategory(e.target.value)} style={{ display: "block", marginTop: 6, width: "100%" }}>
-            <option>Idea</option>
-            <option>How the app should work</option>
-            <option>Bug / problem</option>
-            <option>Other</option>
-          </select>
-        </label>
-        <label>Your feedback
-          <textarea aria-label="Your feedback" value={feedbackText} onChange={e => setFeedbackText(e.target.value)} maxLength={1000} rows={5} placeholder="Type here… Example: Calls should open faster" style={{ width: "100%", resize: "vertical" }} />
-        </label>
-        <span style={{ color: "var(--muted)", fontSize: 12 }}>{feedbackText.length}/1000</span>
-        <button type="button" className="profile-btn profile-btn-primary" disabled={!feedbackText.trim() || feedbackBusy} onClick={sendFeedback}>{feedbackBusy ? "Sending…" : "Send feedback to owner"}</button>
         </section>
         <section className="profile-section"><h3>⬆️ Version · Update</h3><SettingsVersion /></section><section className="profile-section"><h3>ℹ️ About / ഉണ്ടാക്കിയത്</h3><p style={{ lineHeight: 1.7, margin: 0 }}><strong>Made by Sayanth Rock</strong><br />ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്.</p><a href="https://github.com/SayanthRock" target="_blank" rel="noreferrer" className="profile-btn" style={{ display: "inline-flex", gap: 8, alignItems: "center", textDecoration: "none" }}><svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub-ൽ follow ചെയ്യൂ · @SayanthRock</a><p style={{ color: "var(--muted)", lineHeight: 1.6 }}>📢 Broadcast: Channels · 👥 Community: Groups + Lobby — Chats-ൽ നിന്ന് ഉപയോഗിക്കാം. ⏰ Scheduled message composer-ൽ ഉണ്ട്.</p><button type="button" className="profile-btn" onClick={() => { const pin = window.prompt("Chat lock PIN (4-8 digits) set ചെയ്യൂ"); if (pin && /^\d{4,8}$/.test(pin)) { localStorage.setItem("rockchat-lock-pin", btoa(pin)); setNotice("🔒 Chat lock PIN set ആയി"); } else if (pin) setError("PIN 4-8 digits വേണം"); }}>🔒 Chat lock PIN set / മാറ്റൂ</button> <button type="button" className="profile-btn" onClick={() => { if (localStorage.getItem("rockchat-lock-pin")) setLocked(true); else setNotice("ആദ്യം PIN set ചെയ്യൂ"); }}>ഇപ്പോൾ lock ചെയ്യൂ</button></section>{openSourceLink}<button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
         <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. 1-1 DM text is end-to-end encrypted; Lobby, groups, channels, attachments and old messages are not.</p>
@@ -1690,21 +1650,9 @@ export default function Home() {
           {adminAudit.slice(0, 15).map(a => <span key={a.id} style={{ fontSize: 13, lineHeight: 1.55 }}><strong>{a.action}</strong> · {a.detail} · {a.byName}{a.createdAt ? ` · ${fmtTime(a.createdAt)}` : ""}</span>)}
         </section>
         <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder={t.searchAdmin} aria-label={t.searchAdmin} /></div>
-        <h3 style={{ margin: 0 }}>💬 Feedback to owner ({adminFeedback.length + adminReports.filter(r => (r.reason || "").startsWith("feedback:")).length})</h3>
-        {adminFeedback.length === 0 && adminReports.every(r => !(r.reason || "").startsWith("feedback:")) && <p style={{ color: "var(--muted)", margin: 0 }}>No feedback yet.</p>}
-        {adminFeedback.filter(f => adminMatch(f.name, f.username, f.category, f.message)).map(f => <div key={f.id} style={{ display: "grid", gap: 6, padding: "10px 0", borderBottom: "1px solid rgba(127,127,127,.25)" }}>
-          <span><strong>{f.name || profiles.find(x => x.uid === f.uid)?.displayName || "User"}</strong>{f.username ? ` @${f.username}` : ""} · {f.category || "Feedback"}{f.appVersion ? ` · v${f.appVersion}` : ""}{f.createdAt ? ` · ${fmtTime(f.createdAt)} IST` : ""}</span>
-          <span style={{ lineHeight: 1.6, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{f.message}</span>
-          <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button onClick={() => openDmByUid(f.uid, f.name || "User")}>💬 Reply by DM</button><button onClick={() => adminDelete(["feedback", f.id], "Feedback")}>Done · Delete</button></span>
-        </div>)}
-        {adminReports.filter(r => (r.reason || "").startsWith("feedback:")).filter(r => adminMatch(profiles.find(x => x.uid === r.reporterId)?.displayName, r.reason)).map(r => { const parts = (r.reason || "").split(":"); const category = parts[1] || "Feedback"; const version = parts[2] || ""; const message = parts.slice(3).join(":"); const sender = profiles.find(x => x.uid === r.reporterId); return <div key={r.id} style={{ display: "grid", gap: 6, padding: "10px 0", borderBottom: "1px solid rgba(127,127,127,.25)" }}>
-          <span><strong>{sender?.displayName || "User"}</strong>{sender?.username ? ` @${sender.username}` : ""} · {category}{version ? ` · ${version}` : ""}</span>
-          <span style={{ lineHeight: 1.6, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{message}</span>
-          <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button onClick={() => openDmByUid(r.reporterId, sender?.displayName || "User")}>💬 Reply by DM</button><button onClick={() => adminDelete(["reports", r.id], "Feedback")}>Done · Delete</button></span>
-        </div>; })}
         <h3 style={{ margin: 0 }}>{t.reports}</h3>
         {adminReports.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No reports.</p>}
-        {adminReports.filter(r => !(r.reason || "").startsWith("feedback:")).filter(r => adminMatch(profiles.find(x => x.uid === r.reportedUid)?.displayName, r.reportedUid, r.reason)).map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        {adminReports.filter(r => adminMatch(profiles.find(x => x.uid === r.reportedUid)?.displayName, r.reportedUid, r.reason)).map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>{profiles.find(x => x.uid === r.reportedUid)?.displayName || r.reportedUid} · {r.reason || "report"}</span>
           <button onClick={() => adminBan(r.reportedUid, true)}>{t.banUser}</button>
           <button onClick={() => adminDelete(["reports", r.id], "Report")}>{t.dismiss}</button>
@@ -1919,7 +1867,15 @@ export default function Home() {
               ? <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button>
               : <button className="send-btn" onClick={toggleRecording} aria-label={recording ? "Stop and send voice note" : "Record voice note"} title="Voice note" style={recording ? { background: "#ff9a9a" } : undefined}>{recording ? <Square size={16} /> : <Mic size={17} />}</button>}
           </div>}
-          {stickers && <div style={{ display: "flex", gap: 4, flexWrap: "wrap", padding: "6px 2px" }}>{["😀","😂","❤️","👍","🙏","🔥","🎉","😮","😢","👏","💯","🌹"].map(e => <button key={e} style={{ fontSize: 30, background: "transparent", border: 0, cursor: "pointer" }} aria-label={`Send sticker ${e}`} onClick={() => { sendToRoom(room.id, { text: e }).catch(err => fail(err, "Sticker failed")); setStickers(false); }}>{e}</button>)}</div>}
+          {stickers && <div style={{ display: "grid", gap: 8, padding: "8px 2px" }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <input ref={stickerFileRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Add sticker photo" onChange={e => { const f = e.target.files?.[0]; if (f) addCustomSticker(f); }} />
+              <button type="button" className="profile-btn profile-btn-primary" onClick={() => stickerFileRef.current?.click()}>➕ Sticker add ചെയ്യൂ · Add sticker</button>
+              <span style={{ color: "var(--muted)", fontSize: 12 }}>Photo തിരഞ്ഞെടുക്കൂ, sticker ആയി save ആകും · Pick a photo, saved as your sticker</span>
+            </div>
+            {customStickers.length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{customStickers.map((src, i) => <span key={i} style={{ position: "relative", display: "inline-block" }}><button type="button" aria-label="Send my sticker" onClick={() => sendCustomSticker(src)} style={{ padding: 0, border: 0, background: "transparent", cursor: "pointer" }}><img src={src} alt="My sticker" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 16, display: "block" }} /></button><button type="button" aria-label="Remove sticker" onClick={() => removeCustomSticker(src)} style={{ position: "absolute", top: -6, right: -6, width: 22, height: 22, borderRadius: 999, border: 0, background: "#e11d48", color: "#fff", cursor: "pointer", lineHeight: 1 }}>×</button></span>)}</div>}
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{["😀","😂","❤️","👍","🙏","🔥","🎉","😮","😢","👏","💯","🌹"].map(e => <button key={e} style={{ fontSize: 30, background: "transparent", border: 0, cursor: "pointer" }} aria-label={`Send sticker ${e}`} onClick={() => { sendToRoom(room.id, { text: e }).catch(err => fail(err, "Sticker failed")); setStickers(false); }}>{e}</button>)}</div>
+          </div>}
           {recording && <div role="status" aria-label="Recording voice note" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", margin: "6px 0", borderRadius: 14, background: "#3a1220", color: "#fff", fontWeight: 800 }}><span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: "#ff4d6d", flex: "none" }} /><span>Record ചെയ്യുന്നു · {Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, "0")}</span><button type="button" className="profile-btn" onClick={cancelRecording}><Trash2 size={16} /> ഒഴിവാക്കൂ · Cancel</button><button type="button" className="profile-btn profile-btn-primary" onClick={toggleRecording}><Send size={16} /> നിർത്തി അയയ്ക്കൂ · Stop &amp; send</button></div>}
           <div className="composer-hint"><span>{recording ? `🔴 ${recSecs} sec — അയയ്ക്കാൻ Stop & send, ഒഴിവാക്കാൻ Cancel` : "Enter = അയയ്ക്കൂ / Enter to send"}</span><span>Firestore real-time</span></div></div>
       </div>
@@ -2026,7 +1982,7 @@ export default function Home() {
         </div>; })}
       </div>
     </div>}
-    {profileView && (() => { const pp = (viewedProfile?.uid === profileView ? viewedProfile : null) || profiles.find(x => x.uid === profileView) || (profileView === user.uid ? myProfile : null); const pname = pp?.displayName || room.title || "User"; return <div role="dialog" aria-label="Profile" className="profile-full"><button aria-label="Close profile" onClick={() => setProfileView(null)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>{pp?.photoURL ? <ResolvedMedia url={pp.photoURL} alt={pname} /> : <Avatar name={pname} className="avatar blue" />}<h2 style={{margin:0,fontSize:32,textAlign:"center"}}>{pname}</h2>{pp?.username ? <div>@{pp.username}</div> : <div style={{opacity:.75}}>No @username yet</div>}<div>{pp?.online ? "🟢 Online" : lastSeenText(pp || undefined)}</div>{pp?.bio ? <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{pp.bio}</p> : <p style={{opacity:.75}}>No bio yet</p>}<div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center"}}>{profileView !== user.uid && <button className="profile-btn profile-btn-primary" onClick={() => { setProfileView(null); openDmByUid(profileView, pname); }}>{t.messageDm}</button>}{room.type === "dm" && otherUid === profileView && <><button className="profile-btn" onClick={() => {setProfileView(null); startCall(false);}}>{t.voiceCall}</button><button className="profile-btn" onClick={() => {setProfileView(null); startCall(true);}}>{t.videoCall}</button></>}</div></div>; })()}
+    {profileView && (() => { const pp = profiles.find(x => x.uid === profileView) || (profileView === user.uid ? myProfile : otherProfile); const pname = pp?.displayName || room.title || "User"; return <div role="dialog" aria-label="Profile" className="profile-full"><button aria-label="Close profile" onClick={() => setProfileView(null)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>{pp?.photoURL ? <ResolvedMedia url={pp.photoURL} alt={pname} /> : <Avatar name={pname} className="avatar blue" />}<h2 style={{margin:0,fontSize:32,textAlign:"center"}}>{pname}</h2>{pp?.username && <div>@{pp.username}</div>}<div>{pp?.online ? "🟢 Online" : lastSeenText(pp || undefined)}</div>{pp?.bio && <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6}}>{pp.bio}</p>}<div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center"}}>{profileView !== user.uid && <button className="profile-btn profile-btn-primary" onClick={() => { setProfileView(null); openDmByUid(profileView, pname); }}>{t.messageDm}</button>}{room.type === "dm" && otherUid === profileView && <><button className="profile-btn" onClick={() => {setProfileView(null); startCall(false);}}>{t.voiceCall}</button><button className="profile-btn" onClick={() => {setProfileView(null); startCall(true);}}>{t.videoCall}</button></>}</div></div>; })()}
     {storyView !== null && viewableStories.length > 0 && (() => { const idx = Math.min(storyView, viewableStories.length - 1); const s = viewableStories[idx]; return <div role="dialog" aria-label={`Story by ${s.name}`} style={{ position: "fixed", inset: 0, zIndex: 60, background: "#000", display: "grid", placeItems: "stretch", padding: 0 }} onClick={() => setStoryView(null)}>
       <div className="story-viewer" onPointerDown={() => setStoryHeld(true)} onPointerUp={() => setStoryHeld(false)} onPointerLeave={() => setStoryHeld(false)} onPointerCancel={() => setStoryHeld(false)} onContextMenu={e => e.preventDefault()} style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", overflow: "hidden", background: "#000", color: "#fff", borderRadius: 0, padding: "16px 16px calc(16px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }} onClick={e => e.stopPropagation()}>
         <div aria-label={`Story ${idx + 1} of ${viewableStories.length}`} style={{ display: "flex", gap: 4 }}>{viewableStories.map((x, i) => <span key={x.id} style={{ flex: 1, height: 3, borderRadius: 99, background: "rgba(255,255,255,.3)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${i < idx ? 100 : i === idx ? Math.round(storyProgress * 100) : 0}%`, background: "#fff", transition: "width 50ms linear" }} /></span>)}</div>
