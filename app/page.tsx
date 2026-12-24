@@ -8,10 +8,11 @@ import IosCallScreen from "../components/IosCallScreen";
 import RockExtras from "../components/RockExtras";
 import { SettingsVersion } from "../components/UpdateBanner";
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
-import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
+import { addDoc, arrayRemove, arrayUnion, collection, count, deleteDoc, deleteField, doc, getAggregateFromServer, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, sum, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
 import { applyBitrateCaps, fetchIceServers, startRelayStats } from "../lib/ice";
+import { estimateChunkCount, estimateUploadQuota, formatMb, MAX_UPLOAD_CHUNKS, SPARK_DAILY_WRITE_LIMIT } from "../lib/upload-guard";
 import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, startCallingTone, startRingtone, stopCallLoop, unlockCallAudio } from "../lib/call-sounds";
 import { applySpeakerToMedia } from "../lib/call-audio";
@@ -20,8 +21,13 @@ type Attachment = { name: string; url: string; type: string; size: number; path:
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
 const FREE_UPLOAD_MAX = 5 * 1024 * 1024; // Firestore rules cap for free chunked uploads
 const STORAGE_UPLOAD_MAX = 25 * 1024 * 1024; // Firebase Storage rules cap (needs Blaze)
-const UPLOAD_CHUNK_CHARS = 700000;
+const UPLOAD_CHUNK_CHARS = 700000; // keep in sync with lib/upload-guard.ts + firestore.rules
 const uploadCache = new Map<string, Promise<{ url: string; type: string; name: string }>>();
+// In-flight free uploads by content hash + context: a double-tap or retry
+// of the same file reuses the running upload instead of writing every
+// chunk twice. Context is part of the key because read permission is tied
+// to the room/story, so the same file in another room still uploads fresh.
+const inFlightUploads = new Map<string, Promise<Attachment>>();
 function firestoreUploadId(url?: string) { return url?.startsWith("firestore-upload:") ? url.slice("firestore-upload:".length) : ""; }
 async function resolveUpload(url: string): Promise<{ url: string; type: string; name: string }> {
   const id = firestoreUploadId(url);
@@ -116,7 +122,7 @@ function fileTypeOf(file: File): string {
   const ext: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp", heic: "image/heic", heif: "image/heif", mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", wav: "audio/wav", pdf: "application/pdf", txt: "text/plain", zip: "application/zip" };
   return ext[file.name.split(".").pop()?.toLowerCase() || ""] || "";
 }
-async function compressImage(file: File, maxSide: number, square = false): Promise<Blob> {
+async function compressImage(file: File, maxSide: number, square = false, quality = 0.92): Promise<Blob> {
   const type = fileTypeOf(file);
   if (!type.startsWith("image/") || type === "image/gif") return file;
   const bitmap = await createImageBitmap(file).catch(() => null);
@@ -130,7 +136,25 @@ async function compressImage(file: File, maxSide: number, square = false): Promi
   if (square) { const side = Math.min(bitmap.width, bitmap.height); ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, w, h); }
   else ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close();
-  return await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b || file), "image/jpeg", 0.92));
+  return await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b || file), "image/jpeg", quality));
+}
+// Stepped photo compression: keep full quality for normal photos, but if
+// the result is still large, step down before upload. Every ~525 KB saved
+// is one less Firestore chunk write now and one less read per viewer, so
+// this directly protects the free daily quota. Compression always runs
+// (never upload the original), which also strips EXIF/GPS metadata.
+const PHOTO_SOFT_TARGET = 1536 * 1024; // 1.5 MB, about 3 chunks
+async function preparePhoto(file: File): Promise<Blob> {
+  let prepared = await compressImage(file, 1920);
+  if (prepared.size > PHOTO_SOFT_TARGET) {
+    const smaller = await compressImage(file, 1600, false, 0.85);
+    if (smaller.size < prepared.size) prepared = smaller;
+  }
+  if (prepared.size > FREE_UPLOAD_MAX) {
+    const smallest = await compressImage(file, 1024, false, 0.85);
+    if (smallest.size < prepared.size) prepared = smallest;
+  }
+  return prepared;
 }
 const STORAGE_UNAVAILABLE_MSG = "📎 Free upload 5 MB വരെ work ചെയ്യും / Free uploads work up to 5 MB. 5–25 MB file-ന് Firebase Storage (Blaze) വേണം, പരമാവധി 25 MB / Files over 5 MB need Firebase Storage (Blaze), maximum 25 MB.";
 function friendlyStorageError(e: unknown): string {
@@ -297,6 +321,7 @@ export default function Home() {
   const [adminHighlights, setAdminHighlights] = useState<{ id: string; uid: string; title: string; text: string }[]>([]);
   const [adminSearch, setAdminSearch] = useState("");
   const [appConfig, setAppConfig] = useState<{ announcement?: string; maintenance?: boolean; aiEnabled?: boolean; feedEnabled?: boolean; storiesEnabled?: boolean; updateNotice?: string }>({});
+  const [adminUploads, setAdminUploads] = useState<{ uploadsToday: number; chunksToday: number; bytesToday: number } | null>(null); const [adminUploadsError, setAdminUploadsError] = useState(false);
   const [adminAudit, setAdminAudit] = useState<{ id: string; action?: string; detail?: string; byName?: string; createdAt?: Timestamp | null }[]>([]);
   const [aiStatusText, setAiStatusText] = useState("");
   const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }[]>([]);
@@ -420,6 +445,13 @@ export default function Home() {
       }));
       setAdminComments(perPost.flat().slice(0, 50));
     }, () => {});
+    // Quota estimate data: today's upload totals via ONE aggregate query
+    // (count + sums), fetched once. Reading every upload doc or keeping a
+    // live listener would spend the very quota this is meant to protect.
+    const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    getAggregateFromServer(query(collection(db, "uploads"), where("createdAt", ">=", Timestamp.fromMillis(dayStart.getTime()))), { uploadsToday: count(), chunksToday: sum("chunkCount"), bytesToday: sum("size") })
+      .then(s2 => { const v = s2.data(); setAdminUploads({ uploadsToday: v.uploadsToday, chunksToday: v.chunksToday, bytesToday: v.bytesToday }); setAdminUploadsError(false); })
+      .catch(() => { setAdminUploads(null); setAdminUploadsError(true); });
     return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
   }, [user, isAdmin]);
   useEffect(() => { if (!db || !user) return; return onSnapshot(doc(db, "appConfig", "public"), s2 => setAppConfig((s2.data() || {}) as typeof appConfig), () => {}); }, [user]);
@@ -606,9 +638,27 @@ export default function Home() {
   // Blaze) up to the 25 MB Storage rules cap.
   async function uploadToStorage(file: File | Blob, fileName: string, contentType: string, context: UploadContext = { kind: "feed" }): Promise<Attachment> {
     if (!db || !user) throw new Error("Login required");
-    if (file.size > STORAGE_UPLOAD_MAX) throw new Error("File is too large. Free upload is 5 MB; maximum with Storage is 25 MB.");
+    // Pre-flight checks before any Firestore write is spent.
+    if (file.size <= 0) throw new Error("File is empty (0 bytes) — choose another file. / ഫയൽ ഒഴിഞ്ഞതാണ്, വേറെ ഫയൽ തിരഞ്ഞെടുക്കൂ.");
+    if (file.size > STORAGE_UPLOAD_MAX) throw new Error(`File is too large (${formatMb(file.size)}). Free upload is 5 MB; maximum with Storage is 25 MB.`);
     if (file.size > FREE_UPLOAD_MAX) return uploadViaStorage(file, fileName, contentType);
+    const estChunks = estimateChunkCount(file.size);
+    if (estChunks > MAX_UPLOAD_CHUNKS) throw new Error(`File needs ${estChunks} chunks (${formatMb(file.size)}), over the free limit of ${MAX_UPLOAD_CHUNKS} chunks / 5 MB. Try a smaller file.`);
     const buffer = new Uint8Array(await file.arrayBuffer());
+    // Duplicate guard: same content + same context already uploading.
+    let dedupeKey = "";
+    try {
+      const digest = await crypto.subtle.digest("SHA-256", buffer);
+      dedupeKey = `${user.uid}|${context.kind}|${context.kind === "room" ? context.roomId : context.kind === "story" ? `${context.closeOnly}:${[...context.audience].sort().join(",")}` : ""}|${Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("")}`;
+      const running = inFlightUploads.get(dedupeKey);
+      if (running) return running;
+    } catch { dedupeKey = ""; /* no WebCrypto: upload normally, no dedupe */ }
+    const task = uploadFreeChunks(buffer, file, fileName, contentType, context);
+    if (dedupeKey) { inFlightUploads.set(dedupeKey, task); task.catch(() => {}).finally(() => inFlightUploads.delete(dedupeKey)); }
+    return task;
+  }
+  async function uploadFreeChunks(buffer: Uint8Array, file: File | Blob, fileName: string, contentType: string, context: UploadContext): Promise<Attachment> {
+    if (!db || !user) throw new Error("Login required");
     let binary = "";
     for (let i = 0; i < buffer.length; i += 32768) binary += String.fromCharCode(...buffer.subarray(i, i + 32768));
     const base64 = btoa(binary);
@@ -664,9 +714,8 @@ export default function Home() {
       // instead of failing on Firebase Storage/Blaze.
       let prepared: Blob = file;
       if (fileType.startsWith("image/") && fileType !== "image/gif") {
-        prepared = await compressImage(file, 1920);
-        if (prepared.size > FREE_UPLOAD_MAX) prepared = await compressImage(file, 1024);
-        if (prepared.size > FREE_UPLOAD_MAX) { setError("Photo is too large even after compression. Try a smaller photo."); return; }
+        prepared = await preparePhoto(file);
+        if (prepared.size > FREE_UPLOAD_MAX) { setError(`Photo is too large even after compression (${formatMb(prepared.size)}, free limit 5 MB). Try a smaller photo.`); return; }
       }
       const preparedType = prepared.type || fileType;
       const attachment = await uploadToStorage(prepared, preparedType === "image/jpeg" && fileType !== "image/jpeg" ? file.name.replace(/\.[^.]+$/, "") + ".jpg" : file.name, preparedType, { kind: "room", roomId: room.id });
@@ -1070,7 +1119,7 @@ export default function Home() {
     if (!claimAction("post")) return;
     try {
       let imageUrl = "";
-      if (imageFile) { const ft = fileTypeOf(imageFile); if (!ft.startsWith("image/") || ft === "image/svg+xml") { setError("Feed photo must be an image (not SVG)."); return; } let prepared: Blob = await compressImage(imageFile, 1920); if (prepared.size > FREE_UPLOAD_MAX) prepared = await compressImage(imageFile, 1024); if (prepared.size > FREE_UPLOAD_MAX) { setError("Photo is too large even after compression. Try a smaller photo."); return; } const a = await uploadToStorage(prepared, imageFile.name, prepared.type || ft, { kind: "feed" }); imageUrl = a.url; }
+      if (imageFile) { const ft = fileTypeOf(imageFile); if (!ft.startsWith("image/") || ft === "image/svg+xml") { setError("Feed photo must be an image (not SVG)."); return; } const prepared: Blob = await preparePhoto(imageFile); if (prepared.size > FREE_UPLOAD_MAX) { setError(`Photo is too large even after compression (${formatMb(prepared.size)}, free limit 5 MB). Try a smaller photo.`); return; } const a = await uploadToStorage(prepared, imageFile.name, prepared.type || ft, { kind: "feed" }); imageUrl = a.url; }
       await addDoc(collection(db, "posts"), { uid: user.uid, name: myName(), username: myProfile?.username || "", text: postText.trim().slice(0, 1000), ...(imageUrl ? { imageUrl } : {}), likes: [], createdAt: serverTimestamp() });
       setPostText(""); setNotice("Posted to feed.");
     } catch (e) { setError(imageFile ? friendlyStorageError(e) + " Text post work ചെയ്യും." : "Post failed — try again."); }
@@ -1098,9 +1147,8 @@ export default function Home() {
     const storyType = fileTypeOf(file);
     if (!/^(image\/|video\/)/.test(storyType) || storyType === "image/svg+xml") { setError("Story must be an image or video."); return; }
     if (storyType.startsWith("video/") && file.size > FREE_UPLOAD_MAX) { setError("Story video is over 5 MB — free upload limit is 5 MB. Try a shorter video."); return; }
-    try { let prepared: Blob = storyType.startsWith("image/") ? await compressImage(file, 1920) : file;
-      if (prepared.size > FREE_UPLOAD_MAX && storyType.startsWith("image/")) prepared = await compressImage(file, 1024);
-      if (prepared.size > FREE_UPLOAD_MAX) { setError("Story photo is too large even after compression. Try a smaller photo."); return; }
+    try { const prepared: Blob = storyType.startsWith("image/") ? await preparePhoto(file) : file;
+      if (prepared.size > FREE_UPLOAD_MAX) { setError(`Story photo is too large even after compression (${formatMb(prepared.size)}, free limit 5 MB). Try a smaller photo.`); return; }
       if (!storyAudienceReady()) return;
       const aud = storyAudience();
       const a = await uploadToStorage(prepared, file.name, prepared.type || storyType, { kind: "story", closeOnly: aud.closeOnly, audience: aud.audience });
@@ -1737,6 +1785,14 @@ export default function Home() {
         <section aria-label="Usage graph" style={{ display: "grid", gap: 8, padding: 14, border: "1px solid var(--line)", borderRadius: 16 }}>
           <strong>📊 ഉപയോഗം · Usage (real live data)</strong>
           <span style={{ color: "var(--muted)", fontSize: 12 }}>താഴെയുള്ള എണ്ണം ഇപ്പോൾ load ആയ യഥാർത്ഥ data ആണ്; recent messages sample മാത്രം. / Counts are the real data loaded now; recent messages are a sample.</span>
+          {adminUploadsError ? <span role="alert" style={{ fontSize: 13, lineHeight: 1.6 }}>⚠️ Upload quota estimate load ചെയ്യാൻ പറ്റിയില്ല / Could not load upload records for the quota estimate. Firebase Console → Firestore → Usage നോക്കൂ.</span>
+          : adminUploads === null ? <span style={{ color: "var(--muted)", fontSize: 13 }}>⏳ Upload quota estimate load ചെയ്യുന്നു…</span>
+          : (() => { const q = estimateUploadQuota(adminUploads); const warn = q.level !== "ok"; return <span role={warn ? "alert" : "status"} style={{ fontSize: 13, lineHeight: 1.65, padding: "10px 12px", borderRadius: 12, border: `1px solid ${q.level === "critical" ? "#e5484d" : q.level === "warn" ? "#f5a524" : "var(--line)"}`, background: q.level === "critical" ? "rgba(229,72,77,.12)" : q.level === "warn" ? "rgba(245,165,36,.12)" : "transparent" }}>
+            {q.level === "critical" ? "🔴" : q.level === "warn" ? "🟠" : "🟢"} <strong>Upload quota (estimate · ഏകദേശം):</strong> ഇന്ന് {q.uploadsToday} upload, {formatMb(q.bytesToday)}, ഏകദേശം {q.writesToday.toLocaleString()} Firestore writes — free daily limit ({SPARK_DAILY_WRITE_LIMIT.toLocaleString()})-ന്റെ <strong>{q.writeLimitPct}%</strong>.
+            {q.level === "warn" && <> 70% കഴിഞ്ഞു — വലിയ file/photo upload കുറയ്ക്കൂ, ഇല്ലെങ്കിൽ ഇന്നത്തെ free limit തീരും. / Past 70% of the estimated free daily write limit; slow down large uploads.</>}
+            {q.level === "critical" && <> 90% കഴിഞ്ഞു — limit തീരാറായി, upload fail ആകാം. Text chat തുടരും. / Past 90%: uploads may start failing today; text chat keeps working.</>}
+            <br /><span style={{ color: "var(--muted)" }}>Estimate മാത്രം: upload writes മാത്രം എണ്ണി, message/presence writes ഇല്ല, അതിനാൽ യഥാർത്ഥ usage കൂടുതലാണ്. കൃത്യമായ കണക്ക് Firebase Console → Firestore → Usage. / Upload writes only; real usage is higher.</span>
+          </span>; })()}
           {([["Users · ഉപയോക്താക്കൾ", profiles.length + 1], ["Recent messages · സന്ദേശങ്ങൾ", adminMsgs.length], ["Stories", adminStatuses.length], ["Feed posts", posts.length], ["Groups/channels", adminRoomsDeduped.length], ["Reports", adminReports.length]] as [string, number][]).map(([label, n]) => { const max = Math.max(1, profiles.length + 1, adminMsgs.length, adminStatuses.length, posts.length, adminRoomsDeduped.length, adminReports.length); return <div key={label} style={{ display: "grid", gridTemplateColumns: "150px 1fr 36px", gap: 10, alignItems: "center", fontSize: 13 }}><span>{label}</span><span style={{ height: 14, borderRadius: 999, background: "rgba(127,127,127,.25)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${Math.round((n / max) * 100)}%`, minWidth: n ? 8 : 0, borderRadius: 999, background: "linear-gradient(90deg,#00c853,#2979ff)" }} /></span><strong style={{ textAlign: "right" }}>{n}</strong></div>; })}
           <strong style={{ marginTop: 6 }}>കഴിഞ്ഞ 7 ദിവസം · Last 7 days (recent messages)</strong>
           <div style={{ display: "flex", gap: 8, alignItems: "flex-end", height: 92 }}>{Array.from({ length: 7 }, (_, i) => { const day = new Date(); day.setDate(day.getDate() - (6 - i)); const key = day.toDateString(); const n = adminMsgs.filter(m => m.createdAt && new Date(m.createdAt.toMillis()).toDateString() === key).length; const max = Math.max(1, ...Array.from({ length: 7 }, (_, j) => { const d = new Date(); d.setDate(d.getDate() - (6 - j)); return adminMsgs.filter(m => m.createdAt && new Date(m.createdAt.toMillis()).toDateString() === d.toDateString()).length; })); return <div key={key} style={{ flex: 1, display: "grid", gap: 4, justifyItems: "center", fontSize: 11 }}><strong>{n}</strong><span style={{ width: "70%", height: Math.max(4, Math.round((n / max) * 56)), borderRadius: "8px 8px 3px 3px", background: "linear-gradient(180deg,#00e676,#2979ff)" }} /><span>{day.toLocaleDateString("en-IN", { weekday: "short" })}</span></div>; })}</div>
