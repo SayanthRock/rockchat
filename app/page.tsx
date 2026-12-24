@@ -7,6 +7,7 @@ import GroupCall from "../components/GroupCall";
 import IosCallScreen from "../components/IosCallScreen";
 import RockExtras from "../components/RockExtras";
 import { SettingsVersion } from "../components/UpdateBanner";
+import { APP_VERSION } from "../lib/version";
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
@@ -281,6 +282,10 @@ export default function Home() {
   const [closeOnly, setCloseOnly] = useState(false); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null);
   const [isAdmin, setIsAdmin] = useState(false); const [adminChecked, setAdminChecked] = useState(false); const [banned, setBanned] = useState(false);
   const [adminReports, setAdminReports] = useState<{ id: string; reporterId: string; reportedUid: string; reason?: string }[]>([]);
+  const [feedbackCategory, setFeedbackCategory] = useState("Idea");
+  const [feedbackText, setFeedbackText] = useState("");
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [adminFeedback, setAdminFeedback] = useState<{ id: string; uid: string; name?: string; username?: string; category?: string; message?: string; appVersion?: string; createdAt?: Timestamp | null }[]>([]);
   const [adminBans, setAdminBans] = useState<Set<string>>(new Set());
   const [adminMsgs, setAdminMsgs] = useState<(Msg & { roomId: string })[]>([]);
   const [adminStatuses, setAdminStatuses] = useState<StatusPost[]>([]);
@@ -402,7 +407,8 @@ export default function Home() {
       }));
       setAdminComments(perPost.flat().slice(0, 50));
     }, () => {});
-    return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
+    const u7 = onSnapshot(query(collection(db, "feedback"), orderBy("createdAt", "desc"), limit(50)), s => setAdminFeedback(s.docs.map(d => ({ id: d.id, ...d.data() } as (typeof adminFeedback)[number]))), () => {});
+    return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); };
   }, [user, isAdmin]);
   useEffect(() => { if (!db || !user) return; return onSnapshot(doc(db, "appConfig", "public"), s2 => setAppConfig((s2.data() || {}) as typeof appConfig), () => {}); }, [user]);
   useEffect(() => { if (!db || !user || !isAdmin) return; return onSnapshot(query(collection(db, "adminActions"), orderBy("createdAt", "desc"), limit(30)), s2 => setAdminAudit(s2.docs.map(d => ({ id: d.id, ...d.data() } as (typeof adminAudit)[number]))), () => {}); }, [user, isAdmin]);
@@ -888,6 +894,39 @@ export default function Home() {
     if (!db || !user) return;
     try { await addDoc(collection(db, "reports"), { reporterId: user.uid, reportedUid: uid, reason: "user-report", createdAt: serverTimestamp() }); setNotice("Reported. Thank you — the report is private."); }
     catch (e) { fail(e, "Report failed"); }
+  }
+  async function sendFeedback() {
+    const message = feedbackText.trim();
+    if (!db || !user || !message || feedbackBusy) return;
+    setFeedbackBusy(true); setError("");
+    try {
+      try {
+        await addDoc(collection(db, "feedback"), {
+          uid: user.uid,
+          name: myName().slice(0, 80),
+          username: (myProfile?.username || "").slice(0, 30),
+          category: feedbackCategory,
+          message: message.slice(0, 1000),
+          appVersion: APP_VERSION,
+          status: "new",
+          createdAt: serverTimestamp(),
+        });
+      } catch (e) {
+        // Until the feedback rules are published in Firebase, keep feedback
+        // working through the existing private reports collection. The Admin
+        // panel reads both, so the owner still receives every message.
+        if (!String((e as { code?: string })?.code || "").includes("permission-denied")) throw e;
+        await addDoc(collection(db, "reports"), {
+          reporterId: user.uid,
+          reportedUid: user.uid,
+          reason: `feedback:${feedbackCategory}:v${APP_VERSION}:${message.slice(0, 1000)}`,
+          createdAt: serverTimestamp(),
+        });
+      }
+      setFeedbackText("");
+      setNotice("✅ Feedback sent to the owner. Thank you!");
+    } catch (e) { fail(e, "Feedback failed"); }
+    finally { setFeedbackBusy(false); }
   }
   async function toggleBlock(uid: string, block: boolean) {
     if (!db || !user) return;
@@ -1578,6 +1617,22 @@ export default function Home() {
         {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>{t.noBlocked}</p>}
         {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button className="profile-btn" onClick={() => toggleBlock(uid, false)}>{t.unblock}</button></div>; })}
         </section>
+        <section className="profile-section"><h3>💬 Feedback to owner</h3>
+        <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Tell the owner how ROCK CHAT should work, share an idea, or report a problem. Only the owner can read your feedback. Your email is not sent.</p>
+        <label>Type
+          <select aria-label="Feedback type" value={feedbackCategory} onChange={e => setFeedbackCategory(e.target.value)} style={{ display: "block", marginTop: 6, width: "100%" }}>
+            <option>Idea</option>
+            <option>How the app should work</option>
+            <option>Bug / problem</option>
+            <option>Other</option>
+          </select>
+        </label>
+        <label>Your feedback
+          <textarea aria-label="Your feedback" value={feedbackText} onChange={e => setFeedbackText(e.target.value)} maxLength={1000} rows={5} placeholder="Type here… Example: Calls should open faster" style={{ width: "100%", resize: "vertical" }} />
+        </label>
+        <span style={{ color: "var(--muted)", fontSize: 12 }}>{feedbackText.length}/1000</span>
+        <button type="button" className="profile-btn profile-btn-primary" disabled={!feedbackText.trim() || feedbackBusy} onClick={sendFeedback}>{feedbackBusy ? "Sending…" : "Send feedback to owner"}</button>
+        </section>
         <section className="profile-section"><h3>⬆️ Version · Update</h3><SettingsVersion /></section><section className="profile-section"><h3>ℹ️ About / ഉണ്ടാക്കിയത്</h3><p style={{ lineHeight: 1.7, margin: 0 }}><strong>Made by Sayanth Rock</strong><br />ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്.</p><a href="https://github.com/SayanthRock" target="_blank" rel="noreferrer" className="profile-btn" style={{ display: "inline-flex", gap: 8, alignItems: "center", textDecoration: "none" }}><svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub-ൽ follow ചെയ്യൂ · @SayanthRock</a><p style={{ color: "var(--muted)", lineHeight: 1.6 }}>📢 Broadcast: Channels · 👥 Community: Groups + Lobby — Chats-ൽ നിന്ന് ഉപയോഗിക്കാം. ⏰ Scheduled message composer-ൽ ഉണ്ട്.</p><button type="button" className="profile-btn" onClick={() => { const pin = window.prompt("Chat lock PIN (4-8 digits) set ചെയ്യൂ"); if (pin && /^\d{4,8}$/.test(pin)) { localStorage.setItem("rockchat-lock-pin", btoa(pin)); setNotice("🔒 Chat lock PIN set ആയി"); } else if (pin) setError("PIN 4-8 digits വേണം"); }}>🔒 Chat lock PIN set / മാറ്റൂ</button> <button type="button" className="profile-btn" onClick={() => { if (localStorage.getItem("rockchat-lock-pin")) setLocked(true); else setNotice("ആദ്യം PIN set ചെയ്യൂ"); }}>ഇപ്പോൾ lock ചെയ്യൂ</button></section>{openSourceLink}<button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
         <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. 1-1 DM text is end-to-end encrypted; Lobby, groups, channels, attachments and old messages are not.</p>
       </div></section>}
@@ -1629,9 +1684,21 @@ export default function Home() {
           {adminAudit.slice(0, 15).map(a => <span key={a.id} style={{ fontSize: 13, lineHeight: 1.55 }}><strong>{a.action}</strong> · {a.detail} · {a.byName}{a.createdAt ? ` · ${fmtTime(a.createdAt)}` : ""}</span>)}
         </section>
         <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder={t.searchAdmin} aria-label={t.searchAdmin} /></div>
+        <h3 style={{ margin: 0 }}>💬 Feedback to owner ({adminFeedback.length + adminReports.filter(r => (r.reason || "").startsWith("feedback:")).length})</h3>
+        {adminFeedback.length === 0 && adminReports.every(r => !(r.reason || "").startsWith("feedback:")) && <p style={{ color: "var(--muted)", margin: 0 }}>No feedback yet.</p>}
+        {adminFeedback.filter(f => adminMatch(f.name, f.username, f.category, f.message)).map(f => <div key={f.id} style={{ display: "grid", gap: 6, padding: "10px 0", borderBottom: "1px solid rgba(127,127,127,.25)" }}>
+          <span><strong>{f.name || profiles.find(x => x.uid === f.uid)?.displayName || "User"}</strong>{f.username ? ` @${f.username}` : ""} · {f.category || "Feedback"}{f.appVersion ? ` · v${f.appVersion}` : ""}{f.createdAt ? ` · ${fmtTime(f.createdAt)} IST` : ""}</span>
+          <span style={{ lineHeight: 1.6, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{f.message}</span>
+          <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button onClick={() => openDmByUid(f.uid, f.name || "User")}>💬 Reply by DM</button><button onClick={() => adminDelete(["feedback", f.id], "Feedback")}>Done · Delete</button></span>
+        </div>)}
+        {adminReports.filter(r => (r.reason || "").startsWith("feedback:")).filter(r => adminMatch(profiles.find(x => x.uid === r.reporterId)?.displayName, r.reason)).map(r => { const parts = (r.reason || "").split(":"); const category = parts[1] || "Feedback"; const version = parts[2] || ""; const message = parts.slice(3).join(":"); const sender = profiles.find(x => x.uid === r.reporterId); return <div key={r.id} style={{ display: "grid", gap: 6, padding: "10px 0", borderBottom: "1px solid rgba(127,127,127,.25)" }}>
+          <span><strong>{sender?.displayName || "User"}</strong>{sender?.username ? ` @${sender.username}` : ""} · {category}{version ? ` · ${version}` : ""}</span>
+          <span style={{ lineHeight: 1.6, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{message}</span>
+          <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button onClick={() => openDmByUid(r.reporterId, sender?.displayName || "User")}>💬 Reply by DM</button><button onClick={() => adminDelete(["reports", r.id], "Feedback")}>Done · Delete</button></span>
+        </div>; })}
         <h3 style={{ margin: 0 }}>{t.reports}</h3>
         {adminReports.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No reports.</p>}
-        {adminReports.filter(r => adminMatch(profiles.find(x => x.uid === r.reportedUid)?.displayName, r.reportedUid, r.reason)).map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        {adminReports.filter(r => !(r.reason || "").startsWith("feedback:")).filter(r => adminMatch(profiles.find(x => x.uid === r.reportedUid)?.displayName, r.reportedUid, r.reason)).map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>{profiles.find(x => x.uid === r.reportedUid)?.displayName || r.reportedUid} · {r.reason || "report"}</span>
           <button onClick={() => adminBan(r.reportedUid, true)}>{t.banUser}</button>
           <button onClick={() => adminDelete(["reports", r.id], "Report")}>{t.dismiss}</button>
