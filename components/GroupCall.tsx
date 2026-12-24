@@ -4,23 +4,18 @@ import { Mic, MicOff, Minimize2, Phone, PhoneOff, Video, VideoOff } from "lucide
 import type { User } from "firebase/auth";
 import { addDoc, collection, doc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
+import { applyBitrateCaps, fetchIceServers, startRelayStats, STUN_SERVERS } from "../lib/ice";
 
 // Free small-group mesh call (max 6 people). Every pair gets its own
 // RTCPeerConnection; Firestore is only the signalling channel. This is
 // separate from the existing 1-1 call in app/page.tsx, which is untouched.
-// TURN/NAT limit: STUN only unless NEXT_PUBLIC_TURN_* is configured, so some
-// VPN / strict-NAT networks may fail to connect media (chat still works).
+// TURN/NAT: free relay credentials come from /api/ice-servers (server env
+// only, capped); without them calls use STUN direct only, so some VPN /
+// strict-NAT networks may fail to connect media (chat still works).
 export const GROUP_CALL_MAX = 6;
 type CallDoc = { id: string; roomId: string; title: string; host: string; hostName: string; video: boolean; status: string; members: string[]; createdAt?: Timestamp | null };
 type Peer = { pc: RTCPeerConnection; queue: RTCIceCandidateInit[]; remoteSet: boolean };
 
-function iceServers(): RTCIceServer[] {
-  const turnUrl = process.env.NEXT_PUBLIC_TURN_URL;
-  return [
-    { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302", "stun:stun.cloudflare.com:3478"] },
-    ...(turnUrl ? [{ urls: turnUrl, username: process.env.NEXT_PUBLIC_TURN_USERNAME || "", credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL || "" }] : []),
-  ];
-}
 function RemoteVideo({ stream, name, video }: { stream?: MediaStream; name: string; video: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => { if (ref.current && stream && ref.current.srcObject !== stream) { ref.current.srcObject = stream; ref.current.play().catch(() => {}); } }, [stream]);
@@ -46,6 +41,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
   const [secs, setSecs] = useState(0); const [busy, setBusy] = useState(false); const [mini, setMini] = useState(false);
   const localRef = useRef<MediaStream | null>(null); const localVideoRef = useRef<HTMLVideoElement>(null);
   const peersRef = useRef(new Map<string, Peer>()); const unsubsRef = useRef<(() => void)[]>([]);
+  const iceRef = useRef<RTCIceServer[]>(STUN_SERVERS); const relayStopsRef = useRef<(() => Promise<void>)[]>([]);
   const inCallRef = useRef<CallDoc | null>(null); inCallRef.current = inCall;
 
   // Watch for an active group call I am invited to (members snapshot).
@@ -67,6 +63,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
 
   const cleanup = useCallback(() => {
     unsubsRef.current.forEach(u => u()); unsubsRef.current = [];
+    relayStopsRef.current.forEach(stop => void stop()); relayStopsRef.current = [];
     peersRef.current.forEach(p => p.pc.close()); peersRef.current.clear();
     localRef.current?.getTracks().forEach(t => t.stop()); localRef.current = null;
     setPeers({}); setJoined([]); setMuted(false); setCamOff(false); setSecs(0); setInCall(null);
@@ -85,10 +82,11 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
 
   function makePeer(call: CallDoc, otherUid: string): Peer {
     const existing = peersRef.current.get(otherUid); if (existing) return existing;
-    const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 4, iceServers: iceServers() });
+    const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 4, iceServers: iceRef.current });
     const peer: Peer = { pc, queue: [], remoteSet: false };
     peersRef.current.set(otherUid, peer);
-    localRef.current?.getTracks().forEach(t => pc.addTrack(t, localRef.current!)); pc.getSenders().forEach(sender => { if (sender.track?.kind === "video") { const params = sender.getParameters(); params.degradationPreference = "maintain-framerate"; params.encodings = [{ ...(params.encodings?.[0] || {}), maxBitrate: 800000, maxFramerate: 30 }]; sender.setParameters(params).catch(() => {}); } });
+    localRef.current?.getTracks().forEach(t => pc.addTrack(t, localRef.current!)); applyBitrateCaps(pc, "group");
+    relayStopsRef.current.push(startRelayStats(pc, user, iceRef.current));
     pc.ontrack = e => setPeers(prev => ({ ...prev, [otherUid]: e.streams[0] }));
     pc.onicecandidate = e => { if (e.candidate && db) addDoc(collection(db, "groupCalls", call.id, "candidates"), { from: user.uid, to: otherUid, candidate: e.candidate.toJSON(), createdAt: serverTimestamp() }).catch(() => {}); };
     pc.onconnectionstatechange = () => { if (pc.connectionState === "disconnected") pc.restartIce?.(); };
@@ -113,6 +111,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       const parts = await getDocs(collection(db, "groupCalls", call.id, "participants"));
       const present = parts.docs.map(d => ({ uid: d.id, ...(d.data() as { left?: boolean }) })).filter(p => !p.left && p.uid !== user.uid);
       if (present.length >= GROUP_CALL_MAX) { onError(`Group call നിറഞ്ഞു (പരമാവധി ${GROUP_CALL_MAX} പേർ). / Group call is full (max ${GROUP_CALL_MAX}).`); return; }
+      const ice = await fetchIceServers(user); iceRef.current = ice.iceServers; if (ice.message) onNotice(ice.message);
       localRef.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: call.video ? { facingMode: "user", width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 30, max: 30 } } : false }); localRef.current.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
       await setDoc(doc(db, "groupCalls", call.id, "participants", user.uid), { name: myName, left: false, joinedAt: serverTimestamp() });
       setInCall(call); setJoined([user.uid, ...present.map(p => p.uid)]);
