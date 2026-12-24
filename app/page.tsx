@@ -626,17 +626,21 @@ export default function Home() {
       : code.includes("unauthorized-domain") ? "ഈ domain Firebase-ൽ authorised അല്ല / This domain is not authorised in Firebase — owner: Authentication → Settings → Authorized domains-ൽ ഈ Vercel domain add ചെയ്യൂ."
       : code.includes("network-request-failed") ? "Network പ്രശ്നം / Network problem — connection check ചെയ്ത് വീണ്ടും try ചെയ്യൂ."
       : code.includes("popup-closed") || code.includes("cancelled-popup") ? "Login window അടഞ്ഞു / Login window was closed — വീണ്ടും try ചെയ്യൂ."
-      : e instanceof Error ? e.message : fallback;
+      : e instanceof Error ? `${e.message}${code ? ` (${code})` : ""}` : fallback;
     setError(msg);
   }
   async function providerLogin(provider: typeof googleProvider, label: string) {
     if (!auth || loginBusy) return; setError(""); setNotice(""); setLoginBusy(true);
     const inApp = typeof window !== "undefined" && (new URLSearchParams(window.location.search).has("app") || /RockChatApp|; wv\)/.test(navigator.userAgent));
+    // Mobile browsers often block/close Firebase popups (other person cannot
+    // log in on sigma/app). Redirect is reliable on phones; popup on desktop.
+    const isMobile = typeof window !== "undefined" && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.matchMedia("(pointer: coarse)").matches);
+    try { provider.setCustomParameters({ prompt: "select_account" }); } catch {}
     const nativeBridge = (window as unknown as { RockAndroid?: { googleSignIn?: () => void } }).RockAndroid;
     if (nativeBridge?.googleSignIn) { try { nativeBridge.googleSignIn(); setTimeout(() => setLoginBusy(false), 120000); return; } catch { /* fall through */ } }
-    try { if (inApp) { await signInWithRedirect(auth, provider); return; } await signInWithPopup(auth, provider); }
+    try { if (inApp || isMobile) { await signInWithRedirect(auth, provider); return; } await signInWithPopup(auth, provider); }
     catch (e) { const code = (e as { code?: string })?.code || "";
-      if (code.includes("popup-blocked") || ((code.includes("popup-closed") || code.includes("cancelled-popup")) && inApp)) { try { await signInWithRedirect(auth, provider); return; } catch (e2) { authFail(e2, `${label} login failed`); return; } }
+      if (code.includes("popup-blocked") || code.includes("popup-closed") || code.includes("cancelled-popup") || code.includes("operation-not-supported")) { try { await signInWithRedirect(auth, provider); return; } catch (e2) { authFail(e2, `${label} login failed`); return; } }
       authFail(e, `${label} login failed`); }
     finally { setLoginBusy(false); }
   }
