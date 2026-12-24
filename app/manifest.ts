@@ -13,7 +13,7 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     display_override: ["window-controls-overlay", "standalone", "minimal-ui"],
-    orientation: "portrait",
+    orientation: "any",
     background_color: APP_BACKGROUND_COLOR,
     theme_color: APP_THEME_COLOR,
     categories: ["social", "communication"],

@@ -2220,3 +2220,10 @@ textarea:focus-visible{
 }
 
 
+
+/* iOS/PWA touch polish v2.8.1 */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent}
+button,a,[role="button"]{touch-action:manipulation}
+@media(max-width:700px){input,textarea,select{font-size:16px!important}}
+@media(display-mode:standalone){body{overscroll-behavior:none}}

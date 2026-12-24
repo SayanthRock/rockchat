@@ -4,9 +4,10 @@ import { ImageResponse } from "next/og";
 export async function GET(_req: Request, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params;
   const wide = name === "wide";
+  const startup = name === "startup";
   const ai = name === "ai";
-  const W = wide ? 1280 : 720;
-  const H = wide ? 720 : 1280;
+  const W = startup ? 1290 : wide ? 1280 : 720;
+  const H = startup ? 2796 : wide ? 720 : 1280;
   const title = ai ? "ROCK AI" : "ROCK CHAT";
   const sub = ai ? "Chat · Image · Voice — free" : "Chat, call, story — free, for everyone";
   const rows = ai
