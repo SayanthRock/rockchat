@@ -10,7 +10,8 @@ import { onAuthStateChanged, signInWithPopup, signOut, type User } from "firebas
 import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, type Timestamp } from "firebase/firestore";
 import { auth, db, googleProvider } from "../../lib/firebase";
 
-type AppConfig = { announcement?: string; maintenance?: boolean; aiEnabled?: boolean; feedEnabled?: boolean; storiesEnabled?: boolean; updateNotice?: string; appVersion?: string };
+type AppConfig = { announcement?: string; maintenance?: boolean; aiEnabled?: boolean; feedEnabled?: boolean; storiesEnabled?: boolean; turnEnabled?: boolean; updateNotice?: string; appVersion?: string };
+type TurnUsage = { expressBytes?: number; meteredBytes?: number; totalBytes?: number };
 type Audit = { id: string; action?: string; detail?: string; byName?: string; createdAt?: Timestamp | null };
 
 export default function AdminControl() {
@@ -24,6 +25,7 @@ export default function AdminControl() {
   const [audit, setAudit] = useState<Audit[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [aiStatus, setAiStatus] = useState("");
+  const [turnUsage, setTurnUsage] = useState<TurnUsage>({});
   const lastActive = useRef(Date.now());
 
   useEffect(() => { if (!auth) { setReady(true); return; } return onAuthStateChanged(auth, u => { setUser(u); setReady(true); setUnlocked(false); }); }, []);
@@ -49,7 +51,10 @@ export default function AdminControl() {
     const u2 = onSnapshot(query(collection(db, "adminActions"), orderBy("createdAt", "desc"), limit(30)), s => setAudit(s.docs.map(d => ({ id: d.id, ...d.data() } as Audit))), () => {});
     const subs = ["users", "rooms", "statuses", "posts", "reports", "bannedUsers"].map(name =>
       onSnapshot(query(collection(db!, name), limit(200)), s => setCounts(c => ({ ...c, [name]: s.size })), () => {}));
-    return () => { u1(); u2(); subs.forEach(u => u()); };
+    const now = new Date();
+    const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    const u3 = onSnapshot(doc(db, "turnUsage", month), s => setTurnUsage((s.data() || {}) as TurnUsage), () => {});
+    return () => { u1(); u2(); u3(); subs.forEach(u => u()); };
   }, [unlocked, isAdmin]);
 
   const hasPin = typeof window !== "undefined" && !!(localStorage.getItem("rockchat-admin-pin") || localStorage.getItem("rockchat-lock-pin"));
@@ -111,7 +116,7 @@ export default function AdminControl() {
     <button className="profile-btn profile-btn-primary" style={{ minHeight: 56, fontWeight: 900 }} onClick={tryUnlock}>തുറക്കൂ · Unlock</button>
   </>);
 
-  const toggle = (key: "maintenance" | "aiEnabled" | "feedEnabled" | "storiesEnabled", label: string, invert = false) => {
+  const toggle = (key: "maintenance" | "aiEnabled" | "feedEnabled" | "storiesEnabled" | "turnEnabled", label: string, invert = false) => {
     const on = invert ? config[key] === true : config[key] !== false;
     return <button key={key} type="button" className="profile-btn" aria-pressed={on} style={{ minHeight: 54, fontWeight: 800 }} onClick={() => saveConfig({ [key]: invert ? !on : !on } as Partial<AppConfig>, `${label}: ${!on ? "ON" : "OFF"}`)}>{label}: {on ? "✅ ON" : "⛔ OFF"}</button>;
   };
@@ -139,7 +144,13 @@ export default function AdminControl() {
         {toggle("aiEnabled", "🤖 ROCK AI")}
         {toggle("feedEnabled", "📰 Feed")}
         {toggle("storiesEnabled", "⭕ Stories")}
+        {toggle("turnEnabled", "📞 Call relay (TURN)")}
       </div>
+      <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: 0 }}>
+        📞 ഈ മാസത്തെ free relay usage: ExpressTURN {((turnUsage.expressBytes || 0) / 1073741824).toFixed(2)} / 800 GB cap ·
+        Metered {((turnUsage.meteredBytes || 0) / 1073741824).toFixed(2)} / 15 GB cap.
+        Cap കഴിഞ്ഞാൽ relay സ്വയം നിൽക്കും, direct call മാത്രം — bill വരില്ല (card ഇടരുത്). Setup: docs/TURN.md.
+      </p>
       <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: 0 }}>Maintenance ON ആയാൽ admin അല്ലാത്തവർക്ക് app തുറക്കില്ല (അറിയിപ്പ് കാണും). Feature OFF ആയാൽ ആ screen എല്ലാവർക്കും നിൽക്കും.</p>
     </section>
     <section style={{ display: "grid", gap: 8, borderRadius: 28, padding: 18, border: "1px solid var(--glass-line,var(--line))", background: "var(--glass-strong,var(--panel))" }}>

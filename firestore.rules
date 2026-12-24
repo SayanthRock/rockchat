@@ -423,6 +423,55 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if isAdmin();
     }
+    // Free TURN relay usage counters (client-reported relay bytes).
+    // Signed-in users may only increment bounded amounts; the server route
+    // reads these with the caller's token to enforce monthly/per-user caps.
+    function turnIncrementOk() {
+      return request.resource.data.keys().hasOnly(['expressBytes','meteredBytes','totalBytes','updatedAt'])
+        && request.resource.data.expressBytes is number
+        && request.resource.data.meteredBytes is number
+        && request.resource.data.totalBytes is number
+        && request.resource.data.expressBytes >= resource.data.get('expressBytes', 0)
+        && request.resource.data.meteredBytes >= resource.data.get('meteredBytes', 0)
+        && request.resource.data.totalBytes >= resource.data.get('totalBytes', 0)
+        && request.resource.data.totalBytes - resource.data.get('totalBytes', 0) <= 629145600;
+    }
+    match /turnUsage/{month} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && month.matches('[0-9]{4}-[0-9]{2}')
+        && request.resource.data.keys().hasOnly(['expressBytes','meteredBytes','totalBytes','updatedAt'])
+        && request.resource.data.expressBytes is number
+        && request.resource.data.meteredBytes is number
+        && request.resource.data.totalBytes is number
+        && request.resource.data.expressBytes >= 0
+        && request.resource.data.meteredBytes >= 0
+        && request.resource.data.totalBytes >= 0
+        && request.resource.data.totalBytes <= 629145600;
+      allow update: if signedIn() && turnIncrementOk();
+      allow delete: if isAdmin();
+    }
+    match /turnUserUsage/{dayUid} {
+      allow read: if signedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && dayUid == request.resource.data.day + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid','day','expressBytes','meteredBytes','totalBytes','updatedAt'])
+        && request.resource.data.expressBytes is number
+        && request.resource.data.meteredBytes is number
+        && request.resource.data.totalBytes is number
+        && request.resource.data.expressBytes >= 0
+        && request.resource.data.meteredBytes >= 0
+        && request.resource.data.totalBytes >= 0
+        && request.resource.data.totalBytes <= 629145600;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.keys().hasOnly(['uid','day','expressBytes','meteredBytes','totalBytes','updatedAt'])
+        && request.resource.data.totalBytes >= resource.data.get('totalBytes', 0)
+        && request.resource.data.totalBytes - resource.data.get('totalBytes', 0) <= 629145600;
+      allow delete: if isAdmin();
+    }
     match /adminActions/{actionId} {
       allow read: if isAdmin();
       allow create: if isAdmin()
