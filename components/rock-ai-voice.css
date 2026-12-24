@@ -1,0 +1,9 @@
+/* ROCK AI settings/voice layout fix: panel scrolls inside itself and never
+   covers the suggestion card below it. */
+.ai-panel{min-height:0}
+.ai-panel .ai-settings-panel{flex:0 1 auto;max-height:min(54dvh,460px);overflow-y:auto;overscroll-behavior:contain;padding:2px 12px 12px;scrollbar-width:thin}
+.ai-panel .ai-message-area{flex:1 1 auto;min-height:120px;overflow-y:auto}
+.ai-panel .empty-search{margin:8px 4px;padding:18px 14px}
+.ai-panel .ai-quick-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.ai-panel .ai-setting-row{flex-wrap:wrap;gap:8px}
+.mobile-nav button span{white-space:nowrap}

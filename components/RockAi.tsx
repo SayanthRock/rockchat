@@ -4,6 +4,7 @@ import { Check, ChevronDown, Copy, Image as ImageIcon, Mic, MoreVertical, Send, 
 import type { User } from "firebase/auth";
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, writeBatch, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
+import "./rock-ai-voice.css";
 
 // AI replies must read like a real chat message: no emojis, no markdown stars.
 export function cleanAiText(text: string): string {
@@ -116,6 +117,8 @@ export default function RockAi({ user }: { user: User }) {
   const [voiceReply, setVoiceReply] = useState(() => { try { return localStorage.getItem("rock-ai-voice-reply") === "1"; } catch { return false; } });
   const [speakingId, setSpeakingId] = useState(""); const [copiedId, setCopiedId] = useState(""); const [clearing, setClearing] = useState(false); const [settingsOpen, setSettingsOpen] = useState(false);
   const recRef = useRef<SpeechRec | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const speakSeqRef = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -126,8 +129,8 @@ export default function RockAi({ user }: { user: User }) {
       setMsgs((prev) => [...saved, ...prev.filter((m) => m.id.startsWith("local-") && !saved.some((x) => x.senderId === m.senderId && x.text === m.text))]);
     }, () => {});
   }, [user.uid]);
-  useEffect(() => () => { try { recRef.current?.stop(); } catch {} try { window.speechSynthesis?.cancel(); } catch {} }, []);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
+  useEffect(() => () => { try { recRef.current?.stop(); } catch {} stopSpeaking(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (msgs.length) endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
   // Waiting-time countdown: 20 -> 19 -> ... -> 0 while the image is created.
   useEffect(() => {
     if (countdown <= 0) return;
@@ -164,26 +167,88 @@ export default function RockAi({ user }: { user: User }) {
   }
 
 
-  function speak(msgText: string, id: string) {
+  function stopSpeaking() {
+    speakSeqRef.current += 1;
+    try { (window as unknown as { RockChatNative?: { stopSpeaking?: () => void } }).RockChatNative?.stopSpeaking?.(); } catch {}
+    try { window.speechSynthesis?.cancel(); } catch {}
+    try { audioRef.current?.pause(); audioRef.current = null; } catch {}
+    setSpeakingId("");
+  }
+
+  // Voice reply works inside the app itself: 1) native Android TTS bridge
+  // (APK v27+), 2) browser speechSynthesis where present, 3) free in-app
+  // audio from /api/ai/tts played in the WebView. Never sends user to Chrome.
+  async function speak(msgText: string, id: string) {
+    if (speakingId === id) { stopSpeaking(); return; }
+    stopSpeaking();
+    const seq = speakSeqRef.current;
+    const clean = cleanAiText(msgText).slice(0, 1200);
+    if (!clean) return;
+    const lang = voiceLangFor(language);
+    setError("");
+    const w = window as unknown as { RockChatNative?: { speak?: (t: string, l: string) => unknown }; __rockTtsDone?: () => void };
+    try {
+      if (w.RockChatNative?.speak) {
+        w.__rockTtsDone = () => { if (speakSeqRef.current === seq) setSpeakingId(""); };
+        const ok = w.RockChatNative.speak(clean, lang);
+        if (ok !== false && ok !== "false") { setSpeakingId(id); return; }
+      }
+    } catch {}
     try {
       const synth = window.speechSynthesis;
-      if (!synth) { setError("🔊 Voice reply ഈ browser-ൽ support ഇല്ല / Spoken replies aren't supported in this browser. Chrome try ചെയ്യൂ."); return; }
-      if (speakingId === id && synth.speaking) { synth.cancel(); setSpeakingId(""); return; }
-      synth.cancel();
-      const clean = msgText.replace(/[*_#>`~]/g, "").slice(0, 1200);
-      const utter = new SpeechSynthesisUtterance(clean);
-      const lang = voiceLangFor(language);
-      utter.lang = lang;
-      const voices = synth.getVoices();
-      const score = (v: SpeechSynthesisVoice) => (v.lang.toLowerCase() === lang.toLowerCase() ? 4 : v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()) ? 2 : 0) + (/google|natural|neural|premium|enhanced/i.test(v.name) ? 3 : 0) + (v.localService ? 0 : 1);
-      const voice = [...voices].sort((a, b) => score(b) - score(a))[0];
-      if (voice && score(voice) > 0) utter.voice = voice;
-      utter.rate = 0.95; utter.pitch = 1.02; utter.volume = 1;
-      utter.onend = () => setSpeakingId("");
-      utter.onerror = () => setSpeakingId("");
+      if (synth) {
+        const utter = new SpeechSynthesisUtterance(clean);
+        utter.lang = lang;
+        const voices = synth.getVoices();
+        const score = (v: SpeechSynthesisVoice) => (v.lang.toLowerCase() === lang.toLowerCase() ? 4 : v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()) ? 2 : 0) + (/google|natural|neural|premium|enhanced/i.test(v.name) ? 3 : 0);
+        const voice = [...voices].sort((a, b) => score(b) - score(a))[0];
+        if (voice && score(voice) > 0) utter.voice = voice;
+        utter.rate = 0.95; utter.pitch = 1.02; utter.volume = 1;
+        utter.onend = () => { if (speakSeqRef.current === seq) setSpeakingId(""); };
+        utter.onerror = () => { if (speakSeqRef.current === seq) setSpeakingId(""); };
+        setSpeakingId(id);
+        synth.speak(utter);
+        return;
+      }
+    } catch {}
+    // In-app audio fallback (Android WebView path).
+    try {
       setSpeakingId(id);
-      synth.speak(utter);
-    } catch { setSpeakingId(""); }
+      const chunks: string[] = [];
+      let rest = clean;
+      while (rest.length > 170) {
+        let cut = rest.lastIndexOf(". ", 170);
+        if (cut < 60) cut = rest.lastIndexOf(" ", 170);
+        if (cut < 60) cut = 170;
+        chunks.push(rest.slice(0, cut + 1).trim());
+        rest = rest.slice(cut + 1).trim();
+      }
+      if (rest) chunks.push(rest);
+      const token = await user.getIdToken();
+      for (const chunk of chunks) {
+        if (speakSeqRef.current !== seq) return;
+        const res = await fetch("/api/ai/tts", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+          body: JSON.stringify({ text: chunk, lang }),
+        });
+        if (!res.ok) throw new Error("tts");
+        const url = URL.createObjectURL(await res.blob());
+        await new Promise<void>((resolve, reject) => {
+          const audio = new Audio(url);
+          audioRef.current = audio;
+          audio.onended = () => { URL.revokeObjectURL(url); resolve(); };
+          audio.onerror = () => { URL.revokeObjectURL(url); reject(new Error("tts")); };
+          audio.play().catch(reject);
+        });
+      }
+      if (speakSeqRef.current === seq) setSpeakingId("");
+    } catch {
+      if (speakSeqRef.current === seq) {
+        setSpeakingId("");
+        setError("🔊 Voice reply ഇപ്പോൾ കേൾക്കാൻ പറ്റിയില്ല — വീണ്ടും speaker tap ചെയ്യൂ. / Could not play the voice reply just now — tap the speaker again.");
+      }
+    }
   }
 
   function toggleMic() {
@@ -248,7 +313,7 @@ export default function RockAi({ user }: { user: User }) {
   async function send() {
     const prompt = text.trim();
     if (!prompt || busy) return;
-    setText(""); setError(""); try { window.speechSynthesis?.cancel(); setSpeakingId(""); } catch {}
+    setText(""); setError(""); stopSpeaking();
     setMsgs((m) => [...m, { id: `local-${Date.now()}-u`, text: prompt, senderId: user.uid, mode }]);
     void save(user.uid, prompt);
     try {
@@ -311,8 +376,8 @@ export default function RockAi({ user }: { user: User }) {
           {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
         </select></label>
         <button className={`ai-mode-btn ${voiceReply ? "active" : ""}`} aria-pressed={voiceReply}
-          title="Speak ROCK AI replies aloud (free browser voice)"
-          onClick={() => { const v = !voiceReply; setVoiceReply(v); try { localStorage.setItem("rock-ai-voice-reply", v ? "1" : "0"); } catch {} if (!v) { try { window.speechSynthesis?.cancel(); } catch {} setSpeakingId(""); } }}>
+          title="Speak ROCK AI replies aloud inside the app"
+          onClick={() => { const v = !voiceReply; setVoiceReply(v); try { localStorage.setItem("rock-ai-voice-reply", v ? "1" : "0"); } catch {} if (!v) stopSpeaking(); }}>
           {voiceReply ? <Volume2 size={15} /> : <VolumeX size={15} />} Voice reply
         </button></div>
       <div className="ai-setting-row">
