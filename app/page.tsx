@@ -265,6 +265,9 @@ export default function Home() {
   const [adminComments, setAdminComments] = useState<(Comment & { postId: string })[]>([]);
   const [adminHighlights, setAdminHighlights] = useState<{ id: string; uid: string; title: string; text: string }[]>([]);
   const [adminSearch, setAdminSearch] = useState("");
+  const [appConfig, setAppConfig] = useState<{ announcement?: string; maintenance?: boolean; aiEnabled?: boolean; feedEnabled?: boolean; storiesEnabled?: boolean; updateNotice?: string }>({});
+  const [adminAudit, setAdminAudit] = useState<{ id: string; action?: string; detail?: string; byName?: string; createdAt?: Timestamp | null }[]>([]);
+  const [aiStatusText, setAiStatusText] = useState("");
   const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }[]>([]);
   const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
   const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [msgLimit, setMsgLimit] = useState(100); const [seenRooms, setSeenRooms] = useState<Record<string, number>>({}); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState(""); const [viewOnceNext, setViewOnceNext] = useState(false); const [disappear, setDisappear] = useState(false); const [locked, setLocked] = useState(false); const [pinInput, setPinInput] = useState(""); const [openedOnce, setOpenedOnce] = useState<Set<string>>(new Set());
@@ -376,6 +379,9 @@ export default function Home() {
     }, () => {});
     return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
   }, [user, isAdmin]);
+  useEffect(() => { if (!db || !user) return; return onSnapshot(doc(db, "appConfig", "public"), s2 => setAppConfig((s2.data() || {}) as typeof appConfig), () => {}); }, [user]);
+  useEffect(() => { if (!db || !user || !isAdmin) return; return onSnapshot(query(collection(db, "adminActions"), orderBy("createdAt", "desc"), limit(30)), s2 => setAdminAudit(s2.docs.map(d => ({ id: d.id, ...d.data() } as (typeof adminAudit)[number]))), () => {}); }, [user, isAdmin]);
+  const logAdmin = async (action: string, detail: string) => { if (!db || !user) return; try { await addDoc(collection(db, "adminActions"), { action, detail: detail.slice(0, 300), by: user.uid, byName: myName(), createdAt: serverTimestamp() }); } catch {} };
   // Profile + presence (online / last seen)
   useEffect(() => {
     if (!db || !user) return;
@@ -797,7 +803,7 @@ export default function Home() {
     catch (e) { setError(friendlyStorageError(e) + " Photo URL paste ചെയ്തും profile photo set ചെയ്യാം."); }
     finally { if (photoRef.current) photoRef.current.value = ""; }
   }
-  async function adminBan(uid: string, ban: boolean) {
+  async function adminBan(uid: string, ban: boolean) { void logAdmin(ban ? "ban" : "unban", uid);
     if (!db || !user || !isAdmin) return;
     try {
       if (ban) await setDoc(doc(db, "bannedUsers", uid), { bannedBy: user.uid, reason: "admin", createdAt: serverTimestamp() });
@@ -805,7 +811,7 @@ export default function Home() {
       setNotice(ban ? "User banned. Rules now block them everywhere." : "User unbanned.");
     } catch (e) { fail(e, "Ban failed (admin rules published?)"); }
   }
-  async function adminDelete(path: string[], label: string) {
+  async function adminDelete(path: string[], label: string) { void logAdmin("delete", `${label}: ${path.join("/")}`);
     if (!db || !isAdmin) return;
     try { await deleteDoc(doc(db, path[0], ...path.slice(1))); setNotice(`${label} deleted.`); }
     catch (e) { fail(e, `Delete ${label} failed`); }
@@ -1164,6 +1170,7 @@ export default function Home() {
     <div style={{ maxWidth: 480, padding: 32, textAlign: "center" }}><h1>🚫 Account banned</h1>
     <p style={{ color: "var(--muted)", lineHeight: 1.7 }}>An admin has banned this account. Firestore rules block reading and sending.</p>
     <button className="send-btn" style={{ width: "auto", height: 46, padding: "0 24px", fontWeight: 800 }} onClick={logout}>Logout</button></div></main>;
+  if (appConfig.maintenance && !isAdmin && adminChecked) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 480, padding: 32, textAlign: "center" }}><h1>🛠️ Maintenance</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>{appConfig.announcement || "ROCK CHAT കുറച്ച് നേരം maintenance-ൽ ആണ്. ഉടൻ തിരികെ വരും."}</p><button className="send-btn" style={{ width: "auto", height: 48, padding: "0 24px", fontWeight: 800 }} onClick={logout}>Logout</button></div></main>;
   const visibleProfiles = profiles.filter(p => `${p.displayName || ""} ${p.email || ""} @${p.username || ""}`.toLowerCase().includes(search.toLowerCase()));
   const lobby: RoomInfo = { id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] };
   const dedupeSaved = (rooms: RoomInfo[]) => { const seen = new Set<string>(); return rooms.filter(r => { if (r.type !== "saved") return true; const key = r.createdBy || r.members.slice().sort().join(","); if (seen.has(key)) return false; seen.add(key); return true; }); };
@@ -1246,6 +1253,7 @@ export default function Home() {
       <header className="conversation-header home-header"><div className="brand-lockup"><RockLogo size={46} /><div className="contact-heading"><strong>ROCK CHAT</strong><span>{onlineCount} {t.onlineNow}</span></div></div>
         <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button>{dotsMenu("home")}</header>
       <div className="home-scroll">
+        {(appConfig.announcement || appConfig.updateNotice) && <section className="glass-card" role="status" style={{ padding: "14px 18px", lineHeight: 1.65 }}>{appConfig.announcement && <p style={{ margin: 0 }}>📢 <strong>{appConfig.announcement}</strong></p>}{appConfig.updateNotice && <p style={{ margin: "4px 0 0" }}>⬆️ {appConfig.updateNotice}</p>}</section>}
         {showHelp && <section className="glass-card help-card" aria-label={t.helpTitle}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}><strong>{t.helpTitle}</strong>
           <button type="button" aria-label={t.helpClose} title={t.helpClose} onClick={() => setShowHelp(false)} style={{ minWidth: 44, minHeight: 44 }}>✕</button></div>
@@ -1281,10 +1289,11 @@ export default function Home() {
         </div>
       </div></section>}
 
-    {panel === "ai" && <RockAi user={user} />}
+    {panel === "ai" && (appConfig.aiEnabled === false && !isAdmin ? <section className="conversation-panel"><header className="conversation-header"><div className="contact-heading"><strong>ROCK AI</strong><span>ഇപ്പോൾ OFF ആണ്</span></div>{dotsMenu("ai-off")}</header><div className="empty-search">🤖 ROCK AI owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു. പിന്നീട് വരൂ.</div></section> : <RockAi user={user} />)}
 
 
-    {panel === "feed" && <section className="conversation-panel">
+    {panel === "feed" && appConfig.feedEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">📰 Feed owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
+    {panel === "feed" && (appConfig.feedEnabled !== false || isAdmin) && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>{t.feed}</strong><span>{t.feedSub}</span></div>{dotsMenu("feed")}</header>
       <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 14, maxWidth: 620, width: "100%", margin: "0 auto", overflowY: "auto" }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -1312,7 +1321,8 @@ export default function Home() {
         </article>)}
       </div></section>}
 
-    {panel === "status" && <section className="conversation-panel">
+    {panel === "status" && appConfig.storiesEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">⭕ Stories owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
+    {panel === "status" && (appConfig.storiesEnabled !== false || isAdmin) && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>⭕ {t.story} · Story</strong><span>{t.statusSub}</span></div>{dotsMenu("story")}</header>
       <div className="status-scroll" style={{ padding: 16, display: "grid", gap: 12, maxWidth: 560, width: "100%", alignContent: "start" }}>
         <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} id="status-input" placeholder={t.writeStatus} aria-label={t.writeStatus} style={{ flex: 1 }} />
@@ -1482,6 +1492,25 @@ export default function Home() {
           {([["Users · ഉപയോക്താക്കൾ", profiles.length + 1], ["Recent messages · സന്ദേശങ്ങൾ", adminMsgs.length], ["Stories", adminStatuses.length], ["Feed posts", posts.length], ["Groups/channels", adminRoomsDeduped.length], ["Reports", adminReports.length]] as [string, number][]).map(([label, n]) => { const max = Math.max(1, profiles.length + 1, adminMsgs.length, adminStatuses.length, posts.length, adminRoomsDeduped.length, adminReports.length); return <div key={label} style={{ display: "grid", gridTemplateColumns: "150px 1fr 36px", gap: 10, alignItems: "center", fontSize: 13 }}><span>{label}</span><span style={{ height: 14, borderRadius: 999, background: "rgba(127,127,127,.25)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${Math.round((n / max) * 100)}%`, minWidth: n ? 8 : 0, borderRadius: 999, background: "linear-gradient(90deg,#00c853,#2979ff)" }} /></span><strong style={{ textAlign: "right" }}>{n}</strong></div>; })}
           <strong style={{ marginTop: 6 }}>കഴിഞ്ഞ 7 ദിവസം · Last 7 days (recent messages)</strong>
           <div style={{ display: "flex", gap: 8, alignItems: "flex-end", height: 92 }}>{Array.from({ length: 7 }, (_, i) => { const day = new Date(); day.setDate(day.getDate() - (6 - i)); const key = day.toDateString(); const n = adminMsgs.filter(m => m.createdAt && new Date(m.createdAt.toMillis()).toDateString() === key).length; const max = Math.max(1, ...Array.from({ length: 7 }, (_, j) => { const d = new Date(); d.setDate(d.getDate() - (6 - j)); return adminMsgs.filter(m => m.createdAt && new Date(m.createdAt.toMillis()).toDateString() === d.toDateString()).length; })); return <div key={key} style={{ flex: 1, display: "grid", gap: 4, justifyItems: "center", fontSize: 11 }}><strong>{n}</strong><span style={{ width: "70%", height: Math.max(4, Math.round((n / max) * 56)), borderRadius: "8px 8px 3px 3px", background: "linear-gradient(180deg,#00e676,#2979ff)" }} /><span>{day.toLocaleDateString("en-IN", { weekday: "short" })}</span></div>; })}</div>
+        </section>
+        <section aria-label="Owner Admin Control Center" style={{ display: "grid", gap: 10, padding: 16, border: "1px solid var(--line)", borderRadius: 24 }}>
+          <strong>🛡️ Owner Admin Control Center · പൂർണ്ണ നിയന്ത്രണം</strong>
+          <span style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65 }}>Announcement, maintenance, feature flags, AI status, audit log, export — എല്ലാം ഇവിടെ. വേറെ സുരക്ഷിത page: <a href="/admin-control" style={{ fontWeight: 900 }}>/admin-control</a> (PIN + timeout). Private E2EE DM / private profile / AI history വായിക്കാൻ പറ്റില്ല.</span>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input id="admin-announce" aria-label="Broadcast announcement" placeholder="📢 എല്ലാവർക്കും അറിയിപ്പ്…" maxLength={300} defaultValue={appConfig.announcement || ""} style={{ flex: "1 1 220px" }} />
+            <button type="button" className="profile-btn profile-btn-primary" onClick={async () => { const v = (document.getElementById("admin-announce") as HTMLInputElement | null)?.value.trim() || ""; try { await setDoc(doc(db!, "appConfig", "public"), { announcement: v, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("announcement", v || "(cleared)"); setNotice("📢 Announcement save ചെയ്തു — എല്ലാവർക്കും Home-ൽ കാണും."); } catch (e) { fail(e, "Announcement failed — publish new firestore.rules"); } }}>Broadcast ചെയ്യൂ</button>
+            <input id="admin-update" aria-label="Update notice" placeholder="⬆️ Update notice (APK v23…)" maxLength={300} defaultValue={appConfig.updateNotice || ""} style={{ flex: "1 1 200px" }} />
+            <button type="button" className="profile-btn" onClick={async () => { const v = (document.getElementById("admin-update") as HTMLInputElement | null)?.value.trim() || ""; try { await setDoc(doc(db!, "appConfig", "public"), { updateNotice: v, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("updateNotice", v || "(cleared)"); setNotice("⬆️ Update notice save ചെയ്തു."); } catch (e) { fail(e, "Update notice failed — publish new firestore.rules"); } }}>Update notice save</button>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {([["maintenance", "🛠️ Maintenance"], ["aiEnabled", "🤖 ROCK AI"], ["feedEnabled", "📰 Feed"], ["storiesEnabled", "⭕ Stories"]] as const).map(([k, label]) => { const on = k === "maintenance" ? appConfig[k] === true : appConfig[k] !== false; return <button key={k} type="button" className="profile-btn" aria-pressed={on} onClick={async () => { try { await setDoc(doc(db!, "appConfig", "public"), { [k]: !on, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("config", `${k}: ${!on ? "ON" : "OFF"}`); setNotice(`${label}: ${!on ? "ON" : "OFF"}`); } catch (e) { fail(e, "Config failed — publish new firestore.rules"); } }}>{label}: {on ? "✅ ON" : "⛔ OFF"}</button>; })}
+            <button type="button" className="profile-btn" onClick={async () => { try { const token = await user.getIdToken(); const r = await fetch("/api/ai/status", { headers: { Authorization: `Bearer ${token}` } }); const j = await r.json(); setAiStatusText(r.ok ? JSON.stringify(j) : `Error: ${j.error || r.status}`); } catch { setAiStatusText("AI status check failed."); } }}>🤖 AI status</button>
+            <button type="button" className="profile-btn" onClick={() => { const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), users: profiles.length + 1, rooms: adminRoomsDeduped.length, stories: adminStatuses.length, posts: posts.length, reports: adminReports.length, banned: adminBans.size, config: appConfig, publicUsers: profiles.map(u => ({ uid: u.uid, displayName: u.displayName, username: u.username, online: !!u.online })) }, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "rockchat-admin-metadata.json"; a.click(); URL.revokeObjectURL(a.href); void logAdmin("export", "metadata JSON"); }}>⬇️ Export metadata</button>
+          </div>
+          {aiStatusText && <span style={{ fontSize: 13, wordBreak: "break-word" }}>{aiStatusText}</span>}
+          <strong>🧾 Audit log</strong>
+          {adminAudit.length === 0 && <span style={{ color: "var(--muted)", fontSize: 13 }}>ഇതുവരെ log ഇല്ല (പുതിയ rules publish ചെയ്താൽ log തുടങ്ങും).</span>}
+          {adminAudit.slice(0, 15).map(a => <span key={a.id} style={{ fontSize: 13, lineHeight: 1.55 }}><strong>{a.action}</strong> · {a.detail} · {a.byName}{a.createdAt ? ` · ${fmtTime(a.createdAt)}` : ""}</span>)}
         </section>
         <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder={t.searchAdmin} aria-label={t.searchAdmin} /></div>
         <h3 style={{ margin: 0 }}>{t.reports}</h3>

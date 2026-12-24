@@ -416,6 +416,20 @@ service cloud.firestore {
         allow delete: if signedIn() && (get(/databases/$(database)/documents/uploads/$(uploadId)).data.uid == request.auth.uid || isAdmin());
       }
     }
+    // Owner Admin Control Center: public app config (announcement,
+    // maintenance, feature flags, update notice) + admin audit log.
+    // Publish this rules file in Firebase Console for these to work.
+    match /appConfig/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /adminActions/{actionId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.keys().hasOnly(['action','detail','by','byName','createdAt']);
+      allow update, delete: if false;
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }
