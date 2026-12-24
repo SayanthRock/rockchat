@@ -104,7 +104,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
   async function endForAll() {
     const call = inCallRef.current;
     if (db && call) await updateDoc(doc(db, "groupCalls", call.id), { status: "ended" }).catch(() => {});
-    await leave(true); onNotice("Group call അവസാനിപ്പിച്ചു. / Group call ended for everyone.");
+    await leave(true); onNotice("Group call ended for everyone.");
   }
 
   function makePeer(call: CallDoc, otherUid: string): Peer {
@@ -142,13 +142,13 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
 
   async function join(call: CallDoc, voiceOnly = false) {
     if (!db || busy || inCall) return;
-    if (disabled) { onError("ആദ്യം നിലവിലെ 1-1 call അവസാനിപ്പിക്കൂ. / End the current 1-1 call first."); return; }
+    if (disabled) { onError("End the current 1-1 call first."); return; }
     unlockCallAudio();
     setBusy(true);
     try {
       const parts = await getDocs(collection(db, "groupCalls", call.id, "participants"));
       const present = parts.docs.map(d => ({ uid: d.id, ...(d.data() as { left?: boolean }) })).filter(p => !p.left && p.uid !== user.uid);
-      if (present.length >= GROUP_CALL_MAX) { onError(`Group call നിറഞ്ഞു (പരമാവധി ${GROUP_CALL_MAX} പേർ). / Group call is full (max ${GROUP_CALL_MAX}).`); return; }
+      if (present.length >= GROUP_CALL_MAX) { onError(`Group call is full (max ${GROUP_CALL_MAX}).`); return; }
       const ice = await fetchIceServers(user); iceRef.current = ice.iceServers; if (ice.message) onNotice(ice.message);
       localRef.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: call.video && !voiceOnly ? { facingMode: "user", width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 30, max: 30 } } : false }); localRef.current.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
       await setDoc(doc(db, "groupCalls", call.id, "participants", user.uid), { name: myName, left: false, joinedAt: serverTimestamp() });
@@ -183,19 +183,19 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
         peersRef.current.forEach((peer, uid) => { if (!presentNow.includes(uid)) { peer.pc.close(); peersRef.current.delete(uid); setPeers(prev => { const n = { ...prev }; delete n[uid]; return n; }); } });
       }, () => {}));
       unsubsRef.current.push(onSnapshot(doc(db, "groupCalls", call.id), s => {
-        if (s.data()?.status === "ended") { playEndCallSound(); cleanup(); onNotice("Group call അവസാനിച്ചു. / Group call ended."); }
+        if (s.data()?.status === "ended") { playEndCallSound(); cleanup(); onNotice("Group call ended."); }
       }, () => {}));
     } catch (e) {
       cleanup();
       onError(e instanceof Error && /permission|denied|NotAllowed/i.test(e.message + e.name)
         ? (call.video && !voiceOnly ? "Camera and microphone permission is needed for the group video call." : "Microphone permission is needed for the group voice call.")
-        : "Group call തുടങ്ങാൻ പറ്റിയില്ല. Rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ. / Could not start group call — check the published Firestore rules.");
+        : "Could not start group call — check the published Firestore rules.");
     } finally { setBusy(false); }
   }
 
   async function start(video: boolean) {
     if (!db || busy || inCall) return;
-    if (members.length < 2) { onError("Group-ൽ വേറെ ആളില്ല. / No one else in this group."); return; }
+    if (members.length < 2) { onError("No one else in this group."); return; }
     setBusy(true);
     try {
       const ref = doc(collection(db, "groupCalls"));
@@ -204,7 +204,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       setBusy(false);
       await join(call);
       onNotice(video ? "Group video call started — members can tap Join." : "Group voice call started — members can tap Join.");
-    } catch { setBusy(false); onError("Group call തുടങ്ങാൻ പറ്റിയില്ല. / Could not start group call."); }
+    } catch { setBusy(false); onError("Could not start group call."); }
   }
 
   const toggleSpeaker = () => {
@@ -218,8 +218,8 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       el.setSinkId?.("").catch(() => {});
     });
     onNotice(isIos
-      ? "iPhone: side volume buttons അല്ലെങ്കിൽ Control Center / AirPods ഉപയോഗിച്ച് speaker മാറ്റൂ / Use iPhone volume buttons or Control Center for audio."
-      : next ? "Speaker ON 🔊" : "Speaker OFF — ശബ്ദം കുറച്ചു");
+      ? "Use iPhone volume buttons or Control Center for audio."
+      : next ? "Speaker ON 🔊" : "Speaker OFF — volume lowered");
   };
   const mm = String(Math.floor(secs / 60)).padStart(2, "0"); const ss = String(secs % 60).padStart(2, "0");
   const headerButtons = !inCall && (!active ? <>
@@ -245,7 +245,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
               className="ios-top-btn"
               onClick={() => setMini(true)}
               aria-label="Minimize group call"
-              title="ചെറുതാക്കൂ · Minimize — chat ഉപയോഗിക്കാം"
+              title="Minimize — you can keep chatting"
             >
               <ChevronDown size={24} aria-hidden="true" />
             </button>
@@ -262,7 +262,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
                 className="ios-end-all-pill"
                 onClick={endForAll}
                 aria-label="End group call for everyone"
-                title="എല്ലാവർക്കും അവസാനിപ്പിക്കൂ"
+                title="End for everyone"
               >
                 End all
               </button>
@@ -360,7 +360,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
               </button>
 
               {inCall.video && (
-                <button type="button" className="ios-dock-btn" aria-label="Picture in picture, smallest" title="PiP · ചെറുത്"
+                <button type="button" className="ios-dock-btn" aria-label="Picture in picture, smallest" title="PiP"
                   onClick={async () => { const v = document.querySelector<HTMLVideoElement>(".gcall-screen .gcall-tile video"); const ok = await enterSmallestPip(v); if (!ok) setMini(true); }}>
                   <span className="ios-dock-circle"><PictureInPicture2 size={21} aria-hidden="true" /></span>
                   <span className="ios-dock-label">PiP</span>
@@ -383,7 +383,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
                 type="button"
                 className="ios-dock-btn ios-dock-end"
                 aria-label="Leave group call"
-                title="Leave / വിടൂ"
+                title="Leave"
                 onClick={() => leave(true)}
               >
                 <span className="ios-dock-circle">
@@ -405,7 +405,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
             <button className="send-btn call-ctl" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={() => { const t = localRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }}>{muted ? <MicOff size={24} /> : <Mic size={24} />}<span>{muted ? "Unmute" : "Mute"}</span></button>
             {inCall.video && !!localRef.current?.getVideoTracks().length && <button className="send-btn call-ctl" aria-label={camOff ? "Camera on" : "Camera off"} title={camOff ? "Camera on" : "Camera off"} onClick={() => { const t = localRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setCamOff(!t.enabled); } }}>{camOff ? <VideoOff size={24} /> : <Video size={24} />}<span>{camOff ? "Cam on" : "Cam off"}</span></button>}
             <button className="send-btn call-ctl" aria-label={speaker ? "Speaker on, tap to turn off" : "Speaker off, tap to turn on"} title={speaker ? "Speaker ON" : "Speaker OFF"} onClick={toggleSpeaker}>{speaker ? <Volume2 size={24} /> : <Headphones size={24} />}<span>{speaker ? "Speaker" : "Earpiece"}</span></button>
-            <button className="send-btn call-end" aria-label="Leave group call" title="Leave / വിടൂ" onClick={() => leave(true)}><PhoneOff size={24} /></button>
+            <button className="send-btn call-end" aria-label="Leave group call" title="Leave" onClick={() => leave(true)}><PhoneOff size={24} /></button>
           </div>
         </div>
       </div>}

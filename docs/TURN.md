@@ -20,7 +20,7 @@ Rough usage: voice ≈ 0.045 GB/hour relayed, 720p video ≈ 1.35 GB/hour.
 ## Owner steps (one time, ~10 minutes)
 
 1. Create a free account at expressturn.com and a free Open Relay
-   account at metered.ca/tools/openrelay. **Card ചോദിച്ചാൽ നിർത്തൂ.**
+   account at metered.ca/tools/openrelay. **Stop if a card is asked.**
 2. In Vercel → rockchat project → Settings → Environment Variables,
    add these **names** with the values from the provider dashboards
    (Production + Preview). Values go only in Vercel — never in chat,

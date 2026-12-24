@@ -11,7 +11,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ name: s
   const title = ai ? "ROCK AI" : "ROCK CHAT";
   const sub = ai ? "Chat · Image · Voice — free" : "Chat, call, story — free, for everyone";
   const rows = ai
-    ? ["Ask anything", "Malayalam · English · Hindi", "Image generation", "Natural voice"]
+    ? ["Ask anything", "English · Hindi · Tamil", "Image generation", "Natural voice"]
     : ["Chats & groups", "Voice & video calls", "Stories & feed", "End-to-end encrypted DMs"];
   return new ImageResponse(
     (
