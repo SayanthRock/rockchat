@@ -1984,11 +1984,25 @@ html[data-theme="light"] .conversation-header{
   font-weight:500;
 }
 .header-tools button,
-html[data-theme="light"] .conversation-header button{
+html[data-theme="light"] .conversation-header button:not(.contact-heading){
   background:var(--ios-fill)!important;
   color:var(--text)!important;
   border:0!important;
   border-radius:50%!important;
+}
+.conversation-header button.contact-heading,
+html[data-theme="light"] .conversation-header button.contact-heading{
+  background:transparent!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  padding:2px 0!important;
+  text-align:left!important;
+}
+@media(max-width:900px){
+  .wa-list.mobile-open{
+    padding-top:env(safe-area-inset-top,0px)!important;
+  }
 }
 .header-tools button.call-btn{
   background:rgba(52,199,89,.16)!important;

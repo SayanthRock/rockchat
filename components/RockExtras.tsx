@@ -135,9 +135,17 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
       const k = localStorage.key(i) || "";
       if (k.startsWith("rockchat-") && k !== "rockchat-app-lock" && k !== "rockchat-lock-pin") out[k] = localStorage.getItem(k) || "";
     }
-    const blob = new Blob([JSON.stringify({ app: "ROCK CHAT", version: "2.5.0", settings: out }, null, 2)], { type: "application/json" });
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "rockchat-settings-backup.json"; a.click();
-    URL.revokeObjectURL(a.href); setMsg("💾 Settings backup download ആയി. PIN ഇതിൽ ഇല്ല, സുരക്ഷിതം.");
+    const blob = new Blob([JSON.stringify({ app: "ROCK CHAT", version: "2.8.0", settings: out }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "rockchat-settings-backup.json";
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMsg("💾 Settings backup download ആയി. PIN ഇതിൽ ഇല്ല, സുരക്ഷിതം.");
   };
   const restoreSettings = async (f: File) => {
     try {
