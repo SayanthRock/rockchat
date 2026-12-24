@@ -8,6 +8,7 @@ import { db } from "../lib/firebase";
 import { applyBitrateCaps, fetchIceServers, startRelayStats, STUN_SERVERS } from "../lib/ice";
 import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, unlockCallAudio } from "../lib/call-sounds";
+import { applySpeakerToMedia } from "../lib/call-audio";
 
 // Free small-group mesh call (max 6 people). Every pair gets its own
 // RTCPeerConnection; Firestore is only the signalling channel. This is
@@ -19,11 +20,11 @@ export const GROUP_CALL_MAX = 6;
 type CallDoc = { id: string; roomId: string; title: string; host: string; hostName: string; video: boolean; status: string; members: string[]; createdAt?: Timestamp | null };
 type Peer = { pc: RTCPeerConnection; queue: RTCIceCandidateInit[]; remoteSet: boolean };
 
-function RemoteVideo({ stream, name, video }: { stream?: MediaStream; name: string; video: boolean }) {
+function RemoteVideo({ stream, name, video, speaker = true, hidden = false }: { stream?: MediaStream; name: string; video: boolean; speaker?: boolean; hidden?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => { if (ref.current && stream && ref.current.srcObject !== stream) { ref.current.srcObject = stream; ref.current.play().catch(() => {}); } }, [stream]);
+  useEffect(() => { const v = ref.current; if (!v || !stream) return; if (v.srcObject !== stream) v.srcObject = stream; v.muted = false; v.volume = speaker ? 1 : 0.3; v.play().catch(() => {}); }, [stream, speaker]);
   return (
-    <div className="gcall-tile">
+    <div className="gcall-tile" style={hidden ? { position: "fixed", width: 1, height: 1, opacity: 0, pointerEvents: "none", bottom: 0, left: 0 } : undefined}>
       <video
         ref={ref}
         autoPlay
@@ -207,19 +208,13 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     } catch { setBusy(false); onError("Group call തുടങ്ങാൻ പറ്റിയില്ല. / Could not start group call."); }
   }
 
-  const toggleSpeaker = () => {
+  const toggleSpeaker = async () => {
     const next = !speaker; setSpeaker(next);
     const isIos = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
-    document.querySelectorAll<HTMLVideoElement>(".gcall-screen video").forEach(v => {
-      v.muted = false;
-      v.volume = next ? 1 : 0.35;
-      v.play().catch(() => {});
-      const el = v as HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> };
-      el.setSinkId?.("").catch(() => {});
-    });
+    const routed = await applySpeakerToMedia(document.querySelectorAll<HTMLVideoElement>(".gcall-screen video"), next, 1);
     onNotice(isIos
       ? "iPhone: side volume buttons അല്ലെങ്കിൽ Control Center / AirPods ഉപയോഗിച്ച് speaker മാറ്റൂ / Use iPhone volume buttons or Control Center for audio."
-      : next ? "Speaker ON 🔊" : "Speaker OFF — ശബ്ദം കുറച്ചു");
+      : next ? "Speaker ON 🔊 — ശബ്ദം ഉച്ചത്തിൽ" : routed ? "Speaker OFF 🎧 — earpiece" : "Speaker OFF — ശബ്ദം കുറച്ചു (ഈ phone browser-ൽ earpiece മാറ്റാൻ പറ്റില്ല, volume മാത്രം മാറും)");
   };
   const mm = String(Math.floor(secs / 60)).padStart(2, "0"); const ss = String(secs % 60).padStart(2, "0");
   const headerButtons = !inCall && (!active ? <>
@@ -296,7 +291,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
                 </span>
               </div>
               {joined.filter(uid => uid !== user.uid).map(uid => (
-                <RemoteVideo key={uid} stream={peers[uid]} name={nameOf(uid)} video={inCall.video} />
+                <RemoteVideo key={uid} stream={peers[uid]} name={nameOf(uid)} video={inCall.video} speaker={speaker} />
               ))}
               {joined.length <= 1 && (
                 <div className="gcall-tile ios-gcall-tile ios-gcall-waiting">
@@ -401,6 +396,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
         <div className="call-inner" style={{ pointerEvents: "auto" }}>
           <button type="button" className="profile-btn gcall-mini-main" style={{ fontWeight: 900 }} onClick={() => { if (Date.now() - suppressClickRef.current < 350) return; setMini(false); }}>📞 {inCall.title} · {mm}:{ss} — tap to open, chat while calling</button>
           <span style={{ color: "var(--muted)" }}>{inCall.video && !camOff ? "Group video" : "Group voice"} · {joined.length}/{GROUP_CALL_MAX} people · {mm}:{ss}</span>
+          {Object.keys(peers).map(uid => <RemoteVideo key={uid} stream={peers[uid]} name={nameOf(uid)} video={false} speaker={speaker} hidden />)}
           <div className="call-controls">
             <button className="send-btn call-ctl" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={() => { const t = localRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }}>{muted ? <MicOff size={24} /> : <Mic size={24} />}<span>{muted ? "Unmute" : "Mute"}</span></button>
             {inCall.video && !!localRef.current?.getVideoTracks().length && <button className="send-btn call-ctl" aria-label={camOff ? "Camera on" : "Camera off"} title={camOff ? "Camera on" : "Camera off"} onClick={() => { const t = localRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setCamOff(!t.enabled); } }}>{camOff ? <VideoOff size={24} /> : <Video size={24} />}<span>{camOff ? "Cam on" : "Cam off"}</span></button>}
