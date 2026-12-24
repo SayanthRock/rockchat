@@ -4,6 +4,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import UpdateBanner from "../components/UpdateBanner";
 import InstallBanner from "../components/InstallBanner";
+import ServiceWorkerRegister from "../components/ServiceWorkerRegister";
 import { APP_VERSION } from "../lib/version";
 import { APP_DESCRIPTION, APP_NAME, APP_TITLE } from "../lib/brand";
 
@@ -45,5 +46,5 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}<InstallBanner /><UpdateBanner /><Analytics /><SpeedInsights /></body></html>;
+  return <html lang="en"><body>{children}<ServiceWorkerRegister /><InstallBanner /><UpdateBanner /><Analytics /><SpeedInsights /></body></html>;
 }

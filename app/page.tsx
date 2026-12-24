@@ -244,6 +244,7 @@ export default function Home() {
   const [bgKind, setBgKind] = useState<"default"|"colour"|"gradient"|"image">("default");
   const [bgColor1, setBgColor1] = useState("#241047"); const [bgColor2, setBgColor2] = useState("#0b3b4d"); const [bgImageUrl, setBgImageUrl] = useState("");
   const [dotsOpen, setDotsOpen] = useState(""); const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "calls" | "settings" | "ai" | "status" | "feed" | "admin">("home");
+  useEffect(() => { const q = new URLSearchParams(window.location.search).get("panel"); if (q && ["home","chats","contacts","calls","settings","ai","status","feed"].includes(q)) setPanel(q as typeof panel); }, []);
   useEffect(() => { document.querySelectorAll(".home-scroll,.profile-page,.status-scroll,.admin-scroll,.panel-scroll").forEach(el => { (el as HTMLElement).scrollTop = 0; }); }, [panel]);
   const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showMsgSearch, setShowMsgSearch] = useState(false); const [showArchived, setShowArchived] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); 
