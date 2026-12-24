@@ -250,7 +250,7 @@ export default function Home() {
   const [profiles, setProfiles] = useState<Profile[]>([]); const [myProfile, setMyProfile] = useState<Profile | null>(null);
   const [room, setRoom] = useState<RoomInfo>({ id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] });
   const [myRooms, setMyRooms] = useState<RoomInfo[]>([]);
-  const [prefs, setPrefs] = useState<Record<string, Pref>>({});
+  const [prefs, setPrefs] = useState<Record<string, Pref>>({}); const [clearTarget, setClearTarget] = useState<{ id: string; title: string } | null>(null); const [clearBusy, setClearBusy] = useState(false); const [clearedRooms, setClearedRooms] = useState<Record<string, number>>({});
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
   const [storyView, setStoryView] = useState<number | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState<string | null>(null); const [viewedProfile, setViewedProfile] = useState<Profile | null>(null);
@@ -476,7 +476,7 @@ export default function Home() {
   }, [user, room.id, msgLimit]);
   // Long-term use: reset history window + restore this room draft + mark seen.
   useEffect(() => { setMsgLimit(100); try { setText(localStorage.getItem(`rockchat-draft-${room.id}`) || ""); } catch {} }, [room.id]);
-  useEffect(() => { try { const raw = localStorage.getItem("rockchat-seen-rooms"); if (raw) setSeenRooms(JSON.parse(raw)); } catch {} }, []);
+  useEffect(() => { try { const raw = localStorage.getItem("rockchat-seen-rooms"); if (raw) setSeenRooms(JSON.parse(raw)); const cleared = localStorage.getItem("rockchat-cleared-rooms"); if (cleared) setClearedRooms(JSON.parse(cleared)); } catch {} }, []);
   useEffect(() => { if (!myRooms.length) return; try { if (!localStorage.getItem("rockchat-seen-rooms")) { const base: Record<string, number> = {}; myRooms.forEach(r => { base[r.id] = Date.now(); }); localStorage.setItem("rockchat-seen-rooms", JSON.stringify(base)); setSeenRooms(base); } } catch {} }, [myRooms]);
   useEffect(() => { const now = Date.now(); setSeenRooms(prev => { const next = { ...prev, [room.id]: now }; try { localStorage.setItem("rockchat-seen-rooms", JSON.stringify(next)); } catch {} return next; }); }, [room.id, msgs.length]);
   useEffect(() => {
@@ -942,6 +942,26 @@ export default function Home() {
   async function setPref(roomId: string, patch: Pref) {
     if (!db || !user) return;
     try { await setDoc(doc(db, "users", user.uid, "chatPrefs", roomId), patch, { merge: true }); } catch (e) { fail(e, "Could not save chat option"); }
+  }
+  // Clear chat (for me only): every message in the room is marked deletedFor
+  // me, so it disappears from my phone/account. Other people keep their copy.
+  async function clearChat() {
+    if (!db || !user || !clearTarget || clearBusy) return;
+    setClearBusy(true);
+    try {
+      const snap = await getDocs(collection(db, "rooms", clearTarget.id, "messages"));
+      const docs = snap.docs.filter(d => !(((d.data().deletedFor || []) as string[]).includes(user.uid)));
+      for (let i = 0; i < docs.length; i += 400) {
+        const batch = writeBatch(db);
+        docs.slice(i, i + 400).forEach(d => batch.update(d.ref, { deletedFor: arrayUnion(user.uid) }));
+        await batch.commit();
+      }
+      const now = Date.now();
+      setClearedRooms(prev => { const next = { ...prev, [clearTarget.id]: now }; try { localStorage.setItem("rockchat-cleared-rooms", JSON.stringify(next)); } catch {} return next; });
+      setSeenRooms(prev => { const next = { ...prev, [clearTarget.id]: now }; try { localStorage.setItem("rockchat-seen-rooms", JSON.stringify(next)); } catch {} return next; });
+      setNotice(`🧹 Chat cleared — ${clearTarget.title}. നിങ്ങൾക്ക് മാത്രം clear ആയി; മറ്റുള്ളവർക്ക് അവരുടെ copy ഉണ്ടാകും. / Cleared for you only.`);
+      setClearTarget(null);
+    } catch (e) { fail(e, "Clear chat failed"); } finally { setClearBusy(false); }
   }
   async function toggleMessageReaction(m: Msg, emoji: string) {
     if (!db || !user || m.deletedEveryone) return;
@@ -1776,7 +1796,7 @@ export default function Home() {
               <span className="conversation-copy">
                 <span className="chat-row-top"><strong>{prefs[r.id]?.pinned ? "📌 " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " 🔕" : ""}</strong>
                 {r.lastAt && <time>{fmtTime(r.lastAt)}</time>}</span>
-                <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? "🔵 " : ""}{(typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? `✏️ Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastMessage || (r.type === "group" ? `${r.members.length} ${r.members.length === 1 ? "member" : "members"}` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in"))}</span>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && <span className="unread-pill">പുതിയത് · New</span>}
+                <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? "🔵 " : ""}{(typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? `✏️ Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastAt && clearedRooms[r.id] && r.lastAt.toMillis() <= clearedRooms[r.id] ? "🧹 Chat cleared" : (r.lastMessage || (r.type === "group" ? `${r.members.length} ${r.members.length === 1 ? "member" : "members"}` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in")))}</span>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && <span className="unread-pill">പുതിയത് · New</span>}
               </span>
             </button>
             <details className="chat-row-menu" id={`chat-menu-${r.id}`}>
@@ -1785,6 +1805,7 @@ export default function Home() {
               <button aria-label={prefs[r.id]?.pinned ? "Unpin chat" : "Pin chat"} onClick={e => { setPref(r.id, { pinned: !prefs[r.id]?.pinned }); (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}><Pin size={14} /> {prefs[r.id]?.pinned ? "Unpin" : "Pin"}</button>
               <button aria-label={prefs[r.id]?.muted ? "Unmute chat" : "Mute chat"} onClick={e => { setPref(r.id, { muted: !prefs[r.id]?.muted }); (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}><VolumeX size={14} /> {prefs[r.id]?.muted ? "Unmute" : "Mute"}</button>
               <button aria-label={prefs[r.id]?.archived ? "Unarchive chat" : "Archive chat"} onClick={e => { setPref(r.id, { archived: !prefs[r.id]?.archived }); (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}><Archive size={14} /> {prefs[r.id]?.archived ? "Unarchive" : "Archive"}</button>
+              <button aria-label={`Clear chat ${roomTitle(r)}`} onClick={e => { (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); setClearTarget({ id: r.id, title: roomTitle(r) }); }}><Trash2 size={14} /> Clear chat</button>
               <label>Folder
               <select aria-label="Chat folder" title="Folder" value={prefs[r.id]?.folder || ""} onChange={e => setPref(r.id, { folder: e.target.value })}>
                 <option value="">No folder</option><option value="Work">Work</option><option value="Family">Family</option>
@@ -1812,6 +1833,7 @@ export default function Home() {
               <button role="menuitem" onClick={() => { setDotsOpen(""); setPref(room.id, { pinned: !prefs[room.id]?.pinned }); }}><Pin size={16} /> {prefs[room.id]?.pinned ? "പിൻ നീക്കൂ / Unpin chat" : "പിൻ ചെയ്യൂ / Pin chat"}</button>
               <button role="menuitem" onClick={() => { setDotsOpen(""); setPref(room.id, { muted: !prefs[room.id]?.muted }); }}><VolumeX size={16} /> {prefs[room.id]?.muted ? "ശബ്ദം ഓൺ / Unmute" : "ശബ്ദം ഓഫ് / Mute"}</button>
               <button role="menuitem" onClick={() => { setDotsOpen(""); setPref(room.id, { archived: !prefs[room.id]?.archived }); }}><Archive size={16} /> {prefs[room.id]?.archived ? "ആർക്കൈവിൽ നിന്ന് എടുക്കൂ / Unarchive" : "ആർക്കൈവ് / Archive chat"}</button>
+              <button role="menuitem" onClick={() => { setDotsOpen(""); setClearTarget({ id: room.id, title: room.title }); }}><Trash2 size={16} /> Clear chat / ചാറ്റ് clear ചെയ്യൂ</button>
               <button role="menuitem" onClick={() => { setDotsOpen(""); setMobileList(true); }}><ArrowLeft size={16} /> എല്ലാ ചാറ്റുകളും / All chats</button>
             </>)}
           </span>
@@ -2000,6 +2022,16 @@ export default function Home() {
     </nav>
     {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label={t.close} title={t.close} onClick={() => setError("")}>✕</button></div>}
     {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label={t.close} title={t.close} onClick={() => setNotice("")}>✕</button></div>}
+    {clearTarget && <div role="dialog" aria-modal="true" aria-label="Clear chat" style={{ position: "fixed", inset: 0, zIndex: 80, background: "rgba(0,0,0,.55)", display: "grid", placeItems: "center", padding: 20 }} onClick={() => { if (!clearBusy) setClearTarget(null); }}>
+      <div style={{ background: "var(--panel, #fff)", color: "inherit", borderRadius: 24, padding: 22, maxWidth: 380, width: "100%", display: "grid", gap: 12, boxShadow: "0 18px 50px rgba(0,0,0,.35)" }} onClick={e => e.stopPropagation()}>
+        <strong style={{ fontSize: 18 }}>🧹 Clear chat?</strong>
+        <span style={{ lineHeight: 1.55 }}>{clearTarget.title} — എല്ലാ സന്ദേശങ്ങളും നിങ്ങളുടെ ഫോണിൽ നിന്ന് clear ആകും. മറ്റുള്ളവർക്ക് അവരുടെ copy ഉണ്ടാകും. / All messages will be cleared for you only. Other people keep their copy.</span>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button type="button" className="profile-btn" style={{ flex: 1, minHeight: 48 }} disabled={clearBusy} onClick={() => setClearTarget(null)}>Cancel / വേണ്ട</button>
+          <button type="button" className="profile-btn" style={{ flex: 1, minHeight: 48, background: "#d92d20", color: "#fff", fontWeight: 800 }} disabled={clearBusy} onClick={clearChat}>{clearBusy ? "Clearing…" : "Clear chat"}</button>
+        </div>
+      </div>
+    </div>}
   
     {groupInfo && room.type === "group" && <div role="dialog" aria-label={t.groupSettings} className="profile-full">
       <button aria-label={t.close} onClick={() => setGroupInfo(false)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>
