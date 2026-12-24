@@ -7,12 +7,12 @@ type InstallPromptEvent = Event & {
 };
 
 /**
- * എല്ലാ phone-ലും എളുപ്പത്തിൽ install ചെയ്യാൻ:
- * - PWA install-ന് വേണ്ട service worker register ചെയ്യുന്നു
- *   (push registration ഉണ്ടെങ്കിൽ അതിനെ തൊടില്ല).
- * - Chrome install prompt വന്നാൽ "App install ചെയ്യൂ" button കാണിക്കുന്നു.
- * - iPhone Safari-യിൽ Share → Add to Home Screen എന്ന് പറയുന്നു.
- * - App-നുള്ളിൽ (APK / standalone) ഒന്നും കാണിക്കില്ല.
+ * Easy install on every phone:
+ * - Registers the service worker needed for PWA install
+ *   (leaves push registration untouched).
+ * - Shows an Install app button when Chrome offers the install prompt.
+ * - On iPhone Safari, explains Share → Add to Home Screen.
+ * - Shows nothing inside the app (APK / standalone).
  */
 export default function InstallBanner() {
   const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
@@ -112,8 +112,8 @@ export default function InstallBanner() {
         <strong style={{ display: "block", fontSize: 15 }}>ROCK CHAT</strong>
         <span style={{ fontSize: 13, opacity: 0.85 }}>
           {iosHint
-            ? "Safari Share (⬆) → Add to Home Screen → Add തൊടൂ"
-            : "Phone-ൽ app ആയി install ചെയ്യൂ, എളുപ്പത്തിൽ തുറക്കാം"}
+            ? "Tap Safari Share (⬆) → Add to Home Screen → Add"
+            : "Install as an app on your phone for easy opening"}
         </span>
       </div>
       {promptEvent && (
@@ -132,12 +132,12 @@ export default function InstallBanner() {
             fontSize: 15,
           }}
         >
-          Install ചെയ്യൂ
+          Install
         </button>
       )}
       <button
         type="button"
-        aria-label="പിന്നീട്"
+        aria-label="Later"
         onClick={dismiss}
         style={{
           flex: "0 0 auto",
