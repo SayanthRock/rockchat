@@ -12,10 +12,10 @@ if (q.get("apiKey")) {
     self.registration.showNotification(title, { body, icon: "/icons/192", badge: "/icons/192", tag: data.roomId || "rockchat", data: { url: data.url || "/" } });
   });
 }
-const VERSION = "rockchat-pwa-v2.8.0";
+const VERSION = "rockchat-pwa-v2.8.7";
 const STATIC_CACHE = VERSION + "-static";
 const PAGE_CACHE = VERSION + "-pages";
-const PRECACHE = ["/offline.html", "/manifest.webmanifest", "/icon.svg", "/icons/192", "/icons/512", "/icons/maskable"];
+const PRECACHE = ["/offline.html", "/manifest.webmanifest", "/icon.svg", "/lobby.svg", "/icons/192", "/icons/512", "/icons/maskable"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(STATIC_CACHE).then((c) => c.addAll(PRECACHE)).catch(() => {}).then(() => self.skipWaiting()));
 });
