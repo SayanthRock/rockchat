@@ -75,7 +75,7 @@ export default function InstallBanner() {
 
   return (
     <div
-      role="dialog"
+      role="region"
       aria-label="ROCK CHAT install"
       style={{
         position: "fixed",
@@ -83,9 +83,15 @@ export default function InstallBanner() {
         right: 12,
         bottom: "calc(12px + env(safe-area-inset-bottom))",
         zIndex: 9998,
+        maxWidth: 560,
+        margin: "0 auto",
+        maxHeight: "calc(100dvh - 24px)",
+        overflow: "hidden",
+        boxSizing: "border-box",
         display: "flex",
         alignItems: "center",
-        gap: 12,
+        gap: 10,
+        flexWrap: "wrap",
         padding: "12px 14px",
         borderRadius: 20,
         background: "rgba(11,14,20,.92)",
@@ -95,7 +101,7 @@ export default function InstallBanner() {
       }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/icons/192" alt="" width={44} height={44} style={{ borderRadius: 12, flex: "0 0 auto" }} />
+      <img src="/icons/192" alt="" width={44} height={44} style={{ width: 44, height: 44, maxWidth: 44, maxHeight: 44, objectFit: "cover", display: "block", borderRadius: 12, flex: "0 0 44px" }} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <strong style={{ display: "block", fontSize: 15 }}>ROCK CHAT</strong>
         <span style={{ fontSize: 13, opacity: 0.85 }}>
