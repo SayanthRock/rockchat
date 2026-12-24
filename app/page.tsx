@@ -15,7 +15,7 @@ import { applyBitrateCaps, fetchIceServers, startRelayStats } from "../lib/ice";
 import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, startCallingTone, startRingtone, stopCallLoop, unlockCallAudio } from "../lib/call-sounds";
 
-type Attachment = { name: string; url: string; type: string; size: number; path: string };
+type Attachment = { name: string; url: string; type: string; size: number; path: string; sticker?: boolean };
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
 const FREE_UPLOAD_MAX = 10 * 1024 * 1024;
 const UPLOAD_CHUNK_CHARS = 700000;
@@ -86,10 +86,10 @@ function AttachmentView({ attachment }: { attachment: Attachment }) {
   const resolved = resolvedRaw === "error" ? null : resolvedRaw;
   if (resolvedRaw === "error") return <span style={{ color: "var(--muted)", fontSize: 12 }}>📎 {attachment.name} — unavailable / ലഭ്യമല്ല</span>;
   return <div style={{ display: "grid", gap: 6 }}>
-    {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
+    {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={attachment.sticker ? { width: 180, maxWidth: "70vw", height: "auto", borderRadius: 18, display: "block" } : { maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
     {attachment.type.startsWith("video/") && (resolved ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading video…</span>)}
     {attachment.type.startsWith("audio/") && (resolved ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}><audio src={resolved.url} controls style={{ maxWidth: "100%" }} /><button type="button" aria-label="Voice note speed" onClick={e => { const a = e.currentTarget.parentElement?.querySelector("audio"); if (a) { a.playbackRate = a.playbackRate >= 2 ? 1 : a.playbackRate + 0.5; e.currentTarget.textContent = `${a.playbackRate}×`; } }}>1×</button></span> : <span>Loading audio…</span>)}
-    {resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>}
+    {!attachment.sticker && (resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>)}
   </div>;
 }
 // Some Android pickers return an empty MIME type; infer from extension.
@@ -287,7 +287,7 @@ export default function Home() {
   const [callHistory, setCallHistory] = useState<{ id: string; caller: string; callee: string; callerName?: string; video?: boolean; status?: string; createdAt?: Timestamp | null }[]>([]);
   const swipeRef = useRef<{ id: string; x: number; y: number; t: number } | null>(null); const suppressChatClickRef = useRef(0); const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
-  const [muted, setMuted] = useState(false); const [callSwap, setCallSwap] = useState(false); const [stickers, setStickers] = useState(false); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const [facing, setFacing] = useState<"user" | "environment">("user"); const lastConnStateRef = useRef<RTCPeerConnectionState | null>(null); const endedCallSoundIdRef = useRef<string | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
+  const [muted, setMuted] = useState(false); const [callSwap, setCallSwap] = useState(false); const [stickers, setStickers] = useState(false); const [customStickers, setCustomStickers] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem("rockchat-custom-stickers") || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string").slice(0, 24) : []; } catch { return []; } }); const stickerFileRef = useRef<HTMLInputElement | null>(null); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const [facing, setFacing] = useState<"user" | "environment">("user"); const lastConnStateRef = useRef<RTCPeerConnectionState | null>(null); const endedCallSoundIdRef = useRef<string | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
   const callUnsubsRef = useRef<(() => void)[]>([]);
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null); const remoteStreamRef = useRef<MediaStream | null>(null);
   useEffect(() => {
@@ -596,6 +596,26 @@ export default function Home() {
       throw e;
     } finally { setUploadPct(null); }
   }
+  async function addCustomSticker(file: File) {
+    const ft = fileTypeOf(file);
+    if (!ft.startsWith("image/") || ft === "image/svg+xml") { setError("Sticker-ന് photo തിരഞ്ഞെടുക്കൂ / Choose a photo for the sticker."); return; }
+    try {
+      const blob = await compressImage(file, 320);
+      if (blob.size > 500 * 1024) { setError("Sticker photo വലുതാണ്, ചെറിയ photo തിരഞ്ഞെടുക്കൂ / Sticker photo is too large."); return; }
+      const dataUrl = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
+      setCustomStickers(prev => { const next = [dataUrl, ...prev.filter(x => x !== dataUrl)].slice(0, 24); try { localStorage.setItem("rockchat-custom-stickers", JSON.stringify(next)); } catch { setError("Phone storage നിറഞ്ഞു / Phone storage is full."); } return next; });
+      setNotice("✅ Sticker add ചെയ്തു / Sticker added. താഴെ tap ചെയ്ത് അയയ്ക്കൂ.");
+    } catch (e) { fail(e, "Sticker add failed"); } finally { if (stickerFileRef.current) stickerFileRef.current.value = ""; }
+  }
+  async function sendCustomSticker(dataUrl: string) {
+    try {
+      const blob = await (await fetch(dataUrl)).blob();
+      const attachment = await uploadToStorage(blob, "sticker.webp", blob.type || "image/webp", { kind: "room", roomId: room.id });
+      await sendToRoom(room.id, { text: "", attachment: { ...attachment, sticker: true } });
+      setStickers(false);
+    } catch (e) { fail(e, "Sticker failed"); }
+  }
+  function removeCustomSticker(dataUrl: string) { setCustomStickers(prev => { const next = prev.filter(x => x !== dataUrl); try { localStorage.setItem("rockchat-custom-stickers", JSON.stringify(next)); } catch {} return next; }); }
   async function uploadFile(file: File) {
     if (!db || !user) return;
     const fileType = fileTypeOf(file);
@@ -1836,7 +1856,15 @@ export default function Home() {
               ? <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button>
               : <button className="send-btn" onClick={toggleRecording} aria-label={recording ? "Stop and send voice note" : "Record voice note"} title="Voice note" style={recording ? { background: "#ff9a9a" } : undefined}>{recording ? <Square size={16} /> : <Mic size={17} />}</button>}
           </div>}
-          {stickers && <div style={{ display: "flex", gap: 4, flexWrap: "wrap", padding: "6px 2px" }}>{["😀","😂","❤️","👍","🙏","🔥","🎉","😮","😢","👏","💯","🌹"].map(e => <button key={e} style={{ fontSize: 30, background: "transparent", border: 0, cursor: "pointer" }} aria-label={`Send sticker ${e}`} onClick={() => { sendToRoom(room.id, { text: e }).catch(err => fail(err, "Sticker failed")); setStickers(false); }}>{e}</button>)}</div>}
+          {stickers && <div style={{ display: "grid", gap: 8, padding: "8px 2px" }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <input ref={stickerFileRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Add sticker photo" onChange={e => { const f = e.target.files?.[0]; if (f) addCustomSticker(f); }} />
+              <button type="button" className="profile-btn profile-btn-primary" onClick={() => stickerFileRef.current?.click()}>➕ Sticker add ചെയ്യൂ · Add sticker</button>
+              <span style={{ color: "var(--muted)", fontSize: 12 }}>Photo തിരഞ്ഞെടുക്കൂ, sticker ആയി save ആകും · Pick a photo, saved as your sticker</span>
+            </div>
+            {customStickers.length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{customStickers.map((src, i) => <span key={i} style={{ position: "relative", display: "inline-block" }}><button type="button" aria-label="Send my sticker" onClick={() => sendCustomSticker(src)} style={{ padding: 0, border: 0, background: "transparent", cursor: "pointer" }}><img src={src} alt="My sticker" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 16, display: "block" }} /></button><button type="button" aria-label="Remove sticker" onClick={() => removeCustomSticker(src)} style={{ position: "absolute", top: -6, right: -6, width: 22, height: 22, borderRadius: 999, border: 0, background: "#e11d48", color: "#fff", cursor: "pointer", lineHeight: 1 }}>×</button></span>)}</div>}
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{["😀","😂","❤️","👍","🙏","🔥","🎉","😮","😢","👏","💯","🌹"].map(e => <button key={e} style={{ fontSize: 30, background: "transparent", border: 0, cursor: "pointer" }} aria-label={`Send sticker ${e}`} onClick={() => { sendToRoom(room.id, { text: e }).catch(err => fail(err, "Sticker failed")); setStickers(false); }}>{e}</button>)}</div>
+          </div>}
           {recording && <div role="status" aria-label="Recording voice note" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", margin: "6px 0", borderRadius: 14, background: "#3a1220", color: "#fff", fontWeight: 800 }}><span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: "#ff4d6d", flex: "none" }} /><span>Record ചെയ്യുന്നു · {Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, "0")}</span><button type="button" className="profile-btn" onClick={cancelRecording}><Trash2 size={16} /> ഒഴിവാക്കൂ · Cancel</button><button type="button" className="profile-btn profile-btn-primary" onClick={toggleRecording}><Send size={16} /> നിർത്തി അയയ്ക്കൂ · Stop &amp; send</button></div>}
           <div className="composer-hint"><span>{recording ? `🔴 ${recSecs} sec — അയയ്ക്കാൻ Stop & send, ഒഴിവാക്കാൻ Cancel` : "Enter = അയയ്ക്കൂ / Enter to send"}</span><span>Firestore real-time</span></div></div>
       </div>
