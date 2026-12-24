@@ -1558,7 +1558,7 @@ export default function Home() {
         </div>)}
       </div></section>}
 
-    {panel === "settings" && <section className="conversation-panel">
+    {panel === "settings" && <section className="conversation-panel settings-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>സെറ്റിംഗ്സ് · Settings</strong><span>പ്രൊഫൈൽ ഇവിടെ തന്നെ മാറ്റാം · Your profile is inside Settings · {t.privateAccount}</span></div></header>
       <div className="profile-page">
         <div className="profile-hero">
