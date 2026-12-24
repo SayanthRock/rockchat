@@ -1,27 +1,27 @@
 "use client";
 import { useEffect } from "react";
 
-/** PWA service worker എപ്പോഴും register ചെയ്യും (install/offline/update).
- * Push registration (query params ഉള്ളത്) ഉണ്ടെങ്കിൽ അതിനെ തൊടില്ല —
- * ഒരേ file ആയതിനാൽ cache/offline അതിലും ഉണ്ട്. */
+/** Early inline registration is in app/layout.tsx; this keeps it updated.
+ * Push registration (firebase-messaging-sw.js?config) is preserved. */
 export default function ServiceWorkerRegister() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     let cancelled = false;
+    let onVisible: (() => void) | null = null;
     (async () => {
       try {
         const existing = await navigator.serviceWorker.getRegistration("/");
         const script = existing?.active?.scriptURL || existing?.installing?.scriptURL || existing?.waiting?.scriptURL || "";
-        const reg = existing && script.includes("firebase-messaging-sw")
+        const reg = existing && (script.includes("/sw.js") || script.includes("firebase-messaging-sw"))
           ? existing
-          : await navigator.serviceWorker.register("/firebase-messaging-sw.js", { scope: "/", updateViaCache: "none" });
+          : await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
         if (cancelled) return;
         reg.update().catch(() => {});
-        const onVisible = () => { if (!document.hidden) reg.update().catch(() => {}); };
+        onVisible = () => { if (!document.hidden) reg.update().catch(() => {}); };
         document.addEventListener("visibilitychange", onVisible);
       } catch {}
     })();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; if (onVisible) document.removeEventListener("visibilitychange", onVisible); };
   }, []);
   return null;
 }
