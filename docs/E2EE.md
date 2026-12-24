@@ -28,7 +28,9 @@ Added at the user's request after the "Not end-to-end encrypted" banner.
   browser/phone creates a new key pair and republishes the public key;
   older encrypted messages cannot be decrypted on the new device unless
   the passphrase-encrypted backup code from Settings → Encryption key
-  backup is restored there (PBKDF2 + AES-GCM; code + passphrase together
+  backup is restored there (PBKDF2 + AES-GCM; Settings also has a
+  verify-only "Test code only" check that proves code + passphrase work
+  without replacing or deleting the current key; code + passphrase together
   can read encrypted DMs, so keep both secret). Clearing browser storage
   loses the private key if no backup was made.
 - Private key in localStorage is readable by any script running on the
