@@ -2483,3 +2483,17 @@ html[data-easy="1"] .story-card-name{font-size:15px}
 .story-viewer-row small{color:#aeb9cc;font-size:11px}
 @media(max-width:480px){.story-mini-card{flex-basis:126px;width:126px;height:196px}.story-mini-open{grid-template-rows:82px auto minmax(0,1fr) auto}}
 @media(prefers-reduced-motion:reduce){.story-mini-scroll{scroll-behavior:auto}}
+
+/* Fix wave B v2.9.10: Settings profile hero text must stay readable in
+   light theme (hero background is now a light panel, so the old white /
+   pale-violet text was invisible). Use theme variables in both modes. */
+.profile-hero{color:var(--text)}
+.profile-hero .profile-name{color:var(--text)}
+.profile-hero .profile-handle,.profile-hero .profile-bio,.profile-hero>span{color:var(--muted)}
+.profile-stats span{color:var(--muted)}
+.profile-stats strong{color:var(--text)}
+html[data-theme="light"] .profile-hero{color:#141a26}
+html[data-theme="light"] .profile-hero .profile-name{color:#141a26}
+html[data-theme="light"] .profile-hero .profile-handle,html[data-theme="light"] .profile-hero .profile-bio,html[data-theme="light"] .profile-hero>span{color:#47536a}
+html[data-theme="light"] .profile-stats span{color:#47536a;background:#eef1f8}
+html[data-theme="light"] .profile-stats strong{color:#141a26}

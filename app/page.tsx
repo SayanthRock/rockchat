@@ -18,7 +18,8 @@ import { applySpeakerToMedia } from "../lib/call-audio";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string; sticker?: boolean };
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
-const FREE_UPLOAD_MAX = 10 * 1024 * 1024;
+const FREE_UPLOAD_MAX = 5 * 1024 * 1024; // Firestore rules cap for free chunked uploads
+const STORAGE_UPLOAD_MAX = 25 * 1024 * 1024; // Firebase Storage rules cap (needs Blaze)
 const UPLOAD_CHUNK_CHARS = 700000;
 const uploadCache = new Map<string, Promise<{ url: string; type: string; name: string }>>();
 function firestoreUploadId(url?: string) { return url?.startsWith("firestore-upload:") ? url.slice("firestore-upload:".length) : ""; }
@@ -131,7 +132,7 @@ async function compressImage(file: File, maxSide: number, square = false): Promi
   bitmap.close();
   return await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b || file), "image/jpeg", 0.92));
 }
-const STORAGE_UNAVAILABLE_MSG = "📎 Free upload 10 MB വരെ work ചെയ്യും / Free uploads work up to 10 MB. അതിലും വലിയ file-ന് Firebase Storage (Blaze) വേണം / Larger files need Firebase Storage (Blaze).";
+const STORAGE_UNAVAILABLE_MSG = "📎 Free upload 5 MB വരെ work ചെയ്യും / Free uploads work up to 5 MB. 5–25 MB file-ന് Firebase Storage (Blaze) വേണം, പരമാവധി 25 MB / Files over 5 MB need Firebase Storage (Blaze), maximum 25 MB.";
 function friendlyStorageError(e: unknown): string {
   const code = (e as { code?: string })?.code || "";
   if (code.includes("quota")) return "📎 Storage full ആണ് / Storage quota is full. Text messages still work — owner, please check Firebase Storage usage.";
@@ -598,12 +599,14 @@ export default function Home() {
       return { name: fileName.slice(0, 200), url, type: contentType, size: file.size, path };
     } finally { setUploadPct(null); }
   }
-  // Free upload without Blaze/secrets: files up to 10 MB are split into
-  // base64 chunks in Firestore (Spark plan). Rules restrict reads to the
-  // room members / story audience / signed-in users for profile+feed.
-  // Larger files still try Firebase Storage (needs Blaze) up to 210 MB.
+  // Free upload without Blaze/secrets: files up to 5 MB (Firestore rules
+  // cap, <=10 chunks) are split into base64 chunks in Firestore (Spark).
+  // Rules restrict reads to room members / story audience / signed-in
+  // users for profile+feed. Larger files try Firebase Storage (needs
+  // Blaze) up to the 25 MB Storage rules cap.
   async function uploadToStorage(file: File | Blob, fileName: string, contentType: string, context: UploadContext = { kind: "feed" }): Promise<Attachment> {
     if (!db || !user) throw new Error("Login required");
+    if (file.size > STORAGE_UPLOAD_MAX) throw new Error("File is too large. Free upload is 5 MB; maximum with Storage is 25 MB.");
     if (file.size > FREE_UPLOAD_MAX) return uploadViaStorage(file, fileName, contentType);
     const buffer = new Uint8Array(await file.arrayBuffer());
     let binary = "";
@@ -654,10 +657,10 @@ export default function Home() {
     const fileType = fileTypeOf(file);
     const okType = /^(image\/|video\/|audio\/|application\/pdf$|text\/plain$|application\/zip$|application\/x-zip-compressed$)/.test(fileType);
     if (!okType || fileType === "image/svg+xml") { setError("Only image (not SVG), video, audio, PDF, text or ZIP files are allowed."); return; }
-    if (file.size > 25 * 1024 * 1024 && !fileType.startsWith("image/")) { setError("File is too large. Free upload is 10 MB; maximum with Storage is 210 MB."); return; }
+    if (file.size > STORAGE_UPLOAD_MAX && !fileType.startsWith("image/")) { setError("File is too large. Free upload is 5 MB; maximum with Storage is 25 MB."); return; }
     setError("");
     try {
-      // Always compress photos so phone photos fit the free 10 MB upload
+      // Always compress photos so phone photos fit the free 5 MB upload
       // instead of failing on Firebase Storage/Blaze.
       let prepared: Blob = file;
       if (fileType.startsWith("image/") && fileType !== "image/gif") {
@@ -1094,7 +1097,7 @@ export default function Home() {
     if (!db || !user || !storyAudienceReady()) return;
     const storyType = fileTypeOf(file);
     if (!/^(image\/|video\/)/.test(storyType) || storyType === "image/svg+xml") { setError("Story must be an image or video."); return; }
-    if (storyType.startsWith("video/") && file.size > FREE_UPLOAD_MAX) { setError("Story video is over 10 MB — free upload limit is 10 MB; larger videos need Firebase Storage (Blaze). Try a shorter video."); return; }
+    if (storyType.startsWith("video/") && file.size > FREE_UPLOAD_MAX) { setError("Story video is over 5 MB — free upload limit is 5 MB. Try a shorter video."); return; }
     try { let prepared: Blob = storyType.startsWith("image/") ? await compressImage(file, 1920) : file;
       if (prepared.size > FREE_UPLOAD_MAX && storyType.startsWith("image/")) prepared = await compressImage(file, 1024);
       if (prepared.size > FREE_UPLOAD_MAX) { setError("Story photo is too large even after compression. Try a smaller photo."); return; }
@@ -1180,7 +1183,7 @@ export default function Home() {
   async function shareScreen() { try { const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 30 } } }); const track = stream.getVideoTracks()[0]; await attachLocalVideo(track); track.onended = () => { setNotice("Screen share stopped — camera back on."); switchCamera(true).catch(() => {}); }; setNotice("Sharing screen."); } catch { setError("Screen share not available here."); } }
   function toggleMute() { const t = localStreamRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }
   function toggleCam() { const t = localStreamRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setCamOff(!t.enabled); } }
-  const flippingRef = useRef(false);
+  const flippingRef = useRef(false); const callBusyRef = useRef(false);
   async function switchCamera(keepFacing = false) {
     if (flippingRef.current) return; flippingRef.current = true;
     const prevFacing = facingRef.current;
@@ -1217,9 +1220,11 @@ export default function Home() {
     return startCallWith(otherUid, otherProfile?.displayName || room.title, room.id, video);
   }
   async function startCallTo(p: Profile, video: boolean) {
-    if (callState) { setError("Already in a call. / ഇപ്പോൾ ഒരു കോൾ നടക്കുന്നു."); return; }
-    try { const id = await ensureDmRoom(p); if (!id) return; setRoom({ id, title: p.displayName || "Direct message", type: "dm", members: [user!.uid, p.uid] }); setPanel("chats"); setMobileList(false); await startCallWith(p.uid, p.displayName || "User", id, video); }
+    if (callState || callBusyRef.current) { setError("Already in a call. / ഇപ്പോൾ ഒരു കോൾ നടക്കുന്നു."); return; }
+    callBusyRef.current = true;
+    try { const id = await ensureDmRoom(p); if (!id) return; setRoom({ id, title: p.displayName || "Direct message", type: "dm", members: [user!.uid, p.uid] }); setPanel("chats"); setMobileList(false); await startCallWith(p.uid, p.displayName || "User", id, video, true); }
     catch (e) { fail(e, "Call failed"); }
+    finally { callBusyRef.current = false; }
   }
   const playEndOnce = useCallback((id?: string) => {
     const key = id || "__call__";
@@ -1227,8 +1232,9 @@ export default function Home() {
     endedCallSoundIdRef.current = key;
     playEndCallSound();
   }, []);
-  async function startCallWith(peerUid: string, peerName: string, roomId: string, video: boolean) {
-    if (callState) { setError("Already in a call."); return; } if (!db || !user) { setError("Calls work in 1-1 direct messages. Open a DM first."); return; }
+  async function startCallWith(peerUid: string, peerName: string, roomId: string, video: boolean, alreadyClaimed = false) {
+    if (callState || (callBusyRef.current && !alreadyClaimed)) { setError("Already in a call."); return; } if (!db || !user) { setError("Calls work in 1-1 direct messages. Open a DM first."); return; }
+    if (!alreadyClaimed) callBusyRef.current = true;
     unlockCallAudio();
     try {
       const callRef = doc(collection(db, "calls"));
@@ -1245,9 +1251,11 @@ export default function Home() {
         if (d.status === "rejected" || d.status === "ended") { playEndOnce(callRef.id); setNotice(d.status === "rejected" ? "Call declined." : "Call ended."); cleanupCall(); setCallState(null); }
       }));
     } catch (e) { cleanupCall(); setCallState(null); fail(e, "Call failed (camera/mic permission?)"); }
+    finally { if (!alreadyClaimed) callBusyRef.current = false; }
   }
   async function acceptCall() {
-    if (!db || !user || !callState) return;
+    if (!db || !user || !callState || callBusyRef.current) return;
+    callBusyRef.current = true;
     unlockCallAudio();
     endedCallSoundIdRef.current = null;
     try {
@@ -1261,6 +1269,7 @@ export default function Home() {
       const acceptedId = callState.id;
       callUnsubsRef.current.push(onSnapshot(doc(db, "calls", acceptedId), s => { if (s.data()?.status === "ended") { playEndOnce(acceptedId); cleanupCall(); setCallState(null); setNotice("Call ended."); } }));
     } catch (e) { cleanupCall(); fail(e, "Could not accept call"); }
+    finally { callBusyRef.current = false; }
   }
   async function endCall(reject = false) {
     unlockCallAudio();
@@ -1374,7 +1383,7 @@ export default function Home() {
     <p style={{ color: "var(--muted)", lineHeight: 1.7 }}>An admin has banned this account. Firestore rules block reading and sending.</p>
     <button className="send-btn" style={{ width: "auto", height: 46, padding: "0 24px", fontWeight: 800 }} onClick={logout}>Logout</button></div></main>;
   if (appConfig.maintenance && !isAdmin && adminChecked) return <main className="rock-status-screen"><section className="rock-status-card" role="status" aria-label="Maintenance"><div className="rock-status-logo"><RockLogo size={76} /></div><span className="rock-status-badge">🛠️ Maintenance · അറ്റകുറ്റപ്പണി</span><h1>കുറച്ച് നേരം കാത്തിരിക്കൂ</h1><p>{appConfig.announcement || "ROCK CHAT കുറച്ച് നേരം maintenance-ൽ ആണ്. ഉടൻ തിരികെ വരും."}</p><p className="rock-status-note">നിങ്ങളുടെ chat-ഉം account-ഉം സുരക്ഷിതമാണ്. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും നോക്കൂ.</p><div className="rock-status-actions"><button type="button" className="rock-status-primary" onClick={() => window.location.reload()}>🔄 വീണ്ടും നോക്കൂ · Retry</button><button type="button" className="rock-status-ghost" onClick={logout}>Logout</button></div></section></main>;
-  const visibleProfiles = profiles.filter(p => `${p.displayName || ""} ${p.email || ""} @${p.username || ""}`.toLowerCase().includes(search.toLowerCase()));
+  const visibleProfiles = profiles.filter(p => `${p.displayName || ""} @${p.username || ""}`.toLowerCase().includes(search.toLowerCase()));
   const lobby: RoomInfo = { id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] };
   const dedupeSaved = (rooms: RoomInfo[]) => { const seen = new Set<string>(); return rooms.filter(r => { if (r.type !== "saved") return true; const key = r.createdBy || r.members.slice().sort().join(","); if (seen.has(key)) return false; seen.add(key); return true; }); };
   const adminRoomTitle = (r: RoomInfo) => r.id === "lobby" ? "ROCK CHAT Lobby" : r.type === "saved" ? "Saved Messages" : r.type === "dm" ? (r.members.map(m => m === user.uid ? (myProfile?.displayName || "You") : profiles.find(x => x.uid === m)?.displayName || "User").join(" ↔ ") || "Direct message") : (r.title || (r.type === "group" ? "Group" : r.type === "channel" ? "Channel" : "Room"));
@@ -1503,7 +1512,7 @@ export default function Home() {
           <input value={postText} maxLength={1000} onChange={e => setPostText(e.target.value)} id="feed-post-input" placeholder={t.writePost} aria-label={t.writePost} style={{ flex: 1, minWidth: 200 }} />
           <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={() => createPost()}>{t.postBtn}</button>
           <input ref={postPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Post photo or reel" onChange={e => { const f = e.target.files?.[0]; if (f) createPost(f); }} />
-          <button onClick={() => postPhotoRef.current?.click()}>📷 Photo / Reel (free, 10 MB)</button>
+          <button onClick={() => postPhotoRef.current?.click()}>📷 Photo / Reel (free, 5 MB)</button>
         </div>
         {posts.length === 0 && <div className="empty-search"><p>{t.noPosts}</p><button className="profile-btn" onClick={() => document.getElementById("feed-post-input")?.focus()}>{t.writePost}</button></div>}
         {posts.filter(post => !blocked.has(post.uid)).map(post => <article key={post.id} className="bubble" style={{ maxWidth: 560 }}>
@@ -1549,7 +1558,7 @@ export default function Home() {
         </div>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
-          <button onClick={() => storyPhotoRef.current?.click()}>📷 സ്റ്റോറി ഫോട്ടോ/വീഡിയോ · Story photo/video (free, 10 MB)</button>
+          <button onClick={() => storyPhotoRef.current?.click()}>📷 സ്റ്റോറി ഫോട്ടോ/വീഡിയോ · Story photo/video (free, 5 MB)</button>
         </div>
         {storyCards(() => myStories > 0 ? openStory(user.uid) : document.getElementById("status-input")?.focus())}
         {highlights.length > 0 && <div className="story-highlights"><strong>⭐ Highlights</strong><div className="story-highlight-scroll">
@@ -1742,7 +1751,7 @@ export default function Home() {
             <button type="button" className="profile-btn" onClick={async () => { const v = (document.getElementById("admin-update") as HTMLInputElement | null)?.value.trim() || ""; try { await setDoc(doc(db!, "appConfig", "public"), { updateNotice: v, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("updateNotice", v || "(cleared)"); setNotice("⬆️ Update notice save ചെയ്തു."); } catch (e) { fail(e, "Update notice failed — publish new firestore.rules"); } }}>Update notice save</button>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {([["maintenance", "🛠️ Maintenance"], ["aiEnabled", "🤖 ROCK AI"], ["feedEnabled", "📰 Feed"], ["storiesEnabled", "⭕ Stories"]] as const).map(([k, label]) => { const on = k === "maintenance" ? appConfig[k] === true : appConfig[k] !== false; return <button key={k} type="button" className="profile-btn" aria-pressed={on} onClick={async () => { try { await setDoc(doc(db!, "appConfig", "public"), { [k]: !on, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("config", `${k}: ${!on ? "ON" : "OFF"}`); setNotice(`${label}: ${!on ? "ON" : "OFF"}`); } catch (e) { fail(e, "Config failed — publish new firestore.rules"); } }}>{label}: {on ? "✅ ON" : "⛔ OFF"}</button>; })}
+            {([["maintenance", "🛠️ Maintenance"], ["aiEnabled", "🤖 ROCK AI"], ["feedEnabled", "📰 Feed"], ["storiesEnabled", "⭕ Stories"]] as const).map(([k, label]) => { const on = k === "maintenance" ? appConfig[k] === true : appConfig[k] !== false; return <button key={k} type="button" className="profile-btn" aria-pressed={on} onClick={async () => { try { await setDoc(doc(db!, "appConfig", "public"), { [k]: !on, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("config", `${k}: ${!on ? "ON" : "OFF"}`); setNotice(k === "maintenance" ? (!on ? "🛠️ Maintenance ON — BLOCKED: users cannot open the app" : "🛠️ Maintenance OFF — OPEN: everyone can use the app") : `${label}: ${!on ? "ON" : "OFF"}`); } catch (e) { fail(e, "Config failed — publish new firestore.rules"); } }}>{label}: {k === "maintenance" ? (on ? "🔴 ON — BLOCKED (users blocked)" : "🟢 OFF — OPEN (app open)") : (on ? "✅ ON" : "⛔ OFF")}</button>; })}
             <button type="button" className="profile-btn" onClick={async () => { try { const token = await user.getIdToken(); const r = await fetch("/api/ai/status", { headers: { Authorization: `Bearer ${token}` } }); const j = await r.json(); setAiStatusText(r.ok ? JSON.stringify(j) : `Error: ${j.error || r.status}`); } catch { setAiStatusText("AI status check failed."); } }}>🤖 AI status</button>
             <button type="button" className="profile-btn" onClick={() => { const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), users: profiles.length + 1, rooms: adminRoomsDeduped.length, stories: adminStatuses.length, posts: posts.length, reports: adminReports.length, banned: adminBans.size, config: appConfig, publicUsers: profiles.map(u => ({ uid: u.uid, displayName: u.displayName, username: u.username, online: !!u.online })) }, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "rockchat-admin-metadata.json"; a.click(); URL.revokeObjectURL(a.href); void logAdmin("export", "metadata JSON"); }}>⬇️ Export metadata</button>
           </div>
@@ -1951,7 +1960,7 @@ export default function Home() {
             <textarea value={pollOpts} onChange={e => setPollOpts(e.target.value)} aria-label="Poll options, one per line" rows={3} style={{ background: "#151c28", color: "var(--text)", border: "1px solid var(--line)", borderRadius: 10, padding: 8 }} />
             <button className="send-btn" style={{ width: "auto", height: 40, fontWeight: 800 }} onClick={sendPoll}>Send poll</button>
           </div>}
-          {storageDown && <div role="status" className="storage-note">📎 Free upload 10 MB വരെ work ചെയ്യും. വലിയ file-ന് Storage (Blaze) വേണം. <button onClick={() => setStorageDown(false)}>OK</button></div>}
+          {storageDown && <div role="status" className="storage-note">📎 Free upload 5 MB വരെ work ചെയ്യും. 5–25 MB file-ന് Storage (Blaze) വേണം, പരമാവധി 25 MB. <button onClick={() => setStorageDown(false)}>OK</button></div>}
           <details className="composer-more"><summary aria-label="കൂടുതൽ ഓപ്ഷനുകൾ / More options"><span className="composer-plus">+</span> കൂടുതൽ ഓപ്ഷനുകൾ / More options{(disappear || silent || scheduleAt || showPoll) ? " · ON" : ""}</summary><div className="composer-more-body">
             <button onClick={() => setShowPoll(!showPoll)}>📊 Poll</button>
             <label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={disappear} onChange={e => setDisappear(e.target.checked)} /> ⏳ 1 മണിക്കൂറിൽ മറയും / Disappearing</label><input value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="🔎 Message search" aria-label="Search messages in this chat" style={{ flex: "1 1 140px", minWidth: 120 }} /><label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={silent} onChange={e => setSilent(e.target.checked)} /> 🔕 Silent send</label>
@@ -1965,7 +1974,7 @@ export default function Home() {
             <button aria-label="Share location" title="Share location / സ്ഥലം പങ്കിടൂ" onClick={shareLocation}><MapPin size={19} /></button>
             <button aria-label="Stickers" title="Stickers / സ്റ്റിക്കറുകൾ" onClick={() => setStickers(!stickers)}><Smile size={19} /></button>
             <button aria-label="Send dice" title="Dice / പകിട" onClick={sendDice}><Dices size={19} /></button>
-            <button aria-label="View once photo" aria-pressed={viewOnceNext} title="👁️ View once — അടുത്ത photo ഒരിക്കൽ മാത്രം" onClick={() => { setViewOnceNext(!viewOnceNext); setNotice(!viewOnceNext ? "👁️ View once ON — ഇനി photo attach ചെയ്യൂ" : "View once OFF"); }} style={viewOnceNext ? { background: "var(--accent)", color: "#fff", borderRadius: 999 } : undefined}><Eye size={19} /></button><button aria-label="Attach image, video or file (free up to 10 MB)" title="Attach — free up to 10 MB, larger needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
+            <button aria-label="View once photo" aria-pressed={viewOnceNext} title="👁️ View once — അടുത്ത photo ഒരിക്കൽ മാത്രം" onClick={() => { setViewOnceNext(!viewOnceNext); setNotice(!viewOnceNext ? "👁️ View once ON — ഇനി photo attach ചെയ്യൂ" : "View once OFF"); }} style={viewOnceNext ? { background: "var(--accent)", color: "#fff", borderRadius: 999 } : undefined}><Eye size={19} /></button><button aria-label="Attach image, video or file (free up to 5 MB)" title="Attach — free up to 5 MB, up to 25 MB needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
             <textarea value={text} maxLength={2000} rows={Math.min(5, Math.max(1, text.split("\n").length + Math.floor(text.length / 40)))} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={editing ? "സന്ദേശം തിരുത്തൂ / Edit message..." : "സന്ദേശം എഴുതൂ…"} aria-label="Write a message" style={{ flex: "1 1 140px", minWidth: 0, resize: "none", maxHeight: 120, overflowY: "auto", background: "transparent", border: 0, outline: 0, color: "inherit", fontSize: 16, lineHeight: 1.4, padding: "8px 4px" }} />
             {text.trim() || editing
               ? <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button>

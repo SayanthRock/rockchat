@@ -48,7 +48,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
   const [peers, setPeers] = useState<Record<string, MediaStream>>({});
   const [joined, setJoined] = useState<string[]>([]);
   const [muted, setMuted] = useState(false); const [camOff, setCamOff] = useState(false);
-  const [secs, setSecs] = useState(0); const [busy, setBusy] = useState(false); const [mini, setMini] = useState(false);
+  const [secs, setSecs] = useState(0); const [busy, setBusy] = useState(false); const busyRef = useRef(false); const [mini, setMini] = useState(false);
   const [speaker, setSpeaker] = useState(true); const [miniPos, setMiniPos] = useState<{ x: number; y: number } | null>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null); const suppressClickRef = useRef(0);
   const localRef = useRef<MediaStream | null>(null); const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -142,8 +142,9 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
   }
 
   async function join(call: CallDoc, voiceOnly = false) {
-    if (!db || busy || inCall) return;
+    if (!db || busy || busyRef.current || inCall) return;
     if (disabled) { onError("ആദ്യം നിലവിലെ 1-1 call അവസാനിപ്പിക്കൂ. / End the current 1-1 call first."); return; }
+    busyRef.current = true;
     unlockCallAudio();
     setBusy(true);
     try {
@@ -191,21 +192,21 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       onError(e instanceof Error && /permission|denied|NotAllowed/i.test(e.message + e.name)
         ? (call.video && !voiceOnly ? "Camera and microphone permission is needed for the group video call." : "Microphone permission is needed for the group voice call.")
         : "Group call തുടങ്ങാൻ പറ്റിയില്ല. Rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ. / Could not start group call — check the published Firestore rules.");
-    } finally { setBusy(false); }
+    } finally { busyRef.current = false; setBusy(false); }
   }
 
   async function start(video: boolean) {
-    if (!db || busy || inCall) return;
+    if (!db || busy || busyRef.current || inCall) return;
     if (members.length < 2) { onError("Group-ൽ വേറെ ആളില്ല. / No one else in this group."); return; }
-    setBusy(true);
+    busyRef.current = true; setBusy(true);
     try {
       const ref = doc(collection(db, "groupCalls"));
       const call: CallDoc = { id: ref.id, roomId, title: roomTitle, host: user.uid, hostName: myName, video, status: "active", members: members.slice(0, 100) };
       await setDoc(ref, { roomId, title: roomTitle, host: user.uid, hostName: myName, video, status: "active", members: call.members, createdAt: serverTimestamp() });
-      setBusy(false);
+      busyRef.current = false; setBusy(false);
       await join(call);
       onNotice(video ? "Group video call started — members can tap Join." : "Group voice call started — members can tap Join.");
-    } catch { setBusy(false); onError("Group call തുടങ്ങാൻ പറ്റിയില്ല. / Could not start group call."); }
+    } catch { busyRef.current = false; setBusy(false); onError("Group call തുടങ്ങാൻ പറ്റിയില്ല. / Could not start group call."); }
   }
 
   const toggleSpeaker = async () => {

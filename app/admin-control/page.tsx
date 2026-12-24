@@ -118,7 +118,8 @@ export default function AdminControl() {
 
   const toggle = (key: "maintenance" | "aiEnabled" | "feedEnabled" | "storiesEnabled" | "turnEnabled", label: string, invert = false) => {
     const on = invert ? config[key] === true : config[key] !== false;
-    return <button key={key} type="button" className="profile-btn" aria-pressed={on} style={{ minHeight: 54, fontWeight: 800 }} onClick={() => saveConfig({ [key]: invert ? !on : !on } as Partial<AppConfig>, `${label}: ${!on ? "ON" : "OFF"}`)}>{label}: {on ? "✅ ON" : "⛔ OFF"}</button>;
+    const stateText = key === "maintenance" ? (on ? "🔴 ON — BLOCKED (users cannot open the app)" : "🟢 OFF — OPEN (everyone can use the app)") : (on ? "✅ ON" : "⛔ OFF");
+    return <button key={key} type="button" className="profile-btn" aria-pressed={on} style={{ minHeight: 54, fontWeight: 800 }} onClick={() => saveConfig({ [key]: invert ? !on : !on } as Partial<AppConfig>, `${label}: ${!on ? "ON" : "OFF"}`)}>{label}: {stateText}</button>;
   };
   return shell(<>
     <section style={{ display: "grid", gap: 10, borderRadius: 28, padding: 18, border: "1px solid var(--glass-line,var(--line))", background: "var(--glass-strong,var(--panel))" }}>
@@ -151,7 +152,7 @@ export default function AdminControl() {
         Metered {((turnUsage.meteredBytes || 0) / 1073741824).toFixed(2)} / 15 GB cap.
         Cap കഴിഞ്ഞാൽ relay സ്വയം നിൽക്കും, direct call മാത്രം — bill വരില്ല (card ഇടരുത്). Setup: docs/TURN.md.
       </p>
-      <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: 0 }}>Maintenance ON ആയാൽ admin അല്ലാത്തവർക്ക് app തുറക്കില്ല (അറിയിപ്പ് കാണും). Feature OFF ആയാൽ ആ screen എല്ലാവർക്കും നിൽക്കും.</p>
+      <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: 0 }}>Maintenance ON = 🔴 BLOCKED: admin അല്ലാത്തവർക്ക് app തുറക്കില്ല (അറിയിപ്പ് കാണും). Maintenance OFF = 🟢 OPEN: എല്ലാവർക്കും app ഉപയോഗിക്കാം. Feature OFF ആയാൽ ആ screen എല്ലാവർക്കും നിൽക്കും.</p>
     </section>
     <section style={{ display: "grid", gap: 8, borderRadius: 28, padding: 18, border: "1px solid var(--glass-line,var(--line))", background: "var(--glass-strong,var(--panel))" }}>
       <h2 style={{ margin: 0 }}>🧾 Audit log · ആര് എന്ത് ചെയ്തു</h2>
