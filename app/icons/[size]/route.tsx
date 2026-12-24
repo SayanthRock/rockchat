@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
-// ഒരേ logo എല്ലായിടത്തും: /icon.svg-യിലെ അതേ design PNG ആയി.
-// PWA install-ന് Chrome-ന് 192/512 PNG icon വേണം (SVG മാത്രം പോരാ).
+// Same logo everywhere: the /icon.svg design as PNG.
+// Chrome needs 192/512 PNG icons for PWA install (SVG alone is not enough).
 export const runtime = "edge";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ size: string }> }) {

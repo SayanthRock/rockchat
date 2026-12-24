@@ -27,11 +27,11 @@ const STUN = {
 };
 const GB = 1024 * 1024 * 1024;
 const LIMIT_MESSAGE =
-  "ഈ മാസത്തെ free relay limit കഴിഞ്ഞു — direct call മാത്രം try ചെയ്യും, ചില network-ൽ connect ആകാതിരിക്കാം. / Free relay limit reached — trying a direct call only.";
+  "Free relay limit reached — trying a direct call only.";
 const OFF_MESSAGE =
-  "Call relay owner OFF ചെയ്തിരിക്കുന്നു — direct call മാത്രം try ചെയ്യും. / Call relay is OFF — trying a direct call only.";
+  "Call relay is OFF — trying a direct call only.";
 const RULES_MESSAGE =
-  "Call relay setup പൂർത്തിയായിട്ടില്ല (Firestore rules publish വേണം) — direct call മാത്രം try ചെയ്യും. / Relay setup incomplete — trying a direct call only.";
+  "Relay setup incomplete — trying a direct call only.";
 
 function capGb(name: string, fallback: number): number {
   const n = Number(process.env[name]);
