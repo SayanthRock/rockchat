@@ -7,6 +7,7 @@ import GroupCall from "../components/GroupCall";
 import IosCallScreen from "../components/IosCallScreen";
 import RockExtras from "../components/RockExtras";
 import { SettingsVersion } from "../components/UpdateBanner";
+import { APP_VERSION } from "../lib/version";
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
@@ -252,7 +253,8 @@ export default function Home() {
   const [prefs, setPrefs] = useState<Record<string, Pref>>({});
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
-  const [storyView, setStoryView] = useState<number | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState<string | null>(null); const [profileZoom, setProfileZoom] = useState(false);
+  const [storyView, setStoryView] = useState<number | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState<string | null>(null); const [profileZoom, setProfileZoom] = useState(false); const [viewedProfile, setViewedProfile] = useState<Profile | null>(null);
+  useEffect(() => { setViewedProfile(null); if (!db || !user || !profileView) return; return onSnapshot(doc(db, "users", profileView), snap => setViewedProfile(snap.exists() ? { uid: profileView, ...(snap.data() || {}) } as Profile : null), () => {}); }, [user, profileView]);
   const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const [storyEmoji, setStoryEmoji] = useState<{ id: string; emoji: string } | null>(null); const [storyReplyError, setStoryReplyError] = useState<{ id: string; text: string; message: string } | null>(null); const [callMiniPos, setCallMiniPos] = useState<{ x: number; y: number } | null>(null); const storyReplyBusyRef = useRef(false); const busyActionsRef = useRef<Set<string>>(new Set()); const claimAction = (k: string) => { if (busyActionsRef.current.has(k)) return false; busyActionsRef.current.add(k); return true; }; const releaseAction = (k: string) => busyActionsRef.current.delete(k);
   useEffect(() => { if (!notice) return; const tm = setTimeout(() => setNotice(""), 4000); return () => clearTimeout(tm); }, [notice]);
   useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); storyProgressRef.current = 0; setStoryProgress(0); setStoryHeld(false); setStoryReplyFocus(false); }, [storyView]);
@@ -282,6 +284,10 @@ export default function Home() {
   const [closeOnly, setCloseOnly] = useState(false); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null);
   const [isAdmin, setIsAdmin] = useState(false); const [adminChecked, setAdminChecked] = useState(false); const [banned, setBanned] = useState(false);
   const [adminReports, setAdminReports] = useState<{ id: string; reporterId: string; reportedUid: string; reason?: string }[]>([]);
+  const [feedbackCategory, setFeedbackCategory] = useState("Idea");
+  const [feedbackText, setFeedbackText] = useState("");
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [adminFeedback, setAdminFeedback] = useState<{ id: string; uid: string; name?: string; username?: string; category?: string; message?: string; appVersion?: string; createdAt?: Timestamp | null }[]>([]);
   const [adminBans, setAdminBans] = useState<Set<string>>(new Set());
   const [adminMsgs, setAdminMsgs] = useState<(Msg & { roomId: string })[]>([]);
   const [adminStatuses, setAdminStatuses] = useState<StatusPost[]>([]);
@@ -403,7 +409,8 @@ export default function Home() {
       }));
       setAdminComments(perPost.flat().slice(0, 50));
     }, () => {});
-    return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
+    const u7 = onSnapshot(query(collection(db, "feedback"), orderBy("createdAt", "desc"), limit(50)), s => setAdminFeedback(s.docs.map(d => ({ id: d.id, ...d.data() } as (typeof adminFeedback)[number]))), () => {});
+    return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); };
   }, [user, isAdmin]);
   useEffect(() => { if (!db || !user) return; return onSnapshot(doc(db, "appConfig", "public"), s2 => setAppConfig((s2.data() || {}) as typeof appConfig), () => {}); }, [user]);
   useEffect(() => { if (!db || !user || !isAdmin) return; return onSnapshot(query(collection(db, "adminActions"), orderBy("createdAt", "desc"), limit(30)), s2 => setAdminAudit(s2.docs.map(d => ({ id: d.id, ...d.data() } as (typeof adminAudit)[number]))), () => {}); }, [user, isAdmin]);
@@ -844,11 +851,15 @@ export default function Home() {
   }
   async function saveSettings() {
     if (!db || !user || !auth?.currentUser) return; setError("");
+    const u = formUsername.trim().toLowerCase().replace(/^@/, "");
+    if (u && !/^[a-z0-9_]{3,30}$/.test(u)) { setError("Username: 3-30 letters, numbers or underscore."); return; }
     try {
+      if (u && u !== myProfile?.username) { const taken = await getDoc(doc(db, "usernames", u)); if (taken.exists() && taken.data()?.uid !== user.uid) { setError(`@${u} is already taken.`); return; } await setDoc(doc(db, "usernames", u), { uid: user.uid, createdAt: serverTimestamp() }); }
       await updateProfile(auth.currentUser, { displayName: formName.trim() || null, ...(/^https?:\/\//.test(formPhoto.trim()) || !formPhoto.trim() ? { photoURL: formPhoto.trim() || null } : {}) });
-      await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
+      await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), username: u || deleteField(), updatedAt: serverTimestamp() });
+      const oldU = myProfile?.username; if (oldU && oldU !== u) await deleteDoc(doc(db, "usernames", oldU)).catch(() => {});
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { ...(user.email ? { email: user.email } : {}), uiLanguage: uiLang, bgKind, bgColor1, bgColor2, bgImageUrl: /^https:\/\//.test(bgImageUrl.trim()) ? bgImageUrl.trim().slice(0, 500) : "", updatedAt: serverTimestamp() }, { merge: true });
-      setNotice("✅ സെറ്റിംഗ്സ് സേവ് ആയി / Settings saved.");
+      setNotice("✅ Profile saved — other people can now see your name, @username, photo and bio when they open your profile. Your Gmail stays hidden.");
     } catch (e) { fail(e, "Save failed"); }
   }
   async function uploadPhoto(file: File) {
@@ -889,6 +900,39 @@ export default function Home() {
     if (!db || !user) return;
     try { await addDoc(collection(db, "reports"), { reporterId: user.uid, reportedUid: uid, reason: "user-report", createdAt: serverTimestamp() }); setNotice("Reported. Thank you — the report is private."); }
     catch (e) { fail(e, "Report failed"); }
+  }
+  async function sendFeedback() {
+    const message = feedbackText.trim();
+    if (!db || !user || !message || feedbackBusy) return;
+    setFeedbackBusy(true); setError("");
+    try {
+      try {
+        await addDoc(collection(db, "feedback"), {
+          uid: user.uid,
+          name: myName().slice(0, 80),
+          username: (myProfile?.username || "").slice(0, 30),
+          category: feedbackCategory,
+          message: message.slice(0, 1000),
+          appVersion: APP_VERSION,
+          status: "new",
+          createdAt: serverTimestamp(),
+        });
+      } catch (e) {
+        // Until the feedback rules are published in Firebase, keep feedback
+        // working through the existing private reports collection. The Admin
+        // panel reads both, so the owner still receives every message.
+        if (!String((e as { code?: string })?.code || "").includes("permission-denied")) throw e;
+        await addDoc(collection(db, "reports"), {
+          reporterId: user.uid,
+          reportedUid: user.uid,
+          reason: `feedback:${feedbackCategory}:v${APP_VERSION}:${message.slice(0, 1000)}`,
+          createdAt: serverTimestamp(),
+        });
+      }
+      setFeedbackText("");
+      setNotice("✅ Feedback sent to the owner. Thank you!");
+    } catch (e) { fail(e, "Feedback failed"); }
+    finally { setFeedbackBusy(false); }
   }
   async function toggleBlock(uid: string, block: boolean) {
     if (!db || !user) return;
@@ -1534,7 +1578,7 @@ export default function Home() {
         <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload profile photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); }} />
         <button className="profile-btn profile-btn-wide" onClick={() => photoRef.current?.click()}>📷 പ്രൊഫൈൽ ഫോട്ടോ upload / മാറ്റൂ · Upload profile photo (free)</button>
         <label>{t.bio}<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
-        <p className="profile-note">{t.emailPrivate}</p></section>
+        <p className="profile-note">👀 What you type here — name, @username, photo and bio — is shown to other people when they open your profile. {t.emailPrivate}</p><button className="profile-btn profile-btn-primary profile-btn-wide" onClick={saveSettings}>💾 Save profile</button></section>
         <section className="profile-section"><h3>{t.appearance}</h3>
         <label>{t.themeMode}
           <span className="theme-mode-row">{(["system","dark","light"] as const).map(m => <button key={m} type="button" aria-pressed={themeMode===m} className={`ai-mode-btn ${themeMode===m?"active":""}`} onClick={() => setThemeMode(m)}>{m==="system"?t.system:m==="dark"?t.dark:t.light}</button>)}</span>
@@ -1578,6 +1622,22 @@ export default function Home() {
         <section className="profile-section"><h3>{t.blockedUsers}</h3>
         {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>{t.noBlocked}</p>}
         {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button className="profile-btn" onClick={() => toggleBlock(uid, false)}>{t.unblock}</button></div>; })}
+        </section>
+        <section className="profile-section"><h3>💬 Feedback to owner</h3>
+        <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Tell the owner how ROCK CHAT should work, share an idea, or report a problem. Only the owner can read your feedback. Your email is not sent.</p>
+        <label>Type
+          <select aria-label="Feedback type" value={feedbackCategory} onChange={e => setFeedbackCategory(e.target.value)} style={{ display: "block", marginTop: 6, width: "100%" }}>
+            <option>Idea</option>
+            <option>How the app should work</option>
+            <option>Bug / problem</option>
+            <option>Other</option>
+          </select>
+        </label>
+        <label>Your feedback
+          <textarea aria-label="Your feedback" value={feedbackText} onChange={e => setFeedbackText(e.target.value)} maxLength={1000} rows={5} placeholder="Type here… Example: Calls should open faster" style={{ width: "100%", resize: "vertical" }} />
+        </label>
+        <span style={{ color: "var(--muted)", fontSize: 12 }}>{feedbackText.length}/1000</span>
+        <button type="button" className="profile-btn profile-btn-primary" disabled={!feedbackText.trim() || feedbackBusy} onClick={sendFeedback}>{feedbackBusy ? "Sending…" : "Send feedback to owner"}</button>
         </section>
         <section className="profile-section"><h3>⬆️ Version · Update</h3><SettingsVersion /></section><section className="profile-section"><h3>ℹ️ About / ഉണ്ടാക്കിയത്</h3><p style={{ lineHeight: 1.7, margin: 0 }}><strong>Made by Sayanth Rock</strong><br />ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്.</p><a href="https://github.com/SayanthRock" target="_blank" rel="noreferrer" className="profile-btn" style={{ display: "inline-flex", gap: 8, alignItems: "center", textDecoration: "none" }}><svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub-ൽ follow ചെയ്യൂ · @SayanthRock</a><p style={{ color: "var(--muted)", lineHeight: 1.6 }}>📢 Broadcast: Channels · 👥 Community: Groups + Lobby — Chats-ൽ നിന്ന് ഉപയോഗിക്കാം. ⏰ Scheduled message composer-ൽ ഉണ്ട്.</p><button type="button" className="profile-btn" onClick={() => { const pin = window.prompt("Chat lock PIN (4-8 digits) set ചെയ്യൂ"); if (pin && /^\d{4,8}$/.test(pin)) { localStorage.setItem("rockchat-lock-pin", btoa(pin)); setNotice("🔒 Chat lock PIN set ആയി"); } else if (pin) setError("PIN 4-8 digits വേണം"); }}>🔒 Chat lock PIN set / മാറ്റൂ</button> <button type="button" className="profile-btn" onClick={() => { if (localStorage.getItem("rockchat-lock-pin")) setLocked(true); else setNotice("ആദ്യം PIN set ചെയ്യൂ"); }}>ഇപ്പോൾ lock ചെയ്യൂ</button></section>{openSourceLink}<button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
         <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. 1-1 DM text is end-to-end encrypted; Lobby, groups, channels, attachments and old messages are not.</p>
@@ -1630,9 +1690,21 @@ export default function Home() {
           {adminAudit.slice(0, 15).map(a => <span key={a.id} style={{ fontSize: 13, lineHeight: 1.55 }}><strong>{a.action}</strong> · {a.detail} · {a.byName}{a.createdAt ? ` · ${fmtTime(a.createdAt)}` : ""}</span>)}
         </section>
         <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder={t.searchAdmin} aria-label={t.searchAdmin} /></div>
+        <h3 style={{ margin: 0 }}>💬 Feedback to owner ({adminFeedback.length + adminReports.filter(r => (r.reason || "").startsWith("feedback:")).length})</h3>
+        {adminFeedback.length === 0 && adminReports.every(r => !(r.reason || "").startsWith("feedback:")) && <p style={{ color: "var(--muted)", margin: 0 }}>No feedback yet.</p>}
+        {adminFeedback.filter(f => adminMatch(f.name, f.username, f.category, f.message)).map(f => <div key={f.id} style={{ display: "grid", gap: 6, padding: "10px 0", borderBottom: "1px solid rgba(127,127,127,.25)" }}>
+          <span><strong>{f.name || profiles.find(x => x.uid === f.uid)?.displayName || "User"}</strong>{f.username ? ` @${f.username}` : ""} · {f.category || "Feedback"}{f.appVersion ? ` · v${f.appVersion}` : ""}{f.createdAt ? ` · ${fmtTime(f.createdAt)} IST` : ""}</span>
+          <span style={{ lineHeight: 1.6, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{f.message}</span>
+          <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button onClick={() => openDmByUid(f.uid, f.name || "User")}>💬 Reply by DM</button><button onClick={() => adminDelete(["feedback", f.id], "Feedback")}>Done · Delete</button></span>
+        </div>)}
+        {adminReports.filter(r => (r.reason || "").startsWith("feedback:")).filter(r => adminMatch(profiles.find(x => x.uid === r.reporterId)?.displayName, r.reason)).map(r => { const parts = (r.reason || "").split(":"); const category = parts[1] || "Feedback"; const version = parts[2] || ""; const message = parts.slice(3).join(":"); const sender = profiles.find(x => x.uid === r.reporterId); return <div key={r.id} style={{ display: "grid", gap: 6, padding: "10px 0", borderBottom: "1px solid rgba(127,127,127,.25)" }}>
+          <span><strong>{sender?.displayName || "User"}</strong>{sender?.username ? ` @${sender.username}` : ""} · {category}{version ? ` · ${version}` : ""}</span>
+          <span style={{ lineHeight: 1.6, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{message}</span>
+          <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button onClick={() => openDmByUid(r.reporterId, sender?.displayName || "User")}>💬 Reply by DM</button><button onClick={() => adminDelete(["reports", r.id], "Feedback")}>Done · Delete</button></span>
+        </div>; })}
         <h3 style={{ margin: 0 }}>{t.reports}</h3>
         {adminReports.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No reports.</p>}
-        {adminReports.filter(r => adminMatch(profiles.find(x => x.uid === r.reportedUid)?.displayName, r.reportedUid, r.reason)).map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        {adminReports.filter(r => !(r.reason || "").startsWith("feedback:")).filter(r => adminMatch(profiles.find(x => x.uid === r.reportedUid)?.displayName, r.reportedUid, r.reason)).map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>{profiles.find(x => x.uid === r.reportedUid)?.displayName || r.reportedUid} · {r.reason || "report"}</span>
           <button onClick={() => adminBan(r.reportedUid, true)}>{t.banUser}</button>
           <button onClick={() => adminDelete(["reports", r.id], "Report")}>{t.dismiss}</button>
@@ -1954,7 +2026,7 @@ export default function Home() {
         </div>; })}
       </div>
     </div>}
-    {profileView && (() => { const pp = profiles.find(x => x.uid === profileView) || (profileView === user.uid ? myProfile : otherProfile); const pname = pp?.displayName || room.title || "User"; const closeProfile = () => { setProfileZoom(false); setProfileView(null); }; return <div role="dialog" aria-label="Profile" className="profile-full"><button type="button" className="profile-close-btn" aria-label="Close profile" title="Close" onClick={closeProfile}><X size={24} /></button>{pp?.photoURL ? <button type="button" className={profileZoom ? "profile-photo-zoom zoomed" : "profile-photo-zoom"} aria-label={profileZoom ? "Zoom out profile photo" : "Zoom in profile photo"} aria-pressed={profileZoom} title={profileZoom ? "Tap to zoom out" : "Tap photo to zoom"} onClick={() => setProfileZoom(z => !z)}><ResolvedMedia url={pp.photoURL} alt={pname} /><span className="profile-zoom-badge">{profileZoom ? <ZoomOut size={18} /> : <ZoomIn size={18} />}{profileZoom ? "Zoom out" : "Zoom"}</span></button> : <Avatar name={pname} className="avatar blue" />}<h2 style={{margin:0,fontSize:32,textAlign:"center",overflowWrap:"anywhere"}}>{pname}</h2>{pp?.username && <div>@{pp.username}</div>}<div>{pp?.online ? "🟢 Online" : lastSeenText(pp || undefined)}</div>{pp?.bio && <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6,overflowWrap:"anywhere"}}>{pp.bio}</p>}<div className="profile-actions">{profileView !== user.uid && <button type="button" className="profile-action-btn primary" onClick={() => { closeProfile(); openDmByUid(profileView, pname); }}><MessageCircle size={21} />Message / DM</button>}{room.type === "dm" && otherUid === profileView && <><button type="button" className="profile-action-btn" aria-label={`Voice call ${pname}`} onClick={() => {closeProfile(); startCall(false);}}><Phone size={21} />Voice call</button><button type="button" className="profile-action-btn" aria-label={`Video call ${pname}`} onClick={() => {closeProfile(); startCall(true);}}><Video size={22} />Video call</button></>}</div></div>; })()}
+    {profileView && (() => { const pp = (viewedProfile?.uid === profileView ? viewedProfile : null) || profiles.find(x => x.uid === profileView) || (profileView === user.uid ? myProfile : null); const pname = pp?.displayName || room.title || "User"; const closeProfile = () => { setProfileZoom(false); setProfileView(null); }; return <div role="dialog" aria-label="Profile" className="profile-full"><button type="button" className="profile-close-btn" aria-label="Close profile" title="Close" onClick={closeProfile}><X size={24} /></button>{pp?.photoURL ? <button type="button" className={profileZoom ? "profile-photo-zoom zoomed" : "profile-photo-zoom"} aria-label={profileZoom ? "Zoom out profile photo" : "Zoom in profile photo"} aria-pressed={profileZoom} title={profileZoom ? "Tap to zoom out" : "Tap photo to zoom"} onClick={() => setProfileZoom(z => !z)}><ResolvedMedia url={pp.photoURL} alt={pname} /><span className="profile-zoom-badge">{profileZoom ? <ZoomOut size={18} /> : <ZoomIn size={18} />}{profileZoom ? "Zoom out" : "Zoom"}</span></button> : <Avatar name={pname} className="avatar blue" />}<h2 style={{margin:0,fontSize:32,textAlign:"center",overflowWrap:"anywhere"}}>{pname}</h2>{pp?.username ? <div>@{pp.username}</div> : <div style={{opacity:.75}}>No @username yet</div>}<div>{pp?.online ? "🟢 Online" : lastSeenText(pp || undefined)}</div>{pp?.bio ? <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{pp.bio}</p> : <p style={{opacity:.75}}>No bio yet</p>}<div className="profile-actions">{profileView !== user.uid && <button type="button" className="profile-action-btn primary" onClick={() => { closeProfile(); openDmByUid(profileView, pname); }}><MessageCircle size={21} />Message / DM</button>}{room.type === "dm" && otherUid === profileView && <><button type="button" className="profile-action-btn" aria-label={`Voice call ${pname}`} onClick={() => {closeProfile(); startCall(false);}}><Phone size={21} />Voice call</button><button type="button" className="profile-action-btn" aria-label={`Video call ${pname}`} onClick={() => {closeProfile(); startCall(true);}}><Video size={22} />Video call</button></>}</div></div>; })()}
     {storyView !== null && viewableStories.length > 0 && (() => { const idx = Math.min(storyView, viewableStories.length - 1); const s = viewableStories[idx]; return <div role="dialog" aria-label={`Story by ${s.name}`} style={{ position: "fixed", inset: 0, zIndex: 60, background: "#000", display: "grid", placeItems: "stretch", padding: 0 }} onClick={() => setStoryView(null)}>
       <div className="story-viewer" onPointerDown={() => setStoryHeld(true)} onPointerUp={() => setStoryHeld(false)} onPointerLeave={() => setStoryHeld(false)} onPointerCancel={() => setStoryHeld(false)} onContextMenu={e => e.preventDefault()} style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", overflow: "hidden", background: "#000", color: "#fff", borderRadius: 0, padding: "16px 16px calc(16px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }} onClick={e => e.stopPropagation()}>
         <div aria-label={`Story ${idx + 1} of ${viewableStories.length}`} style={{ display: "flex", gap: 4 }}>{viewableStories.map((x, i) => <span key={x.id} style={{ flex: 1, height: 3, borderRadius: 99, background: "rgba(255,255,255,.3)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${i < idx ? 100 : i === idx ? Math.round(storyProgress * 100) : 0}%`, background: "#fff", transition: "width 50ms linear" }} /></span>)}</div>

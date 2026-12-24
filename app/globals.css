@@ -1956,8 +1956,15 @@ html[data-theme="light"] .search-box{
 .chat-row-preview,
 .conversation-bottom{color:var(--muted)!important}
 .unread-pill{
+  align-self:flex-start;
+  width:fit-content;
+  max-width:fit-content;
+  margin-top:1px;
+  padding:1px 7px;
   background:var(--ios-blue)!important;
   color:#fff!important;
+  font-size:10px;
+  line-height:1.35;
   font-variant-numeric:tabular-nums;
   font-weight:700!important;
 }
@@ -2296,7 +2303,7 @@ input[type="search"]{height:36px!important;min-height:36px!important;padding:6px
 .toast button{width:26px!important;height:26px!important;min-width:26px!important;min-height:26px!important;border-radius:999px!important;background:rgba(255,255,255,.16)!important;color:#fff!important;font-size:13px!important;padding:0!important}
 @media(max-width:900px){.toast{left:50%!important;right:auto!important;max-width:min(92vw,480px)!important}}
 
-/* Profile photo zoom + clear action icons v2.9.5 */
+/* Profile photo zoom + clear action icons v2.9.6 */
 .profile-close-btn{justify-self:end;width:48px;height:48px;min-width:48px;min-height:48px;display:grid;place-items:center;border-radius:16px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
 .profile-close-btn:active{transform:scale(.96)}
 .profile-photo-zoom{position:relative;display:block;width:min(92vw,420px);max-height:52dvh;padding:0;border:0;border-radius:24px;background:transparent;cursor:zoom-in;overflow:hidden;-webkit-tap-highlight-color:transparent}
