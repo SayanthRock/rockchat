@@ -1656,7 +1656,7 @@ export default function Home() {
             <span style={{ flex: 1 }}><strong>{adminRoomTitle(r)}</strong> · {r.type} · {r.members?.length || 0}{" "}{(r.members?.length || 0) === 1 ? "member" : "members"}</span>
             {r.id !== "lobby" && <button onClick={() => adminDelete(["rooms", r.id], "Room")}>Delete room</button>}
           </div>
-          {(r.members || []).length > 1 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{(r.members || []).map(uid => <button key={uid} style={{ fontSize: 11 }} onClick={() => adminRemoveMember(r.id, uid)}>Remove {profiles.find(x => x.uid === uid)?.displayName || uid.slice(0, 8)}</button>)}</div>}
+          {(r.members || []).length > 1 && <div className="chats-filters">{(r.members || []).map(uid => <button key={uid} style={{ fontSize: 11 }} onClick={() => adminRemoveMember(r.id, uid)}>Remove {profiles.find(x => x.uid === uid)?.displayName || uid.slice(0, 8)}</button>)}</div>}
         </div>)}
         <h3 style={{ margin: 0 }}>💭 Feed comments</h3>
         {adminComments.filter(c => adminMatch(c.name, c.text)).slice(0, 20).map(c => <div key={`${c.postId}_${c.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -1673,15 +1673,14 @@ export default function Home() {
 
     {panel === "chats" && <section style={{ display: "flex", minWidth: 0 }}>
       <div className={`wa-list ${mobileList ? "mobile-open" : ""}`} style={{ width: 300, flex: "none", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <div style={{ padding: 14, display: "grid", gap: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <div className="chats-head">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <strong style={{ fontSize: 18 }}>{t.chats}</strong>{dotsMenu("chats")}
-            <button type="button" className="send-btn" aria-label="Create group / ഗ്രൂപ്പ് ഉണ്ടാക്കൂ" title="Create group" style={{ width: "auto", minHeight: 44, padding: "8px 14px", borderRadius: 14, fontWeight: 800, lineHeight: 1.15 }} onClick={() => { setPanel("contacts"); window.setTimeout(() => document.getElementById("create-group")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ<br /><small style={{ fontSize: 10, fontWeight: 700 }}>Create group</small></button>
+            <button type="button" className="send-btn" aria-label="Create group / ഗ്രൂപ്പ് ഉണ്ടാക്കൂ" title="Create group" style={{ width: "auto", minHeight: 40, padding: "6px 12px", borderRadius: 999, fontWeight: 800, fontSize: 13, whiteSpace: "nowrap" }} onClick={() => { setPanel("contacts"); window.setTimeout(() => document.getElementById("create-group")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>👥 Group +</button>
           </div>
           <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t.searchChats} aria-label={t.searchChats} />{search && <button type="button" aria-label="Clear search / തിരച്ചിൽ മായ്ക്കൂ" onClick={() => setSearch("")}><X size={16} /></button>}</div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{[["All","എല്ലാം · All"],["Unread",`വായിക്കാത്തത് · Unread${unreadRooms ? ` (${unreadRooms})` : ""}`],["Personal","വ്യക്തിഗതം · Personal"],["Groups","ഗ്രൂപ്പുകൾ · Groups"],["Channels","ചാനലുകൾ · Channels"],["Work","ജോലി · Work"],["Family","കുടുംബം · Family"]].map(([f, flabel]) =>
-            <button key={f} type="button" aria-pressed={folderFilter === f} className="filter-chip" onClick={() => setFolderFilter(f)} style={{ borderRadius: 999, padding: "8px 13px", fontSize: 12.5, minHeight: 44, fontWeight: 750, border: "1px solid var(--line)", background: folderFilter === f ? "var(--accent)" : "transparent", color: folderFilter === f ? "#111" : "inherit" }}>{flabel}</button>)}</div>
-          <p className="swipe-hint">👉 വലത്തേക്ക് swipe = Pin · 👈 ഇടത്തേക്ക് = Archive · അമർത്തിപ്പിടിച്ചാൽ കൂടുതൽ ഓപ്ഷൻ</p><button onClick={() => setShowArchived(!showArchived)} style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)" }}><Archive size={14} /> {showArchived ? t.backToChats : t.archivedChats}</button>
+          <div className="chats-filters">{[["All","All"],["Unread",`Unread${unreadRooms ? ` (${unreadRooms})` : ""}`],["Personal","Personal"],["Groups","Groups"],["Channels","Channels"],["Work","Work"],["Family","Family"]].map(([f, flabel]) =>
+            <button key={f} type="button" aria-pressed={folderFilter === f} className="filter-chip" onClick={() => setFolderFilter(f)} style={{ borderRadius: 999, padding: "5px 11px", fontSize: 12.5, minHeight: 34, fontWeight: 700, whiteSpace: "nowrap", border: "1px solid var(--line)", background: folderFilter === f ? "var(--accent)" : "transparent", color: folderFilter === f ? "#111" : "inherit" }}>{flabel}</button>)}</div><button onClick={() => setShowArchived(!showArchived)} style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)", fontSize: 12.5, padding: "2px 2px", minHeight: 32 }}><Archive size={14} /> {showArchived ? t.backToChats : t.archivedChats}</button>
         </div>
         <div style={{ overflowY: "auto", flex: 1 }}>
           {chatList.length === 0 && <div className="empty-search"><p>{showArchived ? t.noArchived : t.noChatsMatch}</p>{!showArchived && <div style={{display:"flex",gap:8,justifyContent:"center",flexWrap:"wrap"}}><button className="profile-btn" onClick={() => { setSearch(""); setFolderFilter("All"); }}>{t.clearSearch}</button><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}</div>}

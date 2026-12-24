@@ -2227,3 +2227,10 @@ body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent}
 button,a,[role="button"]{touch-action:manipulation}
 @media(max-width:700px){input,textarea,select{font-size:16px!important}}
 @media(display-mode:standalone){body{overscroll-behavior:none}}
+
+/* Compact Chats header v2.8.3: create/search/filters one small block */
+.chats-head{padding:10px 12px 8px;display:grid;gap:8px;flex:none}
+.chats-head .search-box{height:40px!important;min-height:40px!important}
+.chats-filters{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.chats-filters::-webkit-scrollbar{display:none}
+.chats-filters .filter-chip{flex:none;min-height:34px!important;padding:5px 11px!important}
