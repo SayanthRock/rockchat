@@ -2302,3 +2302,91 @@ input[type="search"]{height:36px!important;min-height:36px!important;padding:6px
 .toast span{flex:0 1 auto;color:#fff!important}
 .toast button{width:26px!important;height:26px!important;min-width:26px!important;min-height:26px!important;border-radius:999px!important;background:rgba(255,255,255,.16)!important;color:#fff!important;font-size:13px!important;padding:0!important}
 @media(max-width:900px){.toast{left:50%!important;right:auto!important;max-width:min(92vw,480px)!important}}
+
+/* Calling smaller + different colourful icons v2.9.5 */
+/* Top bar + identity */
+.ios-call-top{grid-template-columns:42px minmax(0,1fr) auto;gap:8px;padding-top:calc(10px + env(safe-area-inset-top,0px));padding-bottom:6px}
+.ios-top-btn{width:42px;height:42px;min-width:42px;min-height:42px;background:linear-gradient(145deg,rgba(64,156,255,.55),rgba(94,92,230,.45));border-color:rgba(255,255,255,.32)}
+.ios-top-btn svg{width:19px;height:19px;stroke-width:2.2}
+.ios-top-spacer{width:42px;height:42px}
+.ios-call-name{font-size:17px}
+.ios-call-status{padding:2px 8px;font-size:11.5px}
+.ios-end-all-pill{min-height:38px;padding:0 11px;font-size:11.5px}
+/* Voice / ringing centre: smaller avatar */
+.ios-call-ambient{gap:10px}
+.ios-call-avatar-wrap{width:118px;height:118px}
+.ios-call-avatar{width:94px;height:94px;font-size:36px;background:linear-gradient(150deg,#30d158,#0a84ff 58%,#5e5ce6)}
+.ios-ambient-kind{font-size:12.5px}
+/* Self-view PiP smaller */
+.ios-call-screen video.ios-video-pip,.ios-pip-cam-off{width:84px;height:116px;border-radius:18px}
+@media(min-width:701px){.ios-video-pip,.ios-pip-cam-off{width:108px;height:148px}}
+/* Bottom dock: smaller circles, each control a different colour */
+.ios-call-bottom{padding-top:6px;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+.ios-call-dock{gap:5px;padding:7px 9px 6px;border-radius:30px}
+.ios-dock-btn{min-width:48px;gap:3px;border-radius:16px}
+.ios-dock-circle{width:46px;height:46px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 16px rgba(0,0,0,.32)}
+.ios-dock-circle svg{width:20px;height:20px;stroke-width:2.2}
+.ios-dock-btn:nth-child(1) .ios-dock-circle{background:linear-gradient(145deg,#64d2ff,#0a84ff)}
+.ios-dock-btn:nth-child(2) .ios-dock-circle{background:linear-gradient(145deg,#bf5af2,#5e5ce6)}
+.ios-dock-btn:nth-child(3) .ios-dock-circle{background:linear-gradient(145deg,#ffd60a,#ff9f0a);color:#2a1a00}
+.ios-dock-btn:nth-child(4) .ios-dock-circle{background:linear-gradient(145deg,#63e6be,#00a86b)}
+.ios-dock-btn:nth-child(5) .ios-dock-circle{background:linear-gradient(145deg,#ff9ff3,#ff375f)}
+.ios-dock-btn:nth-child(6) .ios-dock-circle{background:linear-gradient(145deg,#ff9f0a,#ff453a)}
+.ios-dock-btn.is-active .ios-dock-circle{background:#fff!important;color:#111318!important}
+.ios-dock-end .ios-dock-circle{background:linear-gradient(145deg,#ff6b5e,#ff3b30)!important;color:#fff!important}
+.ios-dock-label{font-size:10px}
+@media(max-width:360px){.ios-call-dock{gap:2px;padding:6px 6px 5px}.ios-dock-btn{min-width:44px}.ios-dock-circle{width:42px;height:42px}.ios-dock-circle svg{width:18px;height:18px}}
+@media(min-width:701px){.ios-call-dock{gap:8px;padding:9px 14px 8px}.ios-dock-btn{min-width:54px}.ios-dock-circle{width:50px;height:50px}}
+/* Incoming accept / decline smaller */
+.ios-incoming-actions{gap:44px;padding:6px 16px 12px}
+.ios-action-item{gap:7px;font-size:12.5px}
+.ios-ring-btn{width:62px;height:62px}
+.ios-ring-btn svg{width:26px;height:26px;stroke-width:2.1}
+.ios-btn-accept{background:linear-gradient(145deg,#63e6be,#30d158)}
+.ios-btn-end{background:linear-gradient(145deg,#ff6b5e,#ff3b30)}
+/* More sheet tiles smaller + colourful */
+.ios-more-sheet{bottom:calc(92px + env(safe-area-inset-bottom,0px));width:min(calc(100vw - 24px),340px);padding:11px 12px;border-radius:22px;gap:9px}
+.ios-more-grid{grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:7px}
+.ios-more-tile{min-height:58px;padding:8px 5px;border-radius:15px;font-size:11px;gap:4px}
+.ios-more-tile svg{width:19px;height:19px;stroke-width:2.1}
+.ios-more-tile:nth-child(1){background:rgba(10,132,255,.28)}
+.ios-more-tile:nth-child(2){background:rgba(94,92,230,.30)}
+.ios-more-tile:nth-child(3){background:rgba(255,159,10,.28)}
+.ios-more-tile:nth-child(4){background:rgba(48,209,88,.26)}
+.ios-more-tile:nth-child(5){background:rgba(255,55,95,.26)}
+.ios-more-tile:nth-child(6){background:rgba(100,210,255,.26)}
+/* Group tiles + mini / island smaller */
+.ios-gcall-grid{gap:8px;grid-auto-rows:minmax(112px,1fr)}
+.ios-gcall-grid .gcall-tile{min-height:112px;border-radius:18px}
+.gcall-avatar{width:56px;height:56px;font-size:24px}
+.call-mini{border-radius:24px!important;padding:6px!important;gap:5px}
+.call-mini-video{width:64px;height:46px;border-radius:14px}
+.call-mini-controls{gap:3px}
+.call-mini-controls button{min-width:42px!important;min-height:42px!important}
+.call-mini-controls button svg{width:18px;height:18px;stroke-width:2.2}
+.call-mini-controls button:nth-child(1){background:rgba(10,132,255,.35)}
+.call-mini-controls button:nth-child(2){background:rgba(191,90,242,.35)}
+.call-mini-controls button:nth-child(3){background:rgba(255,159,10,.38)}
+.call-mini-controls button:nth-child(4){background:rgba(48,209,88,.34)}
+.call-mini-controls .call-island-end{background:#ff3b30!important}
+.call-island{gap:6px;padding:5px 6px 5px 8px}
+.call-island-main{min-height:42px;gap:8px}
+.call-island-avatar{width:34px;height:34px;flex-basis:34px;background:linear-gradient(135deg,#30d158,#0a84ff)}
+.call-island-end{width:42px;height:42px;flex-basis:42px}
+.call-island-end svg{width:18px;height:18px}
+/* Calls list + chat header call buttons: smaller, voice green / video blue */
+.call-action{min-width:48px!important;min-height:48px!important;border-radius:16px!important;gap:1px}
+.call-action svg{width:18px;height:18px;stroke-width:2.2}
+.call-action span{font-size:9.5px}
+.call-person .call-action:nth-of-type(2),.contact-person-card .call-action:nth-of-type(1){background:rgba(48,209,88,.18);color:#30d158}
+.call-person .call-action:nth-of-type(3),.contact-person-card .call-action:nth-of-type(2){background:rgba(10,132,255,.18);color:#409cff}
+.header-tools button.call-btn{width:42px;height:42px}
+.header-tools button.call-btn svg{width:18px;height:18px;stroke-width:2.2}
+.header-tools button.call-btn-labelled{min-width:46px;min-height:42px;padding:3px 7px}
+.header-tools button.call-btn-labelled span{font-size:9.5px}
+/* Easy Mode keeps big call controls */
+html[data-easy="1"] .ios-dock-circle{width:56px;height:56px}
+html[data-easy="1"] .ios-dock-btn{min-width:60px}
+html[data-easy="1"] .ios-dock-label{font-size:11.5px}
+html[data-easy="1"] .ios-ring-btn{width:74px;height:74px}
+html[data-easy="1"] .call-action{min-width:60px!important;min-height:60px!important}
