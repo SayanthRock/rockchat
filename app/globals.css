@@ -2390,3 +2390,23 @@ html[data-easy="1"] .ios-dock-btn{min-width:60px}
 html[data-easy="1"] .ios-dock-label{font-size:11.5px}
 html[data-easy="1"] .ios-ring-btn{width:74px;height:74px}
 html[data-easy="1"] .call-action{min-width:60px!important;min-height:60px!important}
+
+
+/* Group header overlap fix v2.9.7: Join video / Voice only must never
+   squeeze into circles or overlap Search / title on a phone. The generic
+   .header-tools button circle rule was forcing these wide labelled
+   buttons to ~44px, so their nowrap text spilled over neighbours. */
+.conversation-header{flex-wrap:wrap}
+.conversation-header .contact-heading{flex:1 1 72px;min-width:0}
+.header-tools{min-width:0;max-width:100%}
+.header-tools .header-search{min-width:0;flex:0 1 96px}
+.group-join-actions{display:inline-flex;gap:6px;align-items:center;flex:none}
+.header-tools button.group-join-btn{width:auto!important;min-width:0!important;height:42px;min-height:42px!important;padding:0 12px!important;border-radius:999px!important;font-size:13px;line-height:1;white-space:nowrap;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.header-tools button.group-join-btn-primary,html[data-theme="light"] .header-tools button.group-join-btn-primary,html[data-theme="dark"] .header-tools button.group-join-btn-primary{background:#57d6a0!important;color:#06281a!important}
+@media(max-width:700px){
+  /* Active group call: tools (Search + Join video + Voice only + menu)
+     move to their own second row, right-aligned. Title stays visible
+     on the first row and nothing overlaps or gets cut off. */
+  .conversation-header:has(.group-join-actions) .header-tools{flex:1 1 100%;order:5;justify-content:flex-end;margin-left:0}
+  .header-tools button.group-join-btn{height:40px;min-height:40px!important;padding:0 10px!important;font-size:12.5px}
+}
