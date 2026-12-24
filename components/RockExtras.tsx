@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Reminder = { id: string; text: string; at: number };
+type Note = { id: string; text: string; done: boolean };
 const THEMES = [
   { name: "Aurora", ml: "അറോറ", accent: "#00c853", mode: "dark" },
   { name: "Ocean", ml: "സമുദ്രം", accent: "#2979ff", mode: "dark" },
@@ -26,6 +27,15 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
   const [remMins, setRemMins] = useState(10);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [easy, setEasy] = useState(false);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [noteText, setNoteText] = useState("");
+  const [installEvt, setInstallEvt] = useState<Event | null>(null);
+  const [online, setOnline] = useState(true);
+  const [conn, setConn] = useState("");
+  const [textSize, setTextSize] = useState(100);
+  const [lite, setLite] = useState(false);
+  const [storageInfo, setStorageInfo] = useState("");
+  const restoreRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { if (username) setQrName(username); }, [username]);
   useEffect(() => {
@@ -75,6 +85,83 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
     setMsg(`⏰ ${remMins} മിനിറ്റിൽ ഓർമ്മപ്പെടുത്തും.`);
   };
   const qrData = qrName.trim() ? `https://rockchat-app.vercel.app/?user=${encodeURIComponent(qrName.trim().replace(/^@/, ""))}` : "";
+
+  useEffect(() => {
+    try { setNotes(JSON.parse(localStorage.getItem("rockchat-notes") || "[]")); } catch { setNotes([]); }
+    const ts = Number(localStorage.getItem("rockchat-text-size") || 100);
+    if (ts >= 90 && ts <= 130) { setTextSize(ts); document.documentElement.style.fontSize = ts + "%"; }
+    const lt = localStorage.getItem("rockchat-lite-mode") === "1"; setLite(lt); applyLite(lt);
+    const upd = () => {
+      setOnline(navigator.onLine);
+      const c = (navigator as Navigator & { connection?: { effectiveType?: string; downlink?: number } }).connection;
+      setConn(c?.effectiveType ? `${c.effectiveType}${c.downlink ? ` · ~${c.downlink} Mbps` : ""}` : "");
+    };
+    upd(); window.addEventListener("online", upd); window.addEventListener("offline", upd);
+    const bip = (e: Event) => { e.preventDefault(); setInstallEvt(e); };
+    window.addEventListener("beforeinstallprompt", bip);
+    return () => { window.removeEventListener("online", upd); window.removeEventListener("offline", upd); window.removeEventListener("beforeinstallprompt", bip); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function applyLite(on: boolean) {
+    document.documentElement.dataset.lite = on ? "1" : "";
+    let el = document.getElementById("rock-lite-css");
+    if (on && !el) {
+      el = document.createElement("style"); el.id = "rock-lite-css";
+      el.textContent = "*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;animation-duration:.01ms!important;transition-duration:.01ms!important}";
+      document.head.appendChild(el);
+    }
+    if (!on && el) el.remove();
+  }
+  const saveNotes = (list: Note[]) => { setNotes(list); localStorage.setItem("rockchat-notes", JSON.stringify(list)); };
+  const addNote = () => {
+    if (!noteText.trim()) { setMsg("കുറിപ്പ് എഴുതൂ."); return; }
+    saveNotes([{ id: String(Date.now()), text: noteText.trim().slice(0, 300), done: false }, ...notes].slice(0, 100));
+    setNoteText(""); setMsg("📝 കുറിപ്പ് സേവ് ചെയ്തു. ഈ phone-ൽ മാത്രം.");
+  };
+  const shareApp = async () => {
+    const data = { title: "ROCK CHAT", text: "ROCK CHAT — chat, call, story, ROCK AI. സൗജന്യം!", url: "https://rockchat-sigma.vercel.app/" };
+    try { if (navigator.share) { await navigator.share(data); setMsg("Share ചെയ്തു ✅"); return; } throw new Error("no-share"); }
+    catch { try { await navigator.clipboard.writeText(data.url); setMsg("App link copy ചെയ്തു. സുഹൃത്തിന് അയക്കൂ."); } catch { setMsg(data.url); } }
+  };
+  const installApp = async () => {
+    const e = installEvt as (Event & { prompt?: () => Promise<void> }) | null;
+    if (e?.prompt) { await e.prompt(); setInstallEvt(null); setMsg("Install ചോദ്യം കാണിച്ചു. Install അമർത്തൂ."); }
+    else setMsg("📲 Install ചെയ്യാൻ: browser menu (⋮) → Add to Home screen / Install app അമർത്തൂ. APK ഉള്ളവർക്ക് അതും ഉപയോഗിക്കാം.");
+  };
+  const backupSettings = () => {
+    const out: Record<string, string> = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || "";
+      if (k.startsWith("rockchat-") && k !== "rockchat-app-lock" && k !== "rockchat-lock-pin") out[k] = localStorage.getItem(k) || "";
+    }
+    const blob = new Blob([JSON.stringify({ app: "ROCK CHAT", version: "2.5.0", settings: out }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "rockchat-settings-backup.json"; a.click();
+    URL.revokeObjectURL(a.href); setMsg("💾 Settings backup download ആയി. PIN ഇതിൽ ഇല്ല, സുരക്ഷിതം.");
+  };
+  const restoreSettings = async (f: File) => {
+    try {
+      const j = JSON.parse(await f.text()) as { settings?: Record<string, string> };
+      if (!j.settings) throw new Error("bad");
+      Object.entries(j.settings).forEach(([k, v]) => {
+        if (k.startsWith("rockchat-") && k !== "rockchat-app-lock" && k !== "rockchat-lock-pin" && typeof v === "string") localStorage.setItem(k, v);
+      });
+      setMsg("✅ Settings restore ആയി. App വീണ്ടും തുറക്കുന്നു…"); setTimeout(() => location.reload(), 900);
+    } catch { setMsg("ഈ file ശരിയല്ല. ROCK CHAT backup file തന്നെ തിരഞ്ഞെടുക്കൂ."); }
+  };
+  const checkStorage = async () => {
+    try {
+      const est = await navigator.storage?.estimate?.();
+      const mb = est?.usage ? (est.usage / 1048576).toFixed(1) : "?";
+      setStorageInfo(`ഈ phone-ൽ ROCK CHAT ഉപയോഗിക്കുന്നത് ഏകദേശം ${mb} MB.`);
+    } catch { setStorageInfo("Storage വിവരം ഈ browser തരുന്നില്ല."); }
+  };
+  const clearCache = async () => {
+    try {
+      if ("caches" in window) { const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k))); }
+      setMsg("🧹 പഴയ cache മായ്ച്ചു. Login-ഉം settings-ഉം പോയിട്ടില്ല. പുതിയ version കിട്ടാൻ app വീണ്ടും തുറക്കൂ.");
+    } catch { setMsg("Cache മായ്ക്കാൻ പറ്റിയില്ല, വീണ്ടും ശ്രമിക്കൂ."); }
+  };
 
   if (locked) return (
     <div className="rock-lock" role="dialog" aria-label="App Lock">
@@ -152,6 +239,61 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
         <p key={r.id} className="rock-reminder">⏰ {r.text} · {new Date(r.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
           <button className="profile-btn" onClick={() => { const l = reminders.filter(x => x.id !== r.id); localStorage.setItem("rockchat-reminders", JSON.stringify(l)); setReminders(l); }}>Delete</button></p>
       ))}
+
+      <h4>🧰 Rock Tools · പുതിയ സൗകര്യങ്ങൾ</h4>
+      <p className="profile-note">{online ? "🟢 Online ആണ്" : "🔴 Offline ആണ് — internet വന്നാൽ message പോകും"}{conn ? ` · ${conn}` : ""}</p>
+      <span className="rock-inline">
+        <button className="profile-btn profile-btn-primary" onClick={installApp}>📲 App install ചെയ്യൂ</button>
+        <button className="profile-btn" onClick={shareApp}>📤 സുഹൃത്തിന് share ചെയ്യൂ</button>
+      </span>
+
+      <h4>📝 എന്റെ കുറിപ്പുകൾ · Notes &amp; To-do</h4>
+      <p className="profile-note">സ്വകാര്യ കുറിപ്പുകൾ ഈ phone-ൽ മാത്രം സൂക്ഷിക്കും. ആർക്കും കാണാൻ പറ്റില്ല.</p>
+      <span className="rock-inline">
+        <input aria-label="New note" value={noteText} onChange={e => setNoteText(e.target.value)} maxLength={300}
+          placeholder="കുറിപ്പ് എഴുതൂ…" onKeyDown={e => e.key === "Enter" && addNote()} />
+        <button className="profile-btn" onClick={addNote}>ചേർക്കൂ</button>
+      </span>
+      {notes.map(n => (
+        <p key={n.id} className="rock-reminder">
+          <button className="profile-btn" aria-pressed={n.done} onClick={() => saveNotes(notes.map(x => x.id === n.id ? { ...x, done: !x.done } : x))}>{n.done ? "✅" : "⬜"}</button>
+          <span style={{ textDecoration: n.done ? "line-through" : "none" }}>{n.text}</span>
+          <button className="profile-btn" onClick={() => saveNotes(notes.filter(x => x.id !== n.id))}>Delete</button>
+        </p>
+      ))}
+
+      <h4>🔤 അക്ഷര വലുപ്പം · Text size</h4>
+      <span className="rock-inline">
+        {[90, 100, 110, 120, 130].map(v => (
+          <button key={v} className="profile-btn" aria-pressed={textSize === v} onClick={() => {
+            setTextSize(v); localStorage.setItem("rockchat-text-size", String(v));
+            document.documentElement.style.fontSize = v + "%"; setMsg(`അക്ഷര വലുപ്പം ${v}% ആക്കി.`);
+          }}>{v}%</button>
+        ))}
+      </span>
+
+      <h4>⚡ Lite Mode · വേഗത</h4>
+      <p className="profile-note">പഴയ phone-ലും വേഗത്തിൽ ഓടാൻ animation-ഉം blur-ഉം കുറയ്ക്കും. ഒന്നും നഷ്ടപ്പെടില്ല.</p>
+      <button className="profile-btn" aria-pressed={lite} onClick={() => {
+        const v = !lite; setLite(v); localStorage.setItem("rockchat-lite-mode", v ? "1" : "0"); applyLite(v);
+        setMsg(v ? "⚡ Lite Mode ON — app വേഗത്തിലാകും." : "Lite Mode OFF.");
+      }}>{lite ? "Lite Mode OFF ചെയ്യൂ" : "⚡ Lite Mode ON ചെയ്യൂ"}</button>
+
+      <h4>💾 Settings Backup</h4>
+      <p className="profile-note">Theme, Easy Mode, കുറിപ്പുകൾ, reminders എന്നിവ ഒരു file ആയി സൂക്ഷിക്കൂ. പുതിയ phone-ൽ restore ചെയ്യാം. PIN backup-ൽ വരില്ല.</p>
+      <span className="rock-inline">
+        <button className="profile-btn" onClick={backupSettings}>Backup download</button>
+        <button className="profile-btn" onClick={() => restoreRef.current?.click()}>Backup restore</button>
+        <input ref={restoreRef} type="file" accept="application/json,.json" hidden aria-label="Restore backup file"
+          onChange={e => { const f = e.target.files?.[0]; if (f) restoreSettings(f); e.target.value = ""; }} />
+      </span>
+
+      <h4>🧹 Storage</h4>
+      {storageInfo && <p className="profile-note">{storageInfo}</p>}
+      <span className="rock-inline">
+        <button className="profile-btn" onClick={checkStorage}>Storage നോക്കൂ</button>
+        <button className="profile-btn" onClick={clearCache}>പഴയ cache മായ്ക്കൂ</button>
+      </span>
     </section>
   );
 }
