@@ -15,17 +15,51 @@ async function hardReload(build: string) {
   window.location.replace(url.toString());
 }
 
+async function fetchBuild(): Promise<string> {
+  const r = await fetch(`/api/version?t=${Date.now()}`, { cache: "no-store" });
+  if (!r.ok) return "";
+  const d = await r.json();
+  return String(d.build || "");
+}
+
+/** Settings-ൽ മാത്രം: version + build + update check. Floating pill ഇല്ല. */
+export function SettingsVersion() {
+  const [build, setBuild] = useState("");
+  const [state, setState] = useState<"idle" | "checking" | "latest" | "update" | "error">("idle");
+  const check = useCallback(async () => {
+    setState("checking");
+    try {
+      const current = await fetchBuild();
+      if (!current || current === "dev") { setState("error"); return; }
+      setBuild(current);
+      let seen = "";
+      try { seen = localStorage.getItem("rockchat-build") || ""; } catch {}
+      if (!seen) { try { localStorage.setItem("rockchat-build", current); } catch {} setState("latest"); return; }
+      setState(seen !== current ? "update" : "latest");
+    } catch { setState("error"); }
+  }, []);
+  useEffect(() => { check(); }, [check]);
+  return (
+    <div className="rock-version-card">
+      <div className="rock-version-icon" aria-hidden="true">R</div>
+      <div className="rock-version-copy">
+        <strong>ROCK CHAT v{APP_VERSION}</strong>
+        <span>{build ? `Build ${build.slice(0, 7)} · ` : ""}{state === "checking" ? "Update check ചെയ്യുന്നു…" : state === "update" ? "പുതിയ update വന്നിട്ടുണ്ട്" : state === "latest" ? "ഏറ്റവും പുതിയ version ആണ് ✅" : state === "error" ? "Check ചെയ്യാൻ പറ്റിയില്ല, വീണ്ടും നോക്കൂ" : "Version വിവരം"}</span>
+      </div>
+      {state === "update" && build
+        ? <button type="button" className="rock-update-btn" onClick={() => hardReload(build)}>Update ചെയ്യൂ</button>
+        : <button type="button" className="rock-version-check" disabled={state === "checking"} onClick={check}>{state === "checking" ? "നോക്കുന്നു…" : "Update check"}</button>}
+    </div>
+  );
+}
+
 export default function UpdateBanner() {
-  const [update, setUpdate] = useState<string>("");
-  const [build, setBuild] = useState<string>("");
+  const [update, setUpdate] = useState("");
+  const [later, setLater] = useState(false);
   const check = useCallback(async () => {
     try {
-      const r = await fetch(`/api/version?t=${Date.now()}`, { cache: "no-store" });
-      if (!r.ok) return;
-      const d = await r.json();
-      const current = String(d.build || "");
+      const current = await fetchBuild();
       if (!current || current === "dev") return;
-      setBuild(current);
       let seen = "";
       try { seen = localStorage.getItem("rockchat-build") || ""; } catch {}
       if (!seen) { try { localStorage.setItem("rockchat-build", current); } catch {} return; }
@@ -39,19 +73,18 @@ export default function UpdateBanner() {
     document.addEventListener("visibilitychange", onVis);
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", onVis); };
   }, [check]);
+  if (!update || later) return null;
   return (
-    <>
-      <button type="button" aria-label="ROCK CHAT version, update check ചെയ്യൂ"
-        onClick={() => (update ? hardReload(update) : check())}
-        style={{ position: "fixed", left: 10, bottom: "calc(env(safe-area-inset-bottom, 0px) + 86px)", zIndex: 9998, minHeight: 32, padding: "6px 10px", borderRadius: 999, border: "1px solid rgba(255,255,255,.35)", background: "rgba(10,20,30,.72)", color: "#fff", fontSize: 12, backdropFilter: "blur(10px)" }}>
-        v{APP_VERSION}{build ? ` · ${build.slice(0, 7)}` : ""}
-      </button>
-      {update && (
-        <div role="alert" style={{ position: "fixed", left: 12, right: 12, bottom: "calc(env(safe-area-inset-bottom, 0px) + 126px)", zIndex: 9999, padding: 14, borderRadius: 20, background: "#06281d", color: "#fff", boxShadow: "0 12px 40px rgba(0,0,0,.35)", display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between" }}>
-          <strong style={{ fontSize: 15 }}>പുതിയ update വന്നിട്ടുണ്ട്</strong>
-          <button type="button" onClick={() => hardReload(update)} style={{ minHeight: 44, padding: "10px 16px", borderRadius: 999, border: 0, background: "#00c853", color: "#fff", fontWeight: 700 }}>Update ചെയ്യൂ</button>
-        </div>
-      )}
-    </>
+    <div role="alert" className="rock-update-banner">
+      <div className="rock-update-icon" aria-hidden="true">⬆️</div>
+      <div className="rock-update-copy">
+        <strong>പുതിയ update വന്നിട്ടുണ്ട്</strong>
+        <span>ROCK CHAT പുതിയ version തയ്യാറാണ്. Update ചെയ്താൽ പുതിയത് കിട്ടും.</span>
+      </div>
+      <div className="rock-update-actions">
+        <button type="button" className="rock-update-btn" onClick={() => hardReload(update)}>Update ചെയ്യൂ</button>
+        <button type="button" className="rock-update-later" onClick={() => setLater(true)}>പിന്നീട്</button>
+      </div>
+    </div>
   );
 }
