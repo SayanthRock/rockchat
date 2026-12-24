@@ -310,5 +310,5 @@ export async function aiImage(prompt: string, selection?: string): Promise<{ dat
   } catch { /* all routes failed — friendly error below */ }
   const retrySec = (lastError as Error | null)?.message.match(/retry-(\d+)/)?.[1];
   if (retrySec) throw new AiError(429, `Free image limit — ${retrySec} seconds കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. / Free image limit, try again in ${retrySec} seconds.`);
-  throw new AiError(429, friendlyAiError(lastError?.message || "", "image"));
+  throw new AiError(429, friendlyAiError((lastError as Error | null)?.message || "", "image"));
 }
