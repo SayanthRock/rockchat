@@ -108,7 +108,7 @@ export default function RockAi({ user }: { user: User }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState(""); const [bannerOff, setBannerOff] = useState(false);
   const [language, setLanguage] = useState(() => { try { return localStorage.getItem("rock-ai-language") || LANGUAGES[0]; } catch { return LANGUAGES[0]; } });
-  const [chatModel, setChatModel] = useState(() => { try { return localStorage.getItem("rock-ai-chat-model") || "auto"; } catch { return "auto"; } });
+  const [chatModel, setChatModel] = useState(() => { try { const v = localStorage.getItem("rock-ai-chat-model") || "auto"; return CHAT_MODELS.some((m) => m.value === v) ? v : "auto"; } catch { return "auto"; } });
   const [imageModel, setImageModel] = useState(() => { try { return localStorage.getItem("rock-ai-image-model") || "auto"; } catch { return "auto"; } });
   const [status, setStatus] = useState<{chat:boolean;image:boolean;video:boolean;freeChat:boolean;providers?:Record<string,boolean>}|null>(null);
   const [listening, setListening] = useState(false);
@@ -120,7 +120,10 @@ export default function RockAi({ user }: { user: User }) {
   useEffect(() => {
     if (!db) return;
     const q = query(collection(db, "aiRooms", user.uid, "messages"), orderBy("createdAt", "desc"), limit(100));
-    return onSnapshot(q, (s) => setMsgs(s.docs.map((d) => ({ id: d.id, ...d.data() } as AiMsg)).reverse()), () => {});
+    return onSnapshot(q, (s) => {
+      const saved = s.docs.map((d) => ({ id: d.id, ...d.data() } as AiMsg)).reverse();
+      setMsgs((prev) => [...saved, ...prev.filter((m) => m.id.startsWith("local-") && !saved.some((x) => x.senderId === m.senderId && x.text === m.text))]);
+    }, () => {});
   }, [user.uid]);
   useEffect(() => () => { try { recRef.current?.stop(); } catch {} try { window.speechSynthesis?.cancel(); } catch {} }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
@@ -129,24 +132,19 @@ export default function RockAi({ user }: { user: User }) {
 
   async function api(path: string, init: RequestInit = {}) {
     const token = await user.getIdToken();
-    let lastErr: Error | null = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await fetch(path, {
-          ...init,
-          signal: AbortSignal.timeout(55_000),
-          headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...(init.headers || {}) },
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data?.error || `ROCK AI error ${res.status}`);
-        return data;
-      } catch (e) {
-        lastErr = e instanceof Error ? e : new Error("ROCK AI failed");
-        if (attempt === 0 && /error 5|failed|timeout|abort|network|fetch/i.test(lastErr.message)) continue;
-        throw new Error(/timeout|abort/i.test(lastErr.message) ? "ROCK AI മറുപടി വൈകുന്നു — വീണ്ടും try ചെയ്യൂ / ROCK AI timed out, please try again." : lastErr.message);
-      }
+    try {
+      const res = await fetch(path, {
+        ...init,
+        signal: AbortSignal.timeout(35_000),
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...(init.headers || {}) },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || `ROCK AI error ${res.status}`);
+      return data;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "ROCK AI failed";
+      throw new Error(/timeout|abort/i.test(msg) ? "ROCK AI മറുപടി വൈകുന്നു — വീണ്ടും try ചെയ്യൂ / ROCK AI timed out, please try again." : msg);
     }
-    throw lastErr || new Error("ROCK AI failed");
   }
 
   async function save(senderId: string, msgText: string, msgMode: Mode = mode) {
@@ -244,20 +242,22 @@ export default function RockAi({ user }: { user: User }) {
     const prompt = text.trim();
     if (!prompt || busy) return;
     setText(""); setError(""); try { window.speechSynthesis?.cancel(); setSpeakingId(""); } catch {}
-    await save(user.uid, prompt);
+    setMsgs((m) => [...m, { id: `local-${Date.now()}-u`, text: prompt, senderId: user.uid, mode }]);
+    void save(user.uid, prompt);
     try {
       if (mode === "chat") {
         setBusy("ROCK AI ആലോചിക്കുന്നു… / Thinking…");
         const history = [...msgs.filter((m) => msgMode(m) === "chat").slice(-10).map((m) => ({ role: m.senderId === "rock-ai" ? "assistant" : "user", text: m.text })), { role: "user", text: prompt }];
         const data = await api("/api/ai", { method: "POST", body: JSON.stringify({ messages: history, language, model: chatModel }) });
-        await save("rock-ai", data.text);
-        if (voiceReply && data.text) speak(cleanAiText(data.text), "latest");
-        if (!db) setMsgs((m) => [...m, { id: `local-${Date.now()}`, text: data.text, senderId: "rock-ai" }]);
+        if (!data?.text) throw new Error("ROCK AI മറുപടി തന്നില്ല — വീണ്ടും try ചെയ്യൂ / ROCK AI returned no reply, please try again.");
+        setMsgs((m) => [...m, { id: `local-${Date.now()}-a`, text: data.text, senderId: "rock-ai", mode: "chat" as Mode }]);
+        void save("rock-ai", data.text);
+        if (voiceReply) speak(cleanAiText(data.text), "latest");
       } else if (mode === "image") {
         setBusy("ചിത്രം ഉണ്ടാക്കുന്നു… കുറച്ച് seconds കാത്തിരിക്കൂ / Creating your image…");
         const data = await api("/api/ai/image", { method: "POST", body: JSON.stringify({ prompt, model: imageModel }) });
-        setMsgs((m) => [...m, { id: `img-${Date.now()}`, text: prompt, senderId: "rock-ai", imageUrl: data.dataUrl }]);
-        await save("rock-ai", `Image created for: ${prompt}`);
+        setMsgs((m) => [...m, { id: `local-${Date.now()}-i`, text: prompt, senderId: "rock-ai", imageUrl: data.dataUrl, mode: "image" as Mode }]);
+        void save("rock-ai", `Image created for: ${prompt}`);
       }
     } catch (e) {
       const raw = e instanceof Error ? e.message : "";
