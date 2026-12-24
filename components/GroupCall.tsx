@@ -396,7 +396,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
         </div>
       )}
       {inCall && mini && <div role="dialog" aria-label="Group call" className="call-screen gcall-screen gcall-mini"
-        style={miniPos ? { left: miniPos.x, top: miniPos.y, right: "auto", bottom: "auto" } : undefined}
+        style={miniPos ? { left: miniPos.x, top: miniPos.y, right: "auto", bottom: "auto", transform: "none" } : undefined}
         onPointerDown={e => { if ((e.target as HTMLElement).closest("button") && !(e.target as HTMLElement).closest(".gcall-mini-main")) return; const el = e.currentTarget; const r = el.getBoundingClientRect(); const dx = e.clientX - r.left; const dy = e.clientY - r.top; let moved = false; const mv = (ev: PointerEvent) => { moved = true; setMiniPos({ x: Math.min(Math.max(6, ev.clientX - dx), window.innerWidth - r.width - 6), y: Math.min(Math.max(6, ev.clientY - dy), window.innerHeight - r.height - 6) }); }; const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved) suppressClickRef.current = Date.now(); }; window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); }}>
         <div className="call-inner" style={{ pointerEvents: "auto" }}>
           <button type="button" className="profile-btn gcall-mini-main" style={{ fontWeight: 900 }} onClick={() => { if (Date.now() - suppressClickRef.current < 350) return; setMini(false); }}>📞 {inCall.title} · {mm}:{ss} — tap to open, chat while calling</button>
