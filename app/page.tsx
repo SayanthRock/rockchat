@@ -15,6 +15,7 @@ import { applyBitrateCaps, fetchIceServers, startRelayStats } from "../lib/ice";
 import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, startCallingTone, startRingtone, stopCallLoop, unlockCallAudio } from "../lib/call-sounds";
 import { applySpeakerToMedia } from "../lib/call-audio";
+import { decryptE2eeBackupCode, encryptE2eeBackupKeys, verifyE2eeBackupCode } from "../lib/e2ee-backup.mjs";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string; sticker?: boolean };
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
@@ -180,30 +181,23 @@ async function decryptDmText(uid: string, peerPub: JsonWebKey, blob: E2eeBlob): 
 // Passphrase-encrypted key backup: export on this device, restore on a new
 // phone/browser so older encrypted DMs stay readable. The backup code is
 // useless without the passphrase (PBKDF2 + AES-GCM); never send it to anyone.
-async function backupKeyFromPassphrase(passphrase: string, salt: BufferSource): Promise<CryptoKey> {
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-}
 async function exportE2eeBackup(uid: string, passphrase: string): Promise<string> {
-  const keys = await ownE2eeKeys(uid);
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await backupKeyFromPassphrase(passphrase, salt);
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(keys)));
-  return b64(new TextEncoder().encode(JSON.stringify({ v: 1, salt: b64(salt), iv: b64(iv), ct: b64(ct) })));
+  return encryptE2eeBackupKeys(await ownE2eeKeys(uid), passphrase);
 }
 async function importE2eeBackup(uid: string, passphrase: string, code: string): Promise<JsonWebKey> {
-  const data = JSON.parse(new TextDecoder().decode(unb64(code.trim()))) as { v?: number; salt: string; iv: string; ct: string };
-  if (data.v !== 1 || !data.salt || !data.iv || !data.ct) throw new Error("Backup code ശരിയല്ല / That backup code is not valid.");
-  const key = await backupKeyFromPassphrase(passphrase, unb64(data.salt));
-  let plain: ArrayBuffer;
-  try { plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(data.iv) }, key, unb64(data.ct)); }
-  catch { throw new Error("Passphrase അല്ലെങ്കിൽ backup code തെറ്റാണ് / Wrong passphrase or backup code."); }
-  const keys = JSON.parse(new TextDecoder().decode(plain)) as { priv?: JsonWebKey; pub?: JsonWebKey };
-  if (!keys.priv?.d || !keys.pub?.x || !keys.pub?.y) throw new Error("Backup code ശരിയല്ല / That backup code is not valid.");
+  const keys = await decryptE2eeBackupCode(passphrase, code);
   localStorage.setItem(`rock-e2ee-${uid}`, JSON.stringify(keys));
   [...e2eeKeyCache.keys()].filter(k => k.startsWith(`${uid}:`)).forEach(k => e2eeKeyCache.delete(k));
   return keys.pub;
+}
+// Verify-only test: proves code + passphrase work without storing,
+// replacing, or deleting the current key. Reads the current key only to
+// compare public parts; never creates one and never logs code/passphrase.
+async function testE2eeBackup(uid: string, passphrase: string, code: string): Promise<boolean | null> {
+  let current: { priv: JsonWebKey; pub: JsonWebKey } | null = null;
+  try { const saved = JSON.parse(localStorage.getItem(`rock-e2ee-${uid}`) || "null"); if (saved?.priv && saved?.pub) current = saved; } catch {}
+  const result = await verifyE2eeBackupCode(passphrase, code, current);
+  return result.matchesCurrent;
 }
 type ReplyRef = { id: string; text: string; senderName: string };
 type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string | string[]>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; viewOnce?: boolean; viewedBy?: string[]; expiresAtMs?: number; pinned?: boolean; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
@@ -300,7 +294,7 @@ export default function Home() {
   const [aiStatusText, setAiStatusText] = useState("");
   const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }[]>([]);
   const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
-  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [msgLimit, setMsgLimit] = useState(100); const [seenRooms, setSeenRooms] = useState<Record<string, number>>({}); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState(""); const [viewOnceNext, setViewOnceNext] = useState(false); const [disappear, setDisappear] = useState(false); const [locked, setLocked] = useState(false); const [pinInput, setPinInput] = useState(""); const [openedOnce, setOpenedOnce] = useState<Set<string>>(new Set());
+  const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [msgLimit, setMsgLimit] = useState(100); const [seenRooms, setSeenRooms] = useState<Record<string, number>>({}); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [testCode, setTestCode] = useState(""); const [backupMsg, setBackupMsg] = useState(""); const [viewOnceNext, setViewOnceNext] = useState(false); const [disappear, setDisappear] = useState(false); const [locked, setLocked] = useState(false); const [pinInput, setPinInput] = useState(""); const [openedOnce, setOpenedOnce] = useState<Set<string>>(new Set());
   const [recording, setRecording] = useState(false); const [recSecs, setRecSecs] = useState(0); const recorderRef = useRef<MediaRecorder | null>(null); const chunksRef = useRef<Blob[]>([]); const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null); const recCancelRef = useRef(false);
   // Calls (WebRTC 1-1, Firestore signalling)
   const [callMin, setCallMin] = useState(false);
@@ -1688,11 +1682,13 @@ export default function Home() {
         {!vapidKey && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Setup needed: NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set yet.</p>}
         </section>
         <section className="profile-section"><h3>🔒 DM സുരക്ഷാ backup · Encryption key backup</h3>
-        <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>1-1 DM text is end-to-end encrypted. Your key lives only on this device — create a backup code now, keep it safe with its passphrase, and restore it on a new phone/browser so old encrypted DMs stay readable. Never share the code or passphrase with anyone.</p>
+        <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>1-1 DM text is end-to-end encrypted. Your key lives only on this device. <strong>1. Create</strong> a backup code and keep it safe with its passphrase. <strong>2. Test</strong> the code any time — testing only checks it, your current key does not change. <strong>3. Restore</strong> only on a new phone/browser, so old encrypted DMs stay readable. Never share the code or passphrase with anyone, not even in chat.</p>
         <label>Backup passphrase (min 8 characters)<input type="password" aria-label="Encryption backup passphrase" value={backupPass} onChange={e => setBackupPass(e.target.value)} autoComplete="new-password" /></label>
         <button type="button" className="profile-btn" onClick={async () => { if (backupPass.length < 8) { setBackupMsg("Passphrase കുറഞ്ഞത് 8 characters വേണം / Passphrase must be at least 8 characters."); return; } try { setBackupCode(await exportE2eeBackup(user.uid, backupPass)); setBackupMsg("✅ Backup code ready — copy it and keep it safe. Anyone with code + passphrase can read your encrypted DMs."); } catch (e) { setBackupMsg(e instanceof Error ? e.message : "Backup failed."); } }}>Backup code ഉണ്ടാക്കൂ · Create backup code</button>
         {backupCode && <><textarea aria-label="Encryption backup code" readOnly value={backupCode} rows={4} style={{ width: "100%", wordBreak: "break-all" }} />
         <button type="button" className="profile-btn" onClick={() => { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(backupCode).then(() => setBackupMsg("✅ Backup code copied — store it somewhere safe, not in chat.")).catch(() => setBackupMsg("Copy failed — select the code text manually.")); else setBackupMsg("Copy failed — select the code text manually."); }}>Copy backup code</button></>}
+        <label>Test only — paste backup code to check it (key will not change)<textarea aria-label="Test encryption backup code" value={testCode} onChange={e => setTestCode(e.target.value)} rows={3} style={{ width: "100%", wordBreak: "break-all" }} placeholder="Paste backup code to test…" /></label>
+        <button type="button" className="profile-btn" onClick={async () => { if (!testCode.trim() || backupPass.length < 8) { setBackupMsg("Test-ന് backup code-ഉം passphrase-ഉം വേണം / Enter the backup code and its passphrase to test."); return; } try { const matches = await testE2eeBackup(user.uid, backupPass, testCode); setTestCode(""); setBackupMsg(matches === true ? "✅ Backup code ശരിയാണ്, ഈ phone-ലെ key തന്നെയാണ്. ഒന്നും മാറിയിട്ടില്ല / Backup code works and matches this device. Nothing was changed." : matches === false ? "✅ Backup code ശരിയാണ്, പക്ഷേ ഈ phone-ലെ key അല്ല. Test മാത്രമാണ് ചെയ്തത്, ഒന്നും മാറിയിട്ടില്ല / Backup code works, but it is not this device's key. Test only — nothing was changed." : "✅ Backup code ശരിയാണ്. Test മാത്രമാണ് ചെയ്തത്, ഒന്നും മാറിയിട്ടില്ല / Backup code works. Test only — nothing was changed."); } catch (e) { setBackupMsg(e instanceof Error ? e.message : "Test failed."); } }}>Backup code test ചെയ്യൂ · Test code only (no change)</button>
         <label>Restore on this device — paste backup code<textarea aria-label="Restore encryption backup code" value={restoreCode} onChange={e => setRestoreCode(e.target.value)} rows={3} style={{ width: "100%", wordBreak: "break-all" }} placeholder="Paste backup code…" /></label>
         <button type="button" className="profile-btn" onClick={async () => { if (!restoreCode.trim() || backupPass.length < 8) { setBackupMsg("Backup code-ഉം passphrase-ഉം വേണം / Enter the backup code and its passphrase."); return; } try { const pub = await importE2eeBackup(user.uid, backupPass, restoreCode); if (db) await updateDoc(doc(db, "users", user.uid), { e2eePublicKey: pub, updatedAt: serverTimestamp() }).catch(() => {}); setRestoreCode(""); setBackupMsg("✅ Key restored on this device. Reload ROCK CHAT, then old encrypted DMs should open."); } catch (e) { setBackupMsg(e instanceof Error ? e.message : "Restore failed."); } }}>ഈ phone-ൽ restore ചെയ്യൂ · Restore key on this device</button>
         {backupMsg && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{backupMsg}</p>}
