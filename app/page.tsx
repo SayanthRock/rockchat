@@ -640,7 +640,7 @@ export default function Home() {
     // when the Firebase authDomain differs from the site domain because
     // browsers partition third-party storage, causing a login loop back to
     // this screen. Redirect is only a fallback / in-app WebView path.
-    const redirectLogin = async () => { try { sessionStorage.setItem("rockchat-redirect-login", "1"); } catch {} await signInWithRedirect(auth, provider); };
+    const redirectLogin = async () => { try { sessionStorage.setItem("rockchat-redirect-login", "1"); } catch {} await signInWithRedirect(auth!, provider); };
     try { if (inApp) { await redirectLogin(); return; } await signInWithPopup(auth, provider); try { sessionStorage.removeItem("rockchat-redirect-login"); } catch {} }
     catch (e) { const code = (e as { code?: string })?.code || "";
       if (code.includes("popup-blocked") || code.includes("operation-not-supported")) { try { await redirectLogin(); return; } catch (e2) { authFail(e2, `${label} login failed`); return; } }
