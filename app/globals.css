@@ -2390,3 +2390,9 @@ html[data-easy="1"] .ios-dock-btn{min-width:60px}
 html[data-easy="1"] .ios-dock-label{font-size:11.5px}
 html[data-easy="1"] .ios-ring-btn{width:74px;height:74px}
 html[data-easy="1"] .call-action{min-width:60px!important;min-height:60px!important}
+
+/* Tappable links in messages/feed/story/bio/AI (also inside app WebView) */
+.msg-link{color:#38bdf8;font-weight:700;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere;word-break:break-word}
+.mine .bubble .msg-link{color:#fff;text-decoration-color:rgba(255,255,255,.85)}
+html[data-theme="light"] .msg-link{color:#0369a1}
+html[data-theme="light"] .mine .bubble .msg-link{color:#fff}
