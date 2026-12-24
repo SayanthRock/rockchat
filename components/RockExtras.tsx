@@ -25,9 +25,11 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
   const [remText, setRemText] = useState("");
   const [remMins, setRemMins] = useState(10);
   const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [easy, setEasy] = useState(false);
 
   useEffect(() => { if (username) setQrName(username); }, [username]);
   useEffect(() => {
+    const ez = localStorage.getItem("rockchat-easy-mode") === "1"; setEasy(ez); document.documentElement.dataset.easy = ez ? "1" : "";
     const h = localStorage.getItem("rockchat-app-lock");
     setHasPin(!!h);
     if (h && sessionStorage.getItem("rockchat-unlocked") !== "1") setLocked(true);
@@ -92,6 +94,21 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
     <section className="profile-section rock-extras">
       <h3>✨ പുതിയ options · New options</h3>
       {msg && <p className="rock-extras-msg" role="status">{msg}</p>}
+
+      <h4>♿ Easy Mode · എളുപ്പ രീതി</h4>
+      <p className="profile-note">വലിയ അക്ഷരം, വലിയ button, കൂടുതൽ വ്യക്തത. പ്രായമായവർക്കും ആദ്യമായി ഉപയോഗിക്കുന്നവർക്കും എളുപ്പം.</p>
+      <button className="profile-btn profile-btn-primary" aria-pressed={easy} onClick={() => {
+        const v = !easy; setEasy(v); localStorage.setItem("rockchat-easy-mode", v ? "1" : "0");
+        document.documentElement.dataset.easy = v ? "1" : "";
+        setMsg(v ? "♿ Easy Mode ON — അക്ഷരവും button-ഉം വലുതായി." : "Easy Mode OFF.");
+      }}>{easy ? "Easy Mode OFF ചെയ്യൂ" : "♿ Easy Mode ON ചെയ്യൂ"}</button>
+      <ol className="rock-help">
+        <li>💬 <strong>Chats</strong> — സുഹൃത്തിനെ തൊട്ട് message അയക്കൂ</li>
+        <li>👥 <strong>Contacts</strong> — പുതിയ ആളെ കണ്ടെത്തൂ</li>
+        <li>⭕ <strong>Story</strong> — photo അല്ലെങ്കിൽ എഴുത്ത് ഇടൂ</li>
+        <li>🤖 <strong>ROCK AI</strong> — എന്തും ചോദിക്കൂ, മലയാളത്തിലും</li>
+        <li>📞 Chat തുറന്ന് മുകളിലെ phone button — voice/video call</li>
+      </ol>
 
       <h4>🎨 Theme Store</h4>
       <div className="rock-theme-grid">

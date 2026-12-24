@@ -805,3 +805,18 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
   *,*::before,*::after{animation:none!important;transition:none!important}
   button:active{transform:none}
 }
+
+/* Easy Mode: newest, easiest for everyone */
+html[data-easy="1"] body{font-size:18px}
+html[data-easy="1"] button{min-height:56px;font-size:16px}
+html[data-easy="1"] .bubble{font-size:17.5px;line-height:1.7;padding:16px 20px}
+html[data-easy="1"] .conversation{min-height:88px}
+html[data-easy="1"] .conversation-top strong{font-size:17px}
+html[data-easy="1"] .conversation-bottom{font-size:15px}
+html[data-easy="1"] .mobile-nav{height:84px}
+html[data-easy="1"] .mobile-nav button{min-height:68px;font-size:12.5px}
+html[data-easy="1"] input,html[data-easy="1"] textarea,html[data-easy="1"] select{min-height:58px;font-size:18px}
+html[data-easy="1"]{--muted:#c3cee6}
+html[data-theme="light"][data-easy="1"]{--muted:#33415c}
+.rock-help{line-height:2;padding-left:22px;margin:14px 0 4px}
+@media(pointer:coarse){button{min-height:48px}.dots-pop button{min-height:52px}}
