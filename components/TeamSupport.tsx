@@ -34,7 +34,7 @@ export default function TeamSupport({ user, myName, admin = false }: { user: Use
     if (!db || !threadUid) { setMsgs([]); return; }
     return onSnapshot(query(collection(db, "supportThreads", threadUid, "messages"), orderBy("createdAt", "asc"), limit(100)),
       s => setMsgs(s.docs.map(d => ({ id: d.id, ...(d.data() as object) } as SMsg))),
-      () => setErr("Support load ആയില്ല — പുതിയ firestore.rules publish ചെയ്യണം. / Publish latest firestore.rules."));
+      () => setErr("Support load ആയില്ല, വീണ്ടും ശ്രമിക്കൂ / Could not load, try again"));
   }, [threadUid]);
 
   async function send() {
@@ -44,7 +44,7 @@ export default function TeamSupport({ user, myName, admin = false }: { user: Use
       await setDoc(doc(db, "supportThreads", threadUid), { uid: threadUid, name: admin ? (threads.find(x => x.id === threadUid)?.name || "User") : myName, lastText: t.slice(0, 120), lastAt: serverTimestamp() }, { merge: true });
       await addDoc(collection(db, "supportThreads", threadUid, "messages"), { senderId: user.uid, senderName: admin ? "Team Support" : myName, text: t, fromAdmin: admin, createdAt: serverTimestamp() });
       setText(""); setErr("");
-    } catch { setErr("അയയ്ക്കാൻ പറ്റിയില്ല — പുതിയ firestore.rules publish ചെയ്യണം. / Could not send; publish latest firestore.rules."); }
+    } catch { setErr("അയയ്ക്കാൻ പറ്റിയില്ല, വീണ്ടും ശ്രമിക്കൂ / Could not send, try again"); }
   }
 
   if (admin && !openUid) return (
@@ -56,20 +56,23 @@ export default function TeamSupport({ user, myName, admin = false }: { user: Use
   );
 
   return (
-    <section className="conversation-panel" style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <header className="conversation-header"><div className="contact-heading"><strong>🛟 Team Support</strong><span>സഹായം · Help — Admin reply ചെയ്യും</span></div>
-        {admin && <button type="button" className="profile-btn" style={{ minHeight: 40 }} onClick={() => setOpenUid("")}>← Inbox</button>}</header>
-      <div style={{ overflowY: "auto", flex: 1, padding: 12, display: "grid", gap: 8, alignContent: "start" }}>
-        {!admin && <div className="bubble" style={{ padding: "10px 12px", lineHeight: 1.6, fontSize: 14 }}>👋 <strong>ROCK CHAT-ലേക്ക് സ്വാഗതം! / Welcome!</strong><br />Chat, call, story, ROCK AI — എല്ലാം free. തെറ്റായ message/photo കണ്ടാൽ ⋯ → 🚨 Report ചെയ്യൂ. എന്ത് സഹായം വേണമെങ്കിലും താഴെ എഴുതൂ, Team Support reply ചെയ്യും.</div>}
-        {!admin && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{FAQ.map(([label, ans]) => <button key={label} type="button" className="profile-btn" style={{ minHeight: 40, fontSize: 13 }} onClick={() => setFaq(ans)}>{label}</button>)}</div>}
-        {faq && <div className="bubble" style={{ padding: "10px 12px", lineHeight: 1.6, fontSize: 14 }}>{faq}</div>}
-        {msgs.map(m => <div key={m.id} style={{ justifySelf: m.senderId === user.uid ? "end" : "start", maxWidth: "85%", padding: "8px 12px", borderRadius: 16, background: m.fromAdmin ? "var(--accent)" : "var(--glass-strong, rgba(127,127,127,.18))", color: m.fromAdmin ? "#111" : "inherit", lineHeight: 1.55, fontSize: 14 }}>
-          <small style={{ opacity: .75 }}>{m.fromAdmin ? "🛟 Team Support" : (m.senderName || "You")}</small><br />{m.text}</div>)}
-        {err && <p role="alert" style={{ color: "#ff9a9a", margin: 0, fontSize: 13 }}>{err}</p>}
+    <section className="conversation-panel support-panel">
+      <header className="support-head"><span className="support-head-icon" aria-hidden="true">🛟</span><div className="contact-heading"><strong>Team Support</strong><span>Admin reply ചെയ്യും / Admin will reply</span></div>
+        {admin && <button type="button" className="profile-btn support-inbox-btn" onClick={() => setOpenUid("")}>← Inbox</button>}</header>
+      <div className="support-scroll">
+        {!admin && <div className="support-welcome">👋 <strong>സ്വാഗതം / Welcome!</strong><span>Chat, call, story, ROCK AI — എല്ലാം free ആണ് / everything is free. തെറ്റായ message/photo കണ്ടാൽ Report ചെയ്യൂ / Report bad messages or photos. താഴെ Admin-ന് message അയക്കൂ / Message the admin below.</span></div>}
+        {!admin && <div className="support-faq">{FAQ.map(([label, ans]) => <button key={label} type="button" className="support-chip" onClick={() => setFaq(ans)}>{label}</button>)}</div>}
+        {faq && <div className="support-welcome">{faq}</div>}
+        {msgs.map(m => <div key={m.id} data-user-content className={m.senderId === user.uid ? "support-msg mine" : "support-msg"}>
+          <small>{m.fromAdmin ? "🛟 Team Support" : (m.senderName || "You")}</small>{m.text}</div>)}
+        {err && <p role="alert" className="support-err">{err}</p>}
       </div>
-      <div style={{ display: "flex", gap: 8, padding: 10 }}>
-        <input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void send(); }} placeholder="സഹായം ചോദിക്കൂ… / Ask for help…" aria-label="Support message" maxLength={1000} style={{ flex: 1, minHeight: 44, minWidth: 0 }} />
-        <button type="button" className="profile-btn profile-btn-primary" style={{ minHeight: 44 }} onClick={() => void send()}>അയയ്ക്കൂ · Send</button>
+      <div className="support-composer">
+        <label className="support-composer-label" htmlFor="support-admin-input">✉️ Admin-ന് message അയക്കൂ / Message admin</label>
+        <div className="support-composer-row">
+          <input id="support-admin-input" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void send(); }} placeholder="Admin-ന് എഴുതൂ… / Write to admin…" aria-label="Message admin / Admin-ന് message അയക്കൂ" maxLength={1000} />
+          <button type="button" className="profile-btn profile-btn-primary support-send" disabled={!text.trim()} onClick={() => void send()}>അയയ്ക്കൂ / Send</button>
+        </div>
       </div>
     </section>
   );

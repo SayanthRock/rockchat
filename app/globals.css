@@ -2679,3 +2679,106 @@ html[data-easy="1"] .story-cards .story-card-avatar{width:62px!important;height:
 .toast{max-width:min(88vw,340px)!important;padding:8px 10px!important;font-size:12.5px!important;bottom:calc(84px + env(safe-area-inset-bottom))!important;z-index:60}
 .toast span{min-width:0;overflow-wrap:anywhere}
 .toast button{flex:none;width:32px;height:32px}
+
+/* v2.9.19 avatar stretch fix. Root cause: .story-viewer-row>span and
+   .story-pick-row>span {flex:1} also matched the Avatar <span>, stretching
+   it into a wide oval in Seen-by / audience-pick rows. Avatars must never
+   flex-grow anywhere (chat, contacts, calls, story, admin, support). */
+.avatar,.mini-avatar,.story-card-avatar,.gcall-avatar,.call-avatar,.call-island-avatar,.ios-call-avatar{flex:none!important;flex-grow:0!important;aspect-ratio:1/1;max-width:100%}
+.avatar{width:43px;height:43px;border-radius:50%!important;overflow:hidden}
+.avatar.small{width:40px;height:40px}
+.avatar.tiny{width:28px;height:28px}
+.avatar img,.mini-avatar img{width:100%!important;height:100%!important;object-fit:cover;display:block;border-radius:50%}
+.story-viewer-row>span:not(.avatar),.story-pick-row>span:not(.avatar){flex:1;min-width:0;display:grid}
+.story-viewer-row>.avatar,.story-pick-row>.avatar{flex:none!important}
+.story-viewers{padding:8px 10px;border-radius:16px;max-width:100%}
+.story-viewers>strong{font-size:13px}
+.story-viewer-row{width:100%;min-width:0;min-height:44px;padding:4px 6px;gap:10px}
+.story-viewer-row .avatar{width:36px!important;height:36px!important;font-size:11px}
+.story-viewer-row>span:not(.avatar) strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+.story-viewer-row>small{flex:none;white-space:nowrap}
+.story-viewer .story-menu-wrap>button{flex:none}
+
+/* v2.9.19 compact More options + composer (was oversized on phones) */
+.composer-wrap{padding:6px 10px calc(8px + env(safe-area-inset-bottom))!important}
+.composer-more{padding:0 2px!important}
+.composer-more>summary{min-height:36px!important;padding:2px 10px 2px 4px!important;font-size:12.5px!important;gap:6px!important}
+.composer-plus{width:24px!important;height:24px!important;font-size:16px!important}
+.composer-more-body{display:grid!important;grid-template-columns:1fr 1fr;gap:6px!important;margin-top:6px!important;padding:8px!important;border-radius:16px!important;font-size:12px!important;align-items:stretch}
+.composer-more-body>*{min-width:0;max-width:100%}
+.composer-more-body button,.composer-more-body label{min-height:40px!important;padding:4px 8px!important;border-radius:12px!important;font-size:12px!important;display:flex;align-items:center;gap:5px}
+.composer-more-body input:not([type="checkbox"]){min-height:40px!important;padding:6px 8px!important;font-size:13px!important;border-radius:12px;width:100%;min-width:0!important}
+.composer-more-body input[type="checkbox"]{width:18px!important;height:18px!important;flex:none;margin:0}
+.composer-more-body label:has(input[type="datetime-local"]){grid-column:1/-1}
+.composer-more-body input[type="datetime-local"]{flex:1}
+.composer{min-height:52px!important;height:auto!important;padding:4px 6px!important;gap:2px!important;border-radius:16px!important;max-width:100%}
+.composer>button:not(.send-btn){width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;flex:none;padding:0!important;display:grid;place-items:center;border-radius:50%!important}
+.composer>button svg{width:18px;height:18px}
+.composer .send-btn{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;flex:none}
+.composer textarea{font-size:15px!important;padding:6px 4px!important;min-width:0!important}
+.composer-hint{padding:4px 4px 0!important;font-size:10px!important}
+@media(max-width:430px){.composer>button:not(.send-btn){width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important}}
+
+/* v2.9.19 compact Team Support: small header, FAQ chips, admin message
+   composer always visible above bottom nav, messages scroll. */
+.support-panel{display:flex;flex-direction:column;min-height:0;height:100dvh;max-height:100dvh;padding-bottom:0!important}
+.support-head{display:flex;align-items:center;gap:9px;padding:10px 14px;border-bottom:1px solid var(--line);flex:none}
+.support-head-icon{width:36px;height:36px;flex:none;display:grid;place-items:center;font-size:19px;border-radius:50%;background:var(--glass-strong,rgba(127,127,127,.18))}
+.support-head .contact-heading{flex:1;min-width:0}
+.support-head .contact-heading strong{font-size:15px}
+.support-head .contact-heading span{font-size:11.5px;color:var(--muted)}
+.support-inbox-btn{min-height:40px;padding:6px 12px}
+.support-scroll{overflow-y:auto;flex:1;min-height:0;padding:10px 12px;display:grid;gap:8px;align-content:start}
+.support-welcome{padding:9px 11px;border-radius:14px;background:var(--glass-strong,rgba(127,127,127,.16));line-height:1.5;font-size:13px;display:grid;gap:2px}
+.support-faq{display:flex;gap:6px;flex-wrap:wrap}
+.support-chip{min-height:40px;padding:6px 11px;border-radius:999px;font-size:12.5px;font-weight:650}
+.support-msg{justify-self:start;max-width:85%;padding:7px 11px;border-radius:15px;background:var(--glass-strong,rgba(127,127,127,.18));line-height:1.5;font-size:13.5px;display:grid;overflow-wrap:anywhere}
+.support-msg.mine{justify-self:end}
+.support-msg small{opacity:.72;font-size:11px}
+.support-err{color:#ff9a9a;margin:0;font-size:12.5px}
+.support-composer{flex:none;padding:8px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);display:grid;gap:6px;background:var(--panel,transparent)}
+.support-composer-label{font-size:12.5px;font-weight:750}
+.support-composer-row{display:flex;gap:8px;align-items:center}
+.support-composer-row input{flex:1;min-width:0;min-height:44px;padding:8px 12px;border-radius:14px;font-size:15px}
+.support-send{min-height:44px;padding:8px 16px;flex:none;font-weight:800}
+@media(max-width:700px){.support-panel{padding-bottom:calc(76px + env(safe-area-inset-bottom))!important}.support-composer{padding-bottom:8px}}
+
+/* v2.9.19 compact Story page, well-sized + easy */
+.story-header{min-height:0!important;height:auto!important;padding:10px 14px!important}
+.story-header .contact-heading strong{font-size:17px}
+.story-header .contact-heading span{font-size:11.5px}
+.story-page-scroll{padding:10px 12px calc(92px + env(safe-area-inset-bottom))!important;gap:8px!important;overflow-y:auto;overflow-x:hidden;min-height:0}
+.story-page-scroll .story-audience{display:grid;gap:6px;padding:8px 10px;border-radius:14px}
+.story-page-scroll .story-audience>strong{font-size:12.5px}
+.story-page-scroll .story-audience-chips{display:flex;flex-wrap:wrap;gap:6px}
+.story-page-scroll .story-audience-chips button{min-height:40px;padding:5px 11px;font-size:12.5px;border-radius:999px}
+.story-page-scroll .story-audience-note{font-size:11.5px;line-height:1.4}
+.story-media-row{display:flex;gap:8px;align-items:stretch}
+.story-media-row>*{flex:1 1 0;min-width:0}
+.story-media-row .story-photo-btn,.story-media-row .story-music-picker>button,.story-media-row .story-music-selected button{width:100%;min-height:44px;padding:7px 10px;font-size:12.5px;border-radius:14px}
+.story-page-scroll .story-cards .story-card{flex-basis:72px!important;width:72px!important}
+.story-page-scroll .story-cards .story-card-avatar{width:58px!important;height:58px!important}
+.story-page-scroll .story-cards .story-card-add .story-card-avatar{width:58px!important;height:58px!important}
+.story-page-scroll .story-highlights>strong{font-size:13px}
+.story-page-scroll .story-highlight-chip{padding:5px 9px;font-size:11.5px;min-height:36px}
+.story-page-scroll .story-mini-head{display:flex;align-items:baseline;gap:8px}
+.story-page-scroll .story-mini-head strong{font-size:14px}
+.story-page-scroll .story-mini-head span{font-size:11px;color:var(--muted)}
+.story-page-scroll .story-mini-card{flex-basis:104px;width:104px;height:158px;border-radius:16px}
+.story-page-scroll .story-mini-open{grid-template-rows:60px auto minmax(0,1fr) auto;gap:3px;padding:7px}
+.story-page-scroll .story-mini-avatar{width:44px!important;height:44px!important}
+.story-page-scroll .story-mini-actions button{min-height:40px;font-size:11px;padding:4px 6px}
+
+/* v2.9.19 compact chat/list rows app-wide (was huge tall oval cards) */
+.chat-row{margin:2px 8px!important;border-radius:16px!important;contain-intrinsic-size:auto 60px}
+.chat-row .conversation{min-height:60px!important;border-radius:16px!important;padding:7px 8px 7px 10px!important;gap:10px!important;max-width:100%}
+.chat-row .avatar,.conversation>.avatar{width:44px!important;height:44px!important;flex:none!important}
+.chat-row .rock-ai-avatar{width:44px!important;height:44px!important}
+.chat-row-top strong{font-size:14.5px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-row-preview{font-size:12.5px!important;line-height:1.35!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.chat-row .conversation-copy{min-width:0;flex:1}
+.call-person,.contact-person-card{border-radius:16px!important;padding:5px 6px!important;gap:6px!important}
+.call-person .conversation,.contact-person-card .conversation{min-height:56px!important;padding:6px 8px!important;gap:10px!important}
+.conversation{min-height:56px;padding:7px 10px;gap:10px;max-width:100%}
+html[data-easy="1"] .chat-row .conversation{min-height:68px!important}
+html[data-easy="1"] .chat-row .avatar{width:50px!important;height:50px!important}
