@@ -3022,3 +3022,70 @@ html[data-theme="dark"] .mobile-nav{box-shadow:0 6px 18px rgba(0,0,0,.42),inset 
  .profile-section{padding:12px!important}
  .mobile-nav{overflow:hidden!important}
 }
+
+/* v2.9.26 liquid glass, one layer at a time.
+   A backdrop-filter re-renders whenever anything behind it changes, so
+   glass lives ONLY on sticky bars (header, bottom nav, composer, rail)
+   and sheets/modals/menus. Everything in scroll content — chat rows,
+   cards, list items, story cards, inputs/search, buttons — is a solid
+   surface with no backdrop-filter, so scrolling never re-renders blur
+   per row. No glass-on-glass: controls inside a glass bar/sheet are
+   flat tints, never a second blurred layer. */
+:root{--solid:#1c1c1e;--solid-2:#2c2c2e}
+html[data-theme="light"]{--solid:#ffffff;--solid-2:#f2f2f7}
+/* Scroll content: solid, no blur */
+.glass-card,.glass-row,.profile-section,.privacy-card,.shared-empty,
+.admin-card,.support-welcome,.story-audience,.encryption-note,
+.e2ee-key-note,.profile-stats span,.profile-hero,.gcall-tile,
+.chat-list,html[data-custom-bg="1"] .chat-list,
+.chat-row .conversation,.conversation,.conversation.active,
+.call-person,.contact-person-card,.support-msg,.story-mini-card,
+.bubble:not(.mine .bubble),.contacts-quick-btn,.profile-btn,
+.support-chip,.story-audience-chips button,.help-actions button,
+.filter,.filter-chip,.ai-mode-btn,.ai-quick-btn,.lang-btn,
+.rock-theme-card,.rock-reminder,input,textarea,select,.search-box{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.glass-card,.glass-row,.profile-section,.privacy-card,.shared-empty,
+.admin-card,.support-welcome,.story-audience,.profile-hero,
+.chat-row .conversation,.conversation,.call-person,
+.contact-person-card,.support-msg,.story-mini-card,
+.bubble:not(.mine .bubble){
+  background:var(--solid)!important;border:1px solid var(--glass-line)!important;
+  box-shadow:0 1px 3px rgba(0,0,0,.10)!important}
+.profile-stats span,.contacts-quick-btn,.profile-btn,.support-chip,
+.story-audience-chips button,.help-actions button,.filter,
+.filter-chip,.ai-mode-btn,.ai-quick-btn,.lang-btn,.rock-theme-card,
+.rock-reminder,.encryption-note,.e2ee-key-note,input,textarea,select{
+  background:var(--solid-2)!important;box-shadow:none!important}
+.gcall-tile{background:#141821!important}
+html[data-custom-bg="1"] .chat-list{background:var(--solid)!important}
+/* Call overlay pieces: the dock is the one glass layer; its buttons and
+   the floating pills over video are flat, and the ambient layer is a
+   solid gradient (no full-screen blur re-rendering over video). */
+.call-controls .call-ctl,.ios-top-btn,.ios-call-status,.ios-end-all-pill,
+.ios-call-tip,.ios-pip-cam-off,.ios-call-ambient,.story-viewer .story-menu-wrap>button,
+.story-viewer>button,.composer-more>summary{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.call-controls .call-ctl,.ios-top-btn{background:rgba(44,44,46,.92)!important}
+.ios-call-status,.ios-call-tip{background:rgba(28,28,30,.88)!important}
+.ios-pip-cam-off{background:#141821!important}
+.story-viewer .story-menu-wrap>button,.story-viewer>button{background:rgba(28,28,30,.78)!important}
+.composer-more>summary{background:var(--solid-2)!important;box-shadow:none!important}
+/* The one glass layer: sticky bars + sheets/modals/menus only */
+.conversation-header,.mobile-nav,.composer,.rail,.home-header,
+.story-header,.support-head,.ai-header,.support-composer,
+.dots-pop,.chat-row-menu-pop,.reaction-picker-pop,.msg-actions,
+.composer-more-body,.modal-card,.profile-full>div,.ios-more-sheet,
+.ios-call-dock,.call-island,.toast,.rock-lock,.rock-status-card,
+.rock-update-banner{
+  -webkit-backdrop-filter:blur(22px) saturate(1.75)!important;
+  backdrop-filter:blur(22px) saturate(1.75)!important}
+/* Controls inside a glass bar/sheet: flat tint, never a second blur */
+.conversation-header button,.mobile-nav button,.composer button,
+.rail button,.dots-pop button,.chat-row-menu-pop button,
+.reaction-picker-pop button,.msg-actions button,.modal-card button,
+.ios-call-dock button,.composer-more-body button{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+@media (prefers-reduced-transparency:reduce){
+  *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+}
