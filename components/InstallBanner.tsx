@@ -80,7 +80,7 @@ export default function InstallBanner() {
   };
 
   return (
-    <div
+ <div
       role="region"
       aria-label="ROCK CHAT install"
       style={{
@@ -107,17 +107,17 @@ export default function InstallBanner() {
       }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/icons/192" alt="" width={44} height={44} style={{ width: 44, height: 44, maxWidth: 44, maxHeight: 44, objectFit: "cover", display: "block", borderRadius: 12, flex: "0 0 44px" }} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <strong style={{ display: "block", fontSize: 15 }}>ROCK CHAT</strong>
-        <span style={{ fontSize: 13, opacity: 0.85 }}>
+ <img src="/icons/192" alt="" width={44} height={44} style={{ width: 44, height: 44, maxWidth: 44, maxHeight: 44, objectFit: "cover", display: "block", borderRadius: 12, flex: "0 0 44px" }} />
+ <div style={{ flex: 1, minWidth: 0 }}>
+ <strong style={{ display: "block", fontSize: 15 }}>ROCK CHAT</strong>
+ <span style={{ fontSize: 13, opacity: 0.85 }}>
           {iosHint
-            ? "Safari Share (⬆) → Add to Home Screen → Add തൊടൂ"
+            ? "Safari Share () → Add to Home Screen → Add തൊടൂ"
             : "Phone-ൽ app ആയി install ചെയ്യൂ, എളുപ്പത്തിൽ തുറക്കാം"}
-        </span>
-      </div>
+ </span>
+ </div>
       {promptEvent && (
-        <button
+ <button
           type="button"
           onClick={install}
           style={{
@@ -133,9 +133,9 @@ export default function InstallBanner() {
           }}
         >
           Install ചെയ്യൂ
-        </button>
+ </button>
       )}
-      <button
+ <button
         type="button"
         aria-label="പിന്നീട്"
         onClick={dismiss}
@@ -150,8 +150,8 @@ export default function InstallBanner() {
           fontSize: 16,
         }}
       >
-        ✕
-      </button>
-    </div>
+        
+ </button>
+ </div>
   );
 }

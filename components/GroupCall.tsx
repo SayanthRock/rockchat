@@ -33,16 +33,16 @@ function RemoteVideo({ stream, name, video, speaker = true, hidden = false }: { 
   }, [stream]);
   const showVideo = !!stream && (liveVideo || (video && stream.getVideoTracks().length > 0));
   return (
-    <div className="gcall-tile" style={hidden ? { position: "fixed", width: 1, height: 1, opacity: 0, pointerEvents: "none", bottom: 0, left: 0 } : undefined}>
-      <video
+ <div className="gcall-tile" style={hidden ? { position: "fixed", width: 1, height: 1, opacity: 0, pointerEvents: "none", bottom: 0, left: 0 } : undefined}>
+ <video
         ref={ref}
         autoPlay
         playsInline
         style={showVideo ? undefined : { position: "fixed", width: 1, height: 1, opacity: 0, pointerEvents: "none", bottom: 0, left: 0 }}
       />
       {!showVideo && <div className="gcall-avatar" aria-hidden="true">{(name || "R").slice(0, 1).toUpperCase()}</div>}
-      <span className="gcall-name">{name}</span>
-    </div>
+ <span className="gcall-name">{name}</span>
+ </div>
   );
 }
 
@@ -173,7 +173,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       } catch (e) {
         if (!(call.video && !voiceOnly)) throw e;
         localRef.current = await navigator.mediaDevices.getUserMedia({ audio: audioC });
-        onNotice("📹 Camera കിട്ടിയില്ല — voice ആയി join ചെയ്തു. Camera button തൊട്ട് video on ചെയ്യാം. / Camera unavailable, joined with voice; tap the camera button to add video.");
+        onNotice(" Camera കിട്ടിയില്ല — voice ആയി join ചെയ്തു. Camera button തൊട്ട് video on ചെയ്യാം. / Camera unavailable, joined with voice; tap the camera button to add video.");
       }
       localRef.current.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
       await setDoc(doc(db, "groupCalls", call.id, "participants", user.uid), { name: myName, left: false, joinedAt: serverTimestamp() });
@@ -215,7 +215,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     } catch (e) {
       cleanup();
       onError(e instanceof Error && /permission|denied|NotAllowed/i.test(e.message + e.name)
-        ? (call.video && !voiceOnly ? "🎥 Camera/mic permission വേണം — browser settings-ൽ Allow ചെയ്യൂ. / Camera and microphone permission is needed." : "🎤 Mic permission വേണം — browser settings-ൽ Allow ചെയ്യൂ. / Microphone permission is needed.")
+        ? (call.video && !voiceOnly ? " Camera/mic permission വേണം — browser settings-ൽ Allow ചെയ്യൂ. / Camera and microphone permission is needed." : " Mic permission വേണം — browser settings-ൽ Allow ചെയ്യൂ. / Microphone permission is needed.")
         : "Group call തുടങ്ങാൻ പറ്റിയില്ല. Rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ. / Could not start group call — check the published Firestore rules.");
     } finally { busyRef.current = false; setBusy(false); }
   }
@@ -244,7 +244,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
         void tr?.sender.replaceTrack(null).catch(() => {});
       });
       localRef.current.getVideoTracks().forEach(t => { localRef.current?.removeTrack(t); t.stop(); });
-      setCamOff(true); onNotice("📞 Voice ആയി / Back to voice");
+      setCamOff(true); onNotice(" Voice ആയി / Back to voice");
       return;
     }
     let track: MediaStreamTrack | undefined;
@@ -254,7 +254,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       track = cam.getVideoTracks()[0];
     } catch (e) {
       const name = e instanceof Error ? e.name : "";
-      onError(/NotAllowed|Permission/i.test(name) ? "🎥 Camera permission വേണം — browser settings-ൽ Allow ചെയ്യൂ. / Camera permission is needed." : "🎥 Camera തുടങ്ങാൻ പറ്റിയില്ല — വീണ്ടും try ചെയ്യൂ. / Could not start the camera.");
+      onError(/NotAllowed|Permission/i.test(name) ? " Camera permission വേണം — browser settings-ൽ Allow ചെയ്യൂ. / Camera permission is needed." : " Camera തുടങ്ങാൻ പറ്റിയില്ല — വീണ്ടും try ചെയ്യൂ. / Could not start the camera.");
       return;
     }
     if (!track) return;
@@ -275,7 +275,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     }
     setCamOff(false);
     setInCall(c => c ? { ...c, video: true } : c);
-    onNotice("📹 Video ON ആയി / Video is on");
+    onNotice(" Video ON ആയി / Video is on");
   }
   const toggleSpeaker = async () => {
     const next = !speaker; setSpeaker(next);
@@ -283,45 +283,45 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     const routed = await applySpeakerToMedia(document.querySelectorAll<HTMLVideoElement>(".gcall-screen video"), next, 1);
     onNotice(isIos
       ? "iPhone: side volume buttons അല്ലെങ്കിൽ Control Center / AirPods ഉപയോഗിച്ച് speaker മാറ്റൂ / Use iPhone volume buttons or Control Center for audio."
-      : next ? "Speaker ON 🔊 — ശബ്ദം ഉച്ചത്തിൽ" : routed ? "Speaker OFF 🎧 — earpiece" : "Speaker OFF — ശബ്ദം കുറച്ചു (ഈ phone browser-ൽ earpiece മാറ്റാൻ പറ്റില്ല, volume മാത്രം മാറും)");
+      : next ? "Speaker ON  — ശബ്ദം ഉച്ചത്തിൽ" : routed ? "Speaker OFF  — earpiece" : "Speaker OFF — ശബ്ദം കുറച്ചു (ഈ phone browser-ൽ earpiece മാറ്റാൻ പറ്റില്ല, volume മാത്രം മാറും)");
   };
   const mm = String(Math.floor(secs / 60)).padStart(2, "0"); const ss = String(secs % 60).padStart(2, "0");
   const headerButtons = !inCall && (!active ? <>
-        <button type="button" className="call-btn call-btn-labelled" aria-label="Group voice call" title="Group voice call — normal call, no camera" disabled={busy} onClick={() => start(false)} style={{ minWidth: 52, flexDirection: "column", gap: 0, padding: "3px 5px" }}><Phone size={19} /><span style={{ display: "block", fontSize: 9.5, lineHeight: 1.1 }}>Voice</span></button>
-        <button type="button" className="call-btn call-btn-labelled" aria-label="Group video call" title="Group video call" disabled={busy} onClick={() => start(true)} style={{ minWidth: 52, flexDirection: "column", gap: 0, padding: "3px 5px" }}><Video size={20} /><span style={{ display: "block", fontSize: 9.5, lineHeight: 1.1 }}>Video</span></button>
-      </> : (
-        <span className="group-join-actions">
-          <button type="button" className="profile-btn group-join-btn group-join-btn-primary" style={{ fontWeight: 800, background: "#57d6a0", color: "#06281a" }} disabled={busy} onClick={() => join(active, !active.video)} aria-label={active.video ? "Join group video call" : "Join group voice call"}>
-            {active.video ? "📹 Join video" : "📞 Join voice"}
-          </button>
-          {active.video && <button type="button" className="profile-btn group-join-btn" style={{ fontWeight: 800 }} disabled={busy} onClick={() => join(active, true)} aria-label="Join group call with voice only, camera off">📞 Voice only</button>}
-        </span>
+ <button type="button" className="call-btn call-btn-labelled" aria-label="Group voice call" title="Group voice call — normal call, no camera" disabled={busy} onClick={() => start(false)} style={{ minWidth: 52, flexDirection: "column", gap: 0, padding: "3px 5px" }}><Phone size={19} /><span style={{ display: "block", fontSize: 9.5, lineHeight: 1.1 }}>Voice</span></button>
+ <button type="button" className="call-btn call-btn-labelled" aria-label="Group video call" title="Group video call" disabled={busy} onClick={() => start(true)} style={{ minWidth: 52, flexDirection: "column", gap: 0, padding: "3px 5px" }}><Video size={20} /><span style={{ display: "block", fontSize: 9.5, lineHeight: 1.1 }}>Video</span></button>
+ </> : (
+ <span className="group-join-actions">
+ <button type="button" className="profile-btn group-join-btn group-join-btn-primary" style={{ fontWeight: 800, background: "#57d6a0", color: "#06281a" }} disabled={busy} onClick={() => join(active, !active.video)} aria-label={active.video ? "Join group video call" : "Join group voice call"}>
+            {active.video ? " Join video" : " Join voice"}
+ </button>
+          {active.video && <button type="button" className="profile-btn group-join-btn" style={{ fontWeight: 800 }} disabled={busy} onClick={() => join(active, true)} aria-label="Join group call with voice only, camera off"> Voice only</button>}
+ </span>
       ));
   const totalTiles = Math.max(1, joined.length + (joined.length <= 1 ? 1 : 0));
   return (
-    <>
+ <>
       {slot && headerButtons ? createPortal(headerButtons, slot) : null}
       {inCall && !mini && (
-        <div role="dialog" aria-label="Group call" className="call-screen gcall-screen ios-call-screen ios-gcall-screen">
-          <header className="ios-call-top">
-            <button
+ <div role="dialog" aria-label="Group call" className="call-screen gcall-screen ios-call-screen ios-gcall-screen">
+ <header className="ios-call-top">
+ <button
               type="button"
               className="ios-top-btn"
               onClick={() => setMini(true)}
               aria-label="Minimize group call"
               title="ചെറുതാക്കൂ · Minimize — chat ഉപയോഗിക്കാം"
             >
-              <ChevronDown size={24} aria-hidden="true" />
-            </button>
-            <div className="ios-call-identity">
-              <strong className="ios-call-name">{inCall.title}</strong>
-              <span className="ios-call-status" role="status" aria-live="polite">
-                <i className="ios-live-dot" aria-hidden="true" />
+ <ChevronDown size={24} aria-hidden="true" />
+ </button>
+ <div className="ios-call-identity">
+ <strong className="ios-call-name">{inCall.title}</strong>
+ <span className="ios-call-status" role="status" aria-live="polite">
+ <i className="ios-live-dot" aria-hidden="true" />
                 {inCall.video && !camOff ? "Group video" : "Group voice"} · {mm}:{ss} · {joined.length}/{GROUP_CALL_MAX}
-              </span>
-            </div>
+ </span>
+ </div>
             {inCall.host === user.uid ? (
-              <button
+ <button
                 type="button"
                 className="ios-end-all-pill"
                 onClick={endForAll}
@@ -329,16 +329,16 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
                 title="എല്ലാവർക്കും അവസാനിപ്പിക്കൂ"
               >
                 End all
-              </button>
+ </button>
             ) : (
-              <span className="ios-top-spacer" aria-hidden="true" />
+ <span className="ios-top-spacer" aria-hidden="true" />
             )}
-          </header>
+ </header>
 
-          <div className="ios-gcall-body">
-            <div className="ios-gcall-grid" data-count={Math.min(totalTiles, 6)}>
-              <div className="gcall-tile ios-gcall-tile">
-                <video
+ <div className="ios-gcall-body">
+ <div className="ios-gcall-grid" data-count={Math.min(totalTiles, 6)}>
+ <div className="gcall-tile ios-gcall-tile">
+ <video
                   ref={el => {
                     localVideoRef.current = el;
                     if (el && localRef.current && el.srcObject !== localRef.current) {
@@ -352,28 +352,28 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
                   style={!camOff ? { transform: "scaleX(-1)" } : { display: "none" }}
                 />
                 {camOff && (
-                  <div className="gcall-avatar" aria-hidden="true">{(myName || "R").slice(0, 1).toUpperCase()}</div>
+ <div className="gcall-avatar" aria-hidden="true">{(myName || "R").slice(0, 1).toUpperCase()}</div>
                 )}
-                <span className="ios-gcall-badge">
+ <span className="ios-gcall-badge">
                   {muted && <MicOff size={12} aria-hidden="true" />}
-                  <span>You</span>
-                </span>
-              </div>
+ <span>You</span>
+ </span>
+ </div>
               {joined.filter(uid => uid !== user.uid).map(uid => (
-                <RemoteVideo key={uid} stream={peers[uid]} name={nameOf(uid)} video={inCall.video} speaker={speaker} />
+ <RemoteVideo key={uid} stream={peers[uid]} name={nameOf(uid)} video={inCall.video} speaker={speaker} />
               ))}
               {joined.length <= 1 && (
-                <div className="gcall-tile ios-gcall-tile ios-gcall-waiting">
-                  <div className="gcall-avatar ios-waiting-avatar" aria-hidden="true">…</div>
-                  <span className="ios-gcall-badge"><span>Waiting for others…</span></span>
-                </div>
+ <div className="gcall-tile ios-gcall-tile ios-gcall-waiting">
+ <div className="gcall-avatar ios-waiting-avatar" aria-hidden="true">…</div>
+ <span className="ios-gcall-badge"><span>Waiting for others…</span></span>
+ </div>
               )}
-            </div>
-          </div>
+ </div>
+ </div>
 
-          <footer className="ios-call-bottom">
-            <div className="ios-call-dock" role="toolbar" aria-label="Group call actions">
-              <button
+ <footer className="ios-call-bottom">
+ <div className="ios-call-dock" role="toolbar" aria-label="Group call actions">
+ <button
                 type="button"
                 className={`ios-dock-btn${!speaker ? " is-active" : ""}`}
                 aria-pressed={speaker}
@@ -381,29 +381,29 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
                 title={speaker ? "Speaker ON" : "Speaker OFF"}
                 onClick={toggleSpeaker}
               >
-                <span className="ios-dock-circle">
+ <span className="ios-dock-circle">
                   {speaker ? <Volume2 size={22} aria-hidden="true" /> : <Headphones size={22} aria-hidden="true" />}
-                </span>
-                <span className="ios-dock-label">{speaker ? "Audio" : "Quiet"}</span>
-              </button>
+ </span>
+ <span className="ios-dock-label">{speaker ? "Audio" : "Quiet"}</span>
+ </button>
 
               {(
-                <button
+ <button
                   type="button"
                   className={`ios-dock-btn${camOff ? " is-active" : ""}`}
                   aria-pressed={camOff}
                   aria-label={camOff ? "Video on — switch to video / Video ON ചെയ്യൂ" : "Video off — back to voice"}
-                  title={camOff ? "📹 Video ON ചെയ്യൂ" : "📞 Voice ആക്കൂ"}
+                  title={camOff ? " Video ON ചെയ്യൂ" : " Voice ആക്കൂ"}
                   onClick={() => void toggleGroupVideo()}
                 >
-                  <span className="ios-dock-circle">
+ <span className="ios-dock-circle">
                     {camOff ? <VideoOff size={22} aria-hidden="true" /> : <Video size={22} aria-hidden="true" />}
-                  </span>
-                  <span className="ios-dock-label">{camOff ? "Video" : "Cam"}</span>
-                </button>
+ </span>
+ <span className="ios-dock-label">{camOff ? "Video" : "Cam"}</span>
+ </button>
               )}
 
-              <button
+ <button
                 type="button"
                 className={`ios-dock-btn${muted ? " is-active" : ""}`}
                 aria-pressed={muted}
@@ -414,63 +414,63 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
                   if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); }
                 }}
               >
-                <span className="ios-dock-circle">
+ <span className="ios-dock-circle">
                   {muted ? <MicOff size={22} aria-hidden="true" /> : <Mic size={22} aria-hidden="true" />}
-                </span>
-                <span className="ios-dock-label">{muted ? "Muted" : "Mute"}</span>
-              </button>
+ </span>
+ <span className="ios-dock-label">{muted ? "Muted" : "Mute"}</span>
+ </button>
 
               {inCall.video && (
-                <button type="button" className="ios-dock-btn" aria-label="Picture in picture, smallest" title="PiP · ചെറുത്"
+ <button type="button" className="ios-dock-btn" aria-label="Picture in picture, smallest" title="PiP · ചെറുത്"
                   onClick={async () => { const v = document.querySelector<HTMLVideoElement>(".gcall-screen .gcall-tile video"); const ok = await enterSmallestPip(v); if (!ok) setMini(true); }}>
-                  <span className="ios-dock-circle"><PictureInPicture2 size={21} aria-hidden="true" /></span>
-                  <span className="ios-dock-label">PiP</span>
-                </button>
+ <span className="ios-dock-circle"><PictureInPicture2 size={21} aria-hidden="true" /></span>
+ <span className="ios-dock-label">PiP</span>
+ </button>
               )}
-              <button
+ <button
                 type="button"
                 className="ios-dock-btn"
                 aria-label="Minimize group call"
                 title="Minimize"
                 onClick={() => setMini(true)}
               >
-                <span className="ios-dock-circle">
-                  <Minimize2 size={21} aria-hidden="true" />
-                </span>
-                <span className="ios-dock-label">Chat</span>
-              </button>
+ <span className="ios-dock-circle">
+ <Minimize2 size={21} aria-hidden="true" />
+ </span>
+ <span className="ios-dock-label">Chat</span>
+ </button>
 
-              <button
+ <button
                 type="button"
                 className="ios-dock-btn ios-dock-end"
                 aria-label="Leave group call"
                 title="Leave / വിടൂ"
                 onClick={() => leave(true)}
               >
-                <span className="ios-dock-circle">
-                  <PhoneOff size={23} aria-hidden="true" />
-                </span>
-                <span className="ios-dock-label">Leave</span>
-              </button>
-            </div>
-          </footer>
-        </div>
+ <span className="ios-dock-circle">
+ <PhoneOff size={23} aria-hidden="true" />
+ </span>
+ <span className="ios-dock-label">Leave</span>
+ </button>
+ </div>
+ </footer>
+ </div>
       )}
       {inCall && mini && <div role="dialog" aria-label="Group call" className="call-screen gcall-screen gcall-mini"
         style={miniPos ? { left: miniPos.x, top: miniPos.y, right: "auto", bottom: "auto" } : undefined}
         onPointerDown={e => { if ((e.target as HTMLElement).closest("button") && !(e.target as HTMLElement).closest(".gcall-mini-main")) return; const el = e.currentTarget; const r = el.getBoundingClientRect(); const dx = e.clientX - r.left; const dy = e.clientY - r.top; let moved = false; const mv = (ev: PointerEvent) => { moved = true; setMiniPos({ x: Math.min(Math.max(6, ev.clientX - dx), window.innerWidth - r.width - 6), y: Math.min(Math.max(6, ev.clientY - dy), window.innerHeight - r.height - 6) }); }; const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved) suppressClickRef.current = Date.now(); }; window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); }}>
-        <div className="call-inner" style={{ pointerEvents: "auto" }}>
-          <button type="button" className="profile-btn gcall-mini-main" style={{ fontWeight: 900 }} onClick={() => { if (Date.now() - suppressClickRef.current < 350) return; setMini(false); }}>📞 {inCall.title} · {mm}:{ss} — tap to open, chat while calling</button>
-          <span style={{ color: "var(--muted)" }}>{inCall.video && !camOff ? "Group video" : "Group voice"} · {joined.length}/{GROUP_CALL_MAX} people · {mm}:{ss}</span>
-          <div className="gcall-mini-tiles">{joined.filter(uid => uid !== user.uid).map(uid => <RemoteVideo key={uid} stream={peers[uid]} name={nameOf(uid)} video={inCall.video} speaker={speaker} />)}</div>
-          <div className="call-controls">
-            <button className="send-btn call-ctl" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={() => { const t = localRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }}>{muted ? <MicOff size={24} /> : <Mic size={24} />}<span>{muted ? "Unmute" : "Mute"}</span></button>
-            <button className="send-btn call-ctl" aria-label={camOff ? "Video on" : "Video off"} title={camOff ? "📹 Video ON ചെയ്യൂ" : "📞 Voice ആക്കൂ"} onClick={() => void toggleGroupVideo()}>{camOff ? <VideoOff size={24} /> : <Video size={24} />}<span>{camOff ? "Video" : "Cam off"}</span></button>
-            <button className="send-btn call-ctl" aria-label={speaker ? "Speaker on, tap to turn off" : "Speaker off, tap to turn on"} title={speaker ? "Speaker ON" : "Speaker OFF"} onClick={toggleSpeaker}>{speaker ? <Volume2 size={24} /> : <Headphones size={24} />}<span>{speaker ? "Speaker" : "Earpiece"}</span></button>
-            <button className="send-btn call-end" aria-label="Leave group call" title="Leave / വിടൂ" onClick={() => leave(true)}><PhoneOff size={24} /></button>
-          </div>
-        </div>
-      </div>}
-    </>
+ <div className="call-inner" style={{ pointerEvents: "auto" }}>
+ <button type="button" className="profile-btn gcall-mini-main" style={{ fontWeight: 900 }} onClick={() => { if (Date.now() - suppressClickRef.current < 350) return; setMini(false); }}> {inCall.title} · {mm}:{ss} — tap to open, chat while calling</button>
+ <span style={{ color: "var(--muted)" }}>{inCall.video && !camOff ? "Group video" : "Group voice"} · {joined.length}/{GROUP_CALL_MAX} people · {mm}:{ss}</span>
+ <div className="gcall-mini-tiles">{joined.filter(uid => uid !== user.uid).map(uid => <RemoteVideo key={uid} stream={peers[uid]} name={nameOf(uid)} video={inCall.video} speaker={speaker} />)}</div>
+ <div className="call-controls">
+ <button className="send-btn call-ctl" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={() => { const t = localRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }}>{muted ? <MicOff size={24} /> : <Mic size={24} />}<span>{muted ? "Unmute" : "Mute"}</span></button>
+ <button className="send-btn call-ctl" aria-label={camOff ? "Video on" : "Video off"} title={camOff ? " Video ON ചെയ്യൂ" : " Voice ആക്കൂ"} onClick={() => void toggleGroupVideo()}>{camOff ? <VideoOff size={24} /> : <Video size={24} />}<span>{camOff ? "Video" : "Cam off"}</span></button>
+ <button className="send-btn call-ctl" aria-label={speaker ? "Speaker on, tap to turn off" : "Speaker off, tap to turn on"} title={speaker ? "Speaker ON" : "Speaker OFF"} onClick={toggleSpeaker}>{speaker ? <Volume2 size={24} /> : <Headphones size={24} />}<span>{speaker ? "Speaker" : "Earpiece"}</span></button>
+ <button className="send-btn call-end" aria-label="Leave group call" title="Leave / വിടൂ" onClick={() => leave(true)}><PhoneOff size={24} /></button>
+ </div>
+ </div>
+ </div>}
+ </>
   );
 }

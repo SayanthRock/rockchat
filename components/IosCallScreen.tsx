@@ -245,7 +245,7 @@ export default function IosCallScreen({
   const volPct = Math.round(Math.max(0, Math.min(1, callVol)) * 100);
 
   return (
-    <div
+ <div
       role="dialog"
       aria-label={incoming ? `Incoming call from ${peerName}` : `Call with ${peerName}`}
       className={`call-screen ios-call-screen${controlsHidden ? " ios-chrome-hidden" : ""}${
@@ -254,10 +254,10 @@ export default function IosCallScreen({
       data-pip-corner={pipCorner}
     >
       {/* Video layer: both <video> elements stay mounted so WebRTC srcObject never drops */}
-      <div className="ios-call-stage" onClick={handleStageClick}>
+ <div className="ios-call-stage" onClick={handleStageClick}>
         {video ? (
-          <>
-            <video
+ <>
+ <video
               ref={remoteVideoRef}
               autoPlay
               playsInline
@@ -280,7 +280,7 @@ export default function IosCallScreen({
               style={remoteIsPip ? pipStyle : undefined}
               aria-label={remoteIsPip ? "Caller video, tap to switch or drag to move" : "Caller video"}
             />
-            <video
+ <video
               ref={localVideoRef}
               autoPlay
               playsInline
@@ -308,80 +308,80 @@ export default function IosCallScreen({
               }}
               aria-label={localIsPip ? "Your video, tap to switch or drag to move" : "Your video"}
             />
-          </>
+ </>
         ) : (
-          <>
-            <video ref={remoteVideoRef} autoPlay playsInline className="ios-hidden-media" />
-            <video ref={localVideoRef} autoPlay playsInline muted className="ios-hidden-media" />
-          </>
+ <>
+ <video ref={remoteVideoRef} autoPlay playsInline className="ios-hidden-media" />
+ <video ref={localVideoRef} autoPlay playsInline muted className="ios-hidden-media" />
+ </>
         )}
 
         {/* Friendly camera-off indicator inside the self PiP corner (never obscures video element) */}
         {video && localIsPip && camOff && (
-          <div className="ios-pip-cam-off" style={pipStyle} aria-hidden="true">
-            <VideoOff size={22} />
-            <span>Cam off</span>
-          </div>
+ <div className="ios-pip-cam-off" style={pipStyle} aria-hidden="true">
+ <VideoOff size={22} />
+ <span>Cam off</span>
+ </div>
         )}
 
         {/* Ambient backdrop + large avatar for voice calls, incoming, or pre-connect video */}
         {showAmbient && (
-          <div className={`ios-call-ambient${incoming || !isConnected ? " is-ringing" : ""}`}>
-            <div className="ios-call-avatar-wrap" aria-hidden="true">
-              <span className="ios-pulse-ring" />
-              <span className="ios-pulse-ring ios-pulse-ring-2" />
-              <div className="ios-call-avatar">{initial}</div>
-            </div>
+ <div className={`ios-call-ambient${incoming || !isConnected ? " is-ringing" : ""}`}>
+ <div className="ios-call-avatar-wrap" aria-hidden="true">
+ <span className="ios-pulse-ring" />
+ <span className="ios-pulse-ring ios-pulse-ring-2" />
+ <div className="ios-call-avatar">{initial}</div>
+ </div>
             {!video && <span className="ios-ambient-kind">Voice call</span>}
             {video && !isConnected && (
-              <span className="ios-ambient-kind">
+ <span className="ios-ambient-kind">
                 {incoming ? "Video call" : "Starting video…"}
-              </span>
+ </span>
             )}
-          </div>
+ </div>
         )}
 
         {/* Full-screen self-camera-off message when user swapped self to main */}
         {video && isConnected && !localIsPip && camOff && (
-          <div className="ios-main-cam-off" aria-hidden="true">
-            <VideoOff size={34} />
-            <span>Camera is off</span>
-          </div>
+ <div className="ios-main-cam-off" aria-hidden="true">
+ <VideoOff size={34} />
+ <span>Camera is off</span>
+ </div>
         )}
 
         {/* Soft edge vignettes for crisp readability over bright video */}
-        <div className="ios-call-scrim-top" aria-hidden="true" />
-        <div className="ios-call-scrim-bottom" aria-hidden="true" />
-      </div>
+ <div className="ios-call-scrim-top" aria-hidden="true" />
+ <div className="ios-call-scrim-bottom" aria-hidden="true" />
+ </div>
 
       {/* Top Floating Bar */}
-      <header className="ios-call-top" onClick={(e) => e.stopPropagation()}>
-        <button
+ <header className="ios-call-top" onClick={(e) => e.stopPropagation()}>
+ <button
           type="button"
           className="ios-top-btn"
           onClick={onMinimize}
           aria-label="Minimize call to chat"
           title="Minimize · ചെറുതാക്കൂ"
         >
-          <ChevronDown size={24} aria-hidden="true" />
-        </button>
+ <ChevronDown size={24} aria-hidden="true" />
+ </button>
 
-        <div className="ios-call-identity">
-          <strong className="ios-call-name">{peerName}</strong>
-          <span className="ios-call-status" role="status" aria-live="polite">
+ <div className="ios-call-identity">
+ <strong className="ios-call-name">{peerName}</strong>
+ <span className="ios-call-status" role="status" aria-live="polite">
             {(isConnected || isReconnecting || isFailed) && (
-              <i
+ <i
                 className={`ios-live-dot${isReconnecting ? " is-warn" : isFailed ? " is-fail" : ""}`}
                 aria-hidden="true"
               />
             )}
             {statusText}
             {video && isConnected ? " · Video" : ""}
-          </span>
-        </div>
+ </span>
+ </div>
 
         {video && !incoming ? (
-          <button
+ <button
             type="button"
             className="ios-top-btn"
             onClick={() => {
@@ -391,44 +391,44 @@ export default function IosCallScreen({
             aria-label={labels.flipCamera}
             title={labels.flipCamera}
           >
-            <SwitchCamera size={20} aria-hidden="true" />
-          </button>
+ <SwitchCamera size={20} aria-hidden="true" />
+ </button>
         ) : (
-          <span className="ios-top-spacer" aria-hidden="true" />
+ <span className="ios-top-spacer" aria-hidden="true" />
         )}
-      </header>
+ </header>
 
       {/* Hint pill when connected video call starts */}
       {video && isConnected && !incoming && !controlsHidden && !moreOpen && (
-        <div className="ios-call-tip" aria-hidden="true">
+ <div className="ios-call-tip" aria-hidden="true">
           Tap video to hide controls · Drag preview to move
-        </div>
+ </div>
       )}
 
       {/* Expandable "More" frosted sheet */}
       {moreOpen && !incoming && (
-        <div
+ <div
           className="ios-more-sheet"
           role="dialog"
           aria-label="More call controls"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="ios-more-head">
-            <span>Call controls</span>
-            <button
+ <div className="ios-more-head">
+ <span>Call controls</span>
+ <button
               type="button"
               className="ios-more-close"
               onClick={() => setMoreOpen(false)}
               aria-label="Close call controls"
             >
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
+ <X size={18} aria-hidden="true" />
+ </button>
+ </div>
 
-          <div className="ios-more-grid">
+ <div className="ios-more-grid">
             {video && (
-              <>
-                <button
+ <>
+ <button
                   type="button"
                   className="ios-more-tile"
                   onClick={() => {
@@ -436,10 +436,10 @@ export default function IosCallScreen({
                     setMoreOpen(false);
                   }}
                 >
-                  <SwitchCamera size={22} aria-hidden="true" />
-                  <span>{labels.flipCamera}</span>
-                </button>
-                <button
+ <SwitchCamera size={22} aria-hidden="true" />
+ <span>{labels.flipCamera}</span>
+ </button>
+ <button
                   type="button"
                   className="ios-more-tile"
                   onClick={() => {
@@ -447,13 +447,13 @@ export default function IosCallScreen({
                     setMoreOpen(false);
                   }}
                 >
-                  <MonitorUp size={22} aria-hidden="true" />
-                  <span>{labels.shareScreen}</span>
-                </button>
-              </>
+ <MonitorUp size={22} aria-hidden="true" />
+ <span>{labels.shareScreen}</span>
+ </button>
+ </>
             )}
             {video && (
-              <button
+ <button
                 type="button"
                 className="ios-more-tile"
                 onClick={async () => {
@@ -462,11 +462,11 @@ export default function IosCallScreen({
                   if (!ok) onMinimize();
                 }}
               >
-                <PictureInPicture2 size={22} aria-hidden="true" />
-                <span>PiP · ചെറുത്</span>
-              </button>
+ <PictureInPicture2 size={22} aria-hidden="true" />
+ <span>PiP · ചെറുത്</span>
+ </button>
             )}
-            <button
+ <button
               type="button"
               className="ios-more-tile"
               onClick={() => {
@@ -474,14 +474,14 @@ export default function IosCallScreen({
                 setMoreOpen(false);
               }}
             >
-              <Maximize size={22} aria-hidden="true" />
-              <span>{labels.fullScreen}</span>
-            </button>
-          </div>
+ <Maximize size={22} aria-hidden="true" />
+ <span>{labels.fullScreen}</span>
+ </button>
+ </div>
 
-          <label className="ios-volume-row">
-            <Volume2 size={18} aria-hidden="true" />
-            <input
+ <label className="ios-volume-row">
+ <Volume2 size={18} aria-hidden="true" />
+ <input
               aria-label="Call volume"
               type="range"
               min={0}
@@ -490,49 +490,49 @@ export default function IosCallScreen({
               value={callVol}
               onChange={(e) => onChangeVol(Number(e.target.value))}
             />
-            <span>{volPct}%</span>
-          </label>
+ <span>{volPct}%</span>
+ </label>
 
-          <p className="ios-more-note">
+ <p className="ios-more-note">
             Chat works on any network. Calls use WebRTC; some strict VPN/NAT networks may need TURN relay.
-          </p>
-        </div>
+ </p>
+ </div>
       )}
 
       {/* Bottom Floating Glass Dock */}
-      <footer className="ios-call-bottom" onClick={(e) => e.stopPropagation()}>
+ <footer className="ios-call-bottom" onClick={(e) => e.stopPropagation()}>
         {incoming ? (
-          <div className="ios-incoming-actions">
-            <div className="ios-action-item">
-              <button
+ <div className="ios-incoming-actions">
+ <div className="ios-action-item">
+ <button
                 type="button"
                 className="ios-ring-btn ios-btn-end"
                 onClick={() => onEnd(true)}
                 aria-label={labels.reject}
               >
-                <PhoneOff size={28} aria-hidden="true" />
-              </button>
-              <span>{labels.reject}</span>
-            </div>
-            <div className="ios-action-item">
-              <button
+ <PhoneOff size={28} aria-hidden="true" />
+ </button>
+ <span>{labels.reject}</span>
+ </div>
+ <div className="ios-action-item">
+ <button
                 type="button"
                 className="ios-ring-btn ios-btn-accept"
                 onClick={onAccept}
                 aria-label={labels.accept}
               >
                 {video ? (
-                  <Video size={28} aria-hidden="true" />
+ <Video size={28} aria-hidden="true" />
                 ) : (
-                  <Phone size={28} aria-hidden="true" />
+ <Phone size={28} aria-hidden="true" />
                 )}
-              </button>
-              <span>{labels.accept}</span>
-            </div>
-          </div>
+ </button>
+ <span>{labels.accept}</span>
+ </div>
+ </div>
         ) : (
-          <div className="ios-call-dock" role="toolbar" aria-label="Call actions">
-            <button
+ <div className="ios-call-dock" role="toolbar" aria-label="Call actions">
+ <button
               type="button"
               className={`ios-dock-btn${!speaker ? " is-active" : ""}`}
               aria-pressed={speaker}
@@ -543,40 +543,40 @@ export default function IosCallScreen({
                 bumpControls();
               }}
             >
-              <span className="ios-dock-circle">
+ <span className="ios-dock-circle">
                 {speaker ? (
-                  <Volume2 size={22} aria-hidden="true" />
+ <Volume2 size={22} aria-hidden="true" />
                 ) : (
-                  <Headphones size={22} aria-hidden="true" />
+ <Headphones size={22} aria-hidden="true" />
                 )}
-              </span>
-              <span className="ios-dock-label">{speaker ? "Audio" : "Quiet"}</span>
-            </button>
+ </span>
+ <span className="ios-dock-label">{speaker ? "Audio" : "Quiet"}</span>
+ </button>
 
             {(
-              <button
+ <button
                 type="button"
                 className={`ios-dock-btn${camOff ? " is-active" : ""}`}
                 aria-pressed={camOff}
                 aria-label={camOff ? "Video on — switch to video call / Video ON ചെയ്യൂ" : labels.cameraOff}
-                title={camOff ? "📹 Video ON ചെയ്യൂ" : "📞 Voice ആക്കൂ"}
+                title={camOff ? " Video ON ചെയ്യൂ" : " Voice ആക്കൂ"}
                 onClick={() => {
                   onToggleCam();
                   bumpControls();
                 }}
               >
-                <span className="ios-dock-circle">
+ <span className="ios-dock-circle">
                   {camOff ? (
-                    <VideoOff size={22} aria-hidden="true" />
+ <VideoOff size={22} aria-hidden="true" />
                   ) : (
-                    <Video size={22} aria-hidden="true" />
+ <Video size={22} aria-hidden="true" />
                   )}
-                </span>
-                <span className="ios-dock-label">{camOff ? "Video" : "Cam"}</span>
-              </button>
+ </span>
+ <span className="ios-dock-label">{camOff ? "Video" : "Cam"}</span>
+ </button>
             )}
 
-            <button
+ <button
               type="button"
               className={`ios-dock-btn${muted ? " is-active" : ""}`}
               aria-pressed={muted}
@@ -587,17 +587,17 @@ export default function IosCallScreen({
                 bumpControls();
               }}
             >
-              <span className="ios-dock-circle">
+ <span className="ios-dock-circle">
                 {muted ? (
-                  <MicOff size={22} aria-hidden="true" />
+ <MicOff size={22} aria-hidden="true" />
                 ) : (
-                  <Mic size={22} aria-hidden="true" />
+ <Mic size={22} aria-hidden="true" />
                 )}
-              </span>
-              <span className="ios-dock-label">{muted ? "Muted" : "Mute"}</span>
-            </button>
+ </span>
+ <span className="ios-dock-label">{muted ? "Muted" : "Mute"}</span>
+ </button>
 
-            <button
+ <button
               type="button"
               className={`ios-dock-btn${moreOpen ? " is-active" : ""}`}
               aria-expanded={moreOpen}
@@ -605,27 +605,27 @@ export default function IosCallScreen({
               title="More"
               onClick={() => setMoreOpen((open) => !open)}
             >
-              <span className="ios-dock-circle">
-                <MoreHorizontal size={22} aria-hidden="true" />
-              </span>
-              <span className="ios-dock-label">More</span>
-            </button>
+ <span className="ios-dock-circle">
+ <MoreHorizontal size={22} aria-hidden="true" />
+ </span>
+ <span className="ios-dock-label">More</span>
+ </button>
 
-            <button
+ <button
               type="button"
               className="ios-dock-btn ios-dock-end"
               aria-label={labels.endCall}
               title={labels.endCall}
               onClick={() => onEnd(false)}
             >
-              <span className="ios-dock-circle">
-                <PhoneOff size={23} aria-hidden="true" />
-              </span>
-              <span className="ios-dock-label">End</span>
-            </button>
-          </div>
+ <span className="ios-dock-circle">
+ <PhoneOff size={23} aria-hidden="true" />
+ </span>
+ <span className="ios-dock-label">End</span>
+ </button>
+ </div>
         )}
-      </footer>
-    </div>
+ </footer>
+ </div>
   );
 }

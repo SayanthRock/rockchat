@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, Volume2, Headphones, PhoneOff, ArrowLeft, ChevronUp, Lock, MoreVertical, PictureInPicture2 } from "lucide-react";
+import { MessageCircle, Send, ShieldCheck, LogOut, Info, Settings, Users, Search, Trash2, Ban, X, Paperclip, Bell, Download, FileText, Pin, Archive, VolumeX, Star, Reply, Forward, Pencil, Phone, Video, Mic, Square, Check, CheckCheck, Home as HomeIcon, Flame, Aperture, Bot, LayoutGrid, MapPin, Smile, Dices, Eye, MicOff, VideoOff, Volume2, Headphones, PhoneOff, ArrowLeft, ChevronUp, ChevronDown, Lock, MoreVertical, PictureInPicture2, Globe, Flag, Heart, LifeBuoy, Megaphone } from "lucide-react";
 import RockAi from "../components/RockAi";
 import { applyUiLanguage } from "../lib/ui-language";
 import GroupCall from "../components/GroupCall";
@@ -75,28 +75,28 @@ function useResolvedUpload(url?: string) {
 }
 function RockLogo({ size = 48 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="ROCK CHAT logo" style={{ flex: "none", display: "block" }}>
-    <defs><linearGradient id="rock-logo-g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stopColor="#00c853" /><stop offset=".55" stopColor="#00bfa5" /><stop offset="1" stopColor="#2979ff" /></linearGradient></defs>
-    <rect width="64" height="64" rx="18" fill="url(#rock-logo-g)" />
-    <path d="M13 12h38a6 6 0 0 1 6 6v22a6 6 0 0 1-6 6H31l-12 10v-10h-6a6 6 0 0 1-6-6V18a6 6 0 0 1 6-6z" fill="#fff" />
-    <path d="M24 40V22h9.5a7 7 0 0 1 2.6 13.5L41 40h-6.2l-4.2-4H29v4h-5zm5-8.2h4.2a2.9 2.9 0 1 0 0-5.8H29v5.8z" fill="#00897b" />
-    <circle cx="50" cy="14" r="5" fill="#00e676" stroke="#fff" strokeWidth="2.5" />
-  </svg>;
+ <defs><linearGradient id="rock-logo-g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stopColor="#00c853" /><stop offset=".55" stopColor="#00bfa5" /><stop offset="1" stopColor="#2979ff" /></linearGradient></defs>
+ <rect width="64" height="64" rx="18" fill="url(#rock-logo-g)" />
+ <path d="M13 12h38a6 6 0 0 1 6 6v22a6 6 0 0 1-6 6H31l-12 10v-10h-6a6 6 0 0 1-6-6V18a6 6 0 0 1 6-6z" fill="#fff" />
+ <path d="M24 40V22h9.5a7 7 0 0 1 2.6 13.5L41 40h-6.2l-4.2-4H29v4h-5zm5-8.2h4.2a2.9 2.9 0 1 0 0-5.8H29v5.8z" fill="#00897b" />
+ <circle cx="50" cy="14" r="5" fill="#00e676" stroke="#fff" strokeWidth="2.5" />
+ </svg>;
 }
 // ROCK CHAT Lobby logo: a globe with an orbit ring and a chat bubble —
 // everyone, everywhere, talking together. Same artwork as /lobby.svg,
 // which roomPhoto() returns for the Lobby so every avatar shows it.
 function LobbyLogo({ size = 48 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="ROCK CHAT Lobby logo" style={{ flex: "none", display: "block", borderRadius: "50%" }}>
-    <defs><linearGradient id="lobby-logo-g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stopColor="#00c853" /><stop offset=".55" stopColor="#00bfa5" /><stop offset="1" stopColor="#2979ff" /></linearGradient></defs>
-    <rect width="64" height="64" fill="url(#lobby-logo-g)" />
-    <circle cx="29" cy="29" r="17" fill="#ffffff" fillOpacity=".16" stroke="#fff" strokeWidth="3" />
-    <ellipse cx="29" cy="29" rx="8" ry="17" fill="none" stroke="#fff" strokeWidth="2.4" />
-    <path d="M13.5 22h31M13.5 36h31" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
-    <ellipse cx="29" cy="29" rx="25" ry="10" fill="none" stroke="#fff" strokeOpacity=".55" strokeWidth="2" transform="rotate(-18 29 29)" />
-    <circle cx="52" cy="19" r="3.4" fill="#fff" />
-    <path d="M37 42h15a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5h-7l-6 5v-5h-2a5 5 0 0 1-5-5v-5a5 5 0 0 1 5-5z" fill="#fff" />
-    <circle cx="39" cy="49.5" r="2.2" fill="#00897b" /><circle cx="45" cy="49.5" r="2.2" fill="#00bfa5" /><circle cx="51" cy="49.5" r="2.2" fill="#2979ff" />
-  </svg>;
+ <defs><linearGradient id="lobby-logo-g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stopColor="#00c853" /><stop offset=".55" stopColor="#00bfa5" /><stop offset="1" stopColor="#2979ff" /></linearGradient></defs>
+ <rect width="64" height="64" fill="url(#lobby-logo-g)" />
+ <circle cx="29" cy="29" r="17" fill="#ffffff" fillOpacity=".16" stroke="#fff" strokeWidth="3" />
+ <ellipse cx="29" cy="29" rx="8" ry="17" fill="none" stroke="#fff" strokeWidth="2.4" />
+ <path d="M13.5 22h31M13.5 36h31" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
+ <ellipse cx="29" cy="29" rx="25" ry="10" fill="none" stroke="#fff" strokeOpacity=".55" strokeWidth="2" transform="rotate(-18 29 29)" />
+ <circle cx="52" cy="19" r="3.4" fill="#fff" />
+ <path d="M37 42h15a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5h-7l-6 5v-5h-2a5 5 0 0 1-5-5v-5a5 5 0 0 1 5-5z" fill="#fff" />
+ <circle cx="39" cy="49.5" r="2.2" fill="#00897b" /><circle cx="45" cy="49.5" r="2.2" fill="#00bfa5" /><circle cx="51" cy="49.5" r="2.2" fill="#2979ff" />
+ </svg>;
 }
 function Avatar({ name, photo, className = "avatar blue", online, badge }: { name: string; photo?: string; className?: string; online?: boolean; badge?: React.ReactNode }) {
   const resolvedRaw = useResolvedUpload(photo);
@@ -114,13 +114,13 @@ function ResolvedMedia({ url, alt, thumb = false }: { url: string; alt: string; 
 function AttachmentView({ attachment }: { attachment: Attachment }) {
   const resolvedRaw = useResolvedUpload(attachment.url);
   const resolved = resolvedRaw === "error" ? null : resolvedRaw;
-  if (resolvedRaw === "error") return <span style={{ color: "var(--muted)", fontSize: 12 }}>📎 {attachment.name} — unavailable / ലഭ്യമല്ല</span>;
+  if (resolvedRaw === "error") return <span style={{ color: "var(--muted)", fontSize: 12 }}> {attachment.name} — unavailable / ലഭ്യമല്ല</span>;
   return <div style={{ display: "grid", gap: 6 }}>
     {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={attachment.sticker ? { width: 180, maxWidth: "70vw", height: "auto", borderRadius: 18, display: "block" } : { maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
     {attachment.type.startsWith("video/") && (resolved ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading video…</span>)}
     {attachment.type.startsWith("audio/") && (resolved ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}><audio src={resolved.url} controls style={{ maxWidth: "100%" }} /><button type="button" aria-label="Voice note speed" onClick={e => { const a = e.currentTarget.parentElement?.querySelector("audio"); if (a) { a.playbackRate = a.playbackRate >= 2 ? 1 : a.playbackRate + 0.5; e.currentTarget.textContent = `${a.playbackRate}×`; } }}>1×</button></span> : <span>Loading audio…</span>)}
     {!attachment.sticker && (resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>)}
-  </div>;
+ </div>;
 }
 // Some Android pickers return an empty MIME type; infer from extension.
 function fileTypeOf(file: File): string {
@@ -162,13 +162,13 @@ async function preparePhoto(file: File): Promise<Blob> {
   }
   return prepared;
 }
-const STORAGE_UNAVAILABLE_MSG = "📎 Free upload 5 MB വരെ work ചെയ്യും / Free uploads work up to 5 MB. 5–25 MB file-ന് Firebase Storage (Blaze) വേണം, പരമാവധി 25 MB / Files over 5 MB need Firebase Storage (Blaze), maximum 25 MB.";
+const STORAGE_UNAVAILABLE_MSG = " Free upload 5 MB വരെ work ചെയ്യും / Free uploads work up to 5 MB. 5–25 MB file-ന് Firebase Storage (Blaze) വേണം, പരമാവധി 25 MB / Files over 5 MB need Firebase Storage (Blaze), maximum 25 MB.";
 function friendlyStorageError(e: unknown): string {
   const code = (e as { code?: string })?.code || "";
-  if (code.includes("quota")) return "📎 Storage full ആണ് / Storage quota is full. Text messages still work — owner, please check Firebase Storage usage.";
+  if (code.includes("quota")) return " Storage full ആണ് / Storage quota is full. Text messages still work — owner, please check Firebase Storage usage.";
   if (code.includes("canceled")) return "Upload cancelled / Upload നിർത്തി.";
   if (code.includes("unauthenticated")) return "Login വീണ്ടും ചെയ്യൂ / Please log in again, then try the upload.";
-  if (code.includes("permission-denied")) return "📎 Upload ചെയ്യാൻ പറ്റിയില്ല / Upload failed — വീണ്ടും ശ്രമിക്കൂ · Please retry.";
+  if (code.includes("permission-denied")) return " Upload ചെയ്യാൻ പറ്റിയില്ല / Upload failed — വീണ്ടും ശ്രമിക്കൂ · Please retry.";
   return STORAGE_UNAVAILABLE_MSG;
 }
 
@@ -178,35 +178,63 @@ function friendlyStorageError(e: unknown): string {
 type E2eeBlob = { v: number; iv: string; ct: string };
 const b64 = (buf: ArrayBuffer | Uint8Array) => { const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf); let out = ""; bytes.forEach(b => { out += String.fromCharCode(b); }); return btoa(out); };
 const unb64 = (str: string) => Uint8Array.from(atob(str), c => c.charCodeAt(0));
-async function ownE2eeKeys(uid: string): Promise<{ priv: JsonWebKey; pub: JsonWebKey }> {
-  const storeKey = `rock-e2ee-${uid}`;
-  try { const saved = JSON.parse(localStorage.getItem(storeKey) || "null"); if (saved?.priv && saved?.pub) return saved; } catch {}
-  const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
-  const keys = { priv: await crypto.subtle.exportKey("jwk", pair.privateKey), pub: await crypto.subtle.exportKey("jwk", pair.publicKey) };
-  try { localStorage.setItem(storeKey, JSON.stringify(keys)); } catch {}
-  return keys;
+type E2eeKeys = { priv: JsonWebKey; pub: JsonWebKey; persisted?: boolean };
+const validE2eeKeys = (k: unknown): k is E2eeKeys => { const v = k as E2eeKeys | null; return !!v?.priv?.d && !!v.pub?.x && !!v.pub?.y && v.priv.x === v.pub.x && v.priv.y === v.pub.y; };
+function e2eeHistory(uid: string): E2eeKeys[] { try { const v = JSON.parse(localStorage.getItem(`rock-e2ee-history-${uid}`) || "[]"); return Array.isArray(v) ? v.filter(validE2eeKeys).slice(0, 10) : []; } catch { return []; } }
+function archiveE2eeKeys(uid: string, keys: E2eeKeys) { if (!validE2eeKeys(keys)) return; try { const hist = e2eeHistory(uid).filter(k => k.pub.x !== keys.pub.x || k.pub.y !== keys.pub.y); localStorage.setItem(`rock-e2ee-history-${uid}`, JSON.stringify([{ priv: keys.priv, pub: keys.pub }, ...hist].slice(0, 10))); } catch {} }
+// Peer public keys seen on this device, newest first. If either side's key
+// rotates (new phone/browser/domain), old messages can still decrypt when
+// this device kept the matching old private key + the peer's old public key.
+function peerPubHistory(uid: string, peerUid: string, current?: JsonWebKey): JsonWebKey[] {
+  const storeKey = `rock-e2ee-peer-${uid}-${peerUid}`;
+  let list: JsonWebKey[] = [];
+  try { const v = JSON.parse(localStorage.getItem(storeKey) || "[]"); if (Array.isArray(v)) list = v.filter((k: JsonWebKey) => k?.x && k?.y); } catch {}
+  if (current?.x && current?.y && !list.some(k => k.x === current.x && k.y === current.y)) { list = [current, ...list].slice(0, 6); try { localStorage.setItem(storeKey, JSON.stringify(list)); } catch {} }
+  return list.length ? list : current ? [current] : [];
+}
+const ownKeysCache = new Map<string, Promise<E2eeKeys>>();
+function ownE2eeKeys(uid: string): Promise<E2eeKeys> {
+  if (!ownKeysCache.has(uid)) ownKeysCache.set(uid, (async () => {
+    const storeKey = `rock-e2ee-${uid}`;
+    try { const saved = JSON.parse(localStorage.getItem(storeKey) || "null"); if (validE2eeKeys(saved)) return { ...saved, persisted: true }; if (saved?.priv?.d && saved?.priv?.x && saved?.priv?.y) archiveE2eeKeys(uid, { priv: saved.priv, pub: { kty: "EC", crv: "P-256", x: saved.priv.x, y: saved.priv.y } }); } catch {}
+    const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
+    const keys: E2eeKeys = { priv: await crypto.subtle.exportKey("jwk", pair.privateKey), pub: await crypto.subtle.exportKey("jwk", pair.publicKey) };
+    // Only publish/use a new key if it truly persisted; an ephemeral key
+    // (storage blocked/full) would make new messages undecryptable later.
+    try { localStorage.setItem(storeKey, JSON.stringify(keys)); keys.persisted = validE2eeKeys(JSON.parse(localStorage.getItem(storeKey) || "null")); } catch { keys.persisted = false; }
+    return keys;
+  })());
+  return ownKeysCache.get(uid)!;
 }
 const e2eeKeyCache = new Map<string, Promise<CryptoKey>>();
-function sharedE2eeKey(uid: string, peerPub: JsonWebKey): Promise<CryptoKey> {
-  const cacheKey = `${uid}:${peerPub.x}:${peerPub.y}`;
+function sharedE2eeKey(uid: string, peerPub: JsonWebKey, priv?: JsonWebKey): Promise<CryptoKey> {
+  const cacheKey = `${uid}:${priv?.x || "current"}:${peerPub.x}:${peerPub.y}`;
   if (!e2eeKeyCache.has(cacheKey)) e2eeKeyCache.set(cacheKey, (async () => {
-    const { priv } = await ownE2eeKeys(uid);
-    const privateKey = await crypto.subtle.importKey("jwk", priv, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
+    const privateJwk = priv || (await ownE2eeKeys(uid)).priv;
+    const privateKey = await crypto.subtle.importKey("jwk", privateJwk, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
     const publicKey = await crypto.subtle.importKey("jwk", peerPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
     return crypto.subtle.deriveKey({ name: "ECDH", public: publicKey }, privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   })());
   return e2eeKeyCache.get(cacheKey)!;
 }
 async function encryptDmText(uid: string, peerPub: JsonWebKey, text: string): Promise<E2eeBlob> {
+  const own = await ownE2eeKeys(uid);
+  if (!own.persisted) throw new Error(" Browser storage blocked ആണ് — encrypted message അയച്ചില്ല, അല്ലെങ്കിൽ പിന്നീട് വായിക്കാൻ പറ്റില്ല. / Browser storage is blocked, so the encrypted message was not sent (it would be unreadable later). Allow site storage and retry.");
   const key = await sharedE2eeKey(uid, peerPub);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text));
   return { v: 1, iv: b64(iv), ct: b64(ct) };
 }
-async function decryptDmText(uid: string, peerPub: JsonWebKey, blob: E2eeBlob): Promise<string> {
-  const key = await sharedE2eeKey(uid, peerPub);
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(blob.iv) }, key, unb64(blob.ct));
-  return new TextDecoder().decode(plain);
+async function decryptDmText(uid: string, peerUid: string, peerPub: JsonWebKey, blob: E2eeBlob): Promise<string> {
+  const own = await ownE2eeKeys(uid);
+  const privs = [own.priv, ...e2eeHistory(uid).map(k => k.priv)];
+  const pubs = peerPubHistory(uid, peerUid, peerPub);
+  let lastError: unknown = null;
+  for (const priv of privs) for (const pub of pubs) {
+    try { const key = await sharedE2eeKey(uid, pub, priv); const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(blob.iv) }, key, unb64(blob.ct)); return new TextDecoder().decode(plain); }
+    catch (e) { lastError = e; }
+  }
+  throw lastError instanceof Error ? lastError : new Error("cannot decrypt");
 }
 // Passphrase-encrypted key backup: export on this device, restore on a new
 // phone/browser so older encrypted DMs stay readable. The backup code is
@@ -217,22 +245,27 @@ async function backupKeyFromPassphrase(passphrase: string, salt: BufferSource): 
 }
 async function exportE2eeBackup(uid: string, passphrase: string): Promise<string> {
   const keys = await ownE2eeKeys(uid);
+  const payload = { current: { priv: keys.priv, pub: keys.pub }, history: e2eeHistory(uid) };
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await backupKeyFromPassphrase(passphrase, salt);
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(keys)));
-  return b64(new TextEncoder().encode(JSON.stringify({ v: 1, salt: b64(salt), iv: b64(iv), ct: b64(ct) })));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(payload)));
+  return b64(new TextEncoder().encode(JSON.stringify({ v: 2, salt: b64(salt), iv: b64(iv), ct: b64(ct) })));
 }
 async function importE2eeBackup(uid: string, passphrase: string, code: string): Promise<JsonWebKey> {
   const data = JSON.parse(new TextDecoder().decode(unb64(code.trim()))) as { v?: number; salt: string; iv: string; ct: string };
-  if (data.v !== 1 || !data.salt || !data.iv || !data.ct) throw new Error("Backup code ശരിയല്ല / That backup code is not valid.");
+  if ((data.v !== 1 && data.v !== 2) || !data.salt || !data.iv || !data.ct) throw new Error("Backup code ശരിയല്ല / That backup code is not valid.");
   const key = await backupKeyFromPassphrase(passphrase, unb64(data.salt));
   let plain: ArrayBuffer;
   try { plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(data.iv) }, key, unb64(data.ct)); }
   catch { throw new Error("Passphrase അല്ലെങ്കിൽ backup code തെറ്റാണ് / Wrong passphrase or backup code."); }
-  const keys = JSON.parse(new TextDecoder().decode(plain)) as { priv?: JsonWebKey; pub?: JsonWebKey };
-  if (!keys.priv?.d || !keys.pub?.x || !keys.pub?.y) throw new Error("Backup code ശരിയല്ല / That backup code is not valid.");
-  localStorage.setItem(`rock-e2ee-${uid}`, JSON.stringify(keys));
+  const parsed = JSON.parse(new TextDecoder().decode(plain)) as E2eeKeys & { current?: E2eeKeys; history?: E2eeKeys[] };
+  const keys = parsed.current || parsed;
+  if (!validE2eeKeys(keys)) throw new Error("Backup code ശരിയല്ല / That backup code is not valid.");
+  try { const prev = JSON.parse(localStorage.getItem(`rock-e2ee-${uid}`) || "null"); if (validE2eeKeys(prev) && prev.pub.x !== keys.pub.x) archiveE2eeKeys(uid, prev); } catch {}
+  (parsed.history || []).forEach(k => archiveE2eeKeys(uid, k));
+  localStorage.setItem(`rock-e2ee-${uid}`, JSON.stringify({ priv: keys.priv, pub: keys.pub }));
+  ownKeysCache.delete(uid);
   [...e2eeKeyCache.keys()].filter(k => k.startsWith(`${uid}:`)).forEach(k => e2eeKeyCache.delete(k));
   return keys.pub;
 }
@@ -262,12 +295,12 @@ const UI_LANGS: {code: UiLang; label: string}[] = [
   {code:"ta",label:"தமிழ்"},{code:"te",label:"తెలుగు"},{code:"kn",label:"ಕನ್ನಡ"},
 ];
 const STR: Record<UiLang, Record<string,string>> = {
- en:{calls:"Calls",home:"Home",chats:"Chats",chat:"Chat",contacts:"Contacts",status:"Status",feed:"Feed",settings:"Settings",profile:"Profile",logout:"Logout",admin:"Admin",personal:"Personal messages",explore:"Explore",lobby:"Lobby",onlineNow:"online now",yourStory:"Your story",noStories:"No stories yet — tap Your story to post one.",noPersonal:"No personal messages yet. Open Contacts and tap a person to start one.",settingsPrivacy:"Settings & Privacy",privateAccount:"🔒 Private account",editProfile:"✏️ Edit profile",displayName:"Display name",username:"Username (@handle)",setUsername:"Set username",photoUrl:"Photo URL",bio:"Bio",appearance:"🎨 Appearance",themeMode:"Theme mode",system:"System",dark:"Dark",light:"Light",themeColour:"Theme colour",appLogo:"App logo (Settings only)",chatWallpaper:"Chat wallpaper / theme",themeBackground:"Theme background (whole app)",bgDefault:"Default",bgColour:"Colour",bgGradient:"Gradient",bgImage:"Image URL",bgImageUrl:"Background image URL (https)",removeBg:"Remove background",language:"🌍 Language",appLanguage:"App language",saveSettings:"Save settings",notifications:"🔔 Notifications",blockedUsers:"🚫 Blocked users",noBlocked:"No one blocked.",unblock:"Unblock",complete:"complete",personalChats:"Personal chats",stories:"Stories",posts:"Posts",emailPrivate:"🔒 Your email is private — it is never shown in Contacts.",chooseLanguage:"🌍 Choose your language / ഭാഷ തിരഞ്ഞെടുക്കൂ",loginGoogle:"Login with Google",loginHelp:"Chat, call, story and ROCK AI — free, for everyone.",welcome:"Welcome to ROCK CHAT",helpTitle:"👋 New here? Start in 4 easy steps",help1:"1. Tap Chats and open a person or the Lobby",help2:"2. Create a group from Chats → Create group",help3:"3. Tap Story to post a photo or text",help4:"4. Tap AI to ask ROCK AI anything",helpClose:"Hide help",openSource:"Open source on GitHub (MIT)",story:"Story",savedMessages:"Saved Messages",everyoneSignedIn:"Everyone signed in",adminPanel:"👑 Admin Panel",adminOnly:"Admin-only · enforced by Firestore rules, not just UI",searchAdmin:"Search users, rooms, messages, posts…",reports:"🚨 Reports — ban or dismiss",usersAdmin:"👥 Users — ban, reset or delete profile",recentMessages:"💬 Recent messages — delete",storiesAdmin:"⭕ Stories — delete or ban author",ban:"Ban",unban:"Unban",banUser:"Ban user",dismiss:"Dismiss",delete:"Delete",accept:"Accept",reject:"Reject",endCall:"End call",mute:"Mute",unmute:"Unmute",cameraOn:"Camera on",cameraOff:"Camera off",flipCamera:"Flip camera",shareScreen:"Share screen",speaker:"Speaker",earpiece:"Earpiece",fullScreen:"Full screen",voiceCall:"📞 Voice call",videoCall:"📹 Video call",messageDm:"💬 Message / DM",close:"Close",previous:"← Previous",next:"Next →",highlight:"⭐ Highlight",peopleGroups:"People, groups, channels",postsReels:"Posts and reels",storiesHighlights:"Stories, highlights, close friends",privateNotes:"Your private cloud notes",reportsUsers:"Reports, users, moderation",adminCheck:"Admin access check",feedSub:"Posts from ROCK CHAT users",writePost:"Write a post…",postBtn:"Post",noPosts:"No posts yet. Write the first post above.",statusSub:"Text status, visible for 24 hours",writeStatus:"Write a status…",postStatus:"Post status",closeFriendsOnly:"Close friends only",noStatus:"No status yet. Post the first one above.",contactsSub:"Tap a person to start a direct message",channels:"Channels",channelName:"Channel name",createChannel:"Create channel",people:"People",searchChats:"Search chats",archivedChats:"Archived chats",backToChats:"Back to chats",noChatsMatch:"No chats match. Clear search or open Contacts.",noArchived:"No archived chats.",clearSearch:"Clear search",openContacts:"Open Contacts",groupSettings:"Group settings",members:"Members",member:"member",creator:"Creator",groupAdmin:"Group admin",makeAdmin:"Make admin",removeAdmin:"Remove admin",removeMember:"Remove",addMember:"Add member",groupName:"Group name",groupDesc:"Group description",saveGroup:"Save group",changePhoto:"Upload / change group photo",onlyAdminsEdit:"Only the creator and group admins can edit this group.",you:"You"},
- ml:{calls:"കോളുകൾ",home:"ഹോം",chats:"ചാറ്റുകൾ",chat:"ചാറ്റ്",contacts:"കോൺടാക്ടുകൾ",status:"സ്റ്റാറ്റസ്",feed:"ഫീഡ്",settings:"സെറ്റിംഗ്സ്",profile:"പ്രൊഫൈൽ",logout:"ലോഗൗട്ട്",admin:"അഡ്മിൻ",personal:"വ്യക്തിഗത സന്ദേശങ്ങൾ",explore:"കണ്ടെത്തൂ",lobby:"ലോബി",onlineNow:"ഇപ്പോൾ ഓൺലൈൻ",yourStory:"നിങ്ങളുടെ സ്റ്റോറി",noStories:"സ്റ്റോറികൾ ഇല്ല — പോസ്റ്റ് ചെയ്യാൻ Your story തൊടൂ.",noPersonal:"വ്യക്തിഗത സന്ദേശങ്ങൾ ഇല്ല. Contacts തുറന്ന് ഒരാളെ തൊടൂ.",settingsPrivacy:"സെറ്റിംഗ്സും സ്വകാര്യതയും",privateAccount:"🔒 സ്വകാര്യ അക്കൗണ്ട്",editProfile:"✏️ പ്രൊഫൈൽ എഡിറ്റ് ചെയ്യൂ",displayName:"പ്രദർശന പേര്",username:"യൂസർനെയിം (@handle)",setUsername:"യൂസർനെയിം സെറ്റ് ചെയ്യൂ",photoUrl:"ഫോട്ടോ URL",bio:"ബയോ",appearance:"🎨 രൂപം",themeMode:"തീം മോഡ്",system:"സിസ്റ്റം",dark:"ഡാർക്ക്",light:"ലൈറ്റ്",themeColour:"തീം നിറം",appLogo:"ആപ്പ് ലോഗോ (സെറ്റിംഗ്സിൽ മാത്രം)",chatWallpaper:"ചാറ്റ് വാൾപേപ്പർ / തീം",themeBackground:"തീം പശ്ചാത്തലം (മുഴുവൻ ആപ്പ്)",bgDefault:"ഡിഫോൾട്ട്",bgColour:"നിറം",bgGradient:"ഗ്രേഡിയന്റ്",bgImage:"ചിത്ര URL",bgImageUrl:"പശ്ചാത്തല ചിത്ര URL (https)",removeBg:"പശ്ചാത്തലം നീക്കൂ",language:"🌍 ഭാഷ",appLanguage:"ആപ്പ് ഭാഷ",saveSettings:"സെറ്റിംഗ്സ് സേവ് ചെയ്യൂ",notifications:"🔔 അറിയിപ്പുകൾ",blockedUsers:"🚫 ബ്ലോക്ക് ചെയ്തവർ",noBlocked:"ആരെയും ബ്ലോക്ക് ചെയ്തിട്ടില്ല.",unblock:"അൺബ്ലോക്ക്",complete:"പൂർത്തിയായി",personalChats:"വ്യക്തിഗത ചാറ്റുകൾ",stories:"സ്റ്റോറികൾ",posts:"പോസ്റ്റുകൾ",emailPrivate:"🔒 നിങ്ങളുടെ ഇമെയിൽ സ്വകാര്യമാണ് — Contacts-ൽ കാണിക്കില്ല.",chooseLanguage:"🌍 ഭാഷ തിരഞ്ഞെടുക്കൂ / Choose your language",loginGoogle:"Google ഉപയോഗിച്ച് ലോഗിൻ ചെയ്യൂ",loginHelp:"ചാറ്റ്, കോൾ, സ്റ്റോറി, ROCK AI — എല്ലാവർക്കും സൗജന്യം.",welcome:"ROCK CHAT-ലേക്ക് സ്വാഗതം",helpTitle:"👋 പുതിയ ആളാണോ? 4 എളുപ്പ steps",help1:"1. ചാറ്റ് തൊട്ട് ഒരാളെയോ Lobby-യോ തുറക്കൂ",help2:"2. ചാറ്റിൽ നിന്ന് ഗ്രൂപ്പ് ഉണ്ടാക്കൂ",help3:"3. സ്റ്റോറി തൊട്ട് ഫോട്ടോയോ എഴുത്തോ പോസ്റ്റ് ചെയ്യൂ",help4:"4. AI തൊട്ട് ROCK AI-യോട് എന്തും ചോദിക്കൂ",helpClose:"സഹായം മറയ്ക്കൂ",openSource:"GitHub-ൽ Open source (MIT)",story:"സ്റ്റോറി",savedMessages:"സേവ് ചെയ്ത സന്ദേശങ്ങൾ",everyoneSignedIn:"ലോഗിൻ ചെയ്ത എല്ലാവരും",adminPanel:"👑 അഡ്മിൻ പാനൽ",adminOnly:"അഡ്മിൻ മാത്രം · Firestore rules കൊണ്ട് സുരക്ഷിതം",searchAdmin:"ഉപയോക്താക്കൾ, റൂമുകൾ, സന്ദേശങ്ങൾ തിരയൂ…",reports:"🚨 റിപ്പോർട്ടുകൾ — ബാൻ അല്ലെങ്കിൽ ഒഴിവാക്കൂ",usersAdmin:"👥 ഉപയോക്താക്കൾ — ബാൻ, റീസെറ്റ്, ഡിലീറ്റ്",recentMessages:"💬 സമീപ സന്ദേശങ്ങൾ — ഡിലീറ്റ്",storiesAdmin:"⭕ സ്റ്റോറികൾ — ഡിലീറ്റ് അല്ലെങ്കിൽ ബാൻ",ban:"ബാൻ",unban:"അൺബാൻ",banUser:"ഉപയോക്താവിനെ ബാൻ ചെയ്യൂ",dismiss:"ഒഴിവാക്കൂ",delete:"ഡിലീറ്റ്",accept:"സ്വീകരിക്കൂ",reject:"നിരസിക്കൂ",endCall:"കോൾ അവസാനിപ്പിക്കൂ",mute:"മ്യൂട്ട്",unmute:"അൺമ്യൂട്ട്",cameraOn:"ക്യാമറ ഓൺ",cameraOff:"ക്യാമറ ഓഫ്",flipCamera:"ക്യാമറ മാറ്റൂ",shareScreen:"സ്ക്രീൻ പങ്കിടൂ",speaker:"സ്പീക്കർ",earpiece:"ഇയർപീസ്",fullScreen:"ഫുൾ സ്ക്രീൻ",voiceCall:"📞 വോയ്സ് കോൾ",videoCall:"📹 വീഡിയോ കോൾ",messageDm:"💬 സന്ദേശം / DM",close:"അടയ്ക്കൂ",previous:"← മുമ്പത്തെ",next:"അടുത്തത് →",highlight:"⭐ ഹൈലൈറ്റ്",peopleGroups:"ആളുകൾ, ഗ്രൂപ്പുകൾ, ചാനലുകൾ",postsReels:"പോസ്റ്റുകളും റീലുകളും",storiesHighlights:"സ്റ്റോറികൾ, ഹൈലൈറ്റുകൾ, അടുത്ത സുഹൃത്തുക്കൾ",privateNotes:"നിങ്ങളുടെ സ്വകാര്യ കുറിപ്പുകൾ",reportsUsers:"റിപ്പോർട്ടുകൾ, ഉപയോക്താക്കൾ",adminCheck:"അഡ്മിൻ ആണോ എന്ന് പരിശോധിക്കൂ",feedSub:"ROCK CHAT ഉപയോക്താക്കളുടെ പോസ്റ്റുകൾ",writePost:"പോസ്റ്റ് എഴുതൂ…",postBtn:"പോസ്റ്റ് ചെയ്യൂ",noPosts:"പോസ്റ്റുകൾ ഇല്ല. മുകളിൽ ആദ്യ പോസ്റ്റ് എഴുതൂ.",statusSub:"24 മണിക്കൂർ കാണുന്ന സ്റ്റാറ്റസ്",writeStatus:"സ്റ്റാറ്റസ് എഴുതൂ…",postStatus:"സ്റ്റാറ്റസ് പോസ്റ്റ് ചെയ്യൂ",closeFriendsOnly:"അടുത്ത സുഹൃത്തുക്കൾക്ക് മാത്രം",noStatus:"സ്റ്റാറ്റസ് ഇല്ല. മുകളിൽ ആദ്യത്തേത് പോസ്റ്റ് ചെയ്യൂ.",contactsSub:"DM തുടങ്ങാൻ ഒരാളെ തൊടൂ",channels:"ചാനലുകൾ",channelName:"ചാനൽ പേര്",createChannel:"ചാനൽ ഉണ്ടാക്കൂ",people:"ആളുകൾ",searchChats:"ചാറ്റുകൾ തിരയൂ",archivedChats:"ആർക്കൈവ് ചെയ്ത ചാറ്റുകൾ",backToChats:"ചാറ്റുകളിലേക്ക് മടങ്ങൂ",noChatsMatch:"ചാറ്റുകൾ കിട്ടിയില്ല. Search മായ്ക്കൂ അല്ലെങ്കിൽ Contacts തുറക്കൂ.",noArchived:"ആർക്കൈവ് ചെയ്ത ചാറ്റുകൾ ഇല്ല.",clearSearch:"Search മായ്ക്കൂ",openContacts:"Contacts തുറക്കൂ",groupSettings:"ഗ്രൂപ്പ് സെറ്റിംഗ്സ്",members:"അംഗങ്ങൾ",member:"അംഗം",creator:"ഉണ്ടാക്കിയ ആൾ",groupAdmin:"ഗ്രൂപ്പ് അഡ്മിൻ",makeAdmin:"അഡ്മിൻ ആക്കൂ",removeAdmin:"അഡ്മിൻ നീക്കൂ",removeMember:"നീക്കൂ",addMember:"അംഗത്തെ ചേർക്കൂ",groupName:"ഗ്രൂപ്പ് പേര്",groupDesc:"ഗ്രൂപ്പ് വിവരണം",saveGroup:"ഗ്രൂപ്പ് സേവ് ചെയ്യൂ",changePhoto:"ഗ്രൂപ്പ് ഫോട്ടോ upload / മാറ്റൂ",onlyAdminsEdit:"ഉണ്ടാക്കിയ ആൾക്കും ഗ്രൂപ്പ് അഡ്മിൻമാർക്കും മാത്രമേ edit ചെയ്യാൻ പറ്റൂ.",you:"നിങ്ങൾ"},
- hi:{home:"होम",chats:"चैट",chat:"चैट",contacts:"संपर्क",status:"स्टेटस",feed:"फ़ीड",settings:"सेटिंग्स",profile:"प्रोफ़ाइल",logout:"लॉगआउट",admin:"एडमिन",personal:"निजी संदेश",explore:"खोजें",lobby:"लॉबी",onlineNow:"अभी ऑनलाइन",yourStory:"आपकी स्टोरी",noStories:"अभी कोई स्टोरी नहीं।",noPersonal:"अभी कोई निजी संदेश नहीं। Contacts खोलें।",settingsPrivacy:"सेटिंग्स और गोपनीयता",privateAccount:"🔒 निजी खाता",editProfile:"✏️ प्रोफ़ाइल संपादित करें",displayName:"प्रदर्शन नाम",username:"उपयोगकर्ता नाम (@handle)",setUsername:"उपयोगकर्ता नाम सेट करें",photoUrl:"फ़ोटो URL",bio:"बायो",appearance:"🎨 रूप",themeMode:"थीम मोड",system:"सिस्टम",dark:"डार्क",light:"लाइट",themeColour:"थीम रंग",appLogo:"ऐप लोगो (केवल सेटिंग्स)",chatWallpaper:"चैट वॉलपेपर / थीम",themeBackground:"थीम पृष्ठभूमि (पूरा ऐप)",bgDefault:"डिफ़ॉल्ट",bgColour:"रंग",bgGradient:"ग्रेडिएंट",bgImage:"छवि URL",bgImageUrl:"पृष्ठभूमि छवि URL (https)",removeBg:"पृष्ठभूमि हटाएँ",language:"🌍 भाषा",appLanguage:"ऐप भाषा",saveSettings:"सेटिंग्स सहेजें",notifications:"🔔 सूचनाएँ",blockedUsers:"🚫 ब्लॉक किए गए",noBlocked:"कोई ब्लॉक नहीं है।",unblock:"अनब्लॉक",complete:"पूर्ण",personalChats:"निजी चैट",stories:"स्टोरी",posts:"पोस्ट",emailPrivate:"🔒 आपका ईमेल निजी है।"},
- ta:{home:"முகப்பு",chats:"அரட்டைகள்",chat:"அரட்டை",contacts:"தொடர்புகள்",status:"நிலை",feed:"ஊட்டம்",settings:"அமைப்புகள்",profile:"சுயவிவரம்",logout:"வெளியேறு",admin:"நிர்வாகி",personal:"தனிப்பட்ட செய்திகள்",explore:"ஆராயுங்கள்",lobby:"லாபி",onlineNow:"இப்போது ஆன்லைன்",yourStory:"உங்கள் கதை",noStories:"இன்னும் கதைகள் இல்லை.",noPersonal:"தனிப்பட்ட செய்திகள் இல்லை. Contacts திறக்கவும்.",settingsPrivacy:"அமைப்புகள் & தனியுரிமை",privateAccount:"🔒 தனிப்பட்ட கணக்கு",editProfile:"✏️ சுயவிவரத்தைத் திருத்து",displayName:"காட்சிப் பெயர்",username:"பயனர் பெயர் (@handle)",setUsername:"பயனர் பெயரை அமை",photoUrl:"புகைப்பட URL",bio:"சுயவிவரக் குறிப்பு",appearance:"🎨 தோற்றம்",themeMode:"தீம் பயன்முறை",system:"கணினி",dark:"இருண்ட",light:"ஒளி",themeColour:"தீம் நிறம்",appLogo:"ஆப் லோகோ (அமைப்புகளில் மட்டும்)",chatWallpaper:"அரட்டை வால்பேப்பர் / தீம்",themeBackground:"தீம் பின்னணி (முழு ஆப்)",bgDefault:"இயல்புநிலை",bgColour:"நிறம்",bgGradient:"சாய்வு",bgImage:"பட URL",bgImageUrl:"பின்னணி பட URL (https)",removeBg:"பின்னணியை நீக்கு",language:"🌍 மொழி",appLanguage:"ஆப் மொழி",saveSettings:"அமைப்புகளைச் சேமி",notifications:"🔔 அறிவிப்புகள்",blockedUsers:"🚫 தடுக்கப்பட்டவர்கள்",noBlocked:"யாரும் தடுக்கப்படவில்லை.",unblock:"தடை நீக்கு",complete:"முடிந்தது",personalChats:"தனிப்பட்ட அரட்டைகள்",stories:"கதைகள்",posts:"பதிவுகள்",emailPrivate:"🔒 உங்கள் மின்னஞ்சல் தனிப்பட்டது."},
- te:{home:"హోమ్",chats:"చాట్‌లు",chat:"చాట్",contacts:"కాంటాక్ట్‌లు",status:"స్టేటస్",feed:"ఫీడ్",settings:"సెట్టింగ్‌లు",profile:"ప్రొఫైల్",logout:"లాగౌట్",admin:"అడ్మిన్",personal:"వ్యక్తిగత సందేశాలు",explore:"అన్వేషించండి",lobby:"లాబీ",onlineNow:"ఇప్పుడు ఆన్‌లైన్",yourStory:"మీ స్టోరీ",noStories:"ఇంకా స్టోరీలు లేవు.",noPersonal:"వ్యక్తిగత సందేశాలు లేవు. Contacts తెరవండి.",settingsPrivacy:"సెట్టింగ్‌లు & గోప్యత",privateAccount:"🔒 ప్రైవేట్ ఖాతా",editProfile:"✏️ ప్రొఫైల్ సవరించండి",displayName:"ప్రదర్శన పేరు",username:"వినియోగదారు పేరు (@handle)",setUsername:"వినియోగదారు పేరు సెట్ చేయండి",photoUrl:"ఫోటో URL",bio:"బయో",appearance:"🎨 రూపం",themeMode:"థీమ్ మోడ్",system:"సిస్టమ్",dark:"డార్క్",light:"లైట్",themeColour:"థీమ్ రంగు",appLogo:"యాప్ లోగో (సెట్టింగ్‌లలో మాత్రమే)",chatWallpaper:"చాట్ వాల్‌పేపర్ / థీమ్",themeBackground:"థీమ్ నేపథ్యం (మొత్తం యాప్)",bgDefault:"డిఫాల్ట్",bgColour:"రంగు",bgGradient:"గ్రేడియంట్",bgImage:"చిత్ర URL",bgImageUrl:"నేపథ్య చిత్ర URL (https)",removeBg:"నేపథ్యం తీసివేయండి",language:"🌍 భాష",appLanguage:"యాప్ భాష",saveSettings:"సెట్టింగ్‌లు సేవ్ చేయండి",notifications:"🔔 నోటిఫికేషన్‌లు",blockedUsers:"🚫 బ్లాక్ చేసినవారు",noBlocked:"ఎవరూ బ్లాక్ చేయలేదు.",unblock:"అన్‌బ్లాక్",complete:"పూర్తయింది",personalChats:"వ్యక్తిగత చాట్‌లు",stories:"స్టోరీలు",posts:"పోస్ట్‌లు",emailPrivate:"🔒 మీ ఇమెయిల్ ప్రైవేట్."},
- kn:{home:"ಹೋಮ್",chats:"ಚಾಟ್‌ಗಳು",chat:"ಚಾಟ್",contacts:"ಸಂಪರ್ಕಗಳು",status:"ಸ್ಟೇಟಸ್",feed:"ಫೀಡ್",settings:"ಸೆಟ್ಟಿಂಗ್‌ಗಳು",profile:"ಪ್ರೊಫೈಲ್",logout:"ಲಾಗೌಟ್",admin:"ಅಡ್ಮಿನ್",personal:"ವೈಯಕ್ತಿಕ ಸಂದೇಶಗಳು",explore:"ಅನ್ವೇಷಿಸಿ",lobby:"ಲಾಬಿ",onlineNow:"ಈಗ ಆನ್‌ಲೈನ್",yourStory:"ನಿಮ್ಮ ಸ್ಟೋರಿ",noStories:"ಇನ್ನೂ ಸ್ಟೋರಿಗಳಿಲ್ಲ.",noPersonal:"ವೈಯಕ್ತಿಕ ಸಂದೇಶಗಳಿಲ್ಲ. Contacts ತೆರೆಯಿರಿ.",settingsPrivacy:"ಸೆಟ್ಟಿಂಗ್‌ಗಳು & ಗೌಪ್ಯತೆ",privateAccount:"🔒 ಖಾಸಗಿ ಖಾತೆ",editProfile:"✏️ ಪ್ರೊಫೈಲ್ ಸಂಪಾದಿಸಿ",displayName:"ಪ್ರದರ್ಶನ ಹೆಸರು",username:"ಬಳಕೆದಾರ ಹೆಸರು (@handle)",setUsername:"ಬಳಕೆದಾರ ಹೆಸರು ಹೊಂದಿಸಿ",photoUrl:"ಫೋಟೋ URL",bio:"ಬಯೋ",appearance:"🎨 ನೋಟ",themeMode:"ಥೀಮ್ ಮೋಡ್",system:"ಸಿಸ್ಟಮ್",dark:"ಡಾರ್ಕ್",light:"ಲೈಟ್",themeColour:"ಥೀಮ್ ಬಣ್ಣ",appLogo:"ಆಪ್ ಲೋಗೋ (ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಮಾತ್ರ)",chatWallpaper:"ಚಾಟ್ ವಾಲ್‌ಪೇಪರ್ / ಥೀಮ್",themeBackground:"ಥೀಮ್ ಹಿನ್ನೆಲೆ (ಇಡೀ ಆಪ್)",bgDefault:"ಡಿಫಾಲ್ಟ್",bgColour:"ಬಣ್ಣ",bgGradient:"ಗ್ರೇಡಿಯಂಟ್",bgImage:"ಚಿತ್ರ URL",bgImageUrl:"ಹಿನ್ನೆಲೆ ಚಿತ್ರ URL (https)",removeBg:"ಹಿನ್ನೆಲೆ ತೆಗೆದುಹಾಕಿ",language:"🌍 ಭಾಷೆ",appLanguage:"ಆಪ್ ಭಾಷೆ",saveSettings:"ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಉಳಿಸಿ",notifications:"🔔 ಅಧಿಸೂಚನೆಗಳು",blockedUsers:"🚫 ಬ್ಲಾಕ್ ಮಾಡಿದವರು",noBlocked:"ಯಾರನ್ನೂ ಬ್ಲಾಕ್ ಮಾಡಿಲ್ಲ.",unblock:"ಅನ್‌ಬ್ಲಾಕ್",complete:"ಪೂರ್ಣ",personalChats:"ವೈಯಕ್ತಿಕ ಚಾಟ್‌ಗಳು",stories:"ಸ್ಟೋರಿಗಳು",posts:"ಪೋಸ್ಟ್‌ಗಳು",emailPrivate:"🔒 ನಿಮ್ಮ ಇಮೇಲ್ ಖಾಸಗಿ."},
+ en:{calls:"Calls",home:"Home",chats:"Chats",chat:"Chat",contacts:"Contacts",status:"Status",feed:"Feed",settings:"Settings",profile:"Profile",logout:"Logout",admin:"Admin",personal:"Personal messages",explore:"Explore",lobby:"Lobby",onlineNow:"online now",yourStory:"Your story",noStories:"No stories yet — tap Your story to post one.",noPersonal:"No personal messages yet. Open Contacts and tap a person to start one.",settingsPrivacy:"Settings & Privacy",privateAccount:" Private account",editProfile:" Edit profile",displayName:"Display name",username:"Username (@handle)",setUsername:"Set username",photoUrl:"Photo URL",bio:"Bio",appearance:" Appearance",themeMode:"Theme mode",system:"System",dark:"Dark",light:"Light",themeColour:"Theme colour",appLogo:"App logo (Settings only)",chatWallpaper:"Chat wallpaper / theme",themeBackground:"Theme background (whole app)",bgDefault:"Default",bgColour:"Colour",bgGradient:"Gradient",bgImage:"Image URL",bgImageUrl:"Background image URL (https)",removeBg:"Remove background",language:" Language",appLanguage:"App language",saveSettings:"Save settings",notifications:" Notifications",blockedUsers:" Blocked users",noBlocked:"No one blocked.",unblock:"Unblock",complete:"complete",personalChats:"Personal chats",stories:"Stories",posts:"Posts",emailPrivate:" Your email is private — it is never shown in Contacts.",chooseLanguage:" Choose your language / ഭാഷ തിരഞ്ഞെടുക്കൂ",loginGoogle:"Login with Google",loginHelp:"Chat, call, story and ROCK AI — free, for everyone.",welcome:"Welcome to ROCK CHAT",helpTitle:" New here? Start in 4 easy steps",help1:"1. Tap Chats and open a person or the Lobby",help2:"2. Create a group from Chats → Create group",help3:"3. Tap Story to post a photo or text",help4:"4. Tap AI to ask ROCK AI anything",helpClose:"Hide help",openSource:"Open source on GitHub (MIT)",story:"Story",savedMessages:"Saved Messages",everyoneSignedIn:"Everyone signed in",adminPanel:" Admin Panel",adminOnly:"Admin-only · enforced by Firestore rules, not just UI",searchAdmin:"Search users, rooms, messages, posts…",reports:" Reports — ban or dismiss",usersAdmin:" Users — ban, reset or delete profile",recentMessages:" Recent messages — delete",storiesAdmin:" Stories — delete or ban author",ban:"Ban",unban:"Unban",banUser:"Ban user",dismiss:"Dismiss",delete:"Delete",accept:"Accept",reject:"Reject",endCall:"End call",mute:"Mute",unmute:"Unmute",cameraOn:"Camera on",cameraOff:"Camera off",flipCamera:"Flip camera",shareScreen:"Share screen",speaker:"Speaker",earpiece:"Earpiece",fullScreen:"Full screen",voiceCall:" Voice call",videoCall:" Video call",messageDm:" Message / DM",close:"Close",previous:"← Previous",next:"Next →",highlight:" Highlight",peopleGroups:"People, groups, channels",postsReels:"Posts and reels",storiesHighlights:"Stories, highlights, close friends",privateNotes:"Your private cloud notes",reportsUsers:"Reports, users, moderation",adminCheck:"Admin access check",feedSub:"Posts from ROCK CHAT users",writePost:"Write a post…",postBtn:"Post",noPosts:"No posts yet. Write the first post above.",statusSub:"Text status, visible for 24 hours",writeStatus:"Write a status…",postStatus:"Post status",closeFriendsOnly:"Close friends only",noStatus:"No status yet. Post the first one above.",contactsSub:"Tap a person to start a direct message",channels:"Channels",channelName:"Channel name",createChannel:"Create channel",people:"People",searchChats:"Search chats",archivedChats:"Archived chats",backToChats:"Back to chats",noChatsMatch:"No chats match. Clear search or open Contacts.",noArchived:"No archived chats.",clearSearch:"Clear search",openContacts:"Open Contacts",groupSettings:"Group settings",members:"Members",member:"member",creator:"Creator",groupAdmin:"Group admin",makeAdmin:"Make admin",removeAdmin:"Remove admin",removeMember:"Remove",addMember:"Add member",groupName:"Group name",groupDesc:"Group description",saveGroup:"Save group",changePhoto:"Upload / change group photo",onlyAdminsEdit:"Only the creator and group admins can edit this group.",you:"You"},
+ ml:{calls:"കോളുകൾ",home:"ഹോം",chats:"ചാറ്റുകൾ",chat:"ചാറ്റ്",contacts:"കോൺടാക്ടുകൾ",status:"സ്റ്റാറ്റസ്",feed:"ഫീഡ്",settings:"സെറ്റിംഗ്സ്",profile:"പ്രൊഫൈൽ",logout:"ലോഗൗട്ട്",admin:"അഡ്മിൻ",personal:"വ്യക്തിഗത സന്ദേശങ്ങൾ",explore:"കണ്ടെത്തൂ",lobby:"ലോബി",onlineNow:"ഇപ്പോൾ ഓൺലൈൻ",yourStory:"നിങ്ങളുടെ സ്റ്റോറി",noStories:"സ്റ്റോറികൾ ഇല്ല — പോസ്റ്റ് ചെയ്യാൻ Your story തൊടൂ.",noPersonal:"വ്യക്തിഗത സന്ദേശങ്ങൾ ഇല്ല. Contacts തുറന്ന് ഒരാളെ തൊടൂ.",settingsPrivacy:"സെറ്റിംഗ്സും സ്വകാര്യതയും",privateAccount:" സ്വകാര്യ അക്കൗണ്ട്",editProfile:" പ്രൊഫൈൽ എഡിറ്റ് ചെയ്യൂ",displayName:"പ്രദർശന പേര്",username:"യൂസർനെയിം (@handle)",setUsername:"യൂസർനെയിം സെറ്റ് ചെയ്യൂ",photoUrl:"ഫോട്ടോ URL",bio:"ബയോ",appearance:" രൂപം",themeMode:"തീം മോഡ്",system:"സിസ്റ്റം",dark:"ഡാർക്ക്",light:"ലൈറ്റ്",themeColour:"തീം നിറം",appLogo:"ആപ്പ് ലോഗോ (സെറ്റിംഗ്സിൽ മാത്രം)",chatWallpaper:"ചാറ്റ് വാൾപേപ്പർ / തീം",themeBackground:"തീം പശ്ചാത്തലം (മുഴുവൻ ആപ്പ്)",bgDefault:"ഡിഫോൾട്ട്",bgColour:"നിറം",bgGradient:"ഗ്രേഡിയന്റ്",bgImage:"ചിത്ര URL",bgImageUrl:"പശ്ചാത്തല ചിത്ര URL (https)",removeBg:"പശ്ചാത്തലം നീക്കൂ",language:" ഭാഷ",appLanguage:"ആപ്പ് ഭാഷ",saveSettings:"സെറ്റിംഗ്സ് സേവ് ചെയ്യൂ",notifications:" അറിയിപ്പുകൾ",blockedUsers:" ബ്ലോക്ക് ചെയ്തവർ",noBlocked:"ആരെയും ബ്ലോക്ക് ചെയ്തിട്ടില്ല.",unblock:"അൺബ്ലോക്ക്",complete:"പൂർത്തിയായി",personalChats:"വ്യക്തിഗത ചാറ്റുകൾ",stories:"സ്റ്റോറികൾ",posts:"പോസ്റ്റുകൾ",emailPrivate:" നിങ്ങളുടെ ഇമെയിൽ സ്വകാര്യമാണ് — Contacts-ൽ കാണിക്കില്ല.",chooseLanguage:" ഭാഷ തിരഞ്ഞെടുക്കൂ / Choose your language",loginGoogle:"Google ഉപയോഗിച്ച് ലോഗിൻ ചെയ്യൂ",loginHelp:"ചാറ്റ്, കോൾ, സ്റ്റോറി, ROCK AI — എല്ലാവർക്കും സൗജന്യം.",welcome:"ROCK CHAT-ലേക്ക് സ്വാഗതം",helpTitle:" പുതിയ ആളാണോ? 4 എളുപ്പ steps",help1:"1. ചാറ്റ് തൊട്ട് ഒരാളെയോ Lobby-യോ തുറക്കൂ",help2:"2. ചാറ്റിൽ നിന്ന് ഗ്രൂപ്പ് ഉണ്ടാക്കൂ",help3:"3. സ്റ്റോറി തൊട്ട് ഫോട്ടോയോ എഴുത്തോ പോസ്റ്റ് ചെയ്യൂ",help4:"4. AI തൊട്ട് ROCK AI-യോട് എന്തും ചോദിക്കൂ",helpClose:"സഹായം മറയ്ക്കൂ",openSource:"GitHub-ൽ Open source (MIT)",story:"സ്റ്റോറി",savedMessages:"സേവ് ചെയ്ത സന്ദേശങ്ങൾ",everyoneSignedIn:"ലോഗിൻ ചെയ്ത എല്ലാവരും",adminPanel:" അഡ്മിൻ പാനൽ",adminOnly:"അഡ്മിൻ മാത്രം · Firestore rules കൊണ്ട് സുരക്ഷിതം",searchAdmin:"ഉപയോക്താക്കൾ, റൂമുകൾ, സന്ദേശങ്ങൾ തിരയൂ…",reports:" റിപ്പോർട്ടുകൾ — ബാൻ അല്ലെങ്കിൽ ഒഴിവാക്കൂ",usersAdmin:" ഉപയോക്താക്കൾ — ബാൻ, റീസെറ്റ്, ഡിലീറ്റ്",recentMessages:" സമീപ സന്ദേശങ്ങൾ — ഡിലീറ്റ്",storiesAdmin:" സ്റ്റോറികൾ — ഡിലീറ്റ് അല്ലെങ്കിൽ ബാൻ",ban:"ബാൻ",unban:"അൺബാൻ",banUser:"ഉപയോക്താവിനെ ബാൻ ചെയ്യൂ",dismiss:"ഒഴിവാക്കൂ",delete:"ഡിലീറ്റ്",accept:"സ്വീകരിക്കൂ",reject:"നിരസിക്കൂ",endCall:"കോൾ അവസാനിപ്പിക്കൂ",mute:"മ്യൂട്ട്",unmute:"അൺമ്യൂട്ട്",cameraOn:"ക്യാമറ ഓൺ",cameraOff:"ക്യാമറ ഓഫ്",flipCamera:"ക്യാമറ മാറ്റൂ",shareScreen:"സ്ക്രീൻ പങ്കിടൂ",speaker:"സ്പീക്കർ",earpiece:"ഇയർപീസ്",fullScreen:"ഫുൾ സ്ക്രീൻ",voiceCall:" വോയ്സ് കോൾ",videoCall:" വീഡിയോ കോൾ",messageDm:" സന്ദേശം / DM",close:"അടയ്ക്കൂ",previous:"← മുമ്പത്തെ",next:"അടുത്തത് →",highlight:" ഹൈലൈറ്റ്",peopleGroups:"ആളുകൾ, ഗ്രൂപ്പുകൾ, ചാനലുകൾ",postsReels:"പോസ്റ്റുകളും റീലുകളും",storiesHighlights:"സ്റ്റോറികൾ, ഹൈലൈറ്റുകൾ, അടുത്ത സുഹൃത്തുക്കൾ",privateNotes:"നിങ്ങളുടെ സ്വകാര്യ കുറിപ്പുകൾ",reportsUsers:"റിപ്പോർട്ടുകൾ, ഉപയോക്താക്കൾ",adminCheck:"അഡ്മിൻ ആണോ എന്ന് പരിശോധിക്കൂ",feedSub:"ROCK CHAT ഉപയോക്താക്കളുടെ പോസ്റ്റുകൾ",writePost:"പോസ്റ്റ് എഴുതൂ…",postBtn:"പോസ്റ്റ് ചെയ്യൂ",noPosts:"പോസ്റ്റുകൾ ഇല്ല. മുകളിൽ ആദ്യ പോസ്റ്റ് എഴുതൂ.",statusSub:"24 മണിക്കൂർ കാണുന്ന സ്റ്റാറ്റസ്",writeStatus:"സ്റ്റാറ്റസ് എഴുതൂ…",postStatus:"സ്റ്റാറ്റസ് പോസ്റ്റ് ചെയ്യൂ",closeFriendsOnly:"അടുത്ത സുഹൃത്തുക്കൾക്ക് മാത്രം",noStatus:"സ്റ്റാറ്റസ് ഇല്ല. മുകളിൽ ആദ്യത്തേത് പോസ്റ്റ് ചെയ്യൂ.",contactsSub:"DM തുടങ്ങാൻ ഒരാളെ തൊടൂ",channels:"ചാനലുകൾ",channelName:"ചാനൽ പേര്",createChannel:"ചാനൽ ഉണ്ടാക്കൂ",people:"ആളുകൾ",searchChats:"ചാറ്റുകൾ തിരയൂ",archivedChats:"ആർക്കൈവ് ചെയ്ത ചാറ്റുകൾ",backToChats:"ചാറ്റുകളിലേക്ക് മടങ്ങൂ",noChatsMatch:"ചാറ്റുകൾ കിട്ടിയില്ല. Search മായ്ക്കൂ അല്ലെങ്കിൽ Contacts തുറക്കൂ.",noArchived:"ആർക്കൈവ് ചെയ്ത ചാറ്റുകൾ ഇല്ല.",clearSearch:"Search മായ്ക്കൂ",openContacts:"Contacts തുറക്കൂ",groupSettings:"ഗ്രൂപ്പ് സെറ്റിംഗ്സ്",members:"അംഗങ്ങൾ",member:"അംഗം",creator:"ഉണ്ടാക്കിയ ആൾ",groupAdmin:"ഗ്രൂപ്പ് അഡ്മിൻ",makeAdmin:"അഡ്മിൻ ആക്കൂ",removeAdmin:"അഡ്മിൻ നീക്കൂ",removeMember:"നീക്കൂ",addMember:"അംഗത്തെ ചേർക്കൂ",groupName:"ഗ്രൂപ്പ് പേര്",groupDesc:"ഗ്രൂപ്പ് വിവരണം",saveGroup:"ഗ്രൂപ്പ് സേവ് ചെയ്യൂ",changePhoto:"ഗ്രൂപ്പ് ഫോട്ടോ upload / മാറ്റൂ",onlyAdminsEdit:"ഉണ്ടാക്കിയ ആൾക്കും ഗ്രൂപ്പ് അഡ്മിൻമാർക്കും മാത്രമേ edit ചെയ്യാൻ പറ്റൂ.",you:"നിങ്ങൾ"},
+ hi:{home:"होम",chats:"चैट",chat:"चैट",contacts:"संपर्क",status:"स्टेटस",feed:"फ़ीड",settings:"सेटिंग्स",profile:"प्रोफ़ाइल",logout:"लॉगआउट",admin:"एडमिन",personal:"निजी संदेश",explore:"खोजें",lobby:"लॉबी",onlineNow:"अभी ऑनलाइन",yourStory:"आपकी स्टोरी",noStories:"अभी कोई स्टोरी नहीं।",noPersonal:"अभी कोई निजी संदेश नहीं। Contacts खोलें।",settingsPrivacy:"सेटिंग्स और गोपनीयता",privateAccount:" निजी खाता",editProfile:" प्रोफ़ाइल संपादित करें",displayName:"प्रदर्शन नाम",username:"उपयोगकर्ता नाम (@handle)",setUsername:"उपयोगकर्ता नाम सेट करें",photoUrl:"फ़ोटो URL",bio:"बायो",appearance:" रूप",themeMode:"थीम मोड",system:"सिस्टम",dark:"डार्क",light:"लाइट",themeColour:"थीम रंग",appLogo:"ऐप लोगो (केवल सेटिंग्स)",chatWallpaper:"चैट वॉलपेपर / थीम",themeBackground:"थीम पृष्ठभूमि (पूरा ऐप)",bgDefault:"डिफ़ॉल्ट",bgColour:"रंग",bgGradient:"ग्रेडिएंट",bgImage:"छवि URL",bgImageUrl:"पृष्ठभूमि छवि URL (https)",removeBg:"पृष्ठभूमि हटाएँ",language:" भाषा",appLanguage:"ऐप भाषा",saveSettings:"सेटिंग्स सहेजें",notifications:" सूचनाएँ",blockedUsers:" ब्लॉक किए गए",noBlocked:"कोई ब्लॉक नहीं है।",unblock:"अनब्लॉक",complete:"पूर्ण",personalChats:"निजी चैट",stories:"स्टोरी",posts:"पोस्ट",emailPrivate:" आपका ईमेल निजी है।"},
+ ta:{home:"முகப்பு",chats:"அரட்டைகள்",chat:"அரட்டை",contacts:"தொடர்புகள்",status:"நிலை",feed:"ஊட்டம்",settings:"அமைப்புகள்",profile:"சுயவிவரம்",logout:"வெளியேறு",admin:"நிர்வாகி",personal:"தனிப்பட்ட செய்திகள்",explore:"ஆராயுங்கள்",lobby:"லாபி",onlineNow:"இப்போது ஆன்லைன்",yourStory:"உங்கள் கதை",noStories:"இன்னும் கதைகள் இல்லை.",noPersonal:"தனிப்பட்ட செய்திகள் இல்லை. Contacts திறக்கவும்.",settingsPrivacy:"அமைப்புகள் & தனியுரிமை",privateAccount:" தனிப்பட்ட கணக்கு",editProfile:" சுயவிவரத்தைத் திருத்து",displayName:"காட்சிப் பெயர்",username:"பயனர் பெயர் (@handle)",setUsername:"பயனர் பெயரை அமை",photoUrl:"புகைப்பட URL",bio:"சுயவிவரக் குறிப்பு",appearance:" தோற்றம்",themeMode:"தீம் பயன்முறை",system:"கணினி",dark:"இருண்ட",light:"ஒளி",themeColour:"தீம் நிறம்",appLogo:"ஆப் லோகோ (அமைப்புகளில் மட்டும்)",chatWallpaper:"அரட்டை வால்பேப்பர் / தீம்",themeBackground:"தீம் பின்னணி (முழு ஆப்)",bgDefault:"இயல்புநிலை",bgColour:"நிறம்",bgGradient:"சாய்வு",bgImage:"பட URL",bgImageUrl:"பின்னணி பட URL (https)",removeBg:"பின்னணியை நீக்கு",language:" மொழி",appLanguage:"ஆப் மொழி",saveSettings:"அமைப்புகளைச் சேமி",notifications:" அறிவிப்புகள்",blockedUsers:" தடுக்கப்பட்டவர்கள்",noBlocked:"யாரும் தடுக்கப்படவில்லை.",unblock:"தடை நீக்கு",complete:"முடிந்தது",personalChats:"தனிப்பட்ட அரட்டைகள்",stories:"கதைகள்",posts:"பதிவுகள்",emailPrivate:" உங்கள் மின்னஞ்சல் தனிப்பட்டது."},
+ te:{home:"హోమ్",chats:"చాట్‌లు",chat:"చాట్",contacts:"కాంటాక్ట్‌లు",status:"స్టేటస్",feed:"ఫీడ్",settings:"సెట్టింగ్‌లు",profile:"ప్రొఫైల్",logout:"లాగౌట్",admin:"అడ్మిన్",personal:"వ్యక్తిగత సందేశాలు",explore:"అన్వేషించండి",lobby:"లాబీ",onlineNow:"ఇప్పుడు ఆన్‌లైన్",yourStory:"మీ స్టోరీ",noStories:"ఇంకా స్టోరీలు లేవు.",noPersonal:"వ్యక్తిగత సందేశాలు లేవు. Contacts తెరవండి.",settingsPrivacy:"సెట్టింగ్‌లు & గోప్యత",privateAccount:" ప్రైవేట్ ఖాతా",editProfile:" ప్రొఫైల్ సవరించండి",displayName:"ప్రదర్శన పేరు",username:"వినియోగదారు పేరు (@handle)",setUsername:"వినియోగదారు పేరు సెట్ చేయండి",photoUrl:"ఫోటో URL",bio:"బయో",appearance:" రూపం",themeMode:"థీమ్ మోడ్",system:"సిస్టమ్",dark:"డార్క్",light:"లైట్",themeColour:"థీమ్ రంగు",appLogo:"యాప్ లోగో (సెట్టింగ్‌లలో మాత్రమే)",chatWallpaper:"చాట్ వాల్‌పేపర్ / థీమ్",themeBackground:"థీమ్ నేపథ్యం (మొత్తం యాప్)",bgDefault:"డిఫాల్ట్",bgColour:"రంగు",bgGradient:"గ్రేడియంట్",bgImage:"చిత్ర URL",bgImageUrl:"నేపథ్య చిత్ర URL (https)",removeBg:"నేపథ్యం తీసివేయండి",language:" భాష",appLanguage:"యాప్ భాష",saveSettings:"సెట్టింగ్‌లు సేవ్ చేయండి",notifications:" నోటిఫికేషన్‌లు",blockedUsers:" బ్లాక్ చేసినవారు",noBlocked:"ఎవరూ బ్లాక్ చేయలేదు.",unblock:"అన్‌బ్లాక్",complete:"పూర్తయింది",personalChats:"వ్యక్తిగత చాట్‌లు",stories:"స్టోరీలు",posts:"పోస్ట్‌లు",emailPrivate:" మీ ఇమెయిల్ ప్రైవేట్."},
+ kn:{home:"ಹೋಮ್",chats:"ಚಾಟ್‌ಗಳು",chat:"ಚಾಟ್",contacts:"ಸಂಪರ್ಕಗಳು",status:"ಸ್ಟೇಟಸ್",feed:"ಫೀಡ್",settings:"ಸೆಟ್ಟಿಂಗ್‌ಗಳು",profile:"ಪ್ರೊಫೈಲ್",logout:"ಲಾಗೌಟ್",admin:"ಅಡ್ಮಿನ್",personal:"ವೈಯಕ್ತಿಕ ಸಂದೇಶಗಳು",explore:"ಅನ್ವೇಷಿಸಿ",lobby:"ಲಾಬಿ",onlineNow:"ಈಗ ಆನ್‌ಲೈನ್",yourStory:"ನಿಮ್ಮ ಸ್ಟೋರಿ",noStories:"ಇನ್ನೂ ಸ್ಟೋರಿಗಳಿಲ್ಲ.",noPersonal:"ವೈಯಕ್ತಿಕ ಸಂದೇಶಗಳಿಲ್ಲ. Contacts ತೆರೆಯಿರಿ.",settingsPrivacy:"ಸೆಟ್ಟಿಂಗ್‌ಗಳು & ಗೌಪ್ಯತೆ",privateAccount:" ಖಾಸಗಿ ಖಾತೆ",editProfile:" ಪ್ರೊಫೈಲ್ ಸಂಪಾದಿಸಿ",displayName:"ಪ್ರದರ್ಶನ ಹೆಸರು",username:"ಬಳಕೆದಾರ ಹೆಸರು (@handle)",setUsername:"ಬಳಕೆದಾರ ಹೆಸರು ಹೊಂದಿಸಿ",photoUrl:"ಫೋಟೋ URL",bio:"ಬಯೋ",appearance:" ನೋಟ",themeMode:"ಥೀಮ್ ಮೋಡ್",system:"ಸಿಸ್ಟಮ್",dark:"ಡಾರ್ಕ್",light:"ಲೈಟ್",themeColour:"ಥೀಮ್ ಬಣ್ಣ",appLogo:"ಆಪ್ ಲೋಗೋ (ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಮಾತ್ರ)",chatWallpaper:"ಚಾಟ್ ವಾಲ್‌ಪೇಪರ್ / ಥೀಮ್",themeBackground:"ಥೀಮ್ ಹಿನ್ನೆಲೆ (ಇಡೀ ಆಪ್)",bgDefault:"ಡಿಫಾಲ್ಟ್",bgColour:"ಬಣ್ಣ",bgGradient:"ಗ್ರೇಡಿಯಂಟ್",bgImage:"ಚಿತ್ರ URL",bgImageUrl:"ಹಿನ್ನೆಲೆ ಚಿತ್ರ URL (https)",removeBg:"ಹಿನ್ನೆಲೆ ತೆಗೆದುಹಾಕಿ",language:" ಭಾಷೆ",appLanguage:"ಆಪ್ ಭಾಷೆ",saveSettings:"ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಉಳಿಸಿ",notifications:" ಅಧಿಸೂಚನೆಗಳು",blockedUsers:" ಬ್ಲಾಕ್ ಮಾಡಿದವರು",noBlocked:"ಯಾರನ್ನೂ ಬ್ಲಾಕ್ ಮಾಡಿಲ್ಲ.",unblock:"ಅನ್‌ಬ್ಲಾಕ್",complete:"ಪೂರ್ಣ",personalChats:"ವೈಯಕ್ತಿಕ ಚಾಟ್‌ಗಳು",stories:"ಸ್ಟೋರಿಗಳು",posts:"ಪೋಸ್ಟ್‌ಗಳು",emailPrivate:" ನಿಮ್ಮ ಇಮೇಲ್ ಖಾಸಗಿ."},
 };
 // Single IST conversion only (no manual offset = no double shift). Pending
 // server timestamps can read slightly in the future; clamp those to now.
@@ -311,6 +344,7 @@ export default function Home() {
   useEffect(() => { document.querySelectorAll(".home-scroll,.profile-page,.status-scroll,.admin-scroll,.panel-scroll").forEach(el => { (el as HTMLElement).scrollTop = 0; }); }, [panel]);
   const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showMsgSearch, setShowMsgSearch] = useState(false); const [showArchived, setShowArchived] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); 
+  const [activeMsgId, setActiveMsgId] = useState(""); const msgPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
   const [typingNames, setTypingNames] = useState<string[]>([]);
   const [groupTitle, setGroupTitle] = useState(""); const [groupDesc, setGroupDesc] = useState(""); const [groupSel, setGroupSel] = useState<Set<string>>(new Set()); const [groupSearch, setGroupSearch] = useState(""); const [groupPhotoFile, setGroupPhotoFile] = useState<File | null>(null); const [groupPhotoPreview, setGroupPhotoPreview] = useState(""); const [groupInfo, setGroupInfo] = useState(false); const [editGroupName, setEditGroupName] = useState(""); const [editGroupDesc, setEditGroupDesc] = useState(""); const groupPhotoRef = useRef<HTMLInputElement>(null); const changeGroupPhotoRef = useRef<HTMLInputElement>(null);
@@ -429,7 +463,7 @@ export default function Home() {
   const panelRef = useRef(panel); panelRef.current = panel;
   // User-facing errors stay short and friendly — never tell users to
   // publish Firebase rules (that is an owner/admin task, not theirs).
-  const fail = (e: unknown, fallback: string) => { const code = (e as { code?: string })?.code || ""; setError(code.includes("permission-denied") ? "⚠️ ചിലത് load ചെയ്യാൻ പറ്റിയില്ല / Something could not load — വീണ്ടും ശ്രമിക്കൂ · Please retry." : e instanceof Error ? e.message : fallback); };
+  const fail = (e: unknown, fallback: string) => { const code = (e as { code?: string })?.code || ""; setError(code.includes("permission-denied") ? " ചിലത് load ചെയ്യാൻ പറ്റിയില്ല / Something could not load — വീണ്ടും ശ്രമിക്കൂ · Please retry." : e instanceof Error ? e.message : fallback); };
   // Toasts auto-dismiss so they never block the page (e.g. Settings).
   useEffect(() => { if (!error && !notice) return; const t = setTimeout(() => { setError(""); setNotice(""); }, 6000); return () => clearTimeout(t); }, [error, notice]);
 
@@ -498,7 +532,7 @@ export default function Home() {
       const publicKeys = ["displayName", "photoURL", "bio", "online", "lastSeen", "username", "createdAt", "updatedAt", "e2eePublicKey"];
       const legacy = Object.keys(d).filter(k => !publicKeys.includes(k));
       if (legacy.length) await updateDoc(uref, Object.fromEntries([...legacy.map(k => [k, deleteField()]), ["updatedAt", serverTimestamp()]]));
-      try { const { pub } = await ownE2eeKeys(user.uid); const existing = (snap.data() || {}).e2eePublicKey as JsonWebKey | undefined; if (!existing || existing.x !== pub.x || existing.y !== pub.y) await updateDoc(uref, { e2eePublicKey: pub, updatedAt: serverTimestamp() }); } catch {}
+      try { const own = await ownE2eeKeys(user.uid); const pub = own.pub; const existing = (snap.data() || {}).e2eePublicKey as JsonWebKey | undefined; if (own.persisted && (!existing || existing.x !== pub.x || existing.y !== pub.y)) await updateDoc(uref, { e2eePublicKey: pub, updatedAt: serverTimestamp() }); } catch {}
     }).catch(e => fail(e, "Profile failed"));
     const beat = () => updateDoc(uref, { online: document.visibilityState === "visible", lastSeen: serverTimestamp() }).catch(() => {});
     beat(); const iv = setInterval(beat, 30000);
@@ -511,7 +545,7 @@ export default function Home() {
   }, [user]);
   useEffect(() => {
     if (!db || !user) { setProfiles([]); return; }
-    return onSnapshot(query(collection(db, "users"), limit(100)), s => setProfiles(s.docs.map(d => ({ uid: d.id, ...d.data() } as Profile)).filter(p => p.uid !== user.uid)), e => setError(e.message));
+    return onSnapshot(query(collection(db, "users"), limit(100)), s => { const list = s.docs.map(d => ({ uid: d.id, ...d.data() } as Profile)); list.forEach(p => { if (p.uid !== user.uid && p.e2eePublicKey) peerPubHistory(user.uid, p.uid, p.e2eePublicKey); }); setProfiles(list.filter(p => p.uid !== user.uid)); }, e => setError(e.message));
   }, [user]);
   // My chats (DMs + groups), prefs, starred, status
   useEffect(() => {
@@ -545,7 +579,7 @@ export default function Home() {
     return onSnapshot(q, s => setRawMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg)).reverse()), e => { setRawMsgs([]); if (panelRef.current === "chats") fail(e, "Could not load messages"); });
   }, [user, room.id, msgLimit]);
   // Long-term use: reset history window + restore this room draft + mark seen.
-  useEffect(() => { setMsgLimit(100); try { setText(localStorage.getItem(`rockchat-draft-${room.id}`) || ""); } catch {} }, [room.id]);
+  useEffect(() => { setActiveMsgId(""); setMsgLimit(100); try { setText(localStorage.getItem(`rockchat-draft-${room.id}`) || ""); } catch {} }, [room.id]);
   useEffect(() => { try { const raw = localStorage.getItem("rockchat-seen-rooms"); if (raw) setSeenRooms(JSON.parse(raw)); const cleared = localStorage.getItem("rockchat-cleared-rooms"); if (cleared) setClearedRooms(JSON.parse(cleared)); } catch {} }, []);
   useEffect(() => { if (!myRooms.length) return; try { if (!localStorage.getItem("rockchat-seen-rooms")) { const base: Record<string, number> = {}; myRooms.forEach(r => { base[r.id] = Date.now(); }); localStorage.setItem("rockchat-seen-rooms", JSON.stringify(base)); setSeenRooms(base); } } catch {} }, [myRooms]);
   useEffect(() => { const now = Date.now(); setSeenRooms(prev => { const next = { ...prev, [room.id]: now }; try { localStorage.setItem("rockchat-seen-rooms", JSON.stringify(next)); } catch {} return next; }); }, [room.id, msgs.length]);
@@ -557,12 +591,12 @@ export default function Home() {
       const peerPub = profiles.find(p => p.uid === peerUid)?.e2eePublicKey;
       const out = await Promise.all(rawMsgs.map(async m => {
         if (!m.e2ee) return m;
-        if (!peerPub) return { ...m, text: "🔒 Encrypted message (waiting for key…)" };
+        if (!peerPub || !peerUid) return { ...m, text: " Encrypted message (waiting for key…)" };
         const cacheKey = `${m.id}:${m.e2ee.ct}`;
         const cached = decryptCacheRef.current.get(cacheKey);
         if (cached) return { ...m, text: cached };
-        try { const text = await decryptDmText(user.uid, peerPub, m.e2ee); decryptCacheRef.current.set(cacheKey, text); return { ...m, text }; }
-        catch { return { ...m, text: "🔒 Encrypted message (cannot decrypt on this device)" }; }
+        try { const text = await decryptDmText(user.uid, peerUid, peerPub, m.e2ee); decryptCacheRef.current.set(cacheKey, text); return { ...m, text }; }
+        catch { return { ...m, text: " Encrypted message (old key not on this device)" }; }
       }));
       if (!cancelled) setMsgs(out);
     })();
@@ -621,16 +655,16 @@ export default function Home() {
     if (!db || !user) return;
     const target = room.id === roomId ? room : myRooms.find(r => r.id === roomId);
     let finalPayload = payload; let preview = String(payload.text || payload.attachment?.name || "Attachment");
-    if (target?.type === "dm" && payload.e2ee) preview = "🔒 Encrypted message";
+    if (target?.type === "dm" && payload.e2ee) preview = " Encrypted message";
     else if (target?.type === "dm" && typeof payload.text === "string" && payload.text && !payload.poll) {
       const peerUid = target.members.find(m => m !== user.uid);
       const peerPub = profiles.find(p => p.uid === peerUid)?.e2eePublicKey;
-      if (!peerPub) throw new Error("🔒 End-to-end encryption: മറ്റേയാൾ പുതിയ version ഒരിക്കൽ തുറക്കണം / The other person must open the updated ROCK CHAT once so their encryption key is ready. Message not sent unencrypted.");
+      if (!peerPub) throw new Error(" End-to-end encryption: മറ്റേയാൾ പുതിയ version ഒരിക്കൽ തുറക്കണം / The other person must open the updated ROCK CHAT once so their encryption key is ready. Message not sent unencrypted.");
       const e2ee = await encryptDmText(user.uid, peerPub, payload.text);
       const quote = payload.replyTo as ReplyRef | undefined;
       const safeQuote = quote && !((quote.text || "").startsWith("Story:") || quote.text === "Story photo/video") ? { ...quote, text: "🔒" } : quote;
       finalPayload = { ...payload, text: "🔒", e2ee, ...(safeQuote ? { replyTo: safeQuote } : {}) };
-      preview = "🔒 Encrypted message";
+      preview = " Encrypted message";
     }
     await addDoc(collection(db, "rooms", roomId, "messages"), { senderId: user.uid, senderName: myName(), senderPhoto: myProfile?.photoURL || user.photoURL || "", readBy: [user.uid], createdAt: serverTimestamp(), ...finalPayload });
     if (roomId !== "lobby") updateDoc(doc(db, "rooms", roomId), { lastMessage: preview.slice(0, 120), lastAt: serverTimestamp() }).catch(() => {});
@@ -642,7 +676,7 @@ export default function Home() {
     const isIos = /iPhone|iPad|iPod/.test(ua) || (typeof navigator !== "undefined" && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     const isStandalone = typeof window !== "undefined" && (window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
     if (isIos && !isStandalone) {
-      setNotifState("📲 iPhone-ൽ notifications കിട്ടാൻ: Safari → Share → Add to Home Screen ചെയ്ത് Home Screen icon-ൽ നിന്ന് തുറക്കൂ (iOS 16.4+ വേണം). / On iPhone, add ROCK CHAT to your Home Screen from Safari and open it there first (iOS 16.4+).");
+      setNotifState(" iPhone-ൽ notifications കിട്ടാൻ: Safari → Share → Add to Home Screen ചെയ്ത് Home Screen icon-ൽ നിന്ന് തുറക്കൂ (iOS 16.4+ വേണം). / On iPhone, add ROCK CHAT to your Home Screen from Safari and open it there first (iOS 16.4+).");
       return;
     }
     if (typeof Notification === "undefined") {
@@ -659,7 +693,7 @@ export default function Home() {
       const token = await getToken(getMessaging(app!), { vapidKey, serviceWorkerRegistration: registration });
       if (!token) { setNotifState("No push token was returned. Check the VAPID key."); return; }
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { fcmTokens: arrayUnion(token), updatedAt: serverTimestamp() }, { merge: true });
-      setNotifState("✅ അറിയിപ്പുകൾ ഈ phone-ൽ ON ആയി / Push notifications enabled on this device. (Background messages also require a server push sender.)");
+      setNotifState(" അറിയിപ്പുകൾ ഈ phone-ൽ ON ആയി / Push notifications enabled on this device. (Background messages also require a server push sender.)");
     } catch (e) { setNotifState(e instanceof Error ? e.message : "Could not enable notifications"); }
   }
   async function uploadViaStorage(file: File | Blob, fileName: string, contentType: string): Promise<Attachment> {
@@ -733,7 +767,7 @@ export default function Home() {
       if (blob.size > 500 * 1024) { setError("Sticker photo വലുതാണ്, ചെറിയ photo തിരഞ്ഞെടുക്കൂ / Sticker photo is too large."); return; }
       const dataUrl = await new Promise<string>((resolve) => { const img = new Image(); const fallback = () => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.readAsDataURL(blob); }; img.onload = () => { try { const c = document.createElement("canvas"); const scale = Math.min(1, 320 / Math.max(img.width, img.height)); c.width = Math.max(1, Math.round(img.width * scale)); c.height = Math.max(1, Math.round(img.height * scale)); const ctx = c.getContext("2d")!; ctx.drawImage(img, 0, 0, c.width, c.height); const id = ctx.getImageData(0, 0, c.width, c.height); const d = id.data; const corners = [0, (c.width - 1) * 4, (c.height - 1) * c.width * 4, d.length - 4]; const bg = [0, 1, 2].map(i => corners.reduce((a, o) => a + d[o + i], 0) / 4); for (let i = 0; i < d.length; i += 4) { const dist = Math.hypot(d[i] - bg[0], d[i + 1] - bg[1], d[i + 2] - bg[2]); if (dist < 42) d[i + 3] = 0; else if (dist < 80) d[i + 3] = Math.round(d[i + 3] * (dist - 42) / 38); } ctx.putImageData(id, 0, 0); resolve(c.toDataURL("image/png")); } catch { fallback(); } }; img.onerror = fallback; img.src = URL.createObjectURL(blob); });
       setCustomStickers(prev => { const next = [dataUrl, ...prev.filter(x => x !== dataUrl)].slice(0, 24); try { localStorage.setItem("rockchat-custom-stickers", JSON.stringify(next)); } catch { setError("Phone storage നിറഞ്ഞു / Phone storage is full."); } return next; });
-      setNotice("✅ Sticker add ചെയ്തു / Sticker added. താഴെ tap ചെയ്ത് അയയ്ക്കൂ.");
+      setNotice(" Sticker add ചെയ്തു / Sticker added. താഴെ tap ചെയ്ത് അയയ്ക്കൂ.");
     } catch (e) { fail(e, "Sticker add failed"); } finally { if (stickerFileRef.current) stickerFileRef.current.value = ""; }
   }
   async function sendCustomSticker(dataUrl: string) {
@@ -763,7 +797,7 @@ export default function Home() {
       const preparedType = prepared.type || fileType;
       const attachment = await uploadToStorage(prepared, preparedType === "image/jpeg" && fileType !== "image/jpeg" ? file.name.replace(/\.[^.]+$/, "") + ".jpg" : file.name, preparedType, { kind: "room", roomId: room.id });
       await sendToRoom(room.id, { text: text.trim().slice(0, 2000), attachment, ...(viewOnceNext && fileType.startsWith("image/") ? { viewOnce: true, viewedBy: [] } : {}), ...(replyTo ? { replyTo: { id: replyTo.id, text: (replyTo.text || "").slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
-      setText(""); setReplyTo(null); setViewOnceNext(false); setNotice(viewOnceNext ? "👁️ View-once photo sent — screenshot തടയാൻ പറ്റില്ല." : "File shared.");
+      setText(""); setReplyTo(null); setViewOnceNext(false); setNotice(viewOnceNext ? " View-once photo sent — screenshot തടയാൻ പറ്റില്ല." : "File shared.");
     } catch (e) { if (file.size > FREE_UPLOAD_MAX && !fileType.startsWith("image/")) setStorageDown(true); setError(friendlyStorageError(e)); }
     finally { if (fileRef.current) fileRef.current.value = ""; }
   }
@@ -786,10 +820,10 @@ export default function Home() {
         const ext = mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac") ? "m4a" : "webm";
         const blob = new Blob(chunksRef.current, { type: mime });
         if (blob.size < 1000) { setError("Voice note വളരെ ചെറുതാണ് — കുറച്ച് കൂടി സംസാരിക്കൂ / Voice note too short."); return; }
-        try { const attachment = await uploadToStorage(blob, `voice-note.${ext}`, mime, { kind: "room", roomId: room.id }); await sendToRoom(room.id, { text: "", attachment }); setNotice("✅ Voice note അയച്ചു / Voice note sent."); }
+        try { const attachment = await uploadToStorage(blob, `voice-note.${ext}`, mime, { kind: "room", roomId: room.id }); await sendToRoom(room.id, { text: "", attachment }); setNotice(" Voice note അയച്ചു / Voice note sent."); }
         catch (e) { if (blob.size > FREE_UPLOAD_MAX) setStorageDown(true); setError(friendlyStorageError(e)); }
       };
-      recorderRef.current = rec; rec.start(); setRecording(true); setRecSecs(0); if (recTimerRef.current) clearInterval(recTimerRef.current); recTimerRef.current = setInterval(() => setRecSecs(n => n + 1), 1000); setNotice("🔴 Voice note record ചെയ്യുന്നു — അയയ്ക്കാൻ Send, ഒഴിവാക്കാൻ Cancel തൊടൂ.");
+      recorderRef.current = rec; rec.start(); setRecording(true); setRecSecs(0); if (recTimerRef.current) clearInterval(recTimerRef.current); recTimerRef.current = setInterval(() => setRecSecs(n => n + 1), 1000); setNotice(" Voice note record ചെയ്യുന്നു — അയയ്ക്കാൻ Send, ഒഴിവാക്കാൻ Cancel തൊടൂ.");
     } catch { setError("Microphone permission denied or not available."); }
   }
   function authFail(e: unknown, fallback: string) {
@@ -838,7 +872,7 @@ export default function Home() {
       try {
         if (room.type === "dm") {
           const peerPub = profiles.find(p => p.uid === room.members.find(m => m !== user.uid))?.e2eePublicKey;
-          if (!peerPub) throw new Error("🔒 End-to-end encryption key ready അല്ല / Encryption key not ready yet.");
+          if (!peerPub) throw new Error(" End-to-end encryption key ready അല്ല / Encryption key not ready yet.");
           const e2ee = await encryptDmText(user.uid, peerPub, t.slice(0, 2000));
           await updateDoc(doc(db, "rooms", room.id, "messages", editing.id), { text: "🔒", e2ee, editedAt: serverTimestamp(), editHistory: arrayUnion("🔒") });
         } else await updateDoc(doc(db, "rooms", room.id, "messages", editing.id), { text: t.slice(0, 2000), editedAt: serverTimestamp(), editHistory: arrayUnion(editing.text || "") });
@@ -856,7 +890,7 @@ export default function Home() {
         let schedText = t.slice(0, 2000); let schedE2ee: E2eeBlob | undefined;
         if (room.type === "dm") {
           const peerPub = profiles.find(p => p.uid === room.members.find(m => m !== user.uid))?.e2eePublicKey;
-          if (!peerPub) throw new Error("🔒 End-to-end encryption: മറ്റേയാൾ പുതിയ version ഒരിക്കൽ തുറക്കണം / The other person must open the updated ROCK CHAT once so their encryption key is ready. Message not scheduled unencrypted.");
+          if (!peerPub) throw new Error(" End-to-end encryption: മറ്റേയാൾ പുതിയ version ഒരിക്കൽ തുറക്കണം / The other person must open the updated ROCK CHAT once so their encryption key is ready. Message not scheduled unencrypted.");
           schedE2ee = await encryptDmText(user.uid, peerPub, schedText); schedText = "🔒";
         }
         await addDoc(collection(db, "users", user.uid, "scheduled"), { roomId: room.id, text: schedText, ...(schedE2ee ? { e2ee: schedE2ee } : {}), sendAt: Timestamp.fromMillis(when) });
@@ -907,7 +941,7 @@ export default function Home() {
       // republish is needed, and the DM shows which story was replied to.
       await sendToRoom(roomId, { text: reply, replyTo: { id: s.id, text: (s.text ? `Story: ${s.text}` : "Story photo/video").slice(0, 200), senderName: s.name || "User" } });
       setStoryReplyText(""); setStoryReplySentId(s.id); if (reply.length <= 4) { setStoryEmoji({ id: s.id, emoji: reply }); window.setTimeout(() => setStoryEmoji(cur => cur?.id === s.id ? null : cur), 2600); } if (navigator.vibrate) navigator.vibrate(20);
-      setNotice(`Story reply DM-ലേക്ക് അയച്ചു ✅ / Story reply sent to ${s.name}'s DM.`);
+      setNotice(`Story reply DM-ലേക്ക് അയച്ചു  / Story reply sent to ${s.name}'s DM.`);
     } catch (e) { const msg = e instanceof Error ? e.message : "Story reply failed"; setStoryReplyError({ id: s.id, text: reply, message: msg }); fail(e, "Story reply failed"); }
     finally { storyReplyBusyRef.current = false; setStoryReplyBusy(false); }
   }
@@ -979,7 +1013,7 @@ export default function Home() {
       await updateProfile(auth.currentUser, { displayName: formName.trim() || null, ...(/^https?:\/\//.test(formPhoto.trim()) || !formPhoto.trim() ? { photoURL: formPhoto.trim() || null } : {}) });
       await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { ...(user.email ? { email: user.email } : {}), uiLanguage: uiLang, bgKind, bgColor1, bgColor2, bgImageUrl: /^https:\/\//.test(bgImageUrl.trim()) ? bgImageUrl.trim().slice(0, 500) : "", updatedAt: serverTimestamp() }, { merge: true });
-      setNotice("✅ സെറ്റിംഗ്സ് സേവ് ആയി / Settings saved.");
+      setNotice(" സെറ്റിംഗ്സ് സേവ് ആയി / Settings saved.");
     } catch (e) { fail(e, "Save failed"); }
   }
   async function uploadPhoto(file: File) {
@@ -992,13 +1026,13 @@ export default function Home() {
   }
   async function reportContent(kind: string, reportedUid: string, reportedName: string, extra: { roomId?: string; messageId?: string; storyId?: string; snapshotText?: string; mediaUrl?: string }) {
     if (!db || !user) return;
-    const reason = window.prompt("🚨 എന്തുകൊണ്ട് report? നമ്പർ എഴുതൂ / Why? Type a number:\n1 Spam / സ്പാം\n2 Abuse / ചീത്ത വാക്ക്\n3 Photo leak / ഫോട്ടോ leak (private photo)\n4 Other / മറ്റെന്തെങ്കിലും", extra.mediaUrl ? "3" : "2");
+    const reason = window.prompt(" എന്തുകൊണ്ട് report? നമ്പർ എഴുതൂ / Why? Type a number:\n1 Spam / സ്പാം\n2 Abuse / ചീത്ത വാക്ക്\n3 Photo leak / ഫോട്ടോ leak (private photo)\n4 Other / മറ്റെന്തെങ്കിലും", extra.mediaUrl ? "3" : "2");
     if (reason === null) return;
     const reasons: Record<string, string> = { "1": "Spam / സ്പാം", "2": "Abuse / ചീത്ത വാക്ക്", "3": "Photo leak / ഫോട്ടോ leak", "4": "Other / മറ്റെന്തെങ്കിലും" };
     const note = (window.prompt("കുറിപ്പ് (optional) / Note (optional)", "") || "").slice(0, 300);
     try {
       await addDoc(collection(db, "reports"), { reporterId: user.uid, reportedUid, reportedName: reportedName.slice(0, 80), kind, reason: reasons[reason.trim()] || reasons["4"], note, snapshotText: (extra.snapshotText || "").slice(0, 500), ...(extra.mediaUrl ? { mediaUrl: extra.mediaUrl.slice(0, 2000) } : {}), ...(extra.roomId ? { roomId: extra.roomId } : {}), ...(extra.messageId ? { messageId: extra.messageId } : {}), ...(extra.storyId ? { storyId: extra.storyId } : {}), createdAt: serverTimestamp() });
-      setNotice("🚨 Report അയച്ചു — Admin നോക്കും. / Reported. Thank you.");
+      setNotice(" Report അയച്ചു — Admin നോക്കും. / Reported. Thank you.");
     } catch (e) { fail(e, "Report failed"); }
   }
   async function adminDeleteEverywhere(r: typeof adminReports[number]) {
@@ -1018,7 +1052,7 @@ export default function Home() {
       }
       await deleteDoc(doc(db, "reports", r.id)).catch(() => {});
       void logAdmin("delete-everywhere", `${r.kind || "report"} ${n} copies`);
-      setNotice(`🗑️ Delete ചെയ്തു — ${n} copy എല്ലായിടത്തും നീക്കി. / Deleted everywhere (${n}).`);
+      setNotice(` Delete ചെയ്തു — ${n} copy എല്ലായിടത്തും നീക്കി. / Deleted everywhere (${n}).`);
     } catch (e) { fail(e, "Delete everywhere failed"); }
   }
   async function adminBan(uid: string, ban: boolean) { void logAdmin(ban ? "ban" : "unban", uid);
@@ -1077,7 +1111,7 @@ export default function Home() {
       const now = Date.now();
       setClearedRooms(prev => { const next = { ...prev, [clearTarget.id]: now }; try { localStorage.setItem("rockchat-cleared-rooms", JSON.stringify(next)); } catch {} return next; });
       setSeenRooms(prev => { const next = { ...prev, [clearTarget.id]: now }; try { localStorage.setItem("rockchat-seen-rooms", JSON.stringify(next)); } catch {} return next; });
-      setNotice(`🧹 Chat cleared — ${clearTarget.title}. നിങ്ങൾക്ക് മാത്രം clear ആയി; മറ്റുള്ളവർക്ക് അവരുടെ copy ഉണ്ടാകും. / Cleared for you only.`);
+      setNotice(` Chat cleared — ${clearTarget.title}. നിങ്ങൾക്ക് മാത്രം clear ആയി; മറ്റുള്ളവർക്ക് അവരുടെ copy ഉണ്ടാകും. / Cleared for you only.`);
       setClearTarget(null);
     } catch (e) { fail(e, "Clear chat failed"); } finally { setClearBusy(false); }
   }
@@ -1097,7 +1131,7 @@ export default function Home() {
       if (action === "deleteMe") await updateDoc(mref, { deletedFor: arrayUnion(user.uid) });
       else if (action === "deleteEveryone" && m.senderId === user.uid) { await updateDoc(mref, { text: "", attachment: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
       else if (action === "pin") await updateDoc(mref, { pinned: !m.pinned });
-      else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: m.e2ee ? "🔒 Encrypted message" : (m.text || "").slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
+      else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: m.e2ee ? " Encrypted message" : (m.text || "").slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
     } catch (e) { fail(e, "Action failed (publish updated firestore.rules?)"); }
   }
   async function doForward(target: RoomInfo) {
@@ -1127,8 +1161,8 @@ export default function Home() {
   async function postStatus() {
     if (!db || !user || (!statusText.trim() && !storyMusic) || !storyAudienceReady() || !claimAction("status")) return;
     const aud = storyAudience();
-    try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "🎵 Music story", closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setStoryMusic(null); setNotice(aud.closeOnly ? `Story posted for ${aud.audience.length} selected ${aud.audience.length === 1 ? "person" : "people"} only — 24 hours.` : "Status posted for 24 hours."); }
-    catch (e) { fail(e, storyMusic ? "🎵 Music story save ആയില്ല / Music story could not be saved" : "Status failed"); } finally { releaseAction("status"); }
+    try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || " Music story", closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setStoryMusic(null); setNotice(aud.closeOnly ? `Story posted for ${aud.audience.length} selected ${aud.audience.length === 1 ? "person" : "people"} only — 24 hours.` : "Status posted for 24 hours."); }
+    catch (e) { fail(e, storyMusic ? " Music story save ആയില്ല / Music story could not be saved" : "Status failed"); } finally { releaseAction("status"); }
   }
 
   async function createChannel() {
@@ -1170,7 +1204,7 @@ export default function Home() {
     const options = pollOpts.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 10);
     if (!pollQ.trim() || options.length < 2) { setError("Poll needs a question and at least 2 options (one per line)."); return; }
     if (!claimAction("poll")) return;
-    try { await sendToRoom(room.id, { text: `📊 ${pollQ.trim().slice(0, 300)}`, poll: { question: pollQ.trim().slice(0, 300), options, votes: {} } }); setPollQ(""); setShowPoll(false); }
+    try { await sendToRoom(room.id, { text: ` ${pollQ.trim().slice(0, 300)}`, poll: { question: pollQ.trim().slice(0, 300), options, votes: {} } }); setPollQ(""); setShowPoll(false); }
     catch (e) { fail(e, "Poll failed"); } finally { releaseAction("poll"); }
   }
   async function vote(m: Msg, idx: number) {
@@ -1226,7 +1260,7 @@ export default function Home() {
       if (!storyAudienceReady()) return;
       const aud = storyAudience();
       const a = await uploadToStorage(prepared, file.name, prepared.type || storyType, { kind: "story", closeOnly: aud.closeOnly, audience: aud.audience });
-      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "📷 Story", mediaUrl: a.url, closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
+      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || " Story", mediaUrl: a.url, closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
       setStatusText(""); setStoryMusic(null); setNotice("Story posted for 24 hours — free upload, no Blaze needed."); }
     catch (e) { setError(friendlyStorageError(e) + " Text status work ചെയ്യും."); }
     finally { if (storyPhotoRef.current) storyPhotoRef.current.value = ""; }
@@ -1259,10 +1293,10 @@ export default function Home() {
   const mediaError = (e: unknown, what: string) => {
     const name = e instanceof Error ? e.name : "";
     return new Error(/NotAllowed|Permission/i.test(name)
-      ? `🎥 ${what} permission വേണം — browser settings-ൽ Allow ചെയ്യൂ. / ${what} permission is needed, allow it in your browser settings.`
+      ? ` ${what} permission വേണം — browser settings-ൽ Allow ചെയ്യൂ. / ${what} permission is needed, allow it in your browser settings.`
       : /NotFound|DevicesNotFound/i.test(name)
-        ? `🎥 ${what} കിട്ടിയില്ല — ഈ phone-ൽ ${what.toLowerCase()} ഇല്ലേ എന്ന് നോക്കൂ. / No ${what.toLowerCase()} found on this device.`
-        : `🎥 ${what} തുടങ്ങാൻ പറ്റിയില്ല — വീണ്ടും try ചെയ്യൂ. / Could not start the ${what.toLowerCase()}, please try again.`);
+        ? ` ${what} കിട്ടിയില്ല — ഈ phone-ൽ ${what.toLowerCase()} ഇല്ലേ എന്ന് നോക്കൂ. / No ${what.toLowerCase()} found on this device.`
+        : ` ${what} തുടങ്ങാൻ പറ്റിയില്ല — വീണ്ടും try ചെയ്യൂ. / Could not start the ${what.toLowerCase()}, please try again.`);
   };
   function syncCallVideo() {
     const video = myVideoRef.current || peerVideoRef.current;
@@ -1287,7 +1321,7 @@ export default function Home() {
       // let the user turn video on later with the camera button.
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints }); }
       catch (e2) { throw mediaError(e2, "Mic"); }
-      setNotice("📹 Camera കിട്ടിയില്ല — voice call ആയി തുടങ്ങി. Camera button തൊട്ട് പിന്നീട് video on ചെയ്യാം. / Camera unavailable, started as voice; tap the camera button to add video.");
+      setNotice(" Camera കിട്ടിയില്ല — voice call ആയി തുടങ്ങി. Camera button തൊട്ട് പിന്നീട് video on ചെയ്യാം. / Camera unavailable, started as voice; tap the camera button to add video.");
     }
     stream.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
     myVideoRef.current = stream.getVideoTracks().length > 0;
@@ -1340,7 +1374,7 @@ export default function Home() {
   async function handleCallSignal(signal: { type?: string; sdp?: string }) {
     const pc = pcRef.current; if (!pc) return;
     try {
-      if (signal.type === "video-on") { peerVideoRef.current = true; syncCallVideo(); setNotice("📹 മറുവശത്ത് video ON ആയി / Video turned on"); }
+      if (signal.type === "video-on") { peerVideoRef.current = true; syncCallVideo(); setNotice(" മറുവശത്ത് video ON ആയി / Video turned on"); }
       else if (signal.type === "video-off") { peerVideoRef.current = false; syncCallVideo(); }
       else if (signal.type === "reneg-offer" && signal.sdp) {
         // Older app version without a pre-negotiated video m-line.
@@ -1365,12 +1399,12 @@ export default function Home() {
     const routed = await applySpeakerToMedia(els, next, vol);
     setNotice(isIos
       ? "iPhone: side volume buttons അല്ലെങ്കിൽ Control Center / AirPods ഉപയോഗിച്ച് speaker/volume മാറ്റൂ / Use iPhone volume buttons or Control Center for audio."
-      : next ? "🔊 Speaker ON — ശബ്ദം ഉച്ചത്തിൽ" : routed ? "🎧 Speaker OFF — earpiece" : "🎧 Speaker OFF — ശബ്ദം കുറച്ചു (ഈ phone browser-ൽ earpiece മാറ്റാൻ പറ്റില്ല, volume മാത്രം മാറും)");
+      : next ? " Speaker ON — ശബ്ദം ഉച്ചത്തിൽ" : routed ? " Speaker OFF — earpiece" : " Speaker OFF — ശബ്ദം കുറച്ചു (ഈ phone browser-ൽ earpiece മാറ്റാൻ പറ്റില്ല, volume മാത്രം മാറും)");
   }
   function changeCallVol(x: number) { setCallVol(x); const v = remoteVideoRef.current; if (v) { v.muted = false; v.volume = speaker ? x : Math.min(x, 0.3); } }
   function sendDice() { const faces = ["⚀","⚁","⚂","⚃","⚄","⚅"]; const n = 1 + Math.floor(Math.random() * 6); sendToRoom(room.id, { text: `🎲 ${faces[n-1]} ${n}` }).catch(e => fail(e, "Dice failed")); }
-  async function translateMsg(m: Msg) { try { const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent((m.text || "").slice(0, 400))}&langpair=autodetect|ml`); const j = await r.json(); setNotice("🌐 " + (j?.responseData?.translatedText || "Translation unavailable")); } catch { setError("Translation failed."); } }
-  function shareLocation() { if (!navigator.geolocation) { setError("Location not available on this device."); return; } navigator.geolocation.getCurrentPosition(pos => { const { latitude, longitude } = pos.coords; sendToRoom(room.id, { text: `📍 Location: https://maps.google.com/?q=${latitude},${longitude}` }).then(() => setNotice("Location sent.")).catch(e => fail(e, "Location send failed")); }, () => setError("Location permission denied.")); }
+  async function translateMsg(m: Msg) { try { const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent((m.text || "").slice(0, 400))}&langpair=autodetect|ml`); const j = await r.json(); setNotice(" " + (j?.responseData?.translatedText || "Translation unavailable")); } catch { setError("Translation failed."); } }
+  function shareLocation() { if (!navigator.geolocation) { setError("Location not available on this device."); return; } navigator.geolocation.getCurrentPosition(pos => { const { latitude, longitude } = pos.coords; sendToRoom(room.id, { text: ` Location: https://maps.google.com/?q=${latitude},${longitude}` }).then(() => setNotice("Location sent.")).catch(e => fail(e, "Location send failed")); }, () => setError("Location permission denied.")); }
   async function attachLocalVideo(track: MediaStreamTrack) {
     const pc = pcRef.current;
     const sender = pc?.getTransceivers().find(tr => tr.sender.track?.kind === "video" || tr.receiver.track?.kind === "video")?.sender
@@ -1399,14 +1433,14 @@ export default function Home() {
         localStreamRef.current?.getVideoTracks().forEach(t => { localStreamRef.current?.removeTrack(t); t.stop(); });
         myVideoRef.current = false; syncCallVideo();
         sendCallSignal("video-off");
-        setNotice("📞 Voice call ആയി / Back to voice call");
+        setNotice(" Voice call ആയി / Back to voice call");
         return;
       }
       let camStream: MediaStream;
       try { camStream = await grabCamera(facingRef.current); }
       catch (e) { setError(mediaError(e, "Camera").message); return; }
       const track = camStream.getVideoTracks()[0];
-      if (!track) { setError("🎥 Camera കിട്ടിയില്ല / No camera track."); return; }
+      if (!track) { setError(" Camera കിട്ടിയില്ല / No camera track."); return; }
       track.contentHint = "motion";
       const tr = pc.getTransceivers().find(x => x.sender.track?.kind === "video" || x.receiver.track?.kind === "video");
       if (tr) {
@@ -1424,9 +1458,9 @@ export default function Home() {
       preferVideoCodecs(pc); applyBitrateCaps(pc, "one");
       myVideoRef.current = true; syncCallVideo();
       sendCallSignal("video-on");
-      setNotice("📹 Video ON ആയി / Video is on");
+      setNotice(" Video ON ആയി / Video is on");
     } catch {
-      setError("📹 Video on ചെയ്യാൻ പറ്റിയില്ല — വീണ്ടും try ചെയ്യൂ. / Could not turn video on, please try again.");
+      setError(" Video on ചെയ്യാൻ പറ്റിയില്ല — വീണ്ടും try ചെയ്യൂ. / Could not turn video on, please try again.");
     } finally { videoBusyRef.current = false; }
   }
   function toggleCam() { void toggleVideoCall(); }
@@ -1460,7 +1494,7 @@ export default function Home() {
       facingRef.current = prevFacing; setFacing(prevFacing);
       // Fallback: restart the previous camera so the call never stays black.
       try { const stream = await grab(prevFacing); const track = stream.getVideoTracks()[0]; if (track) { track.enabled = !wasOff; await attachLocalVideo(track); } } catch { /* keep call alive */ }
-      setError("📷 Camera മാറ്റാൻ പറ്റിയില്ല — പഴയ camera തിരികെ വെച്ചു. / Camera switch failed, previous camera restored.");
+      setError(" Camera മാറ്റാൻ പറ്റിയില്ല — പഴയ camera തിരികെ വെച്ചു. / Camera switch failed, previous camera restored.");
     } finally { flippingRef.current = false; }
   }
   async function startCall(video: boolean) {
@@ -1491,7 +1525,7 @@ export default function Home() {
       const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
       await setDoc(callRef, { caller: user.uid, callerName: myName(), callee: peerUid, roomId, video, status: "ringing", offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
       setCallState({ id: callRef.id, peerName, video, status: "Calling…" });
-      sendToRoom(roomId, { text: video ? "📹 Video call വിളിച്ചു" : "📞 Voice call വിളിച്ചു" }).catch(() => {});
+      sendToRoom(roomId, { text: video ? " Video call വിളിച്ചു" : " Voice call വിളിച്ചു" }).catch(() => {});
       callUnsubsRef.current.push(watchCandidates(callRef.id, "callee"));
       callUnsubsRef.current.push(onSnapshot(callRef, async s => {
         const d = s.data(); if (!d) return;
@@ -1611,29 +1645,29 @@ export default function Home() {
   }, [user]);
 
   const langPicker = <div className="lang-picker" role="group" aria-label={t.chooseLanguage}>
-    <strong>{t.chooseLanguage}</strong>
-    <div className="lang-row">{UI_LANGS.map(l => <button key={l.code} type="button" aria-pressed={uiLang === l.code} className={`lang-btn ${uiLang === l.code ? "active" : ""}`} onClick={() => setUiLang(l.code)}>{l.label}</button>)}</div>
-  </div>;
-  const openSourceLink = <p className="open-source-link"><a href="https://github.com/SayanthRock/rockchat" target="_blank" rel="noreferrer">💻 {t.openSource}</a></p>;
+ <strong>{t.chooseLanguage}</strong>
+ <div className="lang-row">{UI_LANGS.map(l => <button key={l.code} type="button" aria-pressed={uiLang === l.code} className={`lang-btn ${uiLang === l.code ? "active" : ""}`} onClick={() => setUiLang(l.code)}>{l.label}</button>)}</div>
+ </div>;
+  const openSourceLink = <p className="open-source-link"><a href="https://github.com/SayanthRock/rockchat" target="_blank" rel="noreferrer"> {t.openSource}</a></p>;
   if (!firebaseConfigured) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 560, padding: 32 }}><RockLogo size={64} /><h1>ROCK CHAT setup needed</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>Firebase is not connected yet. Add the Firebase Web App config in Vercel Environment Variables, enable Google in Firebase Authentication, publish firestore.rules, then redeploy.</p><p style={{ color: "var(--muted)" }}>Missing: {missingConfig.join(", ")}</p></div></main>;
   if (!ready) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div role="status" aria-label="Loading ROCK CHAT" className="rock-loading"><RockLogo size={72} /><strong>ROCK CHAT തുറക്കുന്നു…</strong><span>Loading your chats…</span><i className="rock-loading-bar" aria-hidden="true" /></div></main>;
   if (!user) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
-    <div style={{ maxWidth: 460, width: "100%", padding: 32, textAlign: "center" }}>
-      <div style={{ display: "grid", placeItems: "center", margin: "0 auto 20px" }}><RockLogo size={88} /></div>
-      <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>{t.welcome} · {t.loginHelp}</p>{langPicker}
+ <div style={{ maxWidth: 460, width: "100%", padding: 32, textAlign: "center" }}>
+ <div style={{ display: "grid", placeItems: "center", margin: "0 auto 20px" }}><RockLogo size={88} /></div>
+ <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.7 }}>{t.welcome} · {t.loginHelp}</p>{langPicker}
       {error && <p role="alert" style={{ color: "#ff9a9a" }}>{error}</p>}{notice && <p role="status" style={{ color: "#9fe8b1" }}>{notice}</p>}
-      <div style={{ display: "grid", gap: 10, justifyItems: "center" }}>
-      <button className="send-btn" disabled={loginBusy} aria-busy={loginBusy} style={{ width: "100%", maxWidth: 360, padding: "0 26px", height: 58, minHeight: 58, fontWeight: 900, fontSize: 17, borderRadius: 18 }} onClick={googleLogin}>{loginBusy ? "⏳ ലോഗിൻ ചെയ്യുന്നു… / Logging in…" : uiLang === "en" ? `🔐 ${t.loginGoogle}` : `🔐 ${t.loginGoogle} / Login with Google`}</button>
-      <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0, fontSize: 14 }}>1. ഭാഷ തിരഞ്ഞെടുക്കൂ · 2. Google button തൊടൂ · 3. നിങ്ങളുടെ Google account തിരഞ്ഞെടുക്കൂ<br />Choose language, tap the Google button, pick your account. നിങ്ങളുടെ Gmail മറ്റുള്ളവർക്ക് കാണിക്കില്ല.</p>
-      </div>
-      <div style={{ marginTop: 18 }}><DownloadApp /></div>
+ <div style={{ display: "grid", gap: 10, justifyItems: "center" }}>
+ <button className="send-btn" disabled={loginBusy} aria-busy={loginBusy} style={{ width: "100%", maxWidth: 360, padding: "0 26px", height: 58, minHeight: 58, fontWeight: 900, fontSize: 17, borderRadius: 18 }} onClick={googleLogin}>{loginBusy ? "ലോഗിൻ ചെയ്യുന്നു… / Logging in…" : uiLang === "en" ? ` ${t.loginGoogle}` : ` ${t.loginGoogle} / Login with Google`}</button>
+ <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0, fontSize: 14 }}>1. ഭാഷ തിരഞ്ഞെടുക്കൂ · 2. Google button തൊടൂ · 3. നിങ്ങളുടെ Google account തിരഞ്ഞെടുക്കൂ<br />Choose language, tap the Google button, pick your account. നിങ്ങളുടെ Gmail മറ്റുള്ളവർക്ക് കാണിക്കില്ല.</p>
+ </div>
+ <div style={{ marginTop: 18 }}><DownloadApp /></div>
       {openSourceLink}</div></main>;
 
   if (banned && !isAdmin) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
-    <div className="rock-status-card"><div className="rock-status-logo"><RockLogo size={64} /></div><h1>🚫 Account banned</h1>
-    <p style={{ color: "var(--muted)", lineHeight: 1.7 }}>An admin has banned this account. Firestore rules block reading and sending.</p>
-    <button className="send-btn" style={{ width: "auto", height: 46, padding: "0 24px", fontWeight: 800 }} onClick={logout}>Logout</button></div></main>;
-  if (appConfig.maintenance && !isAdmin && adminChecked) return <main className="rock-status-screen"><section className="rock-status-card" role="status" aria-label="Maintenance"><div className="rock-status-logo"><RockLogo size={76} /></div><span className="rock-status-badge">🛠️ Maintenance · അറ്റകുറ്റപ്പണി</span><h1>കുറച്ച് നേരം കാത്തിരിക്കൂ</h1><p>{appConfig.announcement || "ROCK CHAT കുറച്ച് നേരം maintenance-ൽ ആണ്. ഉടൻ തിരികെ വരും."}</p><p className="rock-status-note">നിങ്ങളുടെ chat-ഉം account-ഉം സുരക്ഷിതമാണ്. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും നോക്കൂ.</p><div className="rock-status-actions"><button type="button" className="rock-status-primary" onClick={() => window.location.reload()}>🔄 വീണ്ടും നോക്കൂ · Retry</button><button type="button" className="rock-status-ghost" onClick={logout}>Logout</button></div></section></main>;
+ <div className="rock-status-card"><div className="rock-status-logo"><RockLogo size={64} /></div><h1> Account banned</h1>
+ <p style={{ color: "var(--muted)", lineHeight: 1.7 }}>An admin has banned this account. Firestore rules block reading and sending.</p>
+ <button className="send-btn" style={{ width: "auto", height: 46, padding: "0 24px", fontWeight: 800 }} onClick={logout}>Logout</button></div></main>;
+  if (appConfig.maintenance && !isAdmin && adminChecked) return <main className="rock-status-screen"><section className="rock-status-card" role="status" aria-label="Maintenance"><div className="rock-status-logo"><RockLogo size={76} /></div><span className="rock-status-badge"> Maintenance · അറ്റകുറ്റപ്പണി</span><h1>കുറച്ച് നേരം കാത്തിരിക്കൂ</h1><p>{appConfig.announcement || "ROCK CHAT കുറച്ച് നേരം maintenance-ൽ ആണ്. ഉടൻ തിരികെ വരും."}</p><p className="rock-status-note">നിങ്ങളുടെ chat-ഉം account-ഉം സുരക്ഷിതമാണ്. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും നോക്കൂ.</p><div className="rock-status-actions"><button type="button" className="rock-status-primary" onClick={() => window.location.reload()}> വീണ്ടും നോക്കൂ · Retry</button><button type="button" className="rock-status-ghost" onClick={logout}>Logout</button></div></section></main>;
   const visibleProfiles = profiles.filter(p => `${p.displayName || ""} @${p.username || ""}`.toLowerCase().includes(search.toLowerCase()));
   const lobby: RoomInfo = { id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] };
   const dedupeSaved = (rooms: RoomInfo[]) => { const seen = new Set<string>(); return rooms.filter(r => { if (r.type !== "saved") return true; const key = r.createdBy || r.members.slice().sort().join(","); if (seen.has(key)) return false; seen.add(key); return true; }); };
@@ -1646,13 +1680,13 @@ export default function Home() {
     .filter(r => folderFilter === "All" || (folderFilter === "Unread" ? !!(r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && r.id !== room.id) : folderFilter === "Groups" ? r.type === "group" : folderFilter === "Channels" ? r.type === "channel" : folderFilter === "Personal" ? r.type === "dm" || r.type === "saved" : prefs[r.id]?.folder === folderFilter))
     .filter(r => roomTitle(r).toLowerCase().includes(search.toLowerCase()) || (r.lastMessage || "").toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned) || (b.lastAt?.toMillis() || 0) - (a.lastAt?.toMillis() || 0));
-  if (locked) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 360, padding: 32, textAlign: "center" }}><h1>🔒 ROCK CHAT locked</h1><input type="password" inputMode="numeric" aria-label="Chat lock PIN" value={pinInput} onChange={e => setPinInput(e.target.value)} placeholder="PIN" style={{ width: "100%", padding: 14, fontSize: 20, textAlign: "center" }} /><button className="profile-btn profile-btn-primary" style={{ width: "100%", marginTop: 12 }} onClick={() => { if (btoa(pinInput) === localStorage.getItem("rockchat-lock-pin")) { setLocked(false); setPinInput(""); } else setError("PIN തെറ്റാണ്"); }}>Unlock / തുറക്കൂ</button>{error && <p role="alert">{error}</p>}</div></main>;
+  if (locked) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 360, padding: 32, textAlign: "center" }}><h1> ROCK CHAT locked</h1><input type="password" inputMode="numeric" aria-label="Chat lock PIN" value={pinInput} onChange={e => setPinInput(e.target.value)} placeholder="PIN" style={{ width: "100%", padding: 14, fontSize: 20, textAlign: "center" }} /><button className="profile-btn profile-btn-primary" style={{ width: "100%", marginTop: 12 }} onClick={() => { if (btoa(pinInput) === localStorage.getItem("rockchat-lock-pin")) { setLocked(false); setPinInput(""); } else setError("PIN തെറ്റാണ്"); }}>Unlock / തുറക്കൂ</button>{error && <p role="alert">{error}</p>}</div></main>;
   const unreadRooms = dedupeSaved([lobby, ...myRooms]).filter(r => !prefs[r.id]?.archived && r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0)).length;
   const visibleMsgs = msgs.filter(m => !(m.expiresAtMs && m.expiresAtMs < Date.now()) && !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid) && (!msgSearch.trim() || (m.text || "").toLowerCase().includes(msgSearch.trim().toLowerCase())))
     .filter(m => !msgSearch || (m.text || "").toLowerCase().includes(msgSearch.toLowerCase()));
   const headerSub = typingNames.length ? `${typingNames.join(", ")} typing…`
-    : room.type === "dm" ? `${lastSeenText(otherProfile)} · 🔒 സ്വകാര്യ ചാറ്റ്`
-    : room.type === "group" ? (room.description || `${room.members.length} ${t.members} · ⚙️ ${t.groupSettings}`)
+    : room.type === "dm" ? `${lastSeenText(otherProfile)} ·  സ്വകാര്യ ചാറ്റ്`
+    : room.type === "group" ? (room.description || `${room.members.length} ${t.members} ·  ${t.groupSettings}`)
     : room.type === "channel" ? `${room.members.length} ${room.members.length === 1 ? "subscriber" : "subscribers"}`
     : room.type === "saved" ? "Private · only you"
     : "Real-time · Everyone signed in";
@@ -1668,40 +1702,40 @@ export default function Home() {
   const viewableStories = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid))).sort((a, b) => (a.createdAt?.toMillis() || 0) - (b.createdAt?.toMillis() || 0));
   const openStory = (uid: string) => { const i = viewableStories.findIndex(x => x.uid === uid); if (i >= 0) setStoryView(i); else setPanel("status"); };
   const storyCards = (onAdd: () => void) => (
-    <div className="story-rail story-cards" aria-label="Stories">
-      <button type="button" className="story-card story-card-add" onClick={onAdd} aria-label={myStories > 0 ? "Open your story" : "Add status"}>
-        <Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-card-avatar add" badge={<i>+</i>} />
-        <span className="story-card-name">{myStories > 0 ? `${t.yourStory} (${myStories})` : "Add status"}</span>
-      </button>
+ <div className="story-rail story-cards" aria-label="Stories">
+ <button type="button" className="story-card story-card-add" onClick={onAdd} aria-label={myStories > 0 ? "Open your story" : "Add status"}>
+ <Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="story-card-avatar add" badge={<i>+</i>} />
+ <span className="story-card-name">{myStories > 0 ? `${t.yourStory} (${myStories})` : "Add status"}</span>
+ </button>
       {storyPeople.map(x => { const latest = statuses.filter(st => st.uid === x.uid).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0))[0] || x; return (
-        <button type="button" key={x.id} className={`story-card${storyAllSeen(x.uid) ? " story-card-seen" : ""}`} onClick={() => openStory(x.uid)} aria-label={`Open story by ${x.name || "User"}${storyAllSeen(x.uid) ? " (seen)" : ""}`}>
-          <span className="story-card-preview">{latest.mediaUrl ? <ResolvedMedia url={latest.mediaUrl} alt="" thumb /> : <span className="story-card-text">{latest.text || "Story"}</span>}</span>
-          <span className="story-card-shade" aria-hidden="true" />
-          <Avatar name={x.name} photo={profiles.find(pr => pr.uid === x.uid)?.photoURL} className="story-card-avatar" />
-          <span className="story-card-name">{x.name || "User"}{storyAllSeen(x.uid) ? " · Seen ✓" : ""}</span>
-        </button>); })}
-    </div>
+ <button type="button" key={x.id} className={`story-card${storyAllSeen(x.uid) ? " story-card-seen" : ""}`} onClick={() => openStory(x.uid)} aria-label={`Open story by ${x.name || "User"}${storyAllSeen(x.uid) ? " (seen)" : ""}`}>
+ <span className="story-card-preview">{latest.mediaUrl ? <ResolvedMedia url={latest.mediaUrl} alt="" thumb /> : <span className="story-card-text">{latest.text || "Story"}</span>}</span>
+ <span className="story-card-shade" aria-hidden="true" />
+ <Avatar name={x.name} photo={profiles.find(pr => pr.uid === x.uid)?.photoURL} className="story-card-avatar" />
+ <span className="story-card-name">{x.name || "User"}{storyAllSeen(x.uid) ? " · Seen " : ""}</span>
+ </button>); })}
+ </div>
   );
   const roomProfile = (r: RoomInfo) => r.type === "dm" ? profiles.find(p => p.uid === r.members.find(m => m !== user.uid)) : r.type === "saved" ? myProfile || undefined : undefined;
   const roomPhoto = (r: RoomInfo) => r.type === "lobby" || r.id === "lobby" ? "/lobby.svg" : r.photoURL || roomProfile(r)?.photoURL || (r.type === "saved" ? user.photoURL || undefined : undefined);
   const railBtn = (p: typeof panel, label: string, icon: React.ReactNode) => (
-    <button className={`rail-btn ${panel === p ? "selected" : ""}`} aria-label={label} title={label} onClick={() => { setPanel(p); if (p === "chats") setMobileList(true); }} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}>{icon}<span>{label}</span></button>
+ <button className={`rail-btn ${panel === p ? "selected" : ""}`} aria-label={label} title={label} onClick={() => { setPanel(p); if (p === "chats") setMobileList(true); }} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}>{icon}<span>{label}</span></button>
   );
 
 
   const dotsMenu = (id: string, extra?: React.ReactNode) => (
-    <span className="dots-wrap">
-      <button type="button" className="dots-btn" aria-label="ചാറ്റ് ഓപ്ഷനുകൾ / Chat options" aria-haspopup="menu" aria-expanded={dotsOpen === id}
+ <span className="dots-wrap">
+ <button type="button" className="dots-btn" aria-label="ചാറ്റ് ഓപ്ഷനുകൾ / Chat options" aria-haspopup="menu" aria-expanded={dotsOpen === id}
         title="ചാറ്റ് ഓപ്ഷനുകൾ / Chat options" onClick={() => setDotsOpen(dotsOpen === id ? "" : id)}><MoreVertical size={20} /></button>
       {dotsOpen === id && <>
-        <button type="button" className="dots-backdrop" aria-label="Close menu / മെനു അടയ്ക്കൂ" onClick={() => setDotsOpen("")} />
-        <span className="dots-pop" role="menu">{extra}</span>
-      </>}
-    </span>
+ <button type="button" className="dots-backdrop" aria-label="Close menu / മെനു അടയ്ക്കൂ" onClick={() => setDotsOpen("")} />
+ <span className="dots-pop" role="menu">{extra}</span>
+ </>}
+ </span>
   );
 
-  return <main className="app-shell" style={{ gridTemplateColumns: "76px 1fr" }}><RockExtras lockOnly />
-    <aside className="rail"><button aria-label="ROCK CHAT home" title="ROCK CHAT" onClick={() => setPanel("home")} style={{ background: "none", border: 0, padding: 0, minWidth: 52, minHeight: 52, display: "grid", placeItems: "center" }}><RockLogo size={48} /><span style={{ fontSize: 9, fontWeight: 900, letterSpacing: .4, color: "inherit" }}>ROCK CHAT</span></button>
+  return <main className={`app-shell${panel === "chats" && !mobileList ? " chat-open" : ""}`} style={{ gridTemplateColumns: "76px 1fr" }}><RockExtras lockOnly />
+ <aside className="rail"><button aria-label="ROCK CHAT home" title="ROCK CHAT" onClick={() => setPanel("home")} style={{ background: "none", border: 0, padding: 0, minWidth: 52, minHeight: 52, display: "grid", placeItems: "center" }}><RockLogo size={48} /><span style={{ fontSize: 9, fontWeight: 900, letterSpacing: .4, color: "inherit" }}>ROCK CHAT</span></button>
       {railBtn("home", t.home, <HomeIcon />)}
       {railBtn("chats", t.chats, <MessageCircle />)}
       {railBtn("contacts", t.contacts, <Users />)}
@@ -1711,447 +1745,448 @@ export default function Home() {
       {railBtn("ai", "ROCK AI", <Bot />)}
       {railBtn("settings", t.settings, <Settings />)}
       {isAdmin && railBtn("admin", t.admin, <ShieldCheck />)}
-      <div className="rail-spacer" />
-      <button className="rail-btn" aria-label="Logout" title="Logout" onClick={logout} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}><LogOut /><span>{t.logout}</span></button>
-      <span title={myName()}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="mini-avatar" /></span></aside>
+ <div className="rail-spacer" />
+ <button className="rail-btn" aria-label="Logout" title="Logout" onClick={logout} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}><LogOut /><span>{t.logout}</span></button>
+ <span title={myName()}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="mini-avatar" /></span></aside>
 
     {panel === "home" && <section className="conversation-panel home-panel">
-      <header className="conversation-header home-header"><div className="brand-lockup"><RockLogo size={46} /><div className="contact-heading"><strong>ROCK CHAT</strong><span>{onlineCount} {t.onlineNow}</span></div></div>
-        <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button></header>
-      <div className="home-scroll">
-        {(appConfig.announcement || appConfig.updateNotice) && <section className="glass-card" role="status" style={{ padding: "14px 18px", lineHeight: 1.65 }}>{appConfig.announcement && <p style={{ margin: 0 }}>📢 <strong>{appConfig.announcement}</strong></p>}{appConfig.updateNotice && <p style={{ margin: "4px 0 0" }}>⬆️ {appConfig.updateNotice}</p>}</section>}
+ <header className="conversation-header home-header"><div className="brand-lockup"><RockLogo size={46} /><div className="contact-heading"><strong>ROCK CHAT</strong><span>{onlineCount} {t.onlineNow}</span></div></div>
+ <button className="ember-pill" onClick={() => setPanel("status")}><Flame size={15} /> {visibleStories} {visibleStories === 1 ? "story" : "stories"}</button></header>
+ <div className="home-scroll">
+        {(appConfig.announcement || appConfig.updateNotice) && <section className="glass-card" role="status" style={{ padding: "14px 18px", lineHeight: 1.65 }}>{appConfig.announcement && <p style={{ margin: 0 }}><Megaphone size={16} /> <strong>{appConfig.announcement}</strong></p>}{appConfig.updateNotice && <p style={{ margin: "4px 0 0" }}> {appConfig.updateNotice}</p>}</section>}
         {showHelp && <section className="glass-card help-card" aria-label={t.helpTitle}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}><strong>{t.helpTitle}</strong>
-          <button type="button" aria-label={t.helpClose} title={t.helpClose} onClick={dismissHelp} style={{ minWidth: 40, minHeight: 40, padding: 0 }}>✕</button></div>
-          <ol className="help-steps"><li>{t.help1}</li><li>{t.help2}</li><li>{t.help3}</li><li>{t.help4}</li><li>⚙️ Settings: പ്രൊഫൈൽ, privacy, app download · Profile, privacy, download app</li></ol>
-          <div className="help-actions">
-            <button type="button" onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle size={15} /> {t.chats}</button>
-            <button type="button" onClick={() => setPanel("status")}><Aperture size={15} /> {t.story}</button>
-            <button type="button" onClick={() => setPanel("ai")}><Bot size={15} /> ROCK AI</button>
-            <button type="button" onClick={() => setPanel("settings")}><Settings size={15} /> Settings</button>
-          </div>
-        </section>}
+ <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}><strong>{t.helpTitle}</strong>
+ <button type="button" aria-label={t.helpClose} title={t.helpClose} onClick={dismissHelp} style={{ minWidth: 40, minHeight: 40, padding: 0 }}><X size={16} /></button></div>
+ <ol className="help-steps"><li>{t.help1}</li><li>{t.help2}</li><li>{t.help3}</li><li>{t.help4}</li><li> Settings: പ്രൊഫൈൽ, privacy, app download · Profile, privacy, download app</li></ol>
+ <div className="help-actions">
+ <button type="button" onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle size={15} /> {t.chats}</button>
+ <button type="button" onClick={() => setPanel("status")}><Aperture size={15} /> {t.story}</button>
+ <button type="button" onClick={() => setPanel("ai")}><Bot size={15} /> ROCK AI</button>
+ <button type="button" onClick={() => setPanel("settings")}><Settings size={15} /> Settings</button>
+ </div>
+ </section>}
         {storyCards(() => myStories > 0 ? openStory(user.uid) : setPanel("status"))}
         {visibleStories === 0 && <p className="home-note">{t.noStories}</p>}
-        <h2 className="home-title">{t.personal}</h2>
+ <h2 className="home-title">{t.personal}</h2>
         {personalRooms.length === 0 && <div className="glass-card home-note"><p style={{margin:"0 0 10px"}}>{t.noPersonal}</p><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}
         {personalRooms.slice(0,8).map(r => <button key={r.id} className="conversation glass-row" onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setPanel("chats"); }}>
-          <Avatar name={roomTitle(r)} photo={roomPhoto(r)} className="avatar ember" online={roomProfile(r)?.online} />
-          <span className="conversation-copy"><strong>{roomTitle(r)}</strong><span>{r.lastMessage || lastSeenText(profiles.find(x => x.uid === r.members.find(m => m !== user.uid)))}</span></span>
+ <Avatar name={roomTitle(r)} photo={roomPhoto(r)} className="avatar ember" online={roomProfile(r)?.online} />
+ <span className="conversation-copy"><strong>{roomTitle(r)}</strong><span>{r.lastMessage || lastSeenText(profiles.find(x => x.uid === r.members.find(m => m !== user.uid)))}</span></span>
           {r.lastAt && <time className="home-time">{fmtTime(r.lastAt)}</time>}</button>)}
-        <h2 className="home-title">{t.explore}</h2>
-        <div className="home-grid">
-          <button className="glass-card" onClick={() => { setRoom(lobby); setPanel("chats"); }}><LobbyLogo size={34} /><strong>{t.lobby}</strong><span>{t.everyoneSignedIn}</span></button>
-          <button className="glass-card" onClick={() => setPanel("calls")}><Phone /><strong>കോളുകൾ · Calls</strong><span>Voice · Video — ഒരാളെ തൊട്ട് വിളിക്കൂ</span></button>
-          <button className="glass-card" onClick={() => { setFolderFilter("Unread"); setPanel("chats"); setMobileList(true); }}><MessageCircle /><strong>വായിക്കാത്തത് · Unread{unreadRooms ? ` (${unreadRooms})` : ""}</strong><span>പുതിയ സന്ദേശങ്ങളുള്ള ചാറ്റുകൾ</span></button>
-          <button className="glass-card" onClick={() => setPanel("contacts")}><Users /><strong>{t.contacts}</strong><span>{t.peopleGroups}</span></button>
-          <button className="glass-card" onClick={() => setPanel("feed")}><LayoutGrid /><strong>{t.feed}</strong><span>{t.postsReels}</span></button>
-          <button className="glass-card" onClick={() => setPanel("ai")}><RockAiAvatar size={40} /><strong>ROCK AI</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></button>
-          <button className="glass-card" onClick={() => setPanel("status")}><Aperture /><strong>{t.status}</strong><span>{t.storiesHighlights}</span></button>
-          <button className="glass-card" onClick={openSaved}><Star /><strong>{t.savedMessages}</strong><span>{t.privateNotes}</span></button>
+ <h2 className="home-title">{t.explore}</h2>
+ <div className="home-grid">
+ <button className="glass-card" onClick={() => { setRoom(lobby); setPanel("chats"); }}><LobbyLogo size={34} /><strong>{t.lobby}</strong><span>{t.everyoneSignedIn}</span></button>
+ <button className="glass-card" onClick={() => setPanel("calls")}><Phone /><strong>കോളുകൾ · Calls</strong><span>Voice · Video — ഒരാളെ തൊട്ട് വിളിക്കൂ</span></button>
+ <button className="glass-card" onClick={() => { setFolderFilter("Unread"); setPanel("chats"); setMobileList(true); }}><MessageCircle /><strong>വായിക്കാത്തത് · Unread{unreadRooms ? ` (${unreadRooms})` : ""}</strong><span>പുതിയ സന്ദേശങ്ങളുള്ള ചാറ്റുകൾ</span></button>
+ <button className="glass-card" onClick={() => setPanel("contacts")}><Users /><strong>{t.contacts}</strong><span>{t.peopleGroups}</span></button>
+ <button className="glass-card" onClick={() => setPanel("feed")}><LayoutGrid /><strong>{t.feed}</strong><span>{t.postsReels}</span></button>
+ <button className="glass-card" onClick={() => setPanel("ai")}><RockAiAvatar size={40} /><strong>ROCK AI</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></button>
+ <button className="glass-card" onClick={() => setPanel("status")}><Aperture /><strong>{t.status}</strong><span>{t.storiesHighlights}</span></button>
+ <button className="glass-card" onClick={openSaved}><Star /><strong>{t.savedMessages}</strong><span>{t.privateNotes}</span></button>
           {isAdmin && <button className="glass-card" onClick={() => setPanel("admin")}><ShieldCheck /><strong>{t.admin}</strong><span>{t.reportsUsers}</span></button>}
-        </div>
-      </div></section>}
+ </div>
+ </div></section>}
 
     {panel === "support" && <TeamSupport user={user} myName={myName()} />}
-    {panel === "ai" && (appConfig.aiEnabled === false && !isAdmin ? <section className="conversation-panel"><header className="conversation-header"><div className="contact-heading"><strong>ROCK AI</strong><span>ഇപ്പോൾ OFF ആണ്</span></div></header><div className="empty-search">🤖 ROCK AI owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു. പിന്നീട് വരൂ.</div></section> : <RockAi user={user} />)}
+    {panel === "ai" && (appConfig.aiEnabled === false && !isAdmin ? <section className="conversation-panel"><header className="conversation-header"><div className="contact-heading"><strong>ROCK AI</strong><span>ഇപ്പോൾ OFF ആണ്</span></div></header><div className="empty-search"> ROCK AI owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു. പിന്നീട് വരൂ.</div></section> : <RockAi user={user} />)}
 
 
-    {panel === "feed" && appConfig.feedEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">📰 Feed owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
+    {panel === "feed" && appConfig.feedEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search"> Feed owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
     {panel === "feed" && (appConfig.feedEnabled !== false || isAdmin) && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>{t.feed}</strong><span>{t.feedSub}</span></div></header>
-      <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 14, maxWidth: 620, width: "100%", margin: "0 auto", overflowY: "auto" }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input value={postText} maxLength={1000} onChange={e => setPostText(e.target.value)} id="feed-post-input" placeholder={t.writePost} aria-label={t.writePost} style={{ flex: 1, minWidth: 200 }} />
-          <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={() => createPost()}>{t.postBtn}</button>
-          <input ref={postPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Post photo or reel" onChange={e => { const f = e.target.files?.[0]; if (f) createPost(f); }} />
-          <button onClick={() => postPhotoRef.current?.click()}>📷 Photo / Reel (free, 5 MB)</button>
-        </div>
+ <header className="conversation-header"><div className="contact-heading"><strong>{t.feed}</strong><span>{t.feedSub}</span></div></header>
+ <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 14, maxWidth: 620, width: "100%", margin: "0 auto", overflowY: "auto" }}>
+ <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+ <input value={postText} maxLength={1000} onChange={e => setPostText(e.target.value)} id="feed-post-input" placeholder={t.writePost} aria-label={t.writePost} style={{ flex: 1, minWidth: 200 }} />
+ <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={() => createPost()}>{t.postBtn}</button>
+ <input ref={postPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Post photo or reel" onChange={e => { const f = e.target.files?.[0]; if (f) createPost(f); }} />
+ <button onClick={() => postPhotoRef.current?.click()}> Photo / Reel (free, 5 MB)</button>
+ </div>
         {posts.length === 0 && <div className="empty-search"><p>{t.noPosts}</p><button className="profile-btn" onClick={() => document.getElementById("feed-post-input")?.focus()}>{t.writePost}</button></div>}
         {posts.filter(post => !blocked.has(post.uid)).map(post => <article key={post.id} className="bubble" style={{ maxWidth: 560 }}>
-          <button onClick={() => openDmByUid(post.uid, post.name)} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center" }}><Avatar name={post.name} photo={profiles.find(p => p.uid === post.uid)?.photoURL || (post.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{post.name}{(post as Post & { username?: string }).username && <span style={{ color: "var(--muted)", fontWeight: 400 }}> @{(post as Post & { username?: string }).username}</span>}</button>
-          <div style={{ margin: "8px 0" }}>{post.text}</div>
+ <button onClick={() => openDmByUid(post.uid, post.name)} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center" }}><Avatar name={post.name} photo={profiles.find(p => p.uid === post.uid)?.photoURL || (post.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{post.name}{(post as Post & { username?: string }).username && <span style={{ color: "var(--muted)", fontWeight: 400 }}> @{(post as Post & { username?: string }).username}</span>}</button>
+ <div style={{ margin: "8px 0" }}>{post.text}</div>
           {post.imageUrl && <ResolvedMedia url={post.imageUrl} alt="Post" />}
-          <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center" }}>
-            <button aria-label="Like post" onClick={() => likePost(post)}>{(post.likes || []).includes(user.uid) ? "❤️" : "🤍"} {(post.likes || []).length}</button>
-            <button onClick={() => loadComments(post.id)}>💬 Comments</button>
-            <span className="message-meta">{fmtTime(post.createdAt)}</span>
+ <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center" }}>
+ <button aria-label="Like post" onClick={() => likePost(post)}><Heart size={15} fill={(post.likes || []).includes(user.uid) ? "currentColor" : "none"} /> {(post.likes || []).length}</button>
+ <button onClick={() => loadComments(post.id)}> Comments</button>
+ <span className="message-meta">{fmtTime(post.createdAt)}</span>
             {post.uid === user.uid && db && <button aria-label="Delete post" onClick={() => deleteDoc(doc(db!, "posts", post.id)).then(() => deleteFirestoreUpload(post.imageUrl)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}
-          </div>
+ </div>
           {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><button onClick={() => openDmByUid(c.uid, c.name)} title="Open DM" style={{ fontWeight: 700, padding: 0 }}>{c.name}</button> {c.text} <span className="message-meta">{fmtTime(c.createdAt)}</span></div>)}
-          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-            <input value={commentText[post.id] || ""} maxLength={500} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))} placeholder="Add a comment…" aria-label="Add a comment" style={{ flex: 1 }} onFocus={() => loadComments(post.id)} onKeyDown={e => { if (e.key === "Enter") addComment(post.id); }} />
-            <button onClick={() => addComment(post.id)}>Comment</button>
-          </div>
-        </article>)}
-      </div></section>}
+ <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+ <input value={commentText[post.id] || ""} maxLength={500} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))} placeholder="Add a comment…" aria-label="Add a comment" style={{ flex: 1 }} onFocus={() => loadComments(post.id)} onKeyDown={e => { if (e.key === "Enter") addComment(post.id); }} />
+ <button onClick={() => addComment(post.id)}>Comment</button>
+ </div>
+ </article>)}
+ </div></section>}
 
-    {panel === "status" && appConfig.storiesEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">⭕ Stories owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
+    {panel === "status" && appConfig.storiesEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search"> Stories owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
     {panel === "status" && (appConfig.storiesEnabled !== false || isAdmin) && <section className="conversation-panel">
-      <header className="conversation-header story-header"><div className="contact-heading"><strong>⭕ {t.story} · Story</strong><span>{t.statusSub}</span></div></header>
-      <div className="status-scroll story-page-scroll" style={{ padding: 10, display: "grid", gap: 8, maxWidth: 720, width: "100%", alignContent: "start" }}>
-        <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} id="status-input" placeholder={t.writeStatus} aria-label={t.writeStatus} style={{ flex: 1, minHeight: 40, fontSize: 14, padding: "8px 12px" }} />
-          <button className="send-btn" style={{ width: "auto", minHeight: 40, padding: "0 14px", fontSize: 14, fontWeight: 800 }} onClick={postStatus}>{t.postStatus}</button></div>
-        <div className="story-audience" aria-label="Who can see this story">
-          <strong>👁️ Who can see · ആർക്കൊക്കെ കാണാം</strong>
-          <div className="story-audience-chips" role="radiogroup" aria-label="Story audience">
-            <button type="button" role="radio" aria-checked={storyAudienceMode === "everyone"} className={storyAudienceMode === "everyone" ? "selected" : ""} onClick={() => setStoryAudienceMode("everyone")}>🌍 Everyone</button>
-            <button type="button" role="radio" aria-checked={storyAudienceMode === "close"} className={storyAudienceMode === "close" ? "selected" : ""} onClick={() => setStoryAudienceMode("close")}>⭐ Close friends ({(myProfile?.closeFriends || []).length})</button>
-            <button type="button" role="radio" aria-checked={storyAudienceMode === "selected"} className={storyAudienceMode === "selected" ? "selected" : ""} onClick={() => setStoryAudienceMode("selected")}>🔒 Selected people ({storySelected.size})</button>
-          </div>
+ <header className="conversation-header story-header"><div className="contact-heading"><strong> {t.story} · Story</strong><span>{t.statusSub}</span></div></header>
+ <div className="status-scroll story-page-scroll" style={{ padding: 10, display: "grid", gap: 8, maxWidth: 720, width: "100%", alignContent: "start" }}>
+ <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} id="status-input" placeholder={t.writeStatus} aria-label={t.writeStatus} style={{ flex: 1, minHeight: 40, fontSize: 14, padding: "8px 12px" }} />
+ <button className="send-btn" style={{ width: "auto", minHeight: 40, padding: "0 14px", fontSize: 14, fontWeight: 800 }} onClick={postStatus}>{t.postStatus}</button></div>
+ <div className="story-audience" aria-label="Who can see this story">
+ <strong> Who can see · ആർക്കൊക്കെ കാണാം</strong>
+ <div className="story-audience-chips" role="radiogroup" aria-label="Story audience">
+ <button type="button" role="radio" aria-checked={storyAudienceMode === "everyone"} className={storyAudienceMode === "everyone" ? "selected" : ""} onClick={() => setStoryAudienceMode("everyone")}> Everyone</button>
+ <button type="button" role="radio" aria-checked={storyAudienceMode === "close"} className={storyAudienceMode === "close" ? "selected" : ""} onClick={() => setStoryAudienceMode("close")}> Close friends ({(myProfile?.closeFriends || []).length})</button>
+ <button type="button" role="radio" aria-checked={storyAudienceMode === "selected"} className={storyAudienceMode === "selected" ? "selected" : ""} onClick={() => setStoryAudienceMode("selected")}> Selected people ({storySelected.size})</button>
+ </div>
           {storyAudienceMode === "selected" && <div className="story-pick">
-            <div className="search-box" style={{ margin: 0 }}><Search size={16} /><input value={storyPickSearch} onChange={e => setStoryPickSearch(e.target.value)} placeholder="Search people · ആളെ തിരയൂ" aria-label="Search people for story" /></div>
-            <div className="story-pick-actions"><button type="button" onClick={() => setStorySelected(new Set(myProfile?.closeFriends || []))}>Select close friends</button><button type="button" onClick={() => setStorySelected(new Set())}>Clear</button><span>{storySelected.size} selected — only they can see this story</span></div>
-            <div className="story-pick-list">
-              {profiles.filter(pr => !blocked.has(pr.uid) && `${pr.displayName || ""} ${pr.username || ""}`.toLowerCase().includes(storyPickSearch.trim().toLowerCase())).map(pr => { const on = storySelected.has(pr.uid); return <button type="button" key={pr.uid} className={`story-pick-row${on ? " selected" : ""}`} aria-pressed={on} onClick={() => setStorySelected(prev => { const next = new Set(prev); if (next.has(pr.uid)) next.delete(pr.uid); else next.add(pr.uid); return next; })}><Avatar name={pr.displayName || "User"} photo={pr.photoURL} className="avatar tiny blue" /><span><strong>{pr.displayName || "User"}</strong>{pr.username ? <small>@{pr.username}</small> : null}</span><i>{on ? "✓" : "+"}</i></button>; })}
+ <div className="search-box" style={{ margin: 0 }}><Search size={16} /><input value={storyPickSearch} onChange={e => setStoryPickSearch(e.target.value)} placeholder="Search people · ആളെ തിരയൂ" aria-label="Search people for story" /></div>
+ <div className="story-pick-actions"><button type="button" onClick={() => setStorySelected(new Set(myProfile?.closeFriends || []))}>Select close friends</button><button type="button" onClick={() => setStorySelected(new Set())}>Clear</button><span>{storySelected.size} selected — only they can see this story</span></div>
+ <div className="story-pick-list">
+              {profiles.filter(pr => !blocked.has(pr.uid) && `${pr.displayName || ""} ${pr.username || ""}`.toLowerCase().includes(storyPickSearch.trim().toLowerCase())).map(pr => { const on = storySelected.has(pr.uid); return <button type="button" key={pr.uid} className={`story-pick-row${on ? " selected" : ""}`} aria-pressed={on} onClick={() => setStorySelected(prev => { const next = new Set(prev); if (next.has(pr.uid)) next.delete(pr.uid); else next.add(pr.uid); return next; })}><Avatar name={pr.displayName || "User"} photo={pr.photoURL} className="avatar tiny blue" /><span><strong>{pr.displayName || "User"}</strong>{pr.username ? <small>@{pr.username}</small> : null}</span><i>{on ? "" : "+"}</i></button>; })}
               {profiles.length === 0 && <span className="empty-search">No people yet — a friend must login once first.</span>}
-            </div>
-          </div>}
-          {storyAudienceMode === "close" && <span className="story-audience-note">Only your close friends can see this story. Add close friends in Contacts (☆).</span>}
-        </div>
-        <div className="story-media-row">
-          <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
-          <button className="story-photo-btn" onClick={() => storyPhotoRef.current?.click()}>📷 സ്റ്റോറി ഫോട്ടോ/വീഡിയോ · Story photo/video (free, 5 MB)</button>
-        <StoryMusicPicker user={user} selected={storyMusic} onSelect={setStoryMusic} onUploadAudio={async (file) => {
-          if (!/^audio\//.test(fileTypeOf(file))) throw new Error("🎵 Audio file തിരഞ്ഞെടുക്കൂ / Choose an audio file.");
-          if (file.size > FREE_UPLOAD_MAX) throw new Error("🎵 Audio 5 MB-ൽ താഴെ വേണം (free limit) / Audio must be under 5 MB.");
+ </div>
+ </div>}
+          {storyAudienceMode === "close" && <span className="story-audience-note">Only your close friends can see this story. Add close friends in Contacts ().</span>}
+ </div>
+ <div className="story-media-row">
+ <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
+ <button className="story-photo-btn" onClick={() => storyPhotoRef.current?.click()}> സ്റ്റോറി ഫോട്ടോ/വീഡിയോ · Story photo/video (free, 5 MB)</button>
+ <StoryMusicPicker user={user} selected={storyMusic} onSelect={setStoryMusic} onUploadAudio={async (file) => {
+          if (!/^audio\//.test(fileTypeOf(file))) throw new Error(" Audio file തിരഞ്ഞെടുക്കൂ / Choose an audio file.");
+          if (file.size > FREE_UPLOAD_MAX) throw new Error(" Audio 5 MB-ൽ താഴെ വേണം (free limit) / Audio must be under 5 MB.");
           if (!storyAudienceReady()) throw new Error("ആദ്യം story ആർക്കൊക്കെ കാണാം എന്ന് തിരഞ്ഞെടുക്കൂ / Choose the story audience first.");
           const aud = storyAudience();
           const a = await uploadToStorage(file, file.name, fileTypeOf(file), { kind: "story", closeOnly: aud.closeOnly, audience: aud.audience });
           return { title: file.name.replace(/\.[^.]+$/, "").slice(0, 200) || "My audio", artist: myName(), streamUrl: a.url, pageUrl: "" };
         }} /></div>
         {storyCards(() => myStories > 0 ? openStory(user.uid) : document.getElementById("status-input")?.focus())}
-        {highlights.length > 0 && <div className="story-highlights"><strong>⭐ Highlights</strong><div className="story-highlight-scroll">
-          {highlights.map(h => <span key={h.id} className="story-highlight-chip">⭐ {(h.text || "").slice(0, 60)}</span>)}
-        </div></div>}
+        {highlights.length > 0 && <div className="story-highlights"><strong> Highlights</strong><div className="story-highlight-scroll">
+          {highlights.map(h => <span key={h.id} className="story-highlight-chip"> {(h.text || "").slice(0, 60)}</span>)}
+ </div></div>}
         {statuses.length === 0 && <div className="empty-search"><p>{t.noStatus}</p><button className="profile-btn" onClick={() => document.getElementById("status-input")?.focus()}>{t.writeStatus}</button></div>}
         {viewableStories.length > 0 && <div className="story-mini-head"><strong>Stories</strong><span>Swipe sideways · tap a card to open</span></div>}
         {viewableStories.length > 0 && <div className="story-mini-scroll" aria-label="Stories, swipe sideways">
           {[...viewableStories].map(s => { const si = viewableStories.findIndex(x => x.id === s.id); const seen = s.uid !== user.uid && seenStories.has(s.id); return <article key={s.id} className={`story-mini-card${seen ? " story-mini-seen" : ""}`}>
-            <button type="button" className="story-mini-open" onClick={() => setStoryView(si)} aria-label={`Open story by ${s.name}${seen ? " (seen)" : ""}`} title="Open story">
-              <span className="story-mini-media">{s.mediaUrl ? <ResolvedMedia url={s.mediaUrl} alt="Story" thumb /> : <Avatar name={s.name || "User"} photo={profiles.find(pr => pr.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="story-mini-avatar" />}</span>
-              <strong>{s.uid === user.uid ? "Your story" : s.name}{seen ? " · Seen ✓" : ""}</strong>
-              <span className="story-mini-text">{s.text || "Story"}</span>
-              <small>{storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST{s.closeOnly ? ` · 🔒 ${(s.audience || []).length} people only` : ""}</small>
-            </button>
-            <div className="story-mini-actions">
+ <button type="button" className="story-mini-open" onClick={() => setStoryView(si)} aria-label={`Open story by ${s.name}${seen ? " (seen)" : ""}`} title="Open story">
+ <span className="story-mini-media">{s.mediaUrl ? <ResolvedMedia url={s.mediaUrl} alt="Story" thumb /> : <Avatar name={s.name || "User"} photo={profiles.find(pr => pr.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="story-mini-avatar" />}</span>
+ <strong>{s.uid === user.uid ? "Your story" : s.name}{seen ? " · Seen " : ""}</strong>
+ <span className="story-mini-text">{s.text || "Story"}</span>
+ <small>{storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST{s.closeOnly ? ` ·  ${(s.audience || []).length} people only` : ""}</small>
+ </button>
+ <div className="story-mini-actions">
               {s.uid !== user.uid && <button type="button" onClick={() => openDmByUid(s.uid, s.name)} title="Open DM">DM</button>}
-              {s.uid === user.uid && <button type="button" onClick={() => { setStoryView(si); setStoryViewersOpen(true); void loadStoryViewers(s.id); }}>👁️ കണ്ടവർ · Seen by</button>}
+              {s.uid === user.uid && <button type="button" onClick={() => { setStoryView(si); setStoryViewersOpen(true); void loadStoryViewers(s.id); }}> കണ്ടവർ · Seen by</button>}
               {s.uid === user.uid && <button type="button" onClick={() => saveHighlight(s)}>{t.highlight}</button>}
               {s.uid === user.uid && db && <button type="button" aria-label="Delete my story" onClick={() => deleteStory(s)}><Trash2 size={14} /> {t.delete}</button>}
-            </div>
-          </article>; })}
-        </div>}
-      </div></section>}
+ </div>
+ </article>; })}
+ </div>}
+ </div></section>}
 
     {panel === "calls" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>കോളുകൾ · Calls</strong><span>ഒരാളെ തൊട്ട് Voice / Video വിളിക്കൂ · Tap to call</span></div></header>
-      <div className="panel-scroll calls-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
-        <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="വിളിക്കാൻ ആളെ തിരയൂ · Search people to call" aria-label="Search people to call" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</div>
+ <header className="conversation-header"><div className="contact-heading"><strong>കോളുകൾ · Calls</strong><span>ഒരാളെ തൊട്ട് Voice / Video വിളിക്കൂ · Tap to call</span></div></header>
+ <div className="panel-scroll calls-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
+ <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="വിളിക്കാൻ ആളെ തിരയൂ · Search people to call" aria-label="Search people to call" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</div>
         {callState && <button type="button" className="conversation glass-row" onClick={() => setCallMin(false)}><span className="avatar green"><Phone size={19} /></span><span className="conversation-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"} · {callState.status} — തൊട്ട് കോൾ തുറക്കൂ</span></span></button>}
-        <h3 style={{ margin: "8px 0 0" }}>ഇപ്പോൾ വിളിക്കൂ · Call now</h3>
+ <h3 style={{ margin: "8px 0 0" }}>ഇപ്പോൾ വിളിക്കൂ · Call now</h3>
         {visibleProfiles.length === 0 && <div className="empty-search"><p>ആളുകളെ കിട്ടിയില്ല. സുഹൃത്ത് ഒരിക്കൽ login ചെയ്താൽ ഇവിടെ കാണും.<br />No people found yet.</p><button className="profile-btn" onClick={() => setSearch("")}>തിരച്ചിൽ മായ്ക്കൂ · Clear search</button></div>}
         {visibleProfiles.map(pr => <div key={pr.uid} className="call-person">
-          <button type="button" className="conversation" style={{ flex: 1, minWidth: 0 }} onClick={() => startDm(pr)}><Avatar name={pr.displayName || "U"} photo={pr.photoURL} className="avatar lavender" online={pr.online} /><span className="conversation-copy"><strong>{pr.displayName || "ROCK CHAT user"}</strong><span>{pr.username ? `@${pr.username} · ` : ""}{lastSeenText(pr)}</span></span></button>
-          <button type="button" className="call-action" aria-label={`Voice call ${pr.displayName || "user"}`} title="Voice call / വോയ്സ് കോൾ" disabled={!!callState} onClick={() => startCallTo(pr, false)}><Phone size={20} /><span>Voice</span></button>
-          <button type="button" className="call-action" aria-label={`Video call ${pr.displayName || "user"}`} title="Video call / വീഡിയോ കോൾ" disabled={!!callState} onClick={() => startCallTo(pr, true)}><Video size={20} /><span>Video</span></button>
-        </div>)}
-        <h3 style={{ margin: "14px 0 0" }}>അടുത്തിടെ · Recent calls</h3>
+ <button type="button" className="conversation" style={{ flex: 1, minWidth: 0 }} onClick={() => startDm(pr)}><Avatar name={pr.displayName || "U"} photo={pr.photoURL} className="avatar lavender" online={pr.online} /><span className="conversation-copy"><strong>{pr.displayName || "ROCK CHAT user"}</strong><span>{pr.username ? `@${pr.username} · ` : ""}{lastSeenText(pr)}</span></span></button>
+ <button type="button" className="call-action" aria-label={`Voice call ${pr.displayName || "user"}`} title="Voice call / വോയ്സ് കോൾ" disabled={!!callState} onClick={() => startCallTo(pr, false)}><Phone size={20} /><span>Voice</span></button>
+ <button type="button" className="call-action" aria-label={`Video call ${pr.displayName || "user"}`} title="Video call / വീഡിയോ കോൾ" disabled={!!callState} onClick={() => startCallTo(pr, true)}><Video size={20} /><span>Video</span></button>
+ </div>)}
+ <h3 style={{ margin: "14px 0 0" }}>അടുത്തിടെ · Recent calls</h3>
         {callHistory.length === 0 && <div className="empty-search">ഇതുവരെ കോൾ ചരിത്രമില്ല. മുകളിൽ നിന്ന് ആദ്യ കോൾ വിളിക്കൂ.<br />No call history yet — make your first call above.</div>}
         {callHistory.map(c => { const outgoing = c.caller === user.uid; const peerUid = outgoing ? c.callee : c.caller; const peer = profiles.find(x => x.uid === peerUid); const peerName = peer?.displayName || (outgoing ? "User" : c.callerName || "User"); return <div key={c.id} className="call-person">
-          <button type="button" className="conversation" style={{ flex: 1, minWidth: 0 }} onClick={() => openDmByUid(peerUid, peerName)}><Avatar name={peerName} photo={peer?.photoURL} className="avatar blue" online={peer?.online} /><span className="conversation-copy"><strong>{peerName}</strong><span>{outgoing ? "↗ വിളിച്ചു · Outgoing" : "↙ വന്നു · Incoming"} · {c.video ? "Video" : "Voice"}{c.status ? ` · ${c.status}` : ""}{c.createdAt ? ` · ${fmtTime(c.createdAt)}` : ""}</span></span></button>
-          <button type="button" className="call-action" aria-label={`Call back ${peerName}`} title="വീണ്ടും വിളിക്കൂ · Call back" disabled={!!callState || !peer} onClick={() => peer && startCallTo(peer, !!c.video)}>{c.video ? <Video size={20} /> : <Phone size={20} />}<span>വീണ്ടും</span></button>
-        </div>; })}
-        <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.6, margin: 0 }}>Group call: ഗ്രൂപ്പ് ചാറ്റ് തുറന്ന് മുകളിലെ group-call button ഉപയോഗിക്കൂ (6 പേർ വരെ, free). ചില VPN/NAT network-ൽ call media-ക്ക് TURN വേണ്ടിവരാം.</p>
-      </div></section>}
+ <button type="button" className="conversation" style={{ flex: 1, minWidth: 0 }} onClick={() => openDmByUid(peerUid, peerName)}><Avatar name={peerName} photo={peer?.photoURL} className="avatar blue" online={peer?.online} /><span className="conversation-copy"><strong>{peerName}</strong><span>{outgoing ? "↗ വിളിച്ചു · Outgoing" : "↙ വന്നു · Incoming"} · {c.video ? "Video" : "Voice"}{c.status ? ` · ${c.status}` : ""}{c.createdAt ? ` · ${fmtTime(c.createdAt)}` : ""}</span></span></button>
+ <button type="button" className="call-action" aria-label={`Call back ${peerName}`} title="വീണ്ടും വിളിക്കൂ · Call back" disabled={!!callState || !peer} onClick={() => peer && startCallTo(peer, !!c.video)}>{c.video ? <Video size={20} /> : <Phone size={20} />}<span>വീണ്ടും</span></button>
+ </div>; })}
+ <p style={{ color: "var(--muted)", fontSize: 12.5, lineHeight: 1.6, margin: 0 }}>Group call: ഗ്രൂപ്പ് ചാറ്റ് തുറന്ന് മുകളിലെ group-call button ഉപയോഗിക്കൂ (6 പേർ വരെ, free). ചില VPN/NAT network-ൽ call media-ക്ക് TURN വേണ്ടിവരാം.</p>
+ </div></section>}
 
     {panel === "contacts" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>👥 {t.contacts} · കോൺടാക്ടുകൾ</strong><span>{visibleProfiles.length} ആളുകൾ · {profiles.filter(p=>p.online).length} online · ഒരാളെ തൊടൂ = chat</span></div></header>
-      <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
-        <div className="contacts-quick"><button type="button" className="contacts-quick-btn primary" onClick={() => document.getElementById("create-group")?.scrollIntoView({behavior:"smooth",block:"start"})}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ<br/><small>New group</small></button><button type="button" className="contacts-quick-btn" onClick={() => document.getElementById("create-channel")?.scrollIntoView({behavior:"smooth",block:"start"})}>📣 ചാനൽ<br/><small>Channel</small></button><button type="button" className="contacts-quick-btn" onClick={() => setPanel("ai")}>🤖 ROCK AI<br/><small>Chat · Image</small></button></div>
-        <div className="search-box contacts-search"><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="പേര് / @username തിരയൂ · Search" aria-label="Search contacts" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}>✕</button>}</div>
-        <button className="conversation" onClick={() => setPanel("ai")}><RockAiAvatar size={44} /><span className="conversation-copy"><strong>ROCK AI</strong><span>ചാറ്റ് · ചിത്രം / Chat · Image — എന്തും ചോദിക്കൂ</span></span></button>
-        <button className="conversation" onClick={() => { setRoom(lobby); setPanel("chats"); }}><Avatar name="ROCK CHAT Lobby" photo="/lobby.svg" className="avatar blue" online /><span className="conversation-copy"><strong>ROCK CHAT Lobby</strong><span>{t.everyoneSignedIn}</span></span></button>
-        <button className="conversation" onClick={openSaved}><span className="avatar blue"><Star size={19} /></span><span className="conversation-copy"><strong>{t.savedMessages}</strong><span>{t.privateNotes}</span></span></button>
-        <h3 id="create-channel" className="contacts-section-title">📣 {t.channels} · ചാനലുകൾ ({channels.length})</h3><p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>ചാനൽ തൊട്ടാൽ സന്ദേശങ്ങൾ കാണാം. Join ചെയ്താൽ അംഗമാകും.</p>
-        <div style={{ display: "flex", gap: 8 }}><input value={channelTitle} onChange={e => setChannelTitle(e.target.value)} placeholder={t.channelName} aria-label={t.channelName} maxLength={80} style={{ flex: 1 }} />
-          <button className="send-btn" style={{ width: "auto", padding: "0 14px", fontWeight: 800 }} onClick={createChannel}>{t.createChannel}</button></div>
+ <header className="conversation-header"><div className="contact-heading"><strong> {t.contacts} · കോൺടാക്ടുകൾ</strong><span>{visibleProfiles.length} ആളുകൾ · {profiles.filter(p=>p.online).length} online · ഒരാളെ തൊടൂ = chat</span></div></header>
+ <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
+ <div className="contacts-quick"><button type="button" className="contacts-quick-btn primary" onClick={() => document.getElementById("create-group")?.scrollIntoView({behavior:"smooth",block:"start"})}> ഗ്രൂപ്പ് ഉണ്ടാക്കൂ<br/><small>New group</small></button><button type="button" className="contacts-quick-btn" onClick={() => document.getElementById("create-channel")?.scrollIntoView({behavior:"smooth",block:"start"})}> ചാനൽ<br/><small>Channel</small></button><button type="button" className="contacts-quick-btn" onClick={() => setPanel("ai")}> ROCK AI<br/><small>Chat · Image</small></button></div>
+ <div className="search-box contacts-search"><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="പേര് / @username തിരയൂ · Search" aria-label="Search contacts" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</div>
+ <button className="conversation" onClick={() => setPanel("ai")}><RockAiAvatar size={44} /><span className="conversation-copy"><strong>ROCK AI</strong><span>ചാറ്റ് · ചിത്രം / Chat · Image — എന്തും ചോദിക്കൂ</span></span></button>
+ <button className="conversation" onClick={() => { setRoom(lobby); setPanel("chats"); }}><Avatar name="ROCK CHAT Lobby" photo="/lobby.svg" className="avatar blue" online /><span className="conversation-copy"><strong>ROCK CHAT Lobby</strong><span>{t.everyoneSignedIn}</span></span></button>
+ <button className="conversation" onClick={openSaved}><span className="avatar blue"><Star size={19} /></span><span className="conversation-copy"><strong>{t.savedMessages}</strong><span>{t.privateNotes}</span></span></button>
+ <h3 id="create-channel" className="contacts-section-title"> {t.channels} · ചാനലുകൾ ({channels.length})</h3><p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>ചാനൽ തൊട്ടാൽ സന്ദേശങ്ങൾ കാണാം. Join ചെയ്താൽ അംഗമാകും.</p>
+ <div style={{ display: "flex", gap: 8 }}><input value={channelTitle} onChange={e => setChannelTitle(e.target.value)} placeholder={t.channelName} aria-label={t.channelName} maxLength={80} style={{ flex: 1 }} />
+ <button className="send-btn" style={{ width: "auto", padding: "0 14px", fontWeight: 800 }} onClick={createChannel}>{t.createChannel}</button></div>
         {channels.map(c => <div key={c.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <button className="conversation" style={{ flex: 1 }} onClick={() => { setRoom({ ...c, title: roomTitle(c) }); setPanel("chats"); }}><span className="avatar orange"><LayoutGrid size={19} /></span><span className="conversation-copy"><strong>{c.title}</strong><span>{c.members.length}{" "}{c.members.length === 1 ? "subscriber" : "subscribers"}{c.lastMessage ? ` · ${c.lastMessage}` : ""}</span></span></button>
+ <button className="conversation" style={{ flex: 1 }} onClick={() => { setRoom({ ...c, title: roomTitle(c) }); setPanel("chats"); }}><span className="avatar orange"><LayoutGrid size={19} /></span><span className="conversation-copy"><strong>{c.title}</strong><span>{c.members.length}{" "}{c.members.length === 1 ? "subscriber" : "subscribers"}{c.lastMessage ? ` · ${c.lastMessage}` : ""}</span></span></button>
           {!c.members.includes(user.uid) && <button onClick={() => joinRoom(c)}>Join</button>}
-        </div>)}
-        <h3 className="contacts-section-title">🤖 Bots</h3>
-        <button className="conversation" onClick={() => setPanel("ai")}><RockAiAvatar size={44} /><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></span></button>
-        <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Third-party bots: no bot API yet — not faked. A BotFather-style token API is a future server step.</p>
-        <div id="create-group" className="group-create-card">
-        <h3>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ <small>New group</small></h3>
-        <p className="group-steps"><b>1</b> പേര് എഴുതൂ <span>→</span> <b>2</b> ആളുകളെ തിരഞ്ഞെടുക്കൂ <span>→</span> <b>3</b> Create തൊടൂ</p>
-        <label className="group-field">ഗ്രൂപ്പ് പേര് · Group name *<small>{groupTitle.length}/80</small></label>
-        <input value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="ഗ്രൂപ്പ് പേര് · Group name" aria-label="Group name" maxLength={80} />
-        <label className="group-field">വിവരണം · Description <small>optional · {groupDesc.length}/300</small></label><input value={groupDesc} onChange={e => setGroupDesc(e.target.value)} placeholder="ഗ്രൂപ്പ് എന്തിനാണ്? · What is this group for?" aria-label="Group description" maxLength={300} />
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><Avatar name={groupTitle || "Group"} photo={groupPhotoPreview || undefined} className="avatar blue" /><input ref={groupPhotoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Group photo" onChange={e => pickGroupPhoto(e.target.files?.[0] || null)} /><button type="button" className="profile-btn" onClick={() => groupPhotoRef.current?.click()}>📷 ഗ്രൂപ്പ് ഫോട്ടോ · Group photo{groupPhotoFile ? ` — ${groupPhotoFile.name.slice(0, 30)}` : ""}</button>{groupPhotoFile && <button type="button" onClick={() => { pickGroupPhoto(null); if (groupPhotoRef.current) groupPhotoRef.current.value = ""; }}>ഫോട്ടോ നീക്കൂ · Remove photo</button>}</div>
-        <input value={groupSearch} onChange={e => setGroupSearch(e.target.value)} placeholder="🔍 പേര് / @username തിരയൂ · Search people" aria-label="Search people to add to group" style={{ width: "100%", minHeight: 44, borderRadius: 12, padding: "0 12px" }} />
-        {groupSel.size > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{[...groupSel].map(uid => { const gp = profiles.find(x => x.uid === uid); return <button type="button" key={uid} onClick={() => setGroupSel(prev => { const n = new Set(prev); n.delete(uid); return n; })} style={{ minHeight: 40, borderRadius: 99, padding: "0 12px" }} aria-label={`Remove ${gp?.displayName || "member"}`}>{gp?.displayName || "User"} ✕</button>; })}</div>}
-        <div className="group-members-head"><strong>ആളുകളെ തിരഞ്ഞെടുക്കൂ · Select members</strong><span>{groupSel.size} selected</span>{groupSel.size>0 && <button type="button" onClick={() => setGroupSel(new Set())}>Clear</button>}{visibleProfiles.length>0 && <button type="button" onClick={() => setGroupSel(prev => new Set([...prev, ...visibleProfiles.map(p=>p.uid)]))}>എല്ലാവരും · All shown</button>}</div>
+ </div>)}
+ <h3 className="contacts-section-title"> Bots</h3>
+ <button className="conversation" onClick={() => setPanel("ai")}><RockAiAvatar size={44} /><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></span></button>
+ <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Third-party bots: no bot API yet — not faked. A BotFather-style token API is a future server step.</p>
+ <div id="create-group" className="group-create-card">
+ <h3> ഗ്രൂപ്പ് ഉണ്ടാക്കൂ <small>New group</small></h3>
+ <p className="group-steps"><b>1</b> പേര് എഴുതൂ <span>→</span> <b>2</b> ആളുകളെ തിരഞ്ഞെടുക്കൂ <span>→</span> <b>3</b> Create തൊടൂ</p>
+ <label className="group-field">ഗ്രൂപ്പ് പേര് · Group name *<small>{groupTitle.length}/80</small></label>
+ <input value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="ഗ്രൂപ്പ് പേര് · Group name" aria-label="Group name" maxLength={80} />
+ <label className="group-field">വിവരണം · Description <small>optional · {groupDesc.length}/300</small></label><input value={groupDesc} onChange={e => setGroupDesc(e.target.value)} placeholder="ഗ്രൂപ്പ് എന്തിനാണ്? · What is this group for?" aria-label="Group description" maxLength={300} />
+ <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><Avatar name={groupTitle || "Group"} photo={groupPhotoPreview || undefined} className="avatar blue" /><input ref={groupPhotoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Group photo" onChange={e => pickGroupPhoto(e.target.files?.[0] || null)} /><button type="button" className="profile-btn" onClick={() => groupPhotoRef.current?.click()}> ഗ്രൂപ്പ് ഫോട്ടോ · Group photo{groupPhotoFile ? ` — ${groupPhotoFile.name.slice(0, 30)}` : ""}</button>{groupPhotoFile && <button type="button" onClick={() => { pickGroupPhoto(null); if (groupPhotoRef.current) groupPhotoRef.current.value = ""; }}>ഫോട്ടോ നീക്കൂ · Remove photo</button>}</div>
+ <input value={groupSearch} onChange={e => setGroupSearch(e.target.value)} placeholder=" പേര് / @username തിരയൂ · Search people" aria-label="Search people to add to group" style={{ width: "100%", minHeight: 44, borderRadius: 12, padding: "0 12px" }} />
+        {groupSel.size > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{[...groupSel].map(uid => { const gp = profiles.find(x => x.uid === uid); return <button type="button" key={uid} onClick={() => setGroupSel(prev => { const n = new Set(prev); n.delete(uid); return n; })} style={{ minHeight: 40, borderRadius: 99, padding: "0 12px" }} aria-label={`Remove ${gp?.displayName || "member"}`}>{gp?.displayName || "User"} </button>; })}</div>}
+ <div className="group-members-head"><strong>ആളുകളെ തിരഞ്ഞെടുക്കൂ · Select members</strong><span>{groupSel.size} selected</span>{groupSel.size>0 && <button type="button" onClick={() => setGroupSel(new Set())}>Clear</button>}{visibleProfiles.length>0 && <button type="button" onClick={() => setGroupSel(prev => new Set([...prev, ...visibleProfiles.map(p=>p.uid)]))}>എല്ലാവരും · All shown</button>}</div>
         {profiles.filter(pr => `${pr.displayName || ""} @${pr.username || ""}`.toLowerCase().includes(groupSearch.trim().toLowerCase())).length===0 && <p className="group-hint">ആളുകളെ കിട്ടിയില്ല — search മായ്ക്കൂ. No people match the search.</p>}
-        <div className="group-member-grid">
-          {profiles.filter(pr => `${pr.displayName || ""} @${pr.username || ""}`.toLowerCase().includes(groupSearch.trim().toLowerCase())).map(p => <button type="button" key={p.uid} aria-pressed={groupSel.has(p.uid)} className={`group-member-chip ${groupSel.has(p.uid)?"selected":""}`} onClick={() => setGroupSel(prev => { const n = new Set(prev); if (n.has(p.uid)) n.delete(p.uid); else n.add(p.uid); return n; })}><Avatar name={p.displayName || "U"} photo={p.photoURL} className="avatar lavender group-member-avatar" online={p.online} /><span>{p.displayName || "User"}{p.username?` @${p.username}`:""}</span><b>{groupSel.has(p.uid)?"✓":"+"}</b></button>)}
-        </div>
-        <button className="send-btn group-create-btn" disabled={!groupTitle.trim() || groupSel.size===0} onClick={createGroup}><Users size={18} /> ഗ്രൂപ്പ് ഉണ്ടാക്കൂ · Create group ({groupSel.size})</button>
+ <div className="group-member-grid">
+          {profiles.filter(pr => `${pr.displayName || ""} @${pr.username || ""}`.toLowerCase().includes(groupSearch.trim().toLowerCase())).map(p => <button type="button" key={p.uid} aria-pressed={groupSel.has(p.uid)} className={`group-member-chip ${groupSel.has(p.uid)?"selected":""}`} onClick={() => setGroupSel(prev => { const n = new Set(prev); if (n.has(p.uid)) n.delete(p.uid); else n.add(p.uid); return n; })}><Avatar name={p.displayName || "U"} photo={p.photoURL} className="avatar lavender group-member-avatar" online={p.online} /><span>{p.displayName || "User"}{p.username?` @${p.username}`:""}</span><b>{groupSel.has(p.uid)?"":"+"}</b></button>)}
+ </div>
+ <button className="send-btn group-create-btn" disabled={!groupTitle.trim() || groupSel.size===0} onClick={createGroup}><Users size={18} /> ഗ്രൂപ്പ് ഉണ്ടാക്കൂ · Create group ({groupSel.size})</button>
         {(!groupTitle.trim() || groupSel.size===0) && <p className="group-hint">{!groupTitle.trim() ? "ആദ്യം ഗ്രൂപ്പ് പേര് എഴുതൂ · Write a group name first" : "ഒരാളെയെങ്കിലും തിരഞ്ഞെടുക്കൂ · Select at least one person"}</p>}
-        </div>
-        <h3 className="contacts-section-title">👤 {t.people} · ആളുകൾ ({visibleProfiles.length})</h3><p className="group-hint">പേര് തൊടൂ = private chat · 📞 voice · 📹 video · പച്ച = online</p>
+ </div>
+ <h3 className="contacts-section-title"> {t.people} · ആളുകൾ ({visibleProfiles.length})</h3><p className="group-hint">പേര് തൊടൂ = private chat ·  voice ·  video · പച്ച = online</p>
         {visibleProfiles.length === 0 && <div className="empty-search">ആളുകളെ കിട്ടിയില്ല. പേര്/@username ശരിയാണോ എന്ന് നോക്കൂ, അല്ലെങ്കിൽ സുഹൃത്തിനോട് ഒരിക്കൽ login ചെയ്യാൻ പറയൂ — അപ്പോൾ ഇവിടെ കാണും.<br />No people found. Check the name/@username, or ask a friend to sign in once.</div>}
         {visibleProfiles.map(p => <div key={p.uid} className="contact-person-card">
-          <button className="conversation" style={{ flex: "1 1 220px", minWidth: 0 }} onClick={() => startDm(p)}><Avatar name={p.displayName || "U"} photo={p.photoURL} className="avatar lavender" online={p.online} /><span className="conversation-copy"><strong>{p.displayName || "ROCK CHAT user"}</strong><span>{p.username ? `@${p.username} · ` : ""}{lastSeenText(p)}{p.bio ? ` · ${p.bio}` : ""}</span></span></button>
-          <button type="button" className="call-action" aria-label={`Voice call ${p.displayName || "user"}`} title="Voice call" disabled={!!callState} onClick={() => startCallTo(p, false)}><Phone size={19} /><span>Voice</span></button><button type="button" className="call-action" aria-label={`Video call ${p.displayName || "user"}`} title="Video call" disabled={!!callState} onClick={() => startCallTo(p, true)}><Video size={19} /><span>Video</span></button><button className="contact-mini-btn" onClick={() => toggleFollow(p.uid)}>{(myProfile?.following || []).includes(p.uid) ? "Following · പിന്തുടരുന്നു" : "Follow · പിന്തുടരൂ"}</button>
-          <button className="contact-mini-btn" onClick={() => toggleCloseFriend(p.uid)} title="Close friends / അടുത്ത സുഹൃത്ത്">{(myProfile?.closeFriends || []).includes(p.uid) ? "★ അടുത്ത സുഹൃത്ത്" : "☆ അടുത്ത സുഹൃത്ത്"}</button>
-          <button className="contact-mini-btn" onClick={() => reportUser(p.uid)} title="Report user / റിപ്പോർട്ട് ചെയ്യൂ">Report · റിപ്പോർട്ട്</button>
-          <button className="contact-mini-btn" aria-label={blocked.has(p.uid) ? "Unblock" : "Block"} onClick={() => toggleBlock(p.uid, !blocked.has(p.uid))}><Ban size={17} />{blocked.has(p.uid) ? " Unblock · തടസ്സം നീക്കൂ" : " Block · തടയൂ"}</button>
-        </div>)}
-      </div></section>}
+ <button className="conversation" style={{ flex: "1 1 220px", minWidth: 0 }} onClick={() => startDm(p)}><Avatar name={p.displayName || "U"} photo={p.photoURL} className="avatar lavender" online={p.online} /><span className="conversation-copy"><strong>{p.displayName || "ROCK CHAT user"}</strong><span>{p.username ? `@${p.username} · ` : ""}{lastSeenText(p)}{p.bio ? ` · ${p.bio}` : ""}</span></span></button>
+ <button type="button" className="call-action" aria-label={`Voice call ${p.displayName || "user"}`} title="Voice call" disabled={!!callState} onClick={() => startCallTo(p, false)}><Phone size={19} /><span>Voice</span></button><button type="button" className="call-action" aria-label={`Video call ${p.displayName || "user"}`} title="Video call" disabled={!!callState} onClick={() => startCallTo(p, true)}><Video size={19} /><span>Video</span></button><button className="contact-mini-btn" onClick={() => toggleFollow(p.uid)}>{(myProfile?.following || []).includes(p.uid) ? "Following · പിന്തുടരുന്നു" : "Follow · പിന്തുടരൂ"}</button>
+ <button className="contact-mini-btn" onClick={() => toggleCloseFriend(p.uid)} title="Close friends / അടുത്ത സുഹൃത്ത്">{(myProfile?.closeFriends || []).includes(p.uid) ? " അടുത്ത സുഹൃത്ത്" : " അടുത്ത സുഹൃത്ത്"}</button>
+ <button className="contact-mini-btn" onClick={() => reportUser(p.uid)} title="Report user / റിപ്പോർട്ട് ചെയ്യൂ">Report · റിപ്പോർട്ട്</button>
+ <button className="contact-mini-btn" aria-label={blocked.has(p.uid) ? "Unblock" : "Block"} onClick={() => toggleBlock(p.uid, !blocked.has(p.uid))}><Ban size={17} />{blocked.has(p.uid) ? " Unblock · തടസ്സം നീക്കൂ" : " Block · തടയൂ"}</button>
+ </div>)}
+ </div></section>}
 
     {panel === "settings" && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>സെറ്റിംഗ്സ് · Settings</strong><span>പ്രൊഫൈൽ ഇവിടെ തന്നെ മാറ്റാം · Your profile is inside Settings · {t.privateAccount}</span></div></header>
-      <div className="profile-page">
-        <button type="button" className="profile-btn" style={{ minHeight: 44, margin: "0 0 10px" }} onClick={() => setPanel("support")}>🛟 Team Support — സഹായം ചോദിക്കൂ · Ask for help</button>
-        <div className="profile-hero">
-          <Avatar name={myName()} photo={formPhoto || user.photoURL || undefined} className="story-ring profile-ring" />
-          <strong className="profile-name">🔥 {myName()}</strong><span className="profile-handle">{myProfile?.username ? `@${myProfile.username}` : "Google account · Gmail മറച്ചിരിക്കുന്നു / hidden"}</span>{myProfile?.bio && <span className="profile-bio">{myProfile.bio}</span>}
-          <div className="profile-progress" role="progressbar" aria-valuenow={profilePct} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completeness"><i style={{ width: `${profilePct}%` }} /></div>
-          <span>{t.profile} {profilePct}% {t.complete}</span>
-          <div className="profile-stats"><span><strong>{personalRooms.length}</strong>{t.personalChats}</span><span><strong>{myStories}</strong>{t.stories}</span><span><strong>{myPosts}</strong>{t.posts}</span></div>
-        </div>
-        <section className="profile-section" id="settings-profile"><h3>👤 എന്റെ പ്രൊഫൈൽ · My profile — {t.editProfile}</h3><p className="profile-note">ഫോട്ടോ, പേര്, @username, bio/status എല്ലാം ഇവിടെ മാറ്റാം. QR, Easy Mode, Theme Store, App Lock താഴെയുണ്ട്.</p><label>{t.displayName}<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
-        <label>{t.username}<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button className="profile-btn" onClick={saveUsername}>{t.setUsername}</button></span></label>
-        <label>{t.photoUrl}<input aria-label="Photo URL" value={formPhoto} onChange={e => setFormPhoto(e.target.value)} placeholder="https://…" /></label>
-        <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload profile photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); }} />
-        <button className="profile-btn profile-btn-wide" onClick={() => photoRef.current?.click()}>📷 പ്രൊഫൈൽ ഫോട്ടോ upload / മാറ്റൂ · Upload profile photo (free)</button>
-        <label>{t.bio}<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
-        <p className="profile-note">{t.emailPrivate}</p></section>
-        <section className="profile-section"><h3>{t.appearance}</h3>
-        <label>{t.themeMode}
-          <span className="theme-mode-row">{(["system","dark","light"] as const).map(m => <button key={m} type="button" aria-pressed={themeMode===m} className={`ai-mode-btn ${themeMode===m?"active":""}`} onClick={() => setThemeMode(m)}>{m==="system"?t.system:m==="dark"?t.dark:t.light}</button>)}</span>
-        </label>
-        <label>{t.themeColour}
-          <span className="theme-mode-row">{["#8ba7ff","#57d6a0","#ff9a9a","#ffc46b","#c792ff","#4dd0e1"].map(c => <button key={c} type="button" aria-label={`Theme colour ${c}`} aria-pressed={accent===c} className="accent-swatch" style={{background:c}} onClick={() => setAccent(c)} />)}
-          <input type="color" aria-label="Custom theme colour" value={accent} onChange={e => setAccent(e.target.value)} /></span>
-        </label>
-        <label>{t.chatWallpaper}
-          <select aria-label="Chat wallpaper" value={myProfile?.wallpaper || "default"} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { wallpaper: e.target.value, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Wallpaper failed"))} style={{ display: "block", marginTop: 6 }}>
+ <header className="conversation-header"><div className="contact-heading"><strong>സെറ്റിംഗ്സ് · Settings</strong><span>പ്രൊഫൈൽ ഇവിടെ തന്നെ മാറ്റാം · Your profile is inside Settings · {t.privateAccount}</span></div></header>
+ <div className="profile-page">
+ <button type="button" className="profile-btn" style={{ minHeight: 44, margin: "0 0 10px" }} onClick={() => setPanel("support")}><LifeBuoy size={16} /> Team Support — സഹായം ചോദിക്കൂ · Ask for help</button>
+ <div className="profile-hero">
+ <Avatar name={myName()} photo={formPhoto || user.photoURL || undefined} className="story-ring profile-ring" />
+ <strong className="profile-name"> {myName()}</strong><span className="profile-handle">{myProfile?.username ? `@${myProfile.username}` : "Google account · Gmail മറച്ചിരിക്കുന്നു / hidden"}</span>{myProfile?.bio && <span className="profile-bio">{myProfile.bio}</span>}
+ <div className="profile-progress" role="progressbar" aria-valuenow={profilePct} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completeness"><i style={{ width: `${profilePct}%` }} /></div>
+ <span>{t.profile} {profilePct}% {t.complete}</span>
+ <div className="profile-stats"><span><strong>{personalRooms.length}</strong>{t.personalChats}</span><span><strong>{myStories}</strong>{t.stories}</span><span><strong>{myPosts}</strong>{t.posts}</span></div>
+ </div>
+ <section className="profile-section" id="settings-profile"><h3> എന്റെ പ്രൊഫൈൽ · My profile — {t.editProfile}</h3><p className="profile-note">ഫോട്ടോ, പേര്, @username, bio/status എല്ലാം ഇവിടെ മാറ്റാം. QR, Easy Mode, Theme Store, App Lock താഴെയുണ്ട്.</p><label>{t.displayName}<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
+ <label>{t.username}<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button className="profile-btn" onClick={saveUsername}>{t.setUsername}</button></span></label>
+ <label>{t.photoUrl}<input aria-label="Photo URL" value={formPhoto} onChange={e => setFormPhoto(e.target.value)} placeholder="https://…" /></label>
+ <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload profile photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); }} />
+ <button className="profile-btn profile-btn-wide" onClick={() => photoRef.current?.click()}> പ്രൊഫൈൽ ഫോട്ടോ upload / മാറ്റൂ · Upload profile photo (free)</button>
+ <label>{t.bio}<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
+ <p className="profile-note">{t.emailPrivate}</p></section>
+ <section className="profile-section"><h3>{t.appearance}</h3>
+ <label>{t.themeMode}
+ <span className="theme-mode-row">{(["system","dark","light"] as const).map(m => <button key={m} type="button" aria-pressed={themeMode===m} className={`ai-mode-btn ${themeMode===m?"active":""}`} onClick={() => setThemeMode(m)}>{m==="system"?t.system:m==="dark"?t.dark:t.light}</button>)}</span>
+ </label>
+ <label>{t.themeColour}
+ <span className="theme-mode-row">{["#8ba7ff","#57d6a0","#ff9a9a","#ffc46b","#c792ff","#4dd0e1"].map(c => <button key={c} type="button" aria-label={`Theme colour ${c}`} aria-pressed={accent===c} className="accent-swatch" style={{background:c}} onClick={() => setAccent(c)} />)}
+ <input type="color" aria-label="Custom theme colour" value={accent} onChange={e => setAccent(e.target.value)} /></span>
+ </label>
+ <label>{t.chatWallpaper}
+ <select aria-label="Chat wallpaper" value={myProfile?.wallpaper || "default"} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { wallpaper: e.target.value, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Wallpaper failed"))} style={{ display: "block", marginTop: 6 }}>
             {Object.keys(WALLPAPERS).map(k => <option key={k} value={k}>{k}</option>)}
-          </select></label>
-        <label>{t.themeBackground}
-          <span className="theme-mode-row">{([["default",t.bgDefault],["colour",t.bgColour],["gradient",t.bgGradient],["image",t.bgImage]] as const).map(([k,label]) => <button key={k} type="button" aria-pressed={bgKind===k} className={`ai-mode-btn ${bgKind===k?"active":""}`} onClick={() => setBgKind(k)}>{label}</button>)}</span>
-        </label>
+ </select></label>
+ <label>{t.themeBackground}
+ <span className="theme-mode-row">{([["default",t.bgDefault],["colour",t.bgColour],["gradient",t.bgGradient],["image",t.bgImage]] as const).map(([k,label]) => <button key={k} type="button" aria-pressed={bgKind===k} className={`ai-mode-btn ${bgKind===k?"active":""}`} onClick={() => setBgKind(k)}>{label}</button>)}</span>
+ </label>
         {(bgKind === "colour" || bgKind === "gradient") && <label>{t.bgColour} 1 <input type="color" aria-label="Background colour 1" value={bgColor1} onChange={e => setBgColor1(e.target.value)} /></label>}
         {bgKind === "gradient" && <label>{t.bgColour} 2 <input type="color" aria-label="Background colour 2" value={bgColor2} onChange={e => setBgColor2(e.target.value)} /></label>}
         {bgKind === "image" && <label>{t.bgImageUrl}<input aria-label="Background image URL" value={bgImageUrl} onChange={e => setBgImageUrl(e.target.value)} placeholder="https://…" maxLength={500} /></label>}
         {bgKind !== "default" && <button type="button" className="profile-btn" onClick={() => { setBgKind("default"); setBgImageUrl(""); }}>{t.removeBg}</button>}
-        <h3>{t.language}</h3>
+ <h3>{t.language}</h3>
         {langPicker}
-        <button className="profile-btn profile-btn-primary" onClick={saveSettings}>{t.saveSettings}</button></section>
-        <section className="profile-section"><h3>⬇️ Download App · App download ചെയ്യൂ</h3><DownloadApp /></section>
-        <RockExtras username={myProfile?.username} />
-        <section className="profile-section"><h3>{t.notifications}</h3>
+ <button className="profile-btn profile-btn-primary" onClick={saveSettings}>{t.saveSettings}</button></section>
+ <section className="profile-section"><h3> Download App · App download ചെയ്യൂ</h3><DownloadApp /></section>
+ <RockExtras username={myProfile?.username} />
+ <section className="profile-section"><h3>{t.notifications}</h3>
         {(["messages", "groups", "status"] as const).map(k => <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", textTransform: "capitalize" }}>
-          <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { notifPrefs: { ...(myProfile?.notifPrefs || {}), [k]: e.target.checked }, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Notification setting failed"))} /> {k === "messages" ? "സന്ദേശങ്ങൾ" : k === "groups" ? "ഗ്രൂപ്പുകൾ" : "സ്റ്റാറ്റസ്"} അറിയിപ്പുകൾ / {k} notifications</label>)}
-        <button className="profile-btn profile-btn-primary" onClick={enableNotifications}><Bell size={16} /> ഈ phone-ൽ അറിയിപ്പ് on ചെയ്യൂ · Enable push on this device</button>
+ <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { notifPrefs: { ...(myProfile?.notifPrefs || {}), [k]: e.target.checked }, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Notification setting failed"))} /> {k === "messages" ? "സന്ദേശങ്ങൾ" : k === "groups" ? "ഗ്രൂപ്പുകൾ" : "സ്റ്റാറ്റസ്"} അറിയിപ്പുകൾ / {k} notifications</label>)}
+ <button className="profile-btn profile-btn-primary" onClick={enableNotifications}><Bell size={16} /> ഈ phone-ൽ അറിയിപ്പ് on ചെയ്യൂ · Enable push on this device</button>
         {notifState && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{notifState}</p>}
         {!vapidKey && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Setup needed: NEXT_PUBLIC_FIREBASE_VAPID_KEY is not set yet.</p>}
-        </section>
-        <section className="profile-section"><h3>🔒 DM സുരക്ഷാ backup · Encryption key backup</h3>
-        <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>1-1 DM text is end-to-end encrypted. Your key lives only on this device — create a backup code now, keep it safe with its passphrase, and restore it on a new phone/browser so old encrypted DMs stay readable. Never share the code or passphrase with anyone.</p>
-        <label>Backup passphrase (min 8 characters)<input type="password" aria-label="Encryption backup passphrase" value={backupPass} onChange={e => setBackupPass(e.target.value)} autoComplete="new-password" /></label>
-        <button type="button" className="profile-btn" onClick={async () => { if (backupPass.length < 8) { setBackupMsg("Passphrase കുറഞ്ഞത് 8 characters വേണം / Passphrase must be at least 8 characters."); return; } try { setBackupCode(await exportE2eeBackup(user.uid, backupPass)); setBackupMsg("✅ Backup code ready — copy it and keep it safe. Anyone with code + passphrase can read your encrypted DMs."); } catch (e) { setBackupMsg(e instanceof Error ? e.message : "Backup failed."); } }}>Backup code ഉണ്ടാക്കൂ · Create backup code</button>
+ </section>
+ <section className="profile-section"><h3> DM സുരക്ഷാ backup · Encryption key backup</h3>
+ <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>1-1 DM text is end-to-end encrypted. Your key lives only on this device — create a backup code now, keep it safe with its passphrase, and restore it on a new phone/browser so old encrypted DMs stay readable. Never share the code or passphrase with anyone.</p>
+ <label>Backup passphrase (min 8 characters)<input type="password" aria-label="Encryption backup passphrase" value={backupPass} onChange={e => setBackupPass(e.target.value)} autoComplete="new-password" /></label>
+ <button type="button" className="profile-btn" onClick={async () => { if (backupPass.length < 8) { setBackupMsg("Passphrase കുറഞ്ഞത് 8 characters വേണം / Passphrase must be at least 8 characters."); return; } try { setBackupCode(await exportE2eeBackup(user.uid, backupPass)); setBackupMsg(" Backup code ready — copy it and keep it safe. Anyone with code + passphrase can read your encrypted DMs."); } catch (e) { setBackupMsg(e instanceof Error ? e.message : "Backup failed."); } }}>Backup code ഉണ്ടാക്കൂ · Create backup code</button>
         {backupCode && <><textarea aria-label="Encryption backup code" readOnly value={backupCode} rows={4} style={{ width: "100%", wordBreak: "break-all" }} />
-        <button type="button" className="profile-btn" onClick={() => { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(backupCode).then(() => setBackupMsg("✅ Backup code copied — store it somewhere safe, not in chat.")).catch(() => setBackupMsg("Copy failed — select the code text manually.")); else setBackupMsg("Copy failed — select the code text manually."); }}>Copy backup code</button></>}
-        <label>Restore on this device — paste backup code<textarea aria-label="Restore encryption backup code" value={restoreCode} onChange={e => setRestoreCode(e.target.value)} rows={3} style={{ width: "100%", wordBreak: "break-all" }} placeholder="Paste backup code…" /></label>
-        <button type="button" className="profile-btn" onClick={async () => { if (!restoreCode.trim() || backupPass.length < 8) { setBackupMsg("Backup code-ഉം passphrase-ഉം വേണം / Enter the backup code and its passphrase."); return; } try { const pub = await importE2eeBackup(user.uid, backupPass, restoreCode); if (db) await updateDoc(doc(db, "users", user.uid), { e2eePublicKey: pub, updatedAt: serverTimestamp() }).catch(() => {}); setRestoreCode(""); setBackupMsg("✅ Key restored on this device. Reload ROCK CHAT, then old encrypted DMs should open."); } catch (e) { setBackupMsg(e instanceof Error ? e.message : "Restore failed."); } }}>ഈ phone-ൽ restore ചെയ്യൂ · Restore key on this device</button>
+ <button type="button" className="profile-btn" onClick={() => { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(backupCode).then(() => setBackupMsg(" Backup code copied — store it somewhere safe, not in chat.")).catch(() => setBackupMsg("Copy failed — select the code text manually.")); else setBackupMsg("Copy failed — select the code text manually."); }}>Copy backup code</button></>}
+ <label>Restore on this device — paste backup code<textarea aria-label="Restore encryption backup code" value={restoreCode} onChange={e => setRestoreCode(e.target.value)} rows={3} style={{ width: "100%", wordBreak: "break-all" }} placeholder="Paste backup code…" /></label>
+ <button type="button" className="profile-btn" onClick={async () => { if (!restoreCode.trim() || backupPass.length < 8) { setBackupMsg("Backup code-ഉം passphrase-ഉം വേണം / Enter the backup code and its passphrase."); return; } try { const pub = await importE2eeBackup(user.uid, backupPass, restoreCode); if (db) await updateDoc(doc(db, "users", user.uid), { e2eePublicKey: pub, updatedAt: serverTimestamp() }).catch(() => {}); setRestoreCode(""); setBackupMsg(" Key restored on this device. Reload ROCK CHAT, then old encrypted DMs should open."); } catch (e) { setBackupMsg(e instanceof Error ? e.message : "Restore failed."); } }}>ഈ phone-ൽ restore ചെയ്യൂ · Restore key on this device</button>
         {backupMsg && <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{backupMsg}</p>}
-        </section>
-        <section className="profile-section"><h3>{t.blockedUsers}</h3>
+ </section>
+ <section className="profile-section"><h3>{t.blockedUsers}</h3>
         {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>{t.noBlocked}</p>}
         {(myProfile?.blocked || []).map(uid => { const p = profiles.find(x => x.uid === uid); return <div key={uid} style={{ display: "flex", justifyContent: "space-between" }}><span>{p?.displayName || uid}</span><button className="profile-btn" onClick={() => toggleBlock(uid, false)}>{t.unblock}</button></div>; })}
-        </section>
-        <section className="profile-section"><h3>⬆️ Version · Update</h3><SettingsVersion /></section><section className="profile-section"><h3>ℹ️ About / ഉണ്ടാക്കിയത്</h3><p style={{ lineHeight: 1.7, margin: 0 }}><strong>Made by Sayanth Rock</strong><br />ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്.</p><a href="https://github.com/SayanthRock" target="_blank" rel="noreferrer" className="profile-btn" style={{ display: "inline-flex", gap: 8, alignItems: "center", textDecoration: "none" }}><svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub-ൽ follow ചെയ്യൂ · @SayanthRock</a><p style={{ color: "var(--muted)", lineHeight: 1.6 }}>📢 Broadcast: Channels · 👥 Community: Groups + Lobby — Chats-ൽ നിന്ന് ഉപയോഗിക്കാം. ⏰ Scheduled message composer-ൽ ഉണ്ട്.</p><button type="button" className="profile-btn" onClick={() => { const pin = window.prompt("Chat lock PIN (4-8 digits) set ചെയ്യൂ"); if (pin && /^\d{4,8}$/.test(pin)) { localStorage.setItem("rockchat-lock-pin", btoa(pin)); setNotice("🔒 Chat lock PIN set ആയി"); } else if (pin) setError("PIN 4-8 digits വേണം"); }}>🔒 Chat lock PIN set / മാറ്റൂ</button> <button type="button" className="profile-btn" onClick={() => { if (localStorage.getItem("rockchat-lock-pin")) setLocked(true); else setNotice("ആദ്യം PIN set ചെയ്യൂ"); }}>ഇപ്പോൾ lock ചെയ്യൂ</button></section>{openSourceLink}<button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
-        <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. 1-1 DM text is end-to-end encrypted; Lobby, groups, channels, attachments and old messages are not.</p>
-      </div></section>}
+ </section>
+ <section className="profile-section"><h3> Version · Update</h3><SettingsVersion /></section><section className="profile-section"><h3>ℹ About / ഉണ്ടാക്കിയത്</h3><p style={{ lineHeight: 1.7, margin: 0 }}><strong>Made by Sayanth Rock</strong><br />ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്.</p><a href="https://github.com/SayanthRock" target="_blank" rel="noreferrer" className="profile-btn" style={{ display: "inline-flex", gap: 8, alignItems: "center", textDecoration: "none" }}><svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub-ൽ follow ചെയ്യൂ · @SayanthRock</a><p style={{ color: "var(--muted)", lineHeight: 1.6 }}> Broadcast: Channels ·  Community: Groups + Lobby — Chats-ൽ നിന്ന് ഉപയോഗിക്കാം. ⏰ Scheduled message composer-ൽ ഉണ്ട്.</p><button type="button" className="profile-btn" onClick={() => { const pin = window.prompt("Chat lock PIN (4-8 digits) set ചെയ്യൂ"); if (pin && /^\d{4,8}$/.test(pin)) { localStorage.setItem("rockchat-lock-pin", btoa(pin)); setNotice(" Chat lock PIN set ആയി"); } else if (pin) setError("PIN 4-8 digits വേണം"); }}> Chat lock PIN set / മാറ്റൂ</button> <button type="button" className="profile-btn" onClick={() => { if (localStorage.getItem("rockchat-lock-pin")) setLocked(true); else setNotice("ആദ്യം PIN set ചെയ്യൂ"); }}>ഇപ്പോൾ lock ചെയ്യൂ</button></section>{openSourceLink}<button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
+ <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. 1-1 DM text is end-to-end encrypted; Lobby, groups, channels, attachments and old messages are not.</p>
+ </div></section>}
 
     {panel === "admin" && isAdmin && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>{t.adminPanel}</strong><span>{t.adminOnly}</span></div></header>
+ <header className="conversation-header"><div className="contact-heading"><strong>{t.adminPanel}</strong><span>{t.adminOnly}</span></div></header>
 <div className="admin-scroll">
-        <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin active ആണ്. Permissions: users ban/reset/delete, reports dismiss, messages/stories/feed delete, rooms delete — private E2EE DM, private profile, ROCK AI history owner-only, Admin-ന് വായിക്കാൻ പറ്റില്ല. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <span className="bubble" style={{ padding: "10px 14px" }}>👥 Users: <strong>{profiles.length + 1}</strong></span>
-          <span className="bubble" style={{ padding: "10px 14px" }}>💬 Messages (recent): <strong>{adminMsgs.length}</strong></span>
-          <span className="bubble" style={{ padding: "10px 14px" }}>⭕ Stories: <strong>{adminStatuses.length}</strong></span>
-          <span className="bubble" style={{ padding: "10px 14px" }}>🚨 Reports: <strong>{adminReports.length}</strong></span>
-          <span className="bubble" style={{ padding: "10px 14px" }}>📰 Feed posts: <strong>{posts.length}</strong></span>
-          <span className="bubble" style={{ padding: "10px 14px" }}>🚫 Banned: <strong>{adminBans.size}</strong></span>
-          <span className="bubble" style={{ padding: "10px 14px" }}>💬 Groups/channels (ഗ്രൂപ്പുകൾ): <strong>{adminRoomsDeduped.length}</strong></span>
-          <span className="bubble" style={{ padding: "10px 14px" }}>💭 Comments: <strong>{adminComments.length}</strong></span>
-          <span className="bubble" style={{ padding: "10px 14px" }}>⭐ Highlights: <strong>{adminHighlights.length}</strong></span>
-        </div>
-        <section aria-label="Usage graph" style={{ display: "grid", gap: 8, padding: 14, border: "1px solid var(--line)", borderRadius: 16 }}>
-          <strong>📊 ഉപയോഗം · Usage (real live data)</strong>
-          <span style={{ color: "var(--muted)", fontSize: 12 }}>താഴെയുള്ള എണ്ണം ഇപ്പോൾ load ആയ യഥാർത്ഥ data ആണ്; recent messages sample മാത്രം. / Counts are the real data loaded now; recent messages are a sample.</span>
-          {adminUploadsError ? <span role="alert" style={{ fontSize: 13, lineHeight: 1.6 }}>⚠️ Upload quota estimate load ചെയ്യാൻ പറ്റിയില്ല / Could not load upload records for the quota estimate. Firebase Console → Firestore → Usage നോക്കൂ.</span>
-          : adminUploads === null ? <span style={{ color: "var(--muted)", fontSize: 13 }}>⏳ Upload quota estimate load ചെയ്യുന്നു…</span>
+ <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}> Admin active ആണ്. Permissions: users ban/reset/delete, reports dismiss, messages/stories/feed delete, rooms delete — private E2EE DM, private profile, ROCK AI history owner-only, Admin-ന് വായിക്കാൻ പറ്റില്ല. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
+ <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+ <span className="bubble" style={{ padding: "10px 14px" }}> Users: <strong>{profiles.length + 1}</strong></span>
+ <span className="bubble" style={{ padding: "10px 14px" }}> Messages (recent): <strong>{adminMsgs.length}</strong></span>
+ <span className="bubble" style={{ padding: "10px 14px" }}> Stories: <strong>{adminStatuses.length}</strong></span>
+ <span className="bubble" style={{ padding: "10px 14px" }}> Reports: <strong>{adminReports.length}</strong></span>
+ <span className="bubble" style={{ padding: "10px 14px" }}> Feed posts: <strong>{posts.length}</strong></span>
+ <span className="bubble" style={{ padding: "10px 14px" }}> Banned: <strong>{adminBans.size}</strong></span>
+ <span className="bubble" style={{ padding: "10px 14px" }}> Groups/channels (ഗ്രൂപ്പുകൾ): <strong>{adminRoomsDeduped.length}</strong></span>
+ <span className="bubble" style={{ padding: "10px 14px" }}> Comments: <strong>{adminComments.length}</strong></span>
+ <span className="bubble" style={{ padding: "10px 14px" }}> Highlights: <strong>{adminHighlights.length}</strong></span>
+ </div>
+ <section aria-label="Usage graph" style={{ display: "grid", gap: 8, padding: 14, border: "1px solid var(--line)", borderRadius: 16 }}>
+ <strong> ഉപയോഗം · Usage (real live data)</strong>
+ <span style={{ color: "var(--muted)", fontSize: 12 }}>താഴെയുള്ള എണ്ണം ഇപ്പോൾ load ആയ യഥാർത്ഥ data ആണ്; recent messages sample മാത്രം. / Counts are the real data loaded now; recent messages are a sample.</span>
+          {adminUploadsError ? <span role="alert" style={{ fontSize: 13, lineHeight: 1.6 }}> Upload quota estimate load ചെയ്യാൻ പറ്റിയില്ല / Could not load upload records for the quota estimate. Firebase Console → Firestore → Usage നോക്കൂ.</span>
+          : adminUploads === null ? <span style={{ color: "var(--muted)", fontSize: 13 }}>Upload quota estimate load ചെയ്യുന്നു…</span>
           : (() => { const q = estimateUploadQuota(adminUploads); const warn = q.level !== "ok"; return <span role={warn ? "alert" : "status"} style={{ fontSize: 13, lineHeight: 1.65, padding: "10px 12px", borderRadius: 12, border: `1px solid ${q.level === "critical" ? "#e5484d" : q.level === "warn" ? "#f5a524" : "var(--line)"}`, background: q.level === "critical" ? "rgba(229,72,77,.12)" : q.level === "warn" ? "rgba(245,165,36,.12)" : "transparent" }}>
-            {q.level === "critical" ? "🔴" : q.level === "warn" ? "🟠" : "🟢"} <strong>Upload quota (estimate · ഏകദേശം):</strong> ഇന്ന് {q.uploadsToday} upload, {formatMb(q.bytesToday)}, ഏകദേശം {q.writesToday.toLocaleString()} Firestore writes — free daily limit ({SPARK_DAILY_WRITE_LIMIT.toLocaleString()})-ന്റെ <strong>{q.writeLimitPct}%</strong>.
+            {q.level === "critical" ? "" : q.level === "warn" ? "" : ""} <strong>Upload quota (estimate · ഏകദേശം):</strong> ഇന്ന് {q.uploadsToday} upload, {formatMb(q.bytesToday)}, ഏകദേശം {q.writesToday.toLocaleString()} Firestore writes — free daily limit ({SPARK_DAILY_WRITE_LIMIT.toLocaleString()})-ന്റെ <strong>{q.writeLimitPct}%</strong>.
             {q.level === "warn" && <> 70% കഴിഞ്ഞു — വലിയ file/photo upload കുറയ്ക്കൂ, ഇല്ലെങ്കിൽ ഇന്നത്തെ free limit തീരും. / Past 70% of the estimated free daily write limit; slow down large uploads.</>}
             {q.level === "critical" && <> 90% കഴിഞ്ഞു — limit തീരാറായി, upload fail ആകാം. Text chat തുടരും. / Past 90%: uploads may start failing today; text chat keeps working.</>}
-            <br /><span style={{ color: "var(--muted)" }}>Estimate മാത്രം: upload writes മാത്രം എണ്ണി, message/presence writes ഇല്ല, അതിനാൽ യഥാർത്ഥ usage കൂടുതലാണ്. കൃത്യമായ കണക്ക് Firebase Console → Firestore → Usage. / Upload writes only; real usage is higher.</span>
-          </span>; })()}
+ <br /><span style={{ color: "var(--muted)" }}>Estimate മാത്രം: upload writes മാത്രം എണ്ണി, message/presence writes ഇല്ല, അതിനാൽ യഥാർത്ഥ usage കൂടുതലാണ്. കൃത്യമായ കണക്ക് Firebase Console → Firestore → Usage. / Upload writes only; real usage is higher.</span>
+ </span>; })()}
           {([["Users · ഉപയോക്താക്കൾ", profiles.length + 1], ["Recent messages · സന്ദേശങ്ങൾ", adminMsgs.length], ["Stories", adminStatuses.length], ["Feed posts", posts.length], ["Groups/channels", adminRoomsDeduped.length], ["Reports", adminReports.length]] as [string, number][]).map(([label, n]) => { const max = Math.max(1, profiles.length + 1, adminMsgs.length, adminStatuses.length, posts.length, adminRoomsDeduped.length, adminReports.length); return <div key={label} style={{ display: "grid", gridTemplateColumns: "150px 1fr 36px", gap: 10, alignItems: "center", fontSize: 13 }}><span>{label}</span><span style={{ height: 14, borderRadius: 999, background: "rgba(127,127,127,.25)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${Math.round((n / max) * 100)}%`, minWidth: n ? 8 : 0, borderRadius: 999, background: "linear-gradient(90deg,#00c853,#2979ff)" }} /></span><strong style={{ textAlign: "right" }}>{n}</strong></div>; })}
-          <strong style={{ marginTop: 6 }}>കഴിഞ്ഞ 7 ദിവസം · Last 7 days (recent messages)</strong>
-          <div style={{ display: "flex", gap: 8, alignItems: "flex-end", height: 92 }}>{Array.from({ length: 7 }, (_, i) => { const day = new Date(); day.setDate(day.getDate() - (6 - i)); const key = day.toDateString(); const n = adminMsgs.filter(m => m.createdAt && new Date(m.createdAt.toMillis()).toDateString() === key).length; const max = Math.max(1, ...Array.from({ length: 7 }, (_, j) => { const d = new Date(); d.setDate(d.getDate() - (6 - j)); return adminMsgs.filter(m => m.createdAt && new Date(m.createdAt.toMillis()).toDateString() === d.toDateString()).length; })); return <div key={key} style={{ flex: 1, display: "grid", gap: 4, justifyItems: "center", fontSize: 11 }}><strong>{n}</strong><span style={{ width: "70%", height: Math.max(4, Math.round((n / max) * 56)), borderRadius: "8px 8px 3px 3px", background: "linear-gradient(180deg,#00e676,#2979ff)" }} /><span>{day.toLocaleDateString("en-IN", { weekday: "short" })}</span></div>; })}</div>
-        </section>
-        <section aria-label="Owner Admin Control Center" style={{ display: "grid", gap: 10, padding: 16, border: "1px solid var(--line)", borderRadius: 24 }}>
-          <strong>🛡️ Owner Admin Control Center · പൂർണ്ണ നിയന്ത്രണം</strong>
-          <span style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65 }}>Announcement, maintenance, feature flags, AI status, audit log, export — എല്ലാം ഇവിടെ. വേറെ സുരക്ഷിത page: <Link href="/admin-control" style={{ fontWeight: 900 }}>/admin-control</Link> (PIN + timeout). Private E2EE DM / private profile / AI history വായിക്കാൻ പറ്റില്ല.</span>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input id="admin-announce" aria-label="Broadcast announcement" placeholder="📢 എല്ലാവർക്കും അറിയിപ്പ്…" maxLength={300} defaultValue={appConfig.announcement || ""} style={{ flex: "1 1 220px" }} />
-            <button type="button" className="profile-btn profile-btn-primary" onClick={async () => { const v = (document.getElementById("admin-announce") as HTMLInputElement | null)?.value.trim() || ""; try { await setDoc(doc(db!, "appConfig", "public"), { announcement: v, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("announcement", v || "(cleared)"); setNotice("📢 Announcement save ചെയ്തു — എല്ലാവർക്കും Home-ൽ കാണും."); } catch (e) { fail(e, "Announcement failed — publish new firestore.rules"); } }}>Broadcast ചെയ്യൂ</button>
-            <input id="admin-update" aria-label="Update notice" placeholder="⬆️ Update notice (APK v23…)" maxLength={300} defaultValue={appConfig.updateNotice || ""} style={{ flex: "1 1 200px" }} />
-            <button type="button" className="profile-btn" onClick={async () => { const v = (document.getElementById("admin-update") as HTMLInputElement | null)?.value.trim() || ""; try { await setDoc(doc(db!, "appConfig", "public"), { updateNotice: v, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("updateNotice", v || "(cleared)"); setNotice("⬆️ Update notice save ചെയ്തു."); } catch (e) { fail(e, "Update notice failed — publish new firestore.rules"); } }}>Update notice save</button>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {([["maintenance", "🛠️ Maintenance"], ["aiEnabled", "🤖 ROCK AI"], ["feedEnabled", "📰 Feed"], ["storiesEnabled", "⭕ Stories"]] as const).map(([k, label]) => { const on = k === "maintenance" ? appConfig[k] === true : appConfig[k] !== false; return <button key={k} type="button" className="profile-btn" aria-pressed={on} onClick={async () => { try { await setDoc(doc(db!, "appConfig", "public"), { [k]: !on, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("config", `${k}: ${!on ? "ON" : "OFF"}`); setNotice(k === "maintenance" ? (!on ? "🛠️ Maintenance ON — BLOCKED: users cannot open the app" : "🛠️ Maintenance OFF — OPEN: everyone can use the app") : `${label}: ${!on ? "ON" : "OFF"}`); } catch (e) { fail(e, "Config failed — publish new firestore.rules"); } }}>{label}: {k === "maintenance" ? (on ? "🔴 ON — BLOCKED (users blocked)" : "🟢 OFF — OPEN (app open)") : (on ? "✅ ON" : "⛔ OFF")}</button>; })}
-            <button type="button" className="profile-btn" onClick={async () => { try { const token = await user.getIdToken(); const r = await fetch("/api/ai/status", { headers: { Authorization: `Bearer ${token}` } }); const j = await r.json(); setAiStatusText(r.ok ? JSON.stringify(j) : `Error: ${j.error || r.status}`); } catch { setAiStatusText("AI status check failed."); } }}>🤖 AI status</button>
-            <button type="button" className="profile-btn" onClick={() => { const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), users: profiles.length + 1, rooms: adminRoomsDeduped.length, stories: adminStatuses.length, posts: posts.length, reports: adminReports.length, banned: adminBans.size, config: appConfig, publicUsers: profiles.map(u => ({ uid: u.uid, displayName: u.displayName, username: u.username, online: !!u.online })) }, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "rockchat-admin-metadata.json"; a.click(); URL.revokeObjectURL(a.href); void logAdmin("export", "metadata JSON"); }}>⬇️ Export metadata</button>
-          </div>
+ <strong style={{ marginTop: 6 }}>കഴിഞ്ഞ 7 ദിവസം · Last 7 days (recent messages)</strong>
+ <div style={{ display: "flex", gap: 8, alignItems: "flex-end", height: 92 }}>{Array.from({ length: 7 }, (_, i) => { const day = new Date(); day.setDate(day.getDate() - (6 - i)); const key = day.toDateString(); const n = adminMsgs.filter(m => m.createdAt && new Date(m.createdAt.toMillis()).toDateString() === key).length; const max = Math.max(1, ...Array.from({ length: 7 }, (_, j) => { const d = new Date(); d.setDate(d.getDate() - (6 - j)); return adminMsgs.filter(m => m.createdAt && new Date(m.createdAt.toMillis()).toDateString() === d.toDateString()).length; })); return <div key={key} style={{ flex: 1, display: "grid", gap: 4, justifyItems: "center", fontSize: 11 }}><strong>{n}</strong><span style={{ width: "70%", height: Math.max(4, Math.round((n / max) * 56)), borderRadius: "8px 8px 3px 3px", background: "linear-gradient(180deg,#00e676,#2979ff)" }} /><span>{day.toLocaleDateString("en-IN", { weekday: "short" })}</span></div>; })}</div>
+ </section>
+ <section aria-label="Owner Admin Control Center" style={{ display: "grid", gap: 10, padding: 16, border: "1px solid var(--line)", borderRadius: 24 }}>
+ <strong> Owner Admin Control Center · പൂർണ്ണ നിയന്ത്രണം</strong>
+ <span style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65 }}>Announcement, maintenance, feature flags, AI status, audit log, export — എല്ലാം ഇവിടെ. വേറെ സുരക്ഷിത page: <Link href="/admin-control" style={{ fontWeight: 900 }}>/admin-control</Link> (PIN + timeout). Private E2EE DM / private profile / AI history വായിക്കാൻ പറ്റില്ല.</span>
+ <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+ <input id="admin-announce" aria-label="Broadcast announcement" placeholder=" എല്ലാവർക്കും അറിയിപ്പ്…" maxLength={300} defaultValue={appConfig.announcement || ""} style={{ flex: "1 1 220px" }} />
+ <button type="button" className="profile-btn profile-btn-primary" onClick={async () => { const v = (document.getElementById("admin-announce") as HTMLInputElement | null)?.value.trim() || ""; try { await setDoc(doc(db!, "appConfig", "public"), { announcement: v, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("announcement", v || "(cleared)"); setNotice(" Announcement save ചെയ്തു — എല്ലാവർക്കും Home-ൽ കാണും."); } catch (e) { fail(e, "Announcement failed — publish new firestore.rules"); } }}>Broadcast ചെയ്യൂ</button>
+ <input id="admin-update" aria-label="Update notice" placeholder=" Update notice (APK v23…)" maxLength={300} defaultValue={appConfig.updateNotice || ""} style={{ flex: "1 1 200px" }} />
+ <button type="button" className="profile-btn" onClick={async () => { const v = (document.getElementById("admin-update") as HTMLInputElement | null)?.value.trim() || ""; try { await setDoc(doc(db!, "appConfig", "public"), { updateNotice: v, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("updateNotice", v || "(cleared)"); setNotice(" Update notice save ചെയ്തു."); } catch (e) { fail(e, "Update notice failed — publish new firestore.rules"); } }}>Update notice save</button>
+ </div>
+ <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {([["maintenance", " Maintenance"], ["aiEnabled", " ROCK AI"], ["feedEnabled", " Feed"], ["storiesEnabled", " Stories"]] as const).map(([k, label]) => { const on = k === "maintenance" ? appConfig[k] === true : appConfig[k] !== false; return <button key={k} type="button" className="profile-btn" aria-pressed={on} onClick={async () => { try { await setDoc(doc(db!, "appConfig", "public"), { [k]: !on, updatedAt: serverTimestamp() }, { merge: true }); await logAdmin("config", `${k}: ${!on ? "ON" : "OFF"}`); setNotice(k === "maintenance" ? (!on ? " Maintenance ON — BLOCKED: users cannot open the app" : " Maintenance OFF — OPEN: everyone can use the app") : `${label}: ${!on ? "ON" : "OFF"}`); } catch (e) { fail(e, "Config failed — publish new firestore.rules"); } }}>{label}: {k === "maintenance" ? (on ? " ON — BLOCKED (users blocked)" : " OFF — OPEN (app open)") : (on ? " ON" : " OFF")}</button>; })}
+ <button type="button" className="profile-btn" onClick={async () => { try { const token = await user.getIdToken(); const r = await fetch("/api/ai/status", { headers: { Authorization: `Bearer ${token}` } }); const j = await r.json(); setAiStatusText(r.ok ? JSON.stringify(j) : `Error: ${j.error || r.status}`); } catch { setAiStatusText("AI status check failed."); } }}> AI status</button>
+ <button type="button" className="profile-btn" onClick={() => { const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), users: profiles.length + 1, rooms: adminRoomsDeduped.length, stories: adminStatuses.length, posts: posts.length, reports: adminReports.length, banned: adminBans.size, config: appConfig, publicUsers: profiles.map(u => ({ uid: u.uid, displayName: u.displayName, username: u.username, online: !!u.online })) }, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "rockchat-admin-metadata.json"; a.click(); URL.revokeObjectURL(a.href); void logAdmin("export", "metadata JSON"); }}> Export metadata</button>
+ </div>
           {aiStatusText && <span style={{ fontSize: 13, wordBreak: "break-word" }}>{aiStatusText}</span>}
-          <strong>🧾 Audit log</strong>
+ <strong> Audit log</strong>
           {adminAudit.length === 0 && <span style={{ color: "var(--muted)", fontSize: 13 }}>ഇതുവരെ log ഇല്ല (പുതിയ rules publish ചെയ്താൽ log തുടങ്ങും).</span>}
           {adminAudit.slice(0, 15).map(a => <span key={a.id} style={{ fontSize: 13, lineHeight: 1.55 }}><strong>{a.action}</strong> · {a.detail} · {a.byName}{a.createdAt ? ` · ${fmtTime(a.createdAt)}` : ""}</span>)}
-        </section>
-        <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder={t.searchAdmin} aria-label={t.searchAdmin} /></div>
-        <h3 style={{ margin: 0 }}>{t.reports}</h3>
+ </section>
+ <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder={t.searchAdmin} aria-label={t.searchAdmin} /></div>
+ <h3 style={{ margin: 0 }}>{t.reports}</h3>
         {adminReports.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No reports.</p>}
         {adminReports.filter(r => adminMatch(profiles.find(x => x.uid === r.reportedUid)?.displayName, r.reportedUid, r.reason)).map(r => <div key={r.id} style={{ display: "grid", gap: 4, border: "1px solid var(--line)", borderRadius: 12, padding: 10 }}>
-          <span><strong>{r.reportedName || profiles.find(x => x.uid === r.reportedUid)?.displayName || r.reportedUid}</strong> · {r.kind || "user"} · {r.reason || "report"}{r.note ? ` · “${r.note}”` : ""}</span>
+ <span><strong>{r.reportedName || profiles.find(x => x.uid === r.reportedUid)?.displayName || r.reportedUid}</strong> · {r.kind || "user"} · {r.reason || "report"}{r.note ? ` · “${r.note}”` : ""}</span>
           {r.snapshotText && <span style={{ color: "var(--muted)", fontSize: 13 }}>{r.snapshotText.slice(0, 160)}</span>}
-          {r.mediaUrl && !r.mediaUrl.startsWith("firestore-upload:") && <a href={r.mediaUrl} target="_blank" rel="noreferrer">🖼️ Photo കാണൂ / Open photo</a>}
-          <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button style={{ minHeight: 40 }} onClick={() => adminDeleteEverywhere(r)}>🗑️ എല്ലായിടത്തും delete · Delete everywhere</button>
-          <button style={{ minHeight: 40 }} onClick={() => adminBan(r.reportedUid, true)}>{t.banUser}</button>
-          <button style={{ minHeight: 40 }} onClick={() => adminDelete(["reports", r.id], "Report")}>{t.dismiss}</button></span>
-        </div>)}
-        <TeamSupport user={user} myName={myName()} admin />
-        <h3 style={{ margin: 0 }}>{t.usersAdmin}</h3>
+          {r.mediaUrl && !r.mediaUrl.startsWith("firestore-upload:") && <a href={r.mediaUrl} target="_blank" rel="noreferrer"> Photo കാണൂ / Open photo</a>}
+ <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+ <button style={{ minHeight: 40 }} onClick={() => adminDeleteEverywhere(r)}> എല്ലായിടത്തും delete · Delete everywhere</button>
+ <button style={{ minHeight: 40 }} onClick={() => adminBan(r.reportedUid, true)}>{t.banUser}</button>
+ <button style={{ minHeight: 40 }} onClick={() => adminDelete(["reports", r.id], "Report")}>{t.dismiss}</button></span>
+ </div>)}
+ <TeamSupport user={user} myName={myName()} admin />
+ <h3 style={{ margin: 0 }}>{t.usersAdmin}</h3>
         {[{ uid: user.uid, displayName: myProfile?.displayName || myName(), username: myProfile?.username, photoURL: myProfile?.photoURL || user.photoURL || undefined, online: true } as Profile, ...profiles].filter(u => adminMatch(u.displayName, u.username, u.uid)).map(u => <div key={u.uid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <button onClick={() => setAdminDetailUid(u.uid)} title="Open user detail" style={{ flex: 1, textAlign: "left", display: "flex", gap: 8, alignItems: "center", minHeight: 48 }}><Avatar name={u.displayName || "User"} photo={u.photoURL} className="avatar tiny blue" online={u.online} /><span>{u.displayName || "User"}{u.username ? ` @${u.username}` : ""} {u.online ? "· online" : ""}{adminBans.has(u.uid) ? " · 🚫 banned" : ""}</span></button>
-          <button onClick={() => openDmByUid(u.uid, u.displayName)}>💬 DM</button>
-          <button onClick={() => adminBan(u.uid, !adminBans.has(u.uid))}>{adminBans.has(u.uid) ? t.unban : t.ban}</button>
-          <button onClick={() => adminResetProfile(u)}>Reset profile</button>
-          <button onClick={() => adminDelete(["users", u.uid], "Public profile")}>{t.delete} · {t.profile}</button>
-        </div>)}
+ <button onClick={() => setAdminDetailUid(u.uid)} title="Open user detail" style={{ flex: 1, textAlign: "left", display: "flex", gap: 8, alignItems: "center", minHeight: 48 }}><Avatar name={u.displayName || "User"} photo={u.photoURL} className="avatar tiny blue" online={u.online} /><span>{u.displayName || "User"}{u.username ? ` @${u.username}` : ""} {u.online ? "· online" : ""}{adminBans.has(u.uid) ? " ·  banned" : ""}</span></button>
+ <button onClick={() => openDmByUid(u.uid, u.displayName)}> DM</button>
+ <button onClick={() => adminBan(u.uid, !adminBans.has(u.uid))}>{adminBans.has(u.uid) ? t.unban : t.ban}</button>
+ <button onClick={() => adminResetProfile(u)}>Reset profile</button>
+ <button onClick={() => adminDelete(["users", u.uid], "Public profile")}>{t.delete} · {t.profile}</button>
+ </div>)}
                 {adminDetailUid && (() => { const u = profiles.find(x => x.uid === adminDetailUid); const name = u?.displayName || (adminDetailUid === user.uid ? myName() : adminDetailUid.slice(0, 8)); const uStories = adminStatuses.filter(st => st.uid === adminDetailUid); const uRooms = adminRoomsDeduped.filter(r => (r.members || []).includes(adminDetailUid)); const uReports = adminReports.filter(r => r.reportedUid === adminDetailUid || r.reporterId === adminDetailUid); const uMsgs = adminMsgs.filter(m => m.senderId === adminDetailUid); const uPosts = posts.filter(po => (po as { uid?: string }).uid === adminDetailUid);
           return <section style={{ display: "grid", gap: 6, border: "1px solid var(--line)", borderRadius: 14, padding: 12 }}>
-            <strong>👤 {name}{u?.username ? ` @${u.username}` : ""} {u?.online ? "· 🟢 online" : "· offline"}{adminBans.has(adminDetailUid) ? " · 🚫 banned" : ""}</strong>
-            <span style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>Stories: {uStories.length} · Groups/channels: {uRooms.length} ({uRooms.map(r => adminRoomTitle(r)).slice(0, 6).join(", ") || "—"}) · Posts: {uPosts.length} · Reports: {uReports.length} · Recent public/group messages: {uMsgs.length}<br />🔒 Private DM എഴുത്ത് encrypted ആണ് — Admin-ന് വായിക്കാൻ പറ്റില്ല. / Private DMs are encrypted; admin cannot read them.</span>
-            {uStories.slice(0, 5).map(st => <span key={st.id} style={{ fontSize: 13 }}>⭕ {(st.text || "(photo)").slice(0, 80)} <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete</button></span>)}
-            {uMsgs.slice(0, 5).map(m => <span key={m.id} style={{ fontSize: 13 }}>💬 {(m.text || "(attachment)").slice(0, 80)} <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>Delete</button></span>)}
-            {uReports.slice(0, 5).map(r => <span key={r.id} style={{ fontSize: 13 }}>🚨 {r.reason || "report"} — {(r.snapshotText || "").slice(0, 80)}</span>)}
-            <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button style={{ minHeight: 40 }} onClick={() => adminBan(adminDetailUid, !adminBans.has(adminDetailUid))}>{adminBans.has(adminDetailUid) ? t.unban : t.ban}</button><button style={{ minHeight: 40 }} onClick={() => setProfileView(adminDetailUid)}>Profile</button><button style={{ minHeight: 40 }} onClick={() => setAdminDetailUid("")}>Close ✕</button></span>
-          </section>; })()}
+ <strong> {name}{u?.username ? ` @${u.username}` : ""} {u?.online ? "·  online" : "· offline"}{adminBans.has(adminDetailUid) ? " ·  banned" : ""}</strong>
+ <span style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>Stories: {uStories.length} · Groups/channels: {uRooms.length} ({uRooms.map(r => adminRoomTitle(r)).slice(0, 6).join(", ") || "—"}) · Posts: {uPosts.length} · Reports: {uReports.length} · Recent public/group messages: {uMsgs.length}<br /> Private DM എഴുത്ത് encrypted ആണ് — Admin-ന് വായിക്കാൻ പറ്റില്ല. / Private DMs are encrypted; admin cannot read them.</span>
+            {uStories.slice(0, 5).map(st => <span key={st.id} style={{ fontSize: 13 }}> {(st.text || "(photo)").slice(0, 80)} <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete</button></span>)}
+            {uMsgs.slice(0, 5).map(m => <span key={m.id} style={{ fontSize: 13 }}> {(m.text || "(attachment)").slice(0, 80)} <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>Delete</button></span>)}
+            {uReports.slice(0, 5).map(r => <span key={r.id} style={{ fontSize: 13 }}> {r.reason || "report"} — {(r.snapshotText || "").slice(0, 80)}</span>)}
+ <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button style={{ minHeight: 40 }} onClick={() => adminBan(adminDetailUid, !adminBans.has(adminDetailUid))}>{adminBans.has(adminDetailUid) ? t.unban : t.ban}</button><button style={{ minHeight: 40 }} onClick={() => setProfileView(adminDetailUid)}>Profile</button><button style={{ minHeight: 40 }} onClick={() => setAdminDetailUid("")}>Close </button></span>
+ </section>; })()}
 <h3 style={{ margin: 0 }}>{t.recentMessages}</h3>
         {adminMsgs.filter(m => adminMatch(m.senderName, m.text, adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo)))).slice(0, 20).map(m => <div key={`${m.roomId}_${m.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}><strong>{m.senderName || "User"}</strong> <small>({adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo))})</small>: {(m.text || "(attachment)").slice(0, 100)} <small>🕐 {fmtTime(m.createdAt)} IST</small>{m.attachment?.url ? <> · <a href={m.attachment.url} target="_blank" rel="noreferrer">🖼️ Open file</a></> : null}</span>
-          <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>{t.delete}</button>
-        </div>)}
-        <h3 style={{ margin: 0 }}>{t.storiesAdmin}</h3>
+ <span style={{ flex: 1 }}><strong>{m.senderName || "User"}</strong> <small>({adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo))})</small>: {(m.text || "(attachment)").slice(0, 100)} <small> {fmtTime(m.createdAt)} IST</small>{m.attachment?.url ? <> · <a href={m.attachment.url} target="_blank" rel="noreferrer"> Open file</a></> : null}</span>
+ <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>{t.delete}</button>
+ </div>)}
+ <h3 style={{ margin: 0 }}>{t.storiesAdmin}</h3>
         {adminStatuses.filter(st => adminMatch(st.name, st.text)).slice(0, 30).map(st => <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ flex: 1 }}><strong>{st.name}</strong>: {(st.text || "").slice(0, 100)} <small>🕐 {fmtTime(st.createdAt)} IST</small>{st.closeOnly ? " · close friends" : ""}{st.mediaUrl ? <> · <a href={st.mediaUrl} target="_blank" rel="noreferrer">🖼️ Open photo/video</a></> : null}</span>
-          <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete story</button>
-          <button onClick={() => adminBan(st.uid, true)}>Ban author</button>
-        </div>)}
-        <h3 style={{ margin: 0 }}>📰 Feed posts — delete</h3>
+ <span style={{ flex: 1 }}><strong>{st.name}</strong>: {(st.text || "").slice(0, 100)} <small> {fmtTime(st.createdAt)} IST</small>{st.closeOnly ? " · close friends" : ""}{st.mediaUrl ? <> · <a href={st.mediaUrl} target="_blank" rel="noreferrer"> Open photo/video</a></> : null}</span>
+ <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete story</button>
+ <button onClick={() => adminBan(st.uid, true)}>Ban author</button>
+ </div>)}
+ <h3 style={{ margin: 0 }}> Feed posts — delete</h3>
         {posts.filter(p => adminMatch(p.name, p.text)).slice(0, 20).map(p => <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}><strong>{p.name}</strong>: {(p.text || "").slice(0, 100)} <small>🕐 {fmtTime(p.createdAt)} IST</small>{p.imageUrl ? <> · <a href={p.imageUrl} target="_blank" rel="noreferrer">🖼️ Open photo</a></> : null}</span>
-          <button onClick={() => adminDelete(["posts", p.id], "Post")}>{t.delete}</button>
-        </div>)}
-        <h3 style={{ margin: 0 }}>💬 Rooms / Groups / Channels / DMs — delete room, remove members</h3>
+ <span style={{ flex: 1 }}><strong>{p.name}</strong>: {(p.text || "").slice(0, 100)} <small> {fmtTime(p.createdAt)} IST</small>{p.imageUrl ? <> · <a href={p.imageUrl} target="_blank" rel="noreferrer"> Open photo</a></> : null}</span>
+ <button onClick={() => adminDelete(["posts", p.id], "Post")}>{t.delete}</button>
+ </div>)}
+ <h3 style={{ margin: 0 }}> Rooms / Groups / Channels / DMs — delete room, remove members</h3>
         {adminRoomsDeduped.filter(r => adminMatch(adminRoomTitle(r), r.title, r.type)).slice(0, 30).map(r => <div key={r.id} style={{ display: "grid", gap: 6 }}>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <span style={{ flex: 1 }}><strong>{adminRoomTitle(r)}</strong> · {r.type} · {r.members?.length || 0}{" "}{(r.members?.length || 0) === 1 ? "member" : "members"}</span>
+ <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+ <span style={{ flex: 1 }}><strong>{adminRoomTitle(r)}</strong> · {r.type} · {r.members?.length || 0}{" "}{(r.members?.length || 0) === 1 ? "member" : "members"}</span>
             {r.id !== "lobby" && <button onClick={() => adminDelete(["rooms", r.id], "Room")}>Delete room</button>}
-          </div>
+ </div>
           {(r.members || []).length > 1 && <div className="chats-filters">{(r.members || []).map(uid => <button key={uid} style={{ fontSize: 11 }} onClick={() => adminRemoveMember(r.id, uid)}>Remove {profiles.find(x => x.uid === uid)?.displayName || uid.slice(0, 8)}</button>)}</div>}
-        </div>)}
-        <h3 style={{ margin: 0 }}>💭 Feed comments</h3>
+ </div>)}
+ <h3 style={{ margin: 0 }}> Feed comments</h3>
         {adminComments.filter(c => adminMatch(c.name, c.text)).slice(0, 20).map(c => <div key={`${c.postId}_${c.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}><strong>{c.name}</strong>: {(c.text || "").slice(0, 100)}</span>
-          <button onClick={() => adminDelete(["posts", c.postId, "comments", c.id], "Comment")}>{t.delete}</button>
-        </div>)}
-        <h3 style={{ margin: 0 }}>⭐ Highlights</h3>
+ <span style={{ flex: 1 }}><strong>{c.name}</strong>: {(c.text || "").slice(0, 100)}</span>
+ <button onClick={() => adminDelete(["posts", c.postId, "comments", c.id], "Comment")}>{t.delete}</button>
+ </div>)}
+ <h3 style={{ margin: 0 }}> Highlights</h3>
         {adminHighlights.filter(h => adminMatch(h.title, h.text)).slice(0, 20).map(h => <div key={h.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}><strong>{h.title}</strong>: {(h.text || "").slice(0, 100)}</span>
-          <button onClick={() => adminDelete(["highlights", h.id], "Highlight")}>{t.delete}</button>
-        </div>)}
-                <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Deleting a room removes the room document; its old messages stay in Firestore but no one can open the room. Admins cannot read private profiles (email, FCM tokens, blocked/close-friends lists) or ROCK AI history — those stay owner-only in rules. Make an admin in Firebase Console: create <code>admins/{"{uid}"}</code> or set custom claim <code>admin: true</code>.</p>
-      </div></section>}
+ <span style={{ flex: 1 }}><strong>{h.title}</strong>: {(h.text || "").slice(0, 100)}</span>
+ <button onClick={() => adminDelete(["highlights", h.id], "Highlight")}>{t.delete}</button>
+ </div>)}
+ <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Deleting a room removes the room document; its old messages stay in Firestore but no one can open the room. Admins cannot read private profiles (email, FCM tokens, blocked/close-friends lists) or ROCK AI history — those stay owner-only in rules. Make an admin in Firebase Console: create <code>admins/{"{uid}"}</code> or set custom claim <code>admin: true</code>.</p>
+ </div></section>}
 
     {panel === "chats" && <section style={{ display: "flex", minWidth: 0 }}>
-      <div className={`wa-list ${mobileList ? "mobile-open" : ""}`} style={{ width: 300, flex: "none", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <div className="chats-head">
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <strong style={{ fontSize: 18 }}>{t.chats}</strong>
-            <button type="button" className="send-btn" aria-label="Create group / ഗ്രൂപ്പ് ഉണ്ടാക്കൂ" title="Create group" style={{ width: "auto", minHeight: 40, padding: "6px 12px", borderRadius: 999, fontWeight: 800, fontSize: 13, whiteSpace: "nowrap" }} onClick={() => { setPanel("contacts"); window.setTimeout(() => document.getElementById("create-group")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}>👥 Group +</button>
-          </div>
-          <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t.searchChats} aria-label={t.searchChats} />{search && <button type="button" aria-label="Clear search / തിരച്ചിൽ മായ്ക്കൂ" onClick={() => setSearch("")}><X size={16} /></button>}</div>
-          <div className="chats-filters">{[["All","All"],["Unread",`Unread${unreadRooms ? ` (${unreadRooms})` : ""}`],["Personal","Personal"],["Groups","Groups"],["Channels","Channels"],["Work","Work"],["Family","Family"]].map(([f, flabel]) =>
-            <button key={f} type="button" aria-pressed={folderFilter === f} className="filter-chip" onClick={() => setFolderFilter(f)} style={{ borderRadius: 999, padding: "5px 11px", fontSize: 12.5, minHeight: 34, fontWeight: 700, whiteSpace: "nowrap", border: "1px solid var(--line)", background: folderFilter === f ? "var(--accent)" : "transparent", color: folderFilter === f ? "#111" : "inherit" }}>{flabel}</button>)}</div><button onClick={() => setShowArchived(!showArchived)} style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)", fontSize: 12.5, padding: "2px 2px", minHeight: 32 }}><Archive size={14} /> {showArchived ? t.backToChats : t.archivedChats}</button>
-        </div>
-        <div style={{ overflowY: "auto", flex: 1 }}>
-          <button type="button" className="conversation" style={{ minHeight: 52 }} onClick={() => setPanel("support")}><span aria-hidden style={{ width: 44, height: 44, flex: "none", display: "grid", placeItems: "center", borderRadius: "50%", background: "var(--accent)", fontSize: 20 }}>🛟</span><span className="conversation-copy"><strong>Team Support</strong><span>സഹായം ചോദിക്കൂ · Ask for help</span></span></button>
+ <div className={`wa-list ${mobileList ? "mobile-open" : ""}`} style={{ width: 300, flex: "none", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", minHeight: 0 }}>
+ <div className="chats-head">
+ <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+ <strong style={{ fontSize: 18 }}>{t.chats}</strong>
+ <button type="button" className="send-btn" aria-label="Create group / ഗ്രൂപ്പ് ഉണ്ടാക്കൂ" title="Create group" style={{ width: "auto", minHeight: 40, padding: "6px 12px", borderRadius: 999, fontWeight: 800, fontSize: 13, whiteSpace: "nowrap" }} onClick={() => { setPanel("contacts"); window.setTimeout(() => document.getElementById("create-group")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}> Group +</button>
+ </div>
+ <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t.searchChats} aria-label={t.searchChats} />{search && <button type="button" aria-label="Clear search / തിരച്ചിൽ മായ്ക്കൂ" onClick={() => setSearch("")}><X size={16} /></button>}</div>
+ <div className="chats-filters">{[["All","All"],["Unread",`Unread${unreadRooms ? ` (${unreadRooms})` : ""}`],["Personal","Personal"],["Groups","Groups"],["Channels","Channels"],["Work","Work"],["Family","Family"]].map(([f, flabel]) =>
+ <button key={f} type="button" aria-pressed={folderFilter === f} className="filter-chip" onClick={() => setFolderFilter(f)} style={{ borderRadius: 999, padding: "5px 11px", fontSize: 12.5, minHeight: 34, fontWeight: 700, whiteSpace: "nowrap", border: "1px solid var(--line)", background: folderFilter === f ? "var(--accent)" : "transparent", color: folderFilter === f ? "#111" : "inherit" }}>{flabel}</button>)}</div><button onClick={() => setShowArchived(!showArchived)} style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)", fontSize: 12.5, padding: "2px 2px", minHeight: 32 }}><Archive size={14} /> {showArchived ? t.backToChats : t.archivedChats}</button>
+ </div>
+ <div style={{ overflowY: "auto", flex: 1 }}>
+ <button type="button" className="conversation" style={{ minHeight: 52 }} onClick={() => setPanel("support")}><span aria-hidden style={{ width: 44, height: 44, flex: "none", display: "grid", placeItems: "center", borderRadius: "50%", background: "var(--accent)", fontSize: 20 }}><LifeBuoy size={22} /></span><span className="conversation-copy"><strong>Team Support</strong><span>സഹായം ചോദിക്കൂ · Ask for help</span></span></button>
           {chatList.length === 0 && <div className="empty-search"><p>{showArchived ? t.noArchived : t.noChatsMatch}</p>{!showArchived && <div style={{display:"flex",gap:8,justifyContent:"center",flexWrap:"wrap"}}><button className="profile-btn" onClick={() => { setSearch(""); setFolderFilter("All"); }}>{t.clearSearch}</button><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}</div>}
           {chatList.map(r => <div key={r.id} className="chat-row"
             onTouchStart={e => { const t0 = e.touches[0]; swipeRef.current = { id: r.id, x: t0.clientX, y: t0.clientY, t: Date.now() }; }}
             onTouchMove={e => { const st = swipeRef.current; if (st && Math.hypot(e.touches[0].clientX - st.x, e.touches[0].clientY - st.y) > 12 && longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; } }}
-            onTouchEnd={e => { if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; } const st = swipeRef.current; swipeRef.current = null; if (!st || st.id !== r.id) return; const dx = e.changedTouches[0].clientX - st.x; const dy = e.changedTouches[0].clientY - st.y; if (Math.abs(dx) > 72 && Math.abs(dx) > Math.abs(dy) * 1.6) { suppressChatClickRef.current = Date.now(); if (dx > 0) { setPref(r.id, { pinned: !prefs[r.id]?.pinned }); setNotice(prefs[r.id]?.pinned ? "📌 Pin നീക്കി" : "📌 Pin ചെയ്തു — മുകളിൽ നിൽക്കും"); } else { setPref(r.id, { archived: !prefs[r.id]?.archived }); setNotice(prefs[r.id]?.archived ? "Archive-ൽ നിന്ന് എടുത്തു" : "🗄️ Archive ചെയ്തു — Archived-ൽ കാണാം"); } if (navigator.vibrate) navigator.vibrate(12); } }}>
-            <button className={`conversation ${room.id === r.id ? "active" : ""}`} onClick={() => { if (Date.now() - suppressChatClickRef.current < 450) return; setRoom({ ...r, title: roomTitle(r) }); setMobileList(false); }}>
-              <Avatar name={roomTitle(r)} photo={roomPhoto(r)} className="avatar blue" online={roomProfile(r)?.online} />
-              <span className="conversation-copy">
-                <span className="chat-row-top"><strong>{prefs[r.id]?.pinned ? "📌 " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " 🔕" : ""}</strong>
+            onTouchEnd={e => { if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; } const st = swipeRef.current; swipeRef.current = null; if (!st || st.id !== r.id) return; const dx = e.changedTouches[0].clientX - st.x; const dy = e.changedTouches[0].clientY - st.y; if (Math.abs(dx) > 72 && Math.abs(dx) > Math.abs(dy) * 1.6) { suppressChatClickRef.current = Date.now(); if (dx > 0) { setPref(r.id, { pinned: !prefs[r.id]?.pinned }); setNotice(prefs[r.id]?.pinned ? " Pin നീക്കി" : " Pin ചെയ്തു — മുകളിൽ നിൽക്കും"); } else { setPref(r.id, { archived: !prefs[r.id]?.archived }); setNotice(prefs[r.id]?.archived ? "Archive-ൽ നിന്ന് എടുത്തു" : " Archive ചെയ്തു — Archived-ൽ കാണാം"); } if (navigator.vibrate) navigator.vibrate(12); } }}>
+ <button className={`conversation ${room.id === r.id ? "active" : ""}`} onClick={() => { if (Date.now() - suppressChatClickRef.current < 450) return; setRoom({ ...r, title: roomTitle(r) }); setMobileList(false); }}>
+ <Avatar name={roomTitle(r)} photo={roomPhoto(r)} className="avatar blue" online={roomProfile(r)?.online} />
+ <span className="conversation-copy">
+ <span className="chat-row-top"><strong>{prefs[r.id]?.pinned ? " " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " " : ""}</strong>
                 {r.lastAt && <time>{fmtTime(r.lastAt)}</time>}</span>
-                <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? "🔵 " : ""}{(typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? `✏️ Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastAt && clearedRooms[r.id] && r.lastAt.toMillis() <= clearedRooms[r.id] ? "🧹 Chat cleared" : (r.lastMessage || (r.type === "group" ? `${r.members.length} ${r.members.length === 1 ? "member" : "members"}` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in")))}</span>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && <span className="unread-pill">പുതിയത് · New</span>}
-              </span>
-            </button>
-          </div>)}
-        </div>
-      </div>
+ <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? " " : ""}{(typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? ` Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastAt && clearedRooms[r.id] && r.lastAt.toMillis() <= clearedRooms[r.id] ? " Chat cleared" : (r.lastMessage || (r.type === "group" ? `${r.members.length} ${r.members.length === 1 ? "member" : "members"}` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in")))}</span>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && <span className="unread-pill">പുതിയത് · New</span>}
+ </span>
+ </button>
+ </div>)}
+ </div>
+ </div>
 
-      <div className="conversation-panel" style={{ flex: 1, minWidth: 0 }}>
-        <header className="conversation-header"><button className="back-btn" aria-label="All chats / എല്ലാ ചാറ്റുകളും" title="All chats / എല്ലാ ചാറ്റുകളും" onClick={() => setMobileList(true)}><ArrowLeft size={22} /></button><button type="button" aria-label="Open profile" onClick={() => { if (room.type === "dm" && otherUid) setProfileView(otherUid); if (room.type === "group") { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); } }} style={{background:"none",border:0,padding:0,flex:"none",minWidth:48,minHeight:48}}><Avatar name={room.title} photo={roomPhoto(room)} className="avatar small blue" online={room.type === "dm" ? otherProfile?.online : room.type === "lobby"} /></button>
-          <button type="button" className="contact-heading" style={{background:"none",border:0,textAlign:"left",color:"inherit",cursor:"pointer"}} onClick={() => { if (room.type === "dm" && otherUid) setProfileView(otherUid); if (room.type === "group") { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); } }} aria-label={room.type === "group" ? t.groupSettings : "Open profile"}><strong>{room.title}</strong><span>{headerSub}</span></button>
-          <span className="header-tools">
+ <div className="conversation-panel" style={{ flex: 1, minWidth: 0 }}>
+ <header className="conversation-header"><button className="back-btn" aria-label="All chats / എല്ലാ ചാറ്റുകളും" title="All chats / എല്ലാ ചാറ്റുകളും" onClick={() => setMobileList(true)}><ArrowLeft size={22} /></button><button type="button" aria-label="Open profile" onClick={() => { if (room.type === "dm" && otherUid) setProfileView(otherUid); if (room.type === "group") { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); } }} className="chat-avatar-btn"><Avatar name={room.title} photo={roomPhoto(room)} className="avatar small blue" online={room.type === "dm" ? otherProfile?.online : room.type === "lobby"} /></button>
+ <button type="button" className="contact-heading" style={{background:"none",border:0,textAlign:"left",color:"inherit",cursor:"pointer"}} onClick={() => { if (room.type === "dm" && otherUid) setProfileView(otherUid); if (room.type === "group") { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); } }} aria-label={room.type === "group" ? t.groupSettings : "Open profile"}><strong>{room.title}</strong><span>{headerSub}</span></button>
+ <span className="header-tools">
             {showMsgSearch && <input autoFocus value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search" aria-label="Search messages" className="header-search" />}
-            <button aria-label={showMsgSearch ? "Close search" : "Search messages"} title="Search messages" onClick={() => { setShowMsgSearch(v => !v); if (showMsgSearch) setMsgSearch(""); }}>{showMsgSearch ? <X size={17} /> : <Search size={17} />}</button>
+ <button aria-label={showMsgSearch ? "Close search" : "Search messages"} title="Search messages" onClick={() => { setShowMsgSearch(v => !v); if (showMsgSearch) setMsgSearch(""); }}>{showMsgSearch ? <X size={17} /> : <Search size={17} />}</button>
             {room.type === "group" && <span id="group-call-slot" style={{ display: "contents" }} />}
             {room.type === "dm" && <><button className="call-btn call-btn-labelled" aria-label="Voice call / വോയ്സ് കോൾ" title="Voice call / വോയ്സ് കോൾ" onClick={() => startCall(false)}><Phone size={20} /><span>Voice</span></button>
-            <button className="call-btn call-btn-labelled" aria-label="Video call / വീഡിയോ കോൾ" title="Video call / വീഡിയോ കോൾ" onClick={() => startCall(true)}><Video size={21} /><span>Video</span></button></>}
+ <button className="call-btn call-btn-labelled" aria-label="Video call / വീഡിയോ കോൾ" title="Video call / വീഡിയോ കോൾ" onClick={() => startCall(true)}><Video size={21} /><span>Video</span></button></>}
             {dotsMenu("room", <>
               {(room.type === "dm" || room.type === "group") && <button role="menuitem" onClick={() => { setDotsOpen(""); if (room.type === "dm" && otherUid) setProfileView(otherUid); if (room.type === "group") { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); } }}><Info size={16} /> {room.type === "group" ? "ഗ്രൂപ്പ് വിവരങ്ങൾ / Group info" : "പ്രൊഫൈൽ / Profile"}</button>}
-              <button role="menuitem" onClick={() => { setDotsOpen(""); setShowMsgSearch(true); }}><Search size={16} /> സന്ദേശം തിരയൂ / Search messages</button>
+ <button role="menuitem" onClick={() => { setDotsOpen(""); setShowMsgSearch(true); }}><Search size={16} /> സന്ദേശം തിരയൂ / Search messages</button>
               {room.type === "dm" && <><button role="menuitem" onClick={() => { setDotsOpen(""); startCall(false); }}><Phone size={16} /> വോയ്സ് കോൾ / Voice call</button>
-              <button role="menuitem" onClick={() => { setDotsOpen(""); startCall(true); }}><Video size={16} /> വീഡിയോ കോൾ / Video call</button></>}
-              <button role="menuitem" onClick={() => { setDotsOpen(""); setPref(room.id, { pinned: !prefs[room.id]?.pinned }); }}><Pin size={16} /> {prefs[room.id]?.pinned ? "പിൻ നീക്കൂ / Unpin chat" : "പിൻ ചെയ്യൂ / Pin chat"}</button>
-              <button role="menuitem" onClick={() => { setDotsOpen(""); setPref(room.id, { muted: !prefs[room.id]?.muted }); }}><VolumeX size={16} /> {prefs[room.id]?.muted ? "ശബ്ദം ഓൺ / Unmute" : "ശബ്ദം ഓഫ് / Mute"}</button>
-              <button role="menuitem" onClick={() => { setDotsOpen(""); setPref(room.id, { archived: !prefs[room.id]?.archived }); }}><Archive size={16} /> {prefs[room.id]?.archived ? "ആർക്കൈവിൽ നിന്ന് എടുക്കൂ / Unarchive" : "ആർക്കൈവ് / Archive chat"}</button>
-              <button role="menuitem" onClick={() => { setDotsOpen(""); setClearTarget({ id: room.id, title: room.title }); }}><Trash2 size={16} /> Clear chat / ചാറ്റ് clear ചെയ്യൂ</button>
-              <button role="menuitem" onClick={() => { setDotsOpen(""); setMobileList(true); }}><ArrowLeft size={16} /> എല്ലാ ചാറ്റുകളും / All chats</button>
-            </>)}
-          </span>
-        </header>
+ <button role="menuitem" onClick={() => { setDotsOpen(""); startCall(true); }}><Video size={16} /> വീഡിയോ കോൾ / Video call</button></>}
+ <button role="menuitem" onClick={() => { setDotsOpen(""); setPref(room.id, { pinned: !prefs[room.id]?.pinned }); }}><Pin size={16} /> {prefs[room.id]?.pinned ? "പിൻ നീക്കൂ / Unpin chat" : "പിൻ ചെയ്യൂ / Pin chat"}</button>
+ <button role="menuitem" onClick={() => { setDotsOpen(""); setPref(room.id, { muted: !prefs[room.id]?.muted }); }}><VolumeX size={16} /> {prefs[room.id]?.muted ? "ശബ്ദം ഓൺ / Unmute" : "ശബ്ദം ഓഫ് / Mute"}</button>
+ <button role="menuitem" onClick={() => { setDotsOpen(""); setPref(room.id, { archived: !prefs[room.id]?.archived }); }}><Archive size={16} /> {prefs[room.id]?.archived ? "ആർക്കൈവിൽ നിന്ന് എടുക്കൂ / Unarchive" : "ആർക്കൈവ് / Archive chat"}</button>
+ <button role="menuitem" onClick={() => { setDotsOpen(""); setClearTarget({ id: room.id, title: room.title }); }}><Trash2 size={16} /> Clear chat / ചാറ്റ് clear ചെയ്യൂ</button>
+ <button role="menuitem" onClick={() => { setDotsOpen(""); setMobileList(true); }}><ArrowLeft size={16} /> എല്ലാ ചാറ്റുകളും / All chats</button>
+ </>)}
+ </span>
+ </header>
         {room.type === "group" && <div style={{ padding: "8px 16px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
-          <button type="button" className="profile-btn" style={{ minHeight: 48, fontWeight: 800 }} onClick={() => { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); }}>👥 {t.members} ({room.members.length}) · ⚙️ {t.groupSettings}</button>
-          <span style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{room.description || room.members.slice(0, 4).map(m => m === user.uid ? t.you : profiles.find(p => p.uid === m)?.displayName || "User").join(", ")}{room.members.length > 4 ? "…" : ""}</span>
-        </div>}
-        <div ref={msgAreaRef} className="message-area" onScroll={e => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 180; if (!nearBottomRef.current) initialScrollUntilRef.current = 0; }} onLoadCapture={() => { const el = msgAreaRef.current; if (el && (nearBottomRef.current || Date.now() <= initialScrollUntilRef.current)) el.scrollTop = el.scrollHeight; }} style={WALLPAPERS[myProfile?.wallpaper || "default"]?.[resolvedTheme] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"][resolvedTheme] } : undefined}>
-          <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "സ്വകാര്യ ചാറ്റ്: എഴുത്ത് സന്ദേശങ്ങൾ end-to-end encrypted ആണ് — നിങ്ങൾക്കും ഈ ആൾക്കും മാത്രം വായിക്കാം. Photo/file, poll, പഴയ സന്ദേശങ്ങൾ encrypted അല്ല. / Private chat: text is end-to-end encrypted; attachments, polls and old messages are not." : room.type === "group" ? "ഗ്രൂപ്പ് ചാറ്റ്: അംഗങ്ങൾക്ക് എല്ലാവർക്കും സന്ദേശം കാണാം, end-to-end encrypted അല്ല. / Group chat: all members can read messages; not end-to-end encrypted." : "ഈ room-ലെ സന്ദേശങ്ങൾ end-to-end encrypted അല്ല. / Messages here are not end-to-end encrypted."}</div>
+ <button type="button" className="profile-btn" style={{ minHeight: 48, fontWeight: 800 }} onClick={() => { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); }}> {t.members} ({room.members.length}) ·  {t.groupSettings}</button>
+ <span style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{room.description || room.members.slice(0, 4).map(m => m === user.uid ? t.you : profiles.find(p => p.uid === m)?.displayName || "User").join(", ")}{room.members.length > 4 ? "…" : ""}</span>
+ </div>}
+ <div ref={msgAreaRef} className="message-area" onScroll={e => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 180; if (!nearBottomRef.current) initialScrollUntilRef.current = 0; }} onLoadCapture={() => { const el = msgAreaRef.current; if (el && (nearBottomRef.current || Date.now() <= initialScrollUntilRef.current)) el.scrollTop = el.scrollHeight; }} style={WALLPAPERS[myProfile?.wallpaper || "default"]?.[resolvedTheme] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"][resolvedTheme] } : undefined}>
+ <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "സ്വകാര്യ ചാറ്റ്: എഴുത്ത് സന്ദേശങ്ങൾ end-to-end encrypted ആണ് — നിങ്ങൾക്കും ഈ ആൾക്കും മാത്രം വായിക്കാം. Photo/file, poll, പഴയ സന്ദേശങ്ങൾ encrypted അല്ല. / Private chat: text is end-to-end encrypted; attachments, polls and old messages are not." : room.type === "group" ? "ഗ്രൂപ്പ് ചാറ്റ്: അംഗങ്ങൾക്ക് എല്ലാവർക്കും സന്ദേശം കാണാം, end-to-end encrypted അല്ല. / Group chat: all members can read messages; not end-to-end encrypted." : "ഈ room-ലെ സന്ദേശങ്ങൾ end-to-end encrypted അല്ല. / Messages here are not end-to-end encrypted."}</div>
+          {room.type === "dm" && msgs.some(m => m.text.startsWith(" Encrypted message (old key")) && <div className="e2ee-key-note" role="status"><span> ചില പഴയ encrypted messages ഈ device-ൽ തുറക്കില്ല — key മാറി (പുതിയ phone/browser/domain). പഴയ backup code ഉണ്ടെങ്കിൽ Settings → Encryption key backup-ൽ restore ചെയ്യൂ. പുതിയ messages സാധാരണ പോലെ work ചെയ്യും. / Some old encrypted messages cannot open here because the key changed (new phone/browser/domain). Restore your backup code in Settings → Encryption key backup if you have one. New messages work normally.</span><button type="button" onClick={() => setPanel("settings")}>Settings</button></div>}
           {rawMsgs.length >= msgLimit && <button type="button" className="profile-btn" style={{ alignSelf: "center", margin: "8px auto" }} onClick={() => setMsgLimit(n => n + 100)}><ChevronUp size={16} /> പഴയ സന്ദേശങ്ങൾ / Load older messages</button>}
           {visibleMsgs.length === 0 && <div className="empty-search">ഇതുവരെ സന്ദേശമില്ല. താഴെ എഴുതി അയയ്ക്കൂ — അല്ലെങ്കിൽ മുകളിലെ Voice / Video button ഉപയോഗിച്ച് വിളിക്കൂ.<br />No messages yet. Write below, or tap Voice / Video above to call.</div>}
           {visibleMsgs.map((m, mi) => {
@@ -2177,96 +2212,103 @@ export default function Home() {
             const prevDayKey = mi > 0 && visibleMsgs[mi - 1].createdAt ? visibleMsgs[mi - 1].createdAt!.toDate().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "";
             const todayKey = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
             const yKey = new Date(Date.now() - 86400000).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
-            return <div key={m.id} style={{ display: "contents" }}>{dayKey && dayKey !== prevDayKey && <div style={{ alignSelf: "center", margin: "10px auto 4px", padding: "3px 12px", borderRadius: 999, background: "rgba(127,127,127,.22)", fontSize: 11, fontWeight: 700 }}>{dayKey === todayKey ? "Today" : dayKey === yKey ? "Yesterday" : dayKey}</div>}<div className={`message-row ${mine ? "mine" : ""}`}>
-              <div className="bubble-wrap">{!mine && <button className="message-meta" onClick={() => openDmByUid(m.senderId, m.senderName)} title="Open DM" style={{ padding: 0, textAlign: "left", display: "inline-flex", gap: 6, alignItems: "center" }}><Avatar name={m.senderName || "User"} photo={profiles.find(p => p.uid === m.senderId)?.photoURL || m.senderPhoto} className="avatar tiny blue" />{m.senderName || "User"}</button>}
-                <div className="bubble">
-                  {m.pinned && <div style={{ fontSize: 10, opacity: .85 }}>📌 Pinned</div>}{m.expiresAtMs && <div style={{ fontSize: 10, opacity: .75 }}>⏳ Disappearing</div>}{m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}>🔕 Silent</div>}
-                  {m.replyTo && ((m.replyTo.text || "").startsWith("Story:") || m.replyTo.text === "Story photo/video" ? <button onClick={() => { const si = viewableStories.findIndex(x => x.id === m.replyTo!.id); if (si >= 0) setStoryView(si); else setNotice("ആ story ഇപ്പോൾ ലഭ്യമല്ല (expired/deleted). / That story is no longer available."); }} title="Open story / Story തുറക്കൂ" aria-label="Open the story this reply is about" style={{ display: "block", width: "100%", textAlign: "left", background: "rgba(255,255,255,.14)", border: 0, borderLeft: "3px solid var(--accent)", borderRadius: 8, padding: "6px 8px", marginBottom: 6, opacity: .95, fontSize: 11, color: "inherit", cursor: "pointer" }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div><div style={{ marginTop: 2, fontWeight: 700 }}>⭕ Story തുറക്കൂ / Open story</div></button> : <div style={{ borderLeft: "3px solid var(--accent)", padding: "4px 8px", marginBottom: 6, opacity: .85, fontSize: 11 }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>)}
-                  {m.deletedEveryone ? <em style={{ opacity: .7 }}>🚫 This message was deleted</em> : m.text}
-{m.attachment && !m.deletedEveryone && (m.viewOnce && !mine && (m.viewedBy || []).includes(user.uid) && !openedOnce.has(m.id) ? <div style={{ marginTop: 8, opacity: .75 }}>👁️ View-once photo — opened, ഇനി കാണില്ല</div> : m.viewOnce && !mine && !openedOnce.has(m.id) ? <button className="profile-btn" style={{ marginTop: 8 }} onClick={() => { setOpenedOnce(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); setTimeout(() => setOpenedOnce(prev => { const n = new Set(prev); n.delete(m.id); return n; }), 10000); }}>👁️ ഒരിക്കൽ കാണൂ · View once (10 sec)</button> : <div style={{ marginTop: m.text ? 8 : 0 }} onContextMenu={m.viewOnce ? e => e.preventDefault() : undefined} draggable={!m.viewOnce}><AttachmentView attachment={m.attachment} />{m.viewOnce && <div style={{ fontSize: 11, opacity: .75 }}>👁️ View once{mine ? " — receiver ഒരിക്കൽ മാത്രം കാണും" : " — 10 sec-ൽ മറയും"} · screenshot തടയാൻ പറ്റില്ല</div>}</div>)}
+            return <div key={m.id} style={{ display: "contents" }}>{dayKey && dayKey !== prevDayKey && <div style={{ alignSelf: "center", margin: "10px auto 4px", padding: "3px 12px", borderRadius: 999, background: "rgba(127,127,127,.22)", fontSize: 11, fontWeight: 700 }}>{dayKey === todayKey ? "Today" : dayKey === yKey ? "Yesterday" : dayKey}</div>}<div className={`message-row ${mine ? "mine" : ""}${activeMsgId === m.id ? " actions-open" : ""}`}
+                onMouseEnter={() => { if (window.matchMedia("(hover:hover) and (pointer:fine)").matches) setActiveMsgId(m.id); }}
+                onContextMenu={e => { e.preventDefault(); setActiveMsgId(activeMsgId === m.id ? "" : m.id); }}
+                onPointerDown={e => { if ((e.target as HTMLElement).closest("button,a,input,textarea,select,summary")) return; if (msgPressRef.current) clearTimeout(msgPressRef.current); msgPressRef.current = setTimeout(() => setActiveMsgId(m.id), 450); }}
+                onPointerUp={() => { if (msgPressRef.current) clearTimeout(msgPressRef.current); }}
+                onPointerLeave={() => { if (msgPressRef.current) clearTimeout(msgPressRef.current); }}
+                onClick={e => { if ((e.target as HTMLElement).closest("button,a,input,textarea,select,summary,.reaction-picker-pop")) return; setActiveMsgId(activeMsgId === m.id ? "" : m.id); }}>
+ <div className="bubble-wrap">{!mine && <button className="message-meta" onClick={() => openDmByUid(m.senderId, m.senderName)} title="Open DM" style={{ padding: 0, textAlign: "left", display: "inline-flex", gap: 6, alignItems: "center" }}><Avatar name={m.senderName || "User"} photo={profiles.find(p => p.uid === m.senderId)?.photoURL || m.senderPhoto} className="avatar tiny blue" />{m.senderName || "User"}</button>}
+ <div className="bubble">
+                  {m.pinned && <div style={{ fontSize: 10, opacity: .85 }}> Pinned</div>}{m.expiresAtMs && <div style={{ fontSize: 10, opacity: .75 }}>Disappearing</div>}{m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}> Silent</div>}
+                  {m.replyTo && ((m.replyTo.text || "").startsWith("Story:") || m.replyTo.text === "Story photo/video" ? <button onClick={() => { const si = viewableStories.findIndex(x => x.id === m.replyTo!.id); if (si >= 0) setStoryView(si); else setNotice("ആ story ഇപ്പോൾ ലഭ്യമല്ല (expired/deleted). / That story is no longer available."); }} title="Open story / Story തുറക്കൂ" aria-label="Open the story this reply is about" style={{ display: "block", width: "100%", textAlign: "left", background: "rgba(255,255,255,.14)", border: 0, borderLeft: "3px solid var(--accent)", borderRadius: 8, padding: "6px 8px", marginBottom: 6, opacity: .95, fontSize: 11, color: "inherit", cursor: "pointer" }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div><div style={{ marginTop: 2, fontWeight: 700 }}> Story തുറക്കൂ / Open story</div></button> : <div style={{ borderLeft: "3px solid var(--accent)", padding: "4px 8px", marginBottom: 6, opacity: .85, fontSize: 11 }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>)}
+                  {m.deletedEveryone ? <em style={{ opacity: .7 }}> This message was deleted</em> : m.text}
+{m.attachment && !m.deletedEveryone && (m.viewOnce && !mine && (m.viewedBy || []).includes(user.uid) && !openedOnce.has(m.id) ? <div style={{ marginTop: 8, opacity: .75 }}> View-once photo — opened, ഇനി കാണില്ല</div> : m.viewOnce && !mine && !openedOnce.has(m.id) ? <button className="profile-btn" style={{ marginTop: 8 }} onClick={() => { setOpenedOnce(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); setTimeout(() => setOpenedOnce(prev => { const n = new Set(prev); n.delete(m.id); return n; }), 10000); }}> ഒരിക്കൽ കാണൂ · View once (10 sec)</button> : <div style={{ marginTop: m.text ? 8 : 0 }} onContextMenu={m.viewOnce ? e => e.preventDefault() : undefined} draggable={!m.viewOnce}><AttachmentView attachment={m.attachment} />{m.viewOnce && <div style={{ fontSize: 11, opacity: .75 }}> View once{mine ? " — receiver ഒരിക്കൽ മാത്രം കാണും" : " — 10 sec-ൽ മറയും"} · screenshot തടയാൻ പറ്റില്ല</div>}</div>)}
                   {m.poll && <div className="poll-options" style={{ display: "grid", gap: 6, marginTop: 8, minWidth: 200, width: "100%" }}>
                     {m.poll.options.map((opt, i) => { const votes = Object.values(m.poll?.votes || {}); const n = votes.filter(v => v === i).length; const pct = votes.length ? Math.round((n / votes.length) * 100) : 0;
                       return <button key={i} className="poll-option" onClick={() => vote(m, i)} style={{ display: "block", width: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left", border: "1px solid var(--line)", borderRadius: 10, padding: "7px 10px", background: `linear-gradient(90deg, rgba(139,167,255,.35) ${pct}%, transparent ${pct}%)` }}>
-                        {m.poll?.votes?.[user.uid] === i ? "✓ " : ""}{opt} · {pct}% ({n})</button>; })}
-                    <span style={{ fontSize: 10, opacity: .75 }}>{Object.keys(m.poll.votes || {}).length}{" "}{Object.keys(m.poll.votes || {}).length === 1 ? "vote" : "votes"}</span>
-                  </div>}
+                        {m.poll?.votes?.[user.uid] === i ? " " : ""}{opt} · {pct}% ({n})</button>; })}
+ <span style={{ fontSize: 10, opacity: .75 }}>{Object.keys(m.poll.votes || {}).length}{" "}{Object.keys(m.poll.votes || {}).length === 1 ? "vote" : "votes"}</span>
+ </div>}
                   {reactionGroups.size > 0 && <div className="reaction-list" aria-label="Message reactions">{Array.from(reactionGroups.entries()).filter(([, users]) => users.size > 0).map(([emoji, users]) => <button key={emoji} type="button" className={`reaction-chip ${users.has(user.uid) ? "selected" : ""}`} aria-pressed={users.has(user.uid)} aria-label={`${emoji}, ${users.size} ${users.size === 1 ? "reaction" : "reactions"}${users.has(user.uid) ? ", selected by you" : ""}`} onClick={() => toggleMessageReaction(m, emoji)}>{emoji} <span>{users.size}</span></button>)}</div>}
-                </div>
-                <div className="message-meta"><time>{fmtTime(m.createdAt) || "Sending…"}</time>
+ </div>
+ <div className="message-meta"><time>{fmtTime(m.createdAt) || "Sending…"}</time>
                   {m.editedAt && <span>edited{(m.editHistory || []).length ? ` (was: ${(m.editHistory || []).join(" → ")})` : ""}</span>}
                   {mine && (readOthers > 0 ? <span style={{ color: "#53bdeb", display: "inline-flex" }} title={`Read by ${readOthers}`}><CheckCheck size={14} /></span> : <Check size={14} />)}
-                  {!m.deletedEveryone && <>
-                    <button aria-label="Reply" title="Reply" onClick={() => { setReplyTo(m); setEditing(null); }}><Reply size={13} /></button>
-                    <details className="reaction-picker">
-                      <summary aria-label="Add a reaction" title="Add a reaction">☺</summary>
-                      <div className="reaction-picker-pop" role="group" aria-label="Choose a reaction">
+                  {!m.deletedEveryone && <button type="button" className="msg-actions-toggle" aria-label="Message options / സന്ദേശ ഓപ്ഷനുകൾ" aria-expanded={activeMsgId === m.id} title="Options / ഓപ്ഷനുകൾ" onClick={() => setActiveMsgId(activeMsgId === m.id ? "" : m.id)}>⋯</button>}
+                  {!m.deletedEveryone && activeMsgId === m.id && <span className="msg-actions" onClickCapture={e => { if ((e.target as HTMLElement).closest("button") && !(e.target as HTMLElement).closest(".reaction-picker")) setActiveMsgId(""); }}>
+ <button aria-label="Reply / മറുപടി" title="Reply / മറുപടി" onClick={() => { setReplyTo(m); setEditing(null); }}><Reply size={13} /></button>
+ <details className="reaction-picker">
+ <summary aria-label="Add a reaction / റിയാക്ഷൻ" title="React / റിയാക്ഷൻ"><Smile size={16} /></summary>
+ <div className="reaction-picker-pop" role="group" aria-label="Choose a reaction">
                         {["❤️", "👍", "😂", "😮", "🙏", "🔥"].map(emoji => <button key={emoji} type="button" aria-label={`React with ${emoji}`} aria-pressed={m.reactions?.[user.uid] === emoji} onClick={event => { toggleMessageReaction(m, emoji); (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}>{emoji}</button>)}
-                      </div>
-                    </details>
-                    <button aria-label="Translate to Malayalam" title="Translate" onClick={() => translateMsg(m)}>🌐</button>
-                    <button aria-label="Message info" title="Message info" onClick={() => setNotice(`ℹ️ Sent ${fmtTime(m.createdAt)} · Read by ${(m.readBy || []).filter(x => x !== user.uid).length} · Reactions ${Object.keys(m.reactions || {}).length}`)}>ℹ️</button>
-                    <button aria-label="Pin message" title="Pin / Unpin" onClick={() => msgAction(m, "pin")}><Pin size={13} fill={m.pinned ? "currentColor" : "none"} /></button><button aria-label="Star" title="Star" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
-                    {!m.viewOnce && <button aria-label="Forward" title="Forward" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>}
-                    {!mine && <button aria-label="Report message" title="🚨 Report / റിപ്പോർട്ട്" onClick={() => reportContent("message", m.senderId, m.senderName || "User", { roomId: room.id, messageId: m.id, snapshotText: m.text || "(photo/file)", mediaUrl: m.attachment?.url })}>🚨</button>}
-                    {mine && <button aria-label="Edit" title="Edit" onClick={() => { setEditing(m); setText(m.text || ""); setReplyTo(null); }}><Pencil size={13} /></button>}
-                    <button aria-label="Delete for me" title="Delete for me" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
-                    {mine && <button aria-label="Delete for everyone" title="Delete for everyone" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
-                  </>}
-                </div></div></div></div>;
+ </div>
+ </details>
+ <button aria-label="Translate / വിവർത്തനം" title="Translate / വിവർത്തനം" onClick={() => translateMsg(m)}><Globe size={16} /></button>
+ <button aria-label="Message info / വിവരം" title="Info / വിവരം" onClick={() => setNotice(`ℹ Sent ${fmtTime(m.createdAt)} · Read by ${(m.readBy || []).filter(x => x !== user.uid).length} · Reactions ${Object.keys(m.reactions || {}).length}`)}><Info size={16} /></button>
+ <button aria-label="Pin message / പിൻ" title="Pin / പിൻ" onClick={() => msgAction(m, "pin")}><Pin size={13} fill={m.pinned ? "currentColor" : "none"} /></button><button aria-label="Star / സ്റ്റാർ" title="Star / സ്റ്റാർ" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
+                    {!m.viewOnce && <button aria-label="Forward / ഫോർവേഡ്" title="Forward / ഫോർവേഡ്" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>}
+                    {!mine && <button aria-label="Report message" title=" Report / റിപ്പോർട്ട്" onClick={() => reportContent("message", m.senderId, m.senderName || "User", { roomId: room.id, messageId: m.id, snapshotText: m.text || "(photo/file)", mediaUrl: m.attachment?.url })}><Flag size={16} /></button>}
+                    {mine && <button aria-label="Edit / തിരുത്തൂ" title="Edit / തിരുത്തൂ" onClick={() => { setEditing(m); setText(m.text || ""); setReplyTo(null); }}><Pencil size={13} /></button>}
+ <button aria-label="Delete for me / എനിക്ക് delete" title="Delete for me / എനിക്ക് delete" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
+                    {mine && <button aria-label="Delete for everyone / എല്ലാവർക്കും delete" title="Delete for everyone / എല്ലാവർക്കും delete" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
+ </span>}
+ </div></div></div></div>;
           })}
-          <div ref={endRef} /></div>
+ <div ref={endRef} /></div>
         {forwardMsg && <div style={{ padding: "10px 16px", borderTop: "1px solid var(--line)", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <span>Forward to:</span>
+ <span>Forward to:</span>
           {[lobby, ...myRooms].map(r => <button key={r.id} onClick={() => doForward(r)} style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>{r.type === "lobby" && <LobbyLogo size={22} />}{roomTitle(r)}</button>)}
-          <button aria-label="Cancel forward" onClick={() => setForwardMsg(null)}><X size={14} /></button>
-        </div>}
-        <div className="composer-wrap">
+ <button aria-label="Cancel forward" onClick={() => setForwardMsg(null)}><X size={14} /></button>
+ </div>}
+ <div className="composer-wrap">
           {(replyTo || editing) && <div style={{ padding: "6px 14px", color: "var(--muted)", fontSize: 12, display: "flex", gap: 8 }}>
-            <span>{editing ? "Editing message" : `Replying to ${replyTo?.senderName || "User"}: ${(replyTo?.text || "").slice(0, 80)}`}</span>
-            <button aria-label="Cancel" onClick={() => { setReplyTo(null); setEditing(null); setText(""); }}><X size={13} /></button></div>}
+ <span>{editing ? "Editing message" : `Replying to ${replyTo?.senderName || "User"}: ${(replyTo?.text || "").slice(0, 80)}`}</span>
+ <button aria-label="Cancel" onClick={() => { setReplyTo(null); setEditing(null); setText(""); }}><X size={13} /></button></div>}
           {uploadPct !== null && <div role="status" style={{ padding: "6px 14px", color: "var(--muted)" }}>Uploading… {uploadPct}%<div style={{ height: 6, background: "rgba(255,255,255,.12)", borderRadius: 99 }}><div style={{ height: 6, width: `${uploadPct}%`, background: "var(--accent, #6ea8fe)", borderRadius: 99 }} /></div></div>}
           {showPoll && <div style={{ display: "grid", gap: 8, padding: "8px 14px" }}>
-            <input value={pollQ} onChange={e => setPollQ(e.target.value)} placeholder="Poll question" aria-label="Poll question" maxLength={300} />
-            <textarea value={pollOpts} onChange={e => setPollOpts(e.target.value)} aria-label="Poll options, one per line" rows={3} style={{ background: "#151c28", color: "var(--text)", border: "1px solid var(--line)", borderRadius: 10, padding: 8 }} />
-            <button className="send-btn" style={{ width: "auto", height: 40, fontWeight: 800 }} onClick={sendPoll}>Send poll</button>
-          </div>}
-          {storageDown && <div role="status" className="storage-note">📎 Free upload 5 MB വരെ work ചെയ്യും. 5–25 MB file-ന് Storage (Blaze) വേണം, പരമാവധി 25 MB. <button onClick={() => setStorageDown(false)}>OK</button></div>}
-          <details className="composer-more"><summary aria-label="കൂടുതൽ ഓപ്ഷനുകൾ / More options"><span className="composer-plus">+</span> കൂടുതൽ ഓപ്ഷനുകൾ / More options{(disappear || silent || scheduleAt || showPoll) ? " · ON" : ""}</summary><div className="composer-more-body">
-            <button onClick={() => setShowPoll(!showPoll)}>📊 Poll</button>
-            <label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={disappear} onChange={e => setDisappear(e.target.checked)} /> ⏳ 1 മണിക്കൂറിൽ മറയും / Disappearing</label><input value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="🔎 Message search" aria-label="Search messages in this chat" style={{ flex: "1 1 140px", minWidth: 120 }} /><label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={silent} onChange={e => setSilent(e.target.checked)} /> 🔕 Silent send</label>
-            <label style={{ display: "flex", gap: 5, alignItems: "center" }}>⏰ Schedule <input type="datetime-local" value={scheduleAt} onChange={e => setScheduleAt(e.target.value)} aria-label="Schedule message" /></label>
+ <input value={pollQ} onChange={e => setPollQ(e.target.value)} placeholder="Poll question" aria-label="Poll question" maxLength={300} />
+ <textarea value={pollOpts} onChange={e => setPollOpts(e.target.value)} aria-label="Poll options, one per line" rows={3} style={{ background: "#151c28", color: "var(--text)", border: "1px solid var(--line)", borderRadius: 10, padding: 8 }} />
+ <button className="send-btn" style={{ width: "auto", height: 40, fontWeight: 800 }} onClick={sendPoll}>Send poll</button>
+ </div>}
+          {storageDown && <div role="status" className="storage-note"> Free upload 5 MB വരെ work ചെയ്യും. 5–25 MB file-ന് Storage (Blaze) വേണം, പരമാവധി 25 MB. <button onClick={() => setStorageDown(false)}>OK</button></div>}
+ <details className="composer-more"><summary aria-label="കൂടുതൽ ഓപ്ഷനുകൾ / More options"><span className="composer-plus">+</span> കൂടുതൽ ഓപ്ഷനുകൾ / More options{(disappear || silent || scheduleAt || showPoll) ? " · ON" : ""}</summary><div className="composer-more-body">
+ <button onClick={() => setShowPoll(!showPoll)}> Poll</button>
+ <label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={disappear} onChange={e => setDisappear(e.target.checked)} /> 1 മണിക്കൂറിൽ മറയും / Disappearing</label><input value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder=" Message search" aria-label="Search messages in this chat" style={{ flex: "1 1 140px", minWidth: 120 }} /><label style={{ display: "flex", gap: 5, alignItems: "center" }}><input type="checkbox" checked={silent} onChange={e => setSilent(e.target.checked)} /> Silent send</label>
+ <label style={{ display: "flex", gap: 5, alignItems: "center" }}>⏰ Schedule <input type="datetime-local" value={scheduleAt} onChange={e => setScheduleAt(e.target.value)} aria-label="Schedule message" /></label>
             {scheduled.length > 0 && <span style={{ color: "var(--muted)" }}>{scheduled.length} scheduled (sends while app open)</span>}
-          </div></details>
+ </div></details>
           {room.type === "channel" && room.createdBy !== user.uid
-            ? <div style={{ padding: "12px 16px", color: "var(--muted)" }}>📢 Channel — only the admin can post.{!room.members.includes(user.uid) && <button onClick={() => joinRoom(room)} style={{ marginLeft: 8 }}>Join channel</button>}</div>
+            ? <div style={{ padding: "12px 16px", color: "var(--muted)" }}> Channel — only the admin can post.{!room.members.includes(user.uid) && <button onClick={() => joinRoom(room)} style={{ marginLeft: 8 }}>Join channel</button>}</div>
             : <div className="composer">
-            <input ref={fileRef} type="file" accept="image/*,video/*,audio/*,application/pdf,text/plain,application/zip" style={{ display: "none" }} aria-label="Attach image, video or file" onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
-            <button aria-label="Share location" title="Share location / സ്ഥലം പങ്കിടൂ" onClick={shareLocation}><MapPin size={19} /></button>
-            <button aria-label="Stickers" title="Stickers / സ്റ്റിക്കറുകൾ" onClick={() => setStickers(!stickers)}><Smile size={19} /></button>
-            <button aria-label="Send dice" title="Dice / പകിട" onClick={sendDice}><Dices size={19} /></button>
-            <button aria-label="View once photo" aria-pressed={viewOnceNext} title="👁️ View once — അടുത്ത photo ഒരിക്കൽ മാത്രം" onClick={() => { setViewOnceNext(!viewOnceNext); setNotice(!viewOnceNext ? "👁️ View once ON — ഇനി photo attach ചെയ്യൂ" : "View once OFF"); }} style={viewOnceNext ? { background: "var(--accent)", color: "#fff", borderRadius: 999 } : undefined}><Eye size={19} /></button><button aria-label="Attach image, video or file (free up to 5 MB)" title="Attach — free up to 5 MB, up to 25 MB needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
-            <textarea value={text} maxLength={2000} rows={Math.min(5, Math.max(1, text.split("\n").length + Math.floor(text.length / 40)))} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={editing ? "സന്ദേശം തിരുത്തൂ / Edit message..." : "സന്ദേശം എഴുതൂ…"} aria-label="Write a message" style={{ flex: "1 1 140px", minWidth: 0, resize: "none", maxHeight: 120, overflowY: "auto", background: "transparent", border: 0, outline: 0, color: "inherit", fontSize: 16, lineHeight: 1.4, padding: "8px 4px" }} />
+ <input ref={fileRef} type="file" accept="image/*,video/*,audio/*,application/pdf,text/plain,application/zip" style={{ display: "none" }} aria-label="Attach image, video or file" onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
+ <button aria-label="Share location" title="Share location / സ്ഥലം പങ്കിടൂ" onClick={shareLocation}><MapPin size={19} /></button>
+ <button aria-label="Stickers" title="Stickers / സ്റ്റിക്കറുകൾ" onClick={() => setStickers(!stickers)}><Smile size={19} /></button>
+ <button aria-label="Send dice" title="Dice / പകിട" onClick={sendDice}><Dices size={19} /></button>
+ <button aria-label="View once photo" aria-pressed={viewOnceNext} title=" View once — അടുത്ത photo ഒരിക്കൽ മാത്രം" onClick={() => { setViewOnceNext(!viewOnceNext); setNotice(!viewOnceNext ? " View once ON — ഇനി photo attach ചെയ്യൂ" : "View once OFF"); }} style={viewOnceNext ? { background: "var(--accent)", color: "#fff", borderRadius: 999 } : undefined}><Eye size={19} /></button><button aria-label="Attach image, video or file (free up to 5 MB)" title="Attach — free up to 5 MB, up to 25 MB needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} /></button>
+ <textarea value={text} maxLength={2000} rows={Math.min(5, Math.max(1, text.split("\n").length + Math.floor(text.length / 40)))} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={editing ? "സന്ദേശം തിരുത്തൂ / Edit message..." : "സന്ദേശം എഴുതൂ…"} aria-label="Write a message" style={{ flex: "1 1 140px", minWidth: 0, resize: "none", maxHeight: 120, overflowY: "auto", background: "transparent", border: 0, outline: 0, color: "inherit", fontSize: 16, lineHeight: 1.4, padding: "8px 4px" }} />
             {text.trim() || editing
               ? <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button>
               : <button className="send-btn" onClick={toggleRecording} aria-label={recording ? "Stop and send voice note" : "Record voice note"} title="Voice note" style={recording ? { background: "#ff9a9a" } : undefined}>{recording ? <Square size={16} /> : <Mic size={17} />}</button>}
-          </div>}
+ </div>}
           {stickers && <div style={{ display: "grid", gap: 8, padding: "8px 2px" }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <input ref={stickerFileRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Add sticker photo" onChange={e => { const f = e.target.files?.[0]; if (f) addCustomSticker(f); }} />
-              <button type="button" className="profile-btn profile-btn-primary" onClick={() => stickerFileRef.current?.click()}>➕ Sticker add ചെയ്യൂ · Add sticker</button>
-              <span style={{ color: "var(--muted)", fontSize: 12 }}>Photo തിരഞ്ഞെടുക്കൂ, sticker ആയി save ആകും · Pick a photo, saved as your sticker</span>
-            </div>
+ <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+ <input ref={stickerFileRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Add sticker photo" onChange={e => { const f = e.target.files?.[0]; if (f) addCustomSticker(f); }} />
+ <button type="button" className="profile-btn profile-btn-primary" onClick={() => stickerFileRef.current?.click()}> Sticker add ചെയ്യൂ · Add sticker</button>
+ <span style={{ color: "var(--muted)", fontSize: 12 }}>Photo തിരഞ്ഞെടുക്കൂ, sticker ആയി save ആകും · Pick a photo, saved as your sticker</span>
+ </div>
             {customStickers.length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{customStickers.map((src, i) => <span key={i} style={{ position: "relative", display: "inline-block" }}><button type="button" aria-label="Send my sticker" onClick={() => sendCustomSticker(src)} style={{ padding: 0, border: 0, background: "transparent", cursor: "pointer" }}><img src={src} alt="My sticker" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 16, display: "block" }} /></button><button type="button" aria-label="Remove sticker" onClick={() => removeCustomSticker(src)} style={{ position: "absolute", top: -6, right: -6, width: 22, height: 22, borderRadius: 999, border: 0, background: "#e11d48", color: "#fff", cursor: "pointer", lineHeight: 1 }}>×</button></span>)}</div>}
-            <input value={stickerSearch} onChange={e => setStickerSearch(e.target.value)} placeholder="🔍 Sticker തിരയൂ · Search (happy, love, സ്നേഹം…)" aria-label="Search stickers" style={{ minHeight: 42 }} />
+ <input value={stickerSearch} onChange={e => setStickerSearch(e.target.value)} placeholder=" Sticker തിരയൂ · Search (happy, love, സ്നേഹം…)" aria-label="Search stickers" style={{ minHeight: 42 }} />
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{([["😀","happy smile സന്തോഷം"],["😂","laugh funny ചിരി"],["❤️","love heart സ്നേഹം"],["👍","ok good ശരി"],["🙏","thanks please നന്ദി"],["🔥","fire super തീ"],["🎉","party congrats ആഘോഷം"],["😮","wow surprise അത്ഭുതം"],["😢","sad cry സങ്കടം"],["👏","clap great കൈയടി"],["💯","perfect best മികച്ചത്"],["🌹","rose flower പൂവ്"],["😍","love cute ഇഷ്ടം"],["🤔","think doubt സംശയം"],["😴","sleep tired ഉറക്കം"],["🥳","birthday party പിറന്നാൾ"]] as [string,string][]).filter(([,k]) => !stickerSearch.trim() || k.toLowerCase().includes(stickerSearch.trim().toLowerCase())).map(([e]) => <button key={e} style={{ fontSize: 30, background: "transparent", border: 0, cursor: "pointer" }} aria-label={`Send sticker ${e}`} onClick={() => { sendToRoom(room.id, { text: e }).catch(err => fail(err, "Sticker failed")); setStickers(false); }}>{e}</button>)}</div>
-          </div>}
+ </div>}
           {recording && <div role="status" aria-label="Recording voice note" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", margin: "6px 0", borderRadius: 14, background: "#3a1220", color: "#fff", fontWeight: 800 }}><span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: "#ff4d6d", flex: "none" }} /><span>Record ചെയ്യുന്നു · {Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, "0")}</span><button type="button" className="profile-btn" onClick={cancelRecording}><Trash2 size={16} /> ഒഴിവാക്കൂ · Cancel</button><button type="button" className="profile-btn profile-btn-primary" onClick={toggleRecording}><Send size={16} /> നിർത്തി അയയ്ക്കൂ · Stop &amp; send</button></div>}
-          <div className="composer-hint"><span>{recording ? `🔴 ${recSecs} sec — അയയ്ക്കാൻ Stop & send, ഒഴിവാക്കാൻ Cancel` : "Enter = അയയ്ക്കൂ / Enter to send"}</span><span>Firestore real-time</span></div></div>
-      </div>
-    </section>}
+ <div className="composer-hint"><span>{recording ? ` ${recSecs} sec — അയയ്ക്കാൻ Stop & send, ഒഴിവാക്കാൻ Cancel` : "Enter = അയയ്ക്കൂ / Enter to send"}</span><span>Firestore real-time</span></div></div>
+ </div>
+ </section>}
 
     {callState && !callMin && (
-      <IosCallScreen
+ <IosCallScreen
         peerName={callState.peerName}
         video={callState.video}
         status={callState.status}
@@ -2314,122 +2356,122 @@ export default function Home() {
     {callState && callMin && <div className="call-island call-mini" role="status" aria-label="Ongoing call, minimized"
       style={callMiniPos ? { left: callMiniPos.x, top: callMiniPos.y, right: "auto", bottom: "auto" } : undefined}
       onPointerDown={e => { if ((e.target as HTMLElement).closest(".call-mini-controls")) return; const el = e.currentTarget; const r = el.getBoundingClientRect(); const dx = e.clientX - r.left; const dy = e.clientY - r.top; let moved = false; const mv = (ev: PointerEvent) => { moved = true; setCallMiniPos({ x: Math.min(Math.max(6, ev.clientX - dx), window.innerWidth - r.width - 6), y: Math.min(Math.max(6, ev.clientY - dy), window.innerHeight - r.height - 6) }); }; const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved) suppressChatClickRef.current = Date.now(); }; window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); }}>
-      <button type="button" className="call-island-main" onClick={() => { if (Date.now() - suppressChatClickRef.current < 350) return; setCallMin(false); }} aria-label="Open call full screen / കോൾ വലുതാക്കൂ" title="തൊട്ട് വലുതാക്കൂ · വലിച്ചിടാം (drag)">
+ <button type="button" className="call-island-main" onClick={() => { if (Date.now() - suppressChatClickRef.current < 350) return; setCallMin(false); }} aria-label="Open call full screen / കോൾ വലുതാക്കൂ" title="തൊട്ട് വലുതാക്കൂ · വലിച്ചിടാം (drag)">
         {callState.video
           ? <span className="call-mini-stage"><video ref={remoteVideoRef} autoPlay playsInline className="call-mini-video" aria-label="Remote video" />{!camOff && <video ref={localVideoRef} autoPlay playsInline muted className="call-mini-local" aria-label="Your video" />}</span>
           : <><video ref={remoteVideoRef} autoPlay playsInline className="ios-hidden-media" /><span className="call-island-avatar">{(callState.peerName || "R").slice(0, 1).toUpperCase()}</span></>}
-        <span className="call-island-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"} · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""} · തൊട്ട് തുറക്കൂ</span></span>
-      </button>
-      <span className="call-mini-controls">
+ <span className="call-island-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"} · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""} · തൊട്ട് തുറക്കൂ</span></span>
+ </button>
+ <span className="call-mini-controls">
         {callState.incoming && <button type="button" aria-label="Accept call / കോൾ എടുക്കൂ" title="Accept / എടുക്കൂ" style={{ background: "#57d6a0", color: "#06281a", fontWeight: 900 }} onClick={acceptCall}><Phone size={19} /></button>}
-        <button type="button" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? <MicOff size={19} /> : <Mic size={19} />}</button>
-        <button type="button" aria-label={camOff ? "Video on — switch to video call" : "Video off — back to voice call"} title={camOff ? "📹 Video ON ചെയ്യൂ" : "📞 Voice ആക്കൂ"} onClick={toggleCam}>{camOff ? <VideoOff size={19} /> : <Video size={19} />}</button>
+ <button type="button" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? <MicOff size={19} /> : <Mic size={19} />}</button>
+ <button type="button" aria-label={camOff ? "Video on — switch to video call" : "Video off — back to voice call"} title={camOff ? " Video ON ചെയ്യൂ" : " Voice ആക്കൂ"} onClick={toggleCam}>{camOff ? <VideoOff size={19} /> : <Video size={19} />}</button>
         {callState.video && <button type="button" aria-label="Picture in picture, smallest" title="PiP · ഏറ്റവും ചെറുത്" onClick={() => void enterSmallestPip(remoteVideoRef.current)}><PictureInPicture2 size={19} /></button>}
-        <button type="button" aria-label={speaker ? "Speaker on, tap to turn off" : "Speaker off, tap to turn on"} title={speaker ? "Speaker ON" : "Speaker OFF"} onClick={toggleSpeaker}>{speaker ? <Volume2 size={19} /> : <Headphones size={19} />}</button>
-        <button type="button" className="call-island-end" aria-label={t.endCall} title={t.endCall} onClick={() => endCall(false)}><PhoneOff size={19} /></button>
-      </span>
-    </div>}
+ <button type="button" aria-label={speaker ? "Speaker on, tap to turn off" : "Speaker off, tap to turn on"} title={speaker ? "Speaker ON" : "Speaker OFF"} onClick={toggleSpeaker}>{speaker ? <Volume2 size={19} /> : <Headphones size={19} />}</button>
+ <button type="button" className="call-island-end" aria-label={t.endCall} title={t.endCall} onClick={() => endCall(false)}><PhoneOff size={19} /></button>
+ </span>
+ </div>}
     {groupCtx && <GroupCall user={user} roomId={groupCtx.id} roomTitle={groupCtx.title} members={groupCtx.members} myName={myName()} nameOf={uid => profiles.find(x => x.uid === uid)?.displayName || "User"} disabled={!!callState} headerSlot={room.type === "group" && room.id === groupCtx.id && panel === "chats"} onNotice={setNotice} onError={setError} onCallChange={(active, mini) => setGroupCall(prev => prev.active === active && prev.mini === mini ? prev : { active, mini })} />}
-    <nav className="mobile-nav" aria-label="Main">
-      <button className={panel === "home" ? "selected" : ""} aria-current={panel === "home" ? "page" : undefined} onClick={() => setPanel("home")}><HomeIcon /><span>{t.home}</span></button>
-      <button className={panel === "chats" || panel === "contacts" || panel === "feed" ? "selected" : ""} aria-current={panel === "chats" ? "page" : undefined} onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle /><span>{t.chat}</span>{unreadRooms > 0 && <b className="nav-badge" aria-label={`${unreadRooms} unread chats`}>{unreadRooms > 99 ? "99+" : unreadRooms}</b>}</button>
-      <button className={panel === "calls" ? "selected" : ""} aria-current={panel === "calls" ? "page" : undefined} onClick={() => setPanel("calls")}><Phone /><span>{t.calls}</span></button>
-      <button className={panel === "status" ? "selected" : ""} aria-current={panel === "status" ? "page" : undefined} onClick={() => setPanel("status")} aria-label={t.story}><Aperture /><span>{t.story}</span></button>
-      <button className={panel === "ai" ? "selected" : ""} aria-current={panel === "ai" ? "page" : undefined} onClick={() => setPanel("ai")}><Bot /><span>AI</span></button>
-      <button className={panel === "settings" ? "selected" : ""} aria-current={panel === "settings" ? "page" : undefined} onClick={() => setPanel("settings")}><Settings /><span>{t.settings}</span></button>
-    </nav>
-    {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label={t.close} title={t.close} onClick={() => setError("")}>✕</button></div>}
-    {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label={t.close} title={t.close} onClick={() => setNotice("")}>✕</button></div>}
+ <nav className="mobile-nav" aria-label="Main">
+ <button className={panel === "home" ? "selected" : ""} aria-current={panel === "home" ? "page" : undefined} onClick={() => setPanel("home")}><HomeIcon /><span>{t.home}</span></button>
+ <button className={panel === "chats" || panel === "contacts" || panel === "feed" ? "selected" : ""} aria-current={panel === "chats" ? "page" : undefined} onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle /><span>{t.chat}</span>{unreadRooms > 0 && <b className="nav-badge" aria-label={`${unreadRooms} unread chats`}>{unreadRooms > 99 ? "99+" : unreadRooms}</b>}</button>
+ <button className={panel === "calls" ? "selected" : ""} aria-current={panel === "calls" ? "page" : undefined} onClick={() => setPanel("calls")}><Phone /><span>{t.calls}</span></button>
+ <button className={panel === "status" ? "selected" : ""} aria-current={panel === "status" ? "page" : undefined} onClick={() => setPanel("status")} aria-label={t.story}><Aperture /><span>{t.story}</span></button>
+ <button className={panel === "ai" ? "selected" : ""} aria-current={panel === "ai" ? "page" : undefined} onClick={() => setPanel("ai")}><Bot /><span>AI</span></button>
+ <button className={panel === "settings" ? "selected" : ""} aria-current={panel === "settings" ? "page" : undefined} onClick={() => setPanel("settings")}><Settings /><span>{t.settings}</span></button>
+ </nav>
+    {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label={t.close} title={t.close} onClick={() => setError("")}><X size={16} /></button></div>}
+    {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label={t.close} title={t.close} onClick={() => setNotice("")}><X size={16} /></button></div>}
     {clearTarget && <div role="dialog" aria-modal="true" aria-label="Clear chat" style={{ position: "fixed", inset: 0, zIndex: 80, background: "rgba(0,0,0,.55)", display: "grid", placeItems: "center", padding: 20 }} onClick={() => { if (!clearBusy) setClearTarget(null); }}>
-      <div style={{ background: "var(--panel, #fff)", color: "inherit", borderRadius: 24, padding: 22, maxWidth: 380, width: "100%", display: "grid", gap: 12, boxShadow: "0 18px 50px rgba(0,0,0,.35)" }} onClick={e => e.stopPropagation()}>
-        <strong style={{ fontSize: 18 }}>🧹 Clear chat?</strong>
-        <span style={{ lineHeight: 1.55 }}>{clearTarget.title} — എല്ലാ സന്ദേശങ്ങളും നിങ്ങളുടെ ഫോണിൽ നിന്ന് clear ആകും. മറ്റുള്ളവർക്ക് അവരുടെ copy ഉണ്ടാകും. / All messages will be cleared for you only. Other people keep their copy.</span>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button type="button" className="profile-btn" style={{ flex: 1, minHeight: 48 }} disabled={clearBusy} onClick={() => setClearTarget(null)}>Cancel / വേണ്ട</button>
-          <button type="button" className="profile-btn" style={{ flex: 1, minHeight: 48, background: "#d92d20", color: "#fff", fontWeight: 800 }} disabled={clearBusy} onClick={clearChat}>{clearBusy ? "Clearing…" : "Clear chat"}</button>
-        </div>
-      </div>
-    </div>}
+ <div style={{ background: "var(--panel, #fff)", color: "inherit", borderRadius: 24, padding: 22, maxWidth: 380, width: "100%", display: "grid", gap: 12, boxShadow: "0 18px 50px rgba(0,0,0,.35)" }} onClick={e => e.stopPropagation()}>
+ <strong style={{ fontSize: 18 }}> Clear chat?</strong>
+ <span style={{ lineHeight: 1.55 }}>{clearTarget.title} — എല്ലാ സന്ദേശങ്ങളും നിങ്ങളുടെ ഫോണിൽ നിന്ന് clear ആകും. മറ്റുള്ളവർക്ക് അവരുടെ copy ഉണ്ടാകും. / All messages will be cleared for you only. Other people keep their copy.</span>
+ <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+ <button type="button" className="profile-btn" style={{ flex: 1, minHeight: 48 }} disabled={clearBusy} onClick={() => setClearTarget(null)}>Cancel / വേണ്ട</button>
+ <button type="button" className="profile-btn" style={{ flex: 1, minHeight: 48, background: "#d92d20", color: "#fff", fontWeight: 800 }} disabled={clearBusy} onClick={clearChat}>{clearBusy ? "Clearing…" : "Clear chat"}</button>
+ </div>
+ </div>
+ </div>}
   
     {groupInfo && room.type === "group" && <div role="dialog" aria-label={t.groupSettings} className="profile-full">
-      <button aria-label={t.close} onClick={() => setGroupInfo(false)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>
+ <button aria-label={t.close} onClick={() => setGroupInfo(false)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>
       {room.photoURL ? <ResolvedMedia url={room.photoURL} alt={room.title} /> : <Avatar name={room.title} className="avatar blue" />}
-      <div style={{fontWeight:800}}>⚙️ {t.groupSettings} · Group settings</div>
-      <h2 style={{margin:0,fontSize:30,textAlign:"center",overflowWrap:"anywhere"}}>{room.title}</h2>
+ <div style={{fontWeight:800}}> {t.groupSettings} · Group settings</div>
+ <h2 style={{margin:0,fontSize:30,textAlign:"center",overflowWrap:"anywhere"}}>{room.title}</h2>
       {room.description && <p style={{margin:0,maxWidth:560,textAlign:"center",lineHeight:1.6}}>{room.description}</p>}
-      <div>{room.members.length} {t.members}</div>
-      <input ref={changeGroupPhotoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Change group photo" onChange={e => { const f = e.target.files?.[0]; if (f) changeGroupPhoto(f); }} />
+ <div>{room.members.length} {t.members}</div>
+ <input ref={changeGroupPhotoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Change group photo" onChange={e => { const f = e.target.files?.[0]; if (f) changeGroupPhoto(f); }} />
       {isGroupAdmin ? <div style={{display:"grid",gap:10,width:"min(560px,100%)"}}>
-        <button className="profile-btn profile-btn-primary" style={{minHeight:52,fontSize:16,fontWeight:800}} onClick={() => changeGroupPhotoRef.current?.click()}>📷 {t.changePhoto}</button>
-        <label>{t.groupName}<input value={editGroupName} onChange={e => setEditGroupName(e.target.value)} maxLength={80} style={{width:"100%",marginTop:6}} /></label>
-        <label>{t.groupDesc}<textarea value={editGroupDesc} onChange={e => setEditGroupDesc(e.target.value)} maxLength={300} rows={3} style={{width:"100%",marginTop:6}} /></label>
-        <button className="profile-btn profile-btn-primary" style={{minHeight:52,fontWeight:800}} onClick={saveGroupEdit}>💾 {t.saveGroup}</button>
-        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><select aria-label={t.addMember} value={addSel} onChange={e => setAddSel(e.target.value)} style={{flex:"1 1 200px",minHeight:48}}><option value="">{t.addMember}…</option>{profiles.filter(p => !room.members.includes(p.uid)).map(p => <option key={p.uid} value={p.uid}>{p.displayName || "User"}</option>)}</select><button className="profile-btn" disabled={!addSel} onClick={addMember}>➕ {t.addMember}</button></div>
-      </div> : <p style={{color:"var(--muted)",textAlign:"center",maxWidth:520}}>{t.onlyAdminsEdit}</p>}
-      <h3 style={{margin:"8px 0 0"}}>👥 {t.members} ({room.members.length})</h3>
-      <div style={{display:"grid",gap:8,width:"min(560px,100%)"}}>
-        {room.members.map(m => { const mp = m === user.uid ? myProfile : profiles.find(p => p.uid === m); const mname = m === user.uid ? `${myName()} (${t.you})` : mp?.displayName || "User"; const role = m === room.createdBy ? `👑 ${t.creator}` : (room.admins || []).includes(m) ? `🛡️ ${t.groupAdmin}` : t.member; return <div key={m} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",border:"1px solid var(--line)",borderRadius:16,padding:10}}>
-          <button type="button" onClick={() => { setGroupInfo(false); setProfileView(m); }} aria-label={`Profile: ${mname}`} style={{display:"flex",gap:10,alignItems:"center",flex:"1 1 200px",minWidth:0,textAlign:"left",background:"transparent",border:0,color:"inherit"}}><Avatar name={mname} photo={mp?.photoURL || (m === user.uid ? user.photoURL || undefined : undefined)} className="avatar blue" online={mp?.online} /><span style={{minWidth:0}}><strong style={{display:"block",overflowWrap:"anywhere"}}>{mname}</strong><small style={{color:"var(--muted)"}}>{role}{mp?.username ? ` · @${mp.username}` : ""}</small></span></button>
-          {m !== user.uid && <button className="profile-btn" onClick={() => { setGroupInfo(false); openDmByUid(m, mp?.displayName); }}>💬 DM</button>}
-          {isGroupCreator && m !== room.createdBy && ((room.admins || []).includes(m) ? <button className="profile-btn" onClick={() => toggleGroupAdmin(m, false)}>{t.removeAdmin}</button> : <button className="profile-btn" onClick={() => toggleGroupAdmin(m, true)}>🛡️ {t.makeAdmin}</button>)}
-          {isGroupAdmin && m !== room.createdBy && m !== user.uid && <button className="profile-btn" onClick={() => removeGroupMember(m)}>🚫 {t.removeMember}</button>}
-        </div>; })}
-      </div>
-    </div>}
-    {profileView && (() => { const pp = profiles.find(x => x.uid === profileView) || (profileView === user.uid ? myProfile : otherProfile); const pname = pp?.displayName || room.title || "User"; return <div role="dialog" aria-label="Profile" className="profile-full"><button aria-label="Close profile" onClick={() => setProfileView(null)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>{pp?.photoURL ? <ResolvedMedia url={pp.photoURL} alt={pname} /> : <Avatar name={pname} className="avatar blue" />}<h2 style={{margin:0,fontSize:32,textAlign:"center"}}>{pname}</h2>{pp?.username && <div>@{pp.username}</div>}<div>{pp?.online ? "🟢 Online" : lastSeenText(pp || undefined)}</div>{pp?.bio && <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6}}>{pp.bio}</p>}<div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center"}}>{profileView !== user.uid && <button className="profile-btn profile-btn-primary" onClick={() => { setProfileView(null); openDmByUid(profileView, pname); }}>{t.messageDm}</button>}{room.type === "dm" && otherUid === profileView && <><button className="profile-btn" onClick={() => {setProfileView(null); startCall(false);}}>{t.voiceCall}</button><button className="profile-btn" onClick={() => {setProfileView(null); startCall(true);}}>{t.videoCall}</button></>}</div></div>; })()}
+ <button className="profile-btn profile-btn-primary" style={{minHeight:52,fontSize:16,fontWeight:800}} onClick={() => changeGroupPhotoRef.current?.click()}> {t.changePhoto}</button>
+ <label>{t.groupName}<input value={editGroupName} onChange={e => setEditGroupName(e.target.value)} maxLength={80} style={{width:"100%",marginTop:6}} /></label>
+ <label>{t.groupDesc}<textarea value={editGroupDesc} onChange={e => setEditGroupDesc(e.target.value)} maxLength={300} rows={3} style={{width:"100%",marginTop:6}} /></label>
+ <button className="profile-btn profile-btn-primary" style={{minHeight:52,fontWeight:800}} onClick={saveGroupEdit}> {t.saveGroup}</button>
+ <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><select aria-label={t.addMember} value={addSel} onChange={e => setAddSel(e.target.value)} style={{flex:"1 1 200px",minHeight:48}}><option value="">{t.addMember}…</option>{profiles.filter(p => !room.members.includes(p.uid)).map(p => <option key={p.uid} value={p.uid}>{p.displayName || "User"}</option>)}</select><button className="profile-btn" disabled={!addSel} onClick={addMember}> {t.addMember}</button></div>
+ </div> : <p style={{color:"var(--muted)",textAlign:"center",maxWidth:520}}>{t.onlyAdminsEdit}</p>}
+ <h3 style={{margin:"8px 0 0"}}> {t.members} ({room.members.length})</h3>
+ <div style={{display:"grid",gap:8,width:"min(560px,100%)"}}>
+        {room.members.map(m => { const mp = m === user.uid ? myProfile : profiles.find(p => p.uid === m); const mname = m === user.uid ? `${myName()} (${t.you})` : mp?.displayName || "User"; const role = m === room.createdBy ? ` ${t.creator}` : (room.admins || []).includes(m) ? ` ${t.groupAdmin}` : t.member; return <div key={m} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",border:"1px solid var(--line)",borderRadius:16,padding:10}}>
+ <button type="button" onClick={() => { setGroupInfo(false); setProfileView(m); }} aria-label={`Profile: ${mname}`} style={{display:"flex",gap:10,alignItems:"center",flex:"1 1 200px",minWidth:0,textAlign:"left",background:"transparent",border:0,color:"inherit"}}><Avatar name={mname} photo={mp?.photoURL || (m === user.uid ? user.photoURL || undefined : undefined)} className="avatar blue" online={mp?.online} /><span style={{minWidth:0}}><strong style={{display:"block",overflowWrap:"anywhere"}}>{mname}</strong><small style={{color:"var(--muted)"}}>{role}{mp?.username ? ` · @${mp.username}` : ""}</small></span></button>
+          {m !== user.uid && <button className="profile-btn" onClick={() => { setGroupInfo(false); openDmByUid(m, mp?.displayName); }}> DM</button>}
+          {isGroupCreator && m !== room.createdBy && ((room.admins || []).includes(m) ? <button className="profile-btn" onClick={() => toggleGroupAdmin(m, false)}>{t.removeAdmin}</button> : <button className="profile-btn" onClick={() => toggleGroupAdmin(m, true)}> {t.makeAdmin}</button>)}
+          {isGroupAdmin && m !== room.createdBy && m !== user.uid && <button className="profile-btn" onClick={() => removeGroupMember(m)}> {t.removeMember}</button>}
+ </div>; })}
+ </div>
+ </div>}
+    {profileView && (() => { const pp = profiles.find(x => x.uid === profileView) || (profileView === user.uid ? myProfile : otherProfile); const pname = pp?.displayName || room.title || "User"; return <div role="dialog" aria-label="Profile" className="profile-full"><button aria-label="Close profile" onClick={() => setProfileView(null)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>{pp?.photoURL ? <ResolvedMedia url={pp.photoURL} alt={pname} /> : <Avatar name={pname} className="avatar blue" />}<h2 style={{margin:0,fontSize:32,textAlign:"center"}}>{pname}</h2>{pp?.username && <div>@{pp.username}</div>}<div>{pp?.online ? " Online" : lastSeenText(pp || undefined)}</div>{pp?.bio && <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6}}>{pp.bio}</p>}<div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center"}}>{profileView !== user.uid && <button className="profile-btn profile-btn-primary" onClick={() => { setProfileView(null); openDmByUid(profileView, pname); }}>{t.messageDm}</button>}{room.type === "dm" && otherUid === profileView && <><button className="profile-btn" onClick={() => {setProfileView(null); startCall(false);}}>{t.voiceCall}</button><button className="profile-btn" onClick={() => {setProfileView(null); startCall(true);}}>{t.videoCall}</button></>}</div></div>; })()}
     {storyView !== null && viewableStories.length > 0 && (() => { const idx = Math.min(storyView, viewableStories.length - 1); const s = viewableStories[idx]; return <div role="dialog" aria-label={`Story by ${s.name}`} style={{ position: "fixed", inset: 0, zIndex: 60, background: "#000", display: "grid", placeItems: "stretch", padding: 0 }} onClick={() => setStoryView(null)}>
-      <div className="story-viewer" onPointerDown={() => setStoryHeld(true)} onPointerUp={() => setStoryHeld(false)} onPointerLeave={() => setStoryHeld(false)} onPointerCancel={() => setStoryHeld(false)} onContextMenu={e => e.preventDefault()} style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", overflow: "hidden", background: "#000", color: "#fff", borderRadius: 0, padding: "16px 16px calc(16px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }} onClick={e => e.stopPropagation()}>
-        <div aria-label={`Story ${idx + 1} of ${viewableStories.length}`} style={{ display: "flex", gap: 4 }}>{viewableStories.map((x, i) => <span key={x.id} style={{ flex: 1, height: 3, borderRadius: 99, background: "rgba(255,255,255,.3)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${i < idx ? 100 : i === idx ? Math.round(storyProgress * 100) : 0}%`, background: "#fff", transition: "width 50ms linear" }} /></span>)}</div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button aria-label="Open profile" onClick={() => setProfileView(s.uid)} style={{background:"none",border:0,padding:0}}><Avatar name={s.name} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar blue" /></button>
-          <span style={{ flex: 1 }}><button onClick={() => { if (s.uid !== user.uid) { setStoryView(null); openDmByUid(s.uid, s.name); } }} title="Open DM" style={{background:"none",border:0,color:"inherit",padding:0,fontWeight:800}}>{s.uid === user.uid ? "Your story" : s.name}</button><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST{s.closeOnly ? ` · 🔒 ${(s.audience || []).length} people only` : ""} · {idx + 1}/{viewableStories.length}</span></span>
-          <span className="story-menu-wrap" onPointerDown={e => e.stopPropagation()}>
-            <button type="button" aria-label="Story options" aria-haspopup="menu" aria-expanded={storyMenuOpen} title="Story options · Delete / time / details" onClick={() => { const next = !storyMenuOpen; setStoryMenuOpen(next); if (next && s.uid === user.uid && storyViewersFor !== s.id) void loadStoryViewers(s.id); }} style={{ width: 40, height: 40, minWidth: 40, minHeight: 40, flex: "none", padding: 0, display: "grid", placeItems: "center", borderRadius: "50%" }}><MoreVertical size={20} /></button>
+ <div className="story-viewer" onPointerDown={() => setStoryHeld(true)} onPointerUp={() => setStoryHeld(false)} onPointerLeave={() => setStoryHeld(false)} onPointerCancel={() => setStoryHeld(false)} onContextMenu={e => e.preventDefault()} style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", overflow: "hidden", background: "#000", color: "#fff", borderRadius: 0, padding: "16px 16px calc(16px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }} onClick={e => e.stopPropagation()}>
+ <div aria-label={`Story ${idx + 1} of ${viewableStories.length}`} style={{ display: "flex", gap: 4 }}>{viewableStories.map((x, i) => <span key={x.id} style={{ flex: 1, height: 3, borderRadius: 99, background: "rgba(255,255,255,.3)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${i < idx ? 100 : i === idx ? Math.round(storyProgress * 100) : 0}%`, background: "#fff", transition: "width 50ms linear" }} /></span>)}</div>
+ <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+ <button aria-label="Open profile" onClick={() => setProfileView(s.uid)} style={{background:"none",border:0,padding:0}}><Avatar name={s.name} photo={profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar blue" /></button>
+ <span style={{ flex: 1 }}><button onClick={() => { if (s.uid !== user.uid) { setStoryView(null); openDmByUid(s.uid, s.name); } }} title="Open DM" style={{background:"none",border:0,color:"inherit",padding:0,fontWeight:800}}>{s.uid === user.uid ? "Your story" : s.name}</button><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST{s.closeOnly ? ` ·  ${(s.audience || []).length} people only` : ""} · {idx + 1}/{viewableStories.length}</span></span>
+ <span className="story-menu-wrap" onPointerDown={e => e.stopPropagation()}>
+ <button type="button" aria-label="Story options" aria-haspopup="menu" aria-expanded={storyMenuOpen} title="Story options · Delete / time / details" onClick={() => { const next = !storyMenuOpen; setStoryMenuOpen(next); if (next && s.uid === user.uid && storyViewersFor !== s.id) void loadStoryViewers(s.id); }} style={{ width: 40, height: 40, minWidth: 40, minHeight: 40, flex: "none", padding: 0, display: "grid", placeItems: "center", borderRadius: "50%" }}><MoreVertical size={20} /></button>
             {storyMenuOpen && <span className="story-menu" role="menu">
-              <span className="story-menu-info">🕐 Posted {storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST</span>
-              <span className="story-menu-info">{s.closeOnly ? `🔒 Private story — ${(s.audience || []).length} selected ${(s.audience || []).length === 1 ? "person" : "people"} only` : "🌍 Everyone signed in can see this story"}</span>
+ <span className="story-menu-info"> Posted {storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST</span>
+ <span className="story-menu-info">{s.closeOnly ? ` Private story — ${(s.audience || []).length} selected ${(s.audience || []).length === 1 ? "person" : "people"} only` : " Everyone signed in can see this story"}</span>
               {s.uid === user.uid && s.closeOnly && (s.audience || []).length > 0 && <span className="story-menu-info">Who: {(s.audience || []).map(uid => profiles.find(pr => pr.uid === uid)?.displayName || "User").slice(0, 12).join(", ")}{(s.audience || []).length > 12 ? "…" : ""}</span>}
-              {s.uid === user.uid && <button type="button" role="menuitem" onClick={() => void loadStoryViewers(s.id)}>👁️ Viewers{storyViewersFor === s.id && storyViewers ? ` (${storyViewers.length})` : ""}</button>}
-              {s.uid === user.uid && <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); saveHighlight(s); }}>⭐ {t.highlight}</button>}
-              <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); setProfileView(s.uid); }}>👤 Open profile</button>
-              {s.uid !== user.uid && <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); setStoryView(null); openDmByUid(s.uid, s.name); }}>💬 Open DM</button>}
+              {s.uid === user.uid && <button type="button" role="menuitem" onClick={() => void loadStoryViewers(s.id)}> Viewers{storyViewersFor === s.id && storyViewers ? ` (${storyViewers.length})` : ""}</button>}
+              {s.uid === user.uid && <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); saveHighlight(s); }}> {t.highlight}</button>}
+ <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); setProfileView(s.uid); }}> Open profile</button>
+              {s.uid !== user.uid && <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); setStoryView(null); openDmByUid(s.uid, s.name); }}> Open DM</button>}
               {s.uid === user.uid && <button type="button" role="menuitem" className="story-menu-danger" onClick={() => deleteStory(s)}><Trash2 size={15} /> Delete story</button>}
-            </span>}
-          </span>
-          <button type="button" aria-label="Close story / അടയ്ക്കൂ" title="അടയ്ക്കൂ · Close" onClick={() => setStoryView(null)} style={{ width: 40, height: 40, minWidth: 40, minHeight: 40, flex: "none", padding: 0, display: "grid", placeItems: "center", borderRadius: "50%" }}><X size={20} /></button>
-        </div>
-        {s.uid === user.uid && <button type="button" onClick={() => { const next = !storyViewersOpen; setStoryViewersOpen(next); if (next) void loadStoryViewers(s.id); }} aria-expanded={storyViewersOpen} style={{ alignSelf: "flex-start", minHeight: 40, borderRadius: 99, padding: "0 14px", background: "rgba(255,255,255,.16)", color: "#fff", border: "1px solid rgba(255,255,255,.3)", fontWeight: 700, fontSize: 13 }}>👁️ കണ്ടവർ · Seen by{storyViewersFor === s.id && storyViewers ? ` (${storyViewers.length})` : ""} {storyViewersOpen ? "▴" : "▾"}</button>}
+ </span>}
+ </span>
+ <button type="button" aria-label="Close story / അടയ്ക്കൂ" title="അടയ്ക്കൂ · Close" onClick={() => setStoryView(null)} style={{ width: 40, height: 40, minWidth: 40, minHeight: 40, flex: "none", padding: 0, display: "grid", placeItems: "center", borderRadius: "50%" }}><X size={20} /></button>
+ </div>
+        {s.uid === user.uid && <button type="button" onClick={() => { const next = !storyViewersOpen; setStoryViewersOpen(next); if (next) void loadStoryViewers(s.id); }} aria-expanded={storyViewersOpen} style={{ alignSelf: "flex-start", minHeight: 40, borderRadius: 99, padding: "0 14px", background: "rgba(255,255,255,.16)", color: "#fff", border: "1px solid rgba(255,255,255,.3)", fontWeight: 700, fontSize: 13 }}> കണ്ടവർ · Seen by{storyViewersFor === s.id && storyViewers ? ` (${storyViewers.length})` : ""} {storyViewersOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}</button>}
         {s.uid === user.uid && storyViewersOpen && <div className="story-viewers" onPointerDown={e => e.stopPropagation()}>
-          <strong>👁️ കണ്ടവർ · Seen by{storyViewersFor === s.id && storyViewers ? ` · ${storyViewers.length}` : ""}</strong>
+ <strong> കണ്ടവർ · Seen by{storyViewersFor === s.id && storyViewers ? ` · ${storyViewers.length}` : ""}</strong>
           {storyViewersError && <span className="story-viewers-note">{storyViewersError}</span>}
           {storyViewersFor === s.id && storyViewers === null && !storyViewersError && <span className="story-viewers-note">കണ്ടവരെ നോക്കുന്നു… · Loading viewers…</span>}
           {storyViewersFor === s.id && storyViewers !== null && storyViewers.length === 0 && !storyViewersError && <span className="story-viewers-note">ആരും ഇതുവരെ കണ്ടിട്ടില്ല · No one has seen this story yet.</span>}
           {storyViewersFor === s.id && (storyViewers || []).map(v => { const vp = profiles.find(pr => pr.uid === v.uid); return <button type="button" key={v.uid} className="story-viewer-row" onClick={() => { setStoryMenuOpen(false); setStoryView(null); setProfileView(v.uid); }} aria-label={`Open profile of ${vp?.displayName || v.name || "viewer"}`}><Avatar name={vp?.displayName || v.name || "User"} photo={vp?.photoURL} className="avatar tiny blue" /><span><strong>{vp?.displayName || v.name || "User"}</strong>{vp?.username ? <small>@{vp.username}</small> : null}</span><small>{storyAgo(v.seenAt)} · {fmtTime(v.seenAt)} IST</small></button>; })}
-        </div>}
-        <div className="story-media-wrap" style={{ position: "relative", flex: 1, minHeight: 0, display: "grid", placeItems: "center", alignContent: "center", gap: 12, overflow: "hidden", width: "100%" }}>
+ </div>}
+ <div className="story-media-wrap" style={{ position: "relative", flex: 1, minHeight: 0, display: "grid", placeItems: "center", alignContent: "center", gap: 12, overflow: "hidden", width: "100%" }}>
           {s.mediaUrl
             ? <StoryZoom resetKey={s.id} onZoomChange={setStoryZoomed}><ResolvedMedia url={s.mediaUrl} alt={`Story by ${s.name}`} /></StoryZoom>
             : s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 20, textAlign: "center", overflowWrap: "anywhere", maxWidth: 560 }}>{s.text}</p>}
           {s.mediaUrl && s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 20, textAlign: "center", overflowWrap: "anywhere", maxWidth: 560 }}>{s.text}</p>}
-        </div>
-        {s.uid !== user.uid && <button type="button" className="profile-btn" style={{ minHeight: 40, fontSize: 13, alignSelf: "flex-start" }} onClick={() => reportContent("story", s.uid, s.name, { storyId: s.id, snapshotText: s.text || "(story photo)", mediaUrl: s.mediaUrl })}>🚨 Report story / റിപ്പോർട്ട്</button>}
+ </div>
+        {s.uid !== user.uid && <button type="button" className="profile-btn" style={{ minHeight: 40, fontSize: 13, alignSelf: "flex-start" }} onClick={() => reportContent("story", s.uid, s.name, { storyId: s.id, snapshotText: s.text || "(story photo)", mediaUrl: s.mediaUrl })}> Report story / റിപ്പോർട്ട്</button>}
         {s.music?.streamUrl && <StoryMusicPlayer music={s.music} storyKey={s.id} resolveUrl={async (url) => (await resolveUpload(url)).url} />}
         {s.uid !== user.uid && <div style={{ display: "grid", gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
-          <p style={{ margin: 0, textAlign: "center", fontSize: 12.5, color: "#d7deee" }}>Emoji തൊടൂ — {s.name}-ന്റെ DM-ലേക്ക് reaction പോകും 👇</p>{storyEmoji?.id === s.id && <div className="story-emoji-pop" role="status" aria-label={`Sent ${storyEmoji.emoji}`}>{storyEmoji.emoji}<span>DM-ലേക്ക് അയച്ചു ✅</span></div>}<div className="story-emoji-row" onPointerDown={e => e.stopPropagation()} style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }} aria-label="Quick emoji story reply">
+ <p style={{ margin: 0, textAlign: "center", fontSize: 12.5, color: "#d7deee" }}>Emoji തൊടൂ — {s.name}-ന്റെ DM-ലേക്ക് reaction പോകും </p>{storyEmoji?.id === s.id && <div className="story-emoji-pop" role="status" aria-label={`Sent ${storyEmoji.emoji}`}>{storyEmoji.emoji}<span>DM-ലേക്ക് അയച്ചു </span></div>}<div className="story-emoji-row" onPointerDown={e => e.stopPropagation()} style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }} aria-label="Quick emoji story reply">
             {["❤️", "😂", "😮", "😢", "👏", "🔥"].map(emoji => <button key={emoji} disabled={storyReplyBusy} aria-label={`Send ${emoji} to ${s.name}'s DM`} title={`Send ${emoji} to DM`} onClick={() => sendStoryReply(s, emoji)} className={storyEmoji?.id === s.id && storyEmoji.emoji === emoji ? "story-emoji-sent" : undefined} style={{ fontSize: 26, lineHeight: 1, width: 52, height: 52, flex: "0 0 52px", padding: 0, borderRadius: "50%", display: "grid", placeItems: "center", background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.25)" }}>{emoji}</button>)}
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <input onFocus={() => setStoryReplyFocus(true)} onBlur={() => setStoryReplyFocus(false)} value={storyReplyText} maxLength={1000} disabled={storyReplyBusy} onChange={e => setStoryReplyText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") sendStoryReply(s, storyReplyText); }} placeholder={`Reply to ${s.name}… / മറുപടി എഴുതൂ…`} aria-label={`Reply to ${s.name}'s story`} style={{ flex: 1, minWidth: 0 }} />
-            <button className="send-btn" disabled={storyReplyBusy || !storyReplyText.trim()} aria-label="Send story reply to DM" title="Send to DM" onClick={() => sendStoryReply(s, storyReplyText)}><Send size={17} /></button>
-          </div>
-          {storyReplyBusy && <span role="status" style={{ color: "#d7deee", fontSize: 13, textAlign: "center" }}>⏳ DM-ലേക്ക് അയക്കുന്നു… / Sending to DM…</span>}{storyReplyError?.id === s.id && <span role="alert" style={{ color: "#ffb4b4", fontSize: 13, textAlign: "center" }}>❌ അയക്കാൻ പറ്റിയില്ല: {storyReplyError.message} <button type="button" className="profile-btn" style={{ minHeight: 44, marginLeft: 6 }} onClick={() => sendStoryReply(s, storyReplyError.text)}>വീണ്ടും ശ്രമിക്കൂ · Retry</button></span>}
-          {storyReplySentId === s.id && <span role="status" style={{ color: "#57d6a0", fontSize: 12 }}>✅ DM-ലേക്ക് അയച്ചു / Sent to DM <button onClick={() => { setStoryView(null); openDmByUid(s.uid, s.name); }} style={{ marginLeft: 6 }}>Open DM</button></span>}
-        </div>}
-        <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
-          <button type="button" className="profile-btn" disabled={idx === 0} onClick={() => setStoryView(idx - 1)}>‹ {t.previous}</button>
+ </div>
+ <div style={{ display: "flex", gap: 8 }}>
+ <input onFocus={() => setStoryReplyFocus(true)} onBlur={() => setStoryReplyFocus(false)} value={storyReplyText} maxLength={1000} disabled={storyReplyBusy} onChange={e => setStoryReplyText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") sendStoryReply(s, storyReplyText); }} placeholder={`Reply to ${s.name}… / മറുപടി എഴുതൂ…`} aria-label={`Reply to ${s.name}'s story`} style={{ flex: 1, minWidth: 0 }} />
+ <button className="send-btn" disabled={storyReplyBusy || !storyReplyText.trim()} aria-label="Send story reply to DM" title="Send to DM" onClick={() => sendStoryReply(s, storyReplyText)}><Send size={17} /></button>
+ </div>
+          {storyReplyBusy && <span role="status" style={{ color: "#d7deee", fontSize: 13, textAlign: "center" }}>DM-ലേക്ക് അയക്കുന്നു… / Sending to DM…</span>}{storyReplyError?.id === s.id && <span role="alert" style={{ color: "#ffb4b4", fontSize: 13, textAlign: "center" }}> അയക്കാൻ പറ്റിയില്ല: {storyReplyError.message} <button type="button" className="profile-btn" style={{ minHeight: 44, marginLeft: 6 }} onClick={() => sendStoryReply(s, storyReplyError.text)}>വീണ്ടും ശ്രമിക്കൂ · Retry</button></span>}
+          {storyReplySentId === s.id && <span role="status" style={{ color: "#57d6a0", fontSize: 12 }}> DM-ലേക്ക് അയച്ചു / Sent to DM <button onClick={() => { setStoryView(null); openDmByUid(s.uid, s.name); }} style={{ marginLeft: 6 }}>Open DM</button></span>}
+ </div>}
+ <div style={{ display: "flex", gap: 8, justifyContent: "space-between" }}>
+ <button type="button" className="profile-btn" disabled={idx === 0} onClick={() => setStoryView(idx - 1)}>‹ {t.previous}</button>
           {s.uid === user.uid && <button onClick={() => saveHighlight(s)}>{t.highlight}</button>}
-          <button type="button" className="profile-btn" disabled={idx >= viewableStories.length - 1} onClick={() => setStoryView(idx + 1)}>{t.next} ›</button>
-        </div>
-      </div></div>; })()}
+ <button type="button" className="profile-btn" disabled={idx >= viewableStories.length - 1} onClick={() => setStoryView(idx + 1)}>{t.next} ›</button>
+ </div>
+ </div></div>; })()}
 </main>;
 }

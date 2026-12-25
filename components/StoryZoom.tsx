@@ -27,7 +27,7 @@ export default function StoryZoom({ resetKey, onZoomChange, children }: {
   };
 
   return (
-    <div
+ <div
       className="story-zoom"
       style={{ touchAction: "none", overflow: "hidden", position: "absolute", inset: 0, display: "grid", placeItems: "center", cursor: zoomed ? "grab" : "zoom-in", WebkitUserSelect: "none", userSelect: "none" }}
       onPointerDown={(e) => {
@@ -72,13 +72,13 @@ export default function StoryZoom({ resetKey, onZoomChange, children }: {
       onPointerCancel={(e) => { pointers.current.delete(e.pointerId); if (!pointers.current.size) gesture.current = null; }}
       onDoubleClick={(e) => { e.preventDefault(); setView((v) => (v.scale > 1.01 ? { scale: 1, x: 0, y: 0 } : clamp(2.5, 0, 0, e.currentTarget as HTMLElement))); }}
     >
-      <div style={{
+ <div style={{
         transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
         transition: pointers.current.size ? "none" : "transform .22s ease",
         willChange: "transform", width: "100%", height: "100%", display: "grid", placeItems: "center",
       }}>
         {children}
-      </div>
-    </div>
+ </div>
+ </div>
   );
 }
