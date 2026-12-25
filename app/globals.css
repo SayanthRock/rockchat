@@ -2982,3 +2982,20 @@ html[data-easy="1"] .mobile-nav button{min-height:0!important}
 html[data-easy="1"] .mobile-nav button span{font-size:11.5px!important}
 /* Similar pill indicators: keep selected background inside its box */
 .rail-btn.selected,.filter.active,.filter-chip.active{box-shadow:none!important}
+
+/* v2.9.24 ROCK AI nav/composer fix. Root cause: the v2.9.20 compact
+   .composer-wrap rule (padding-bottom:8px !important) overrode the
+   nav-clearance padding, so on the ROCK AI panel (nav visible, unlike
+   open chat) the composer sat at the very bottom BEHIND the floating
+   nav — its glass pill peeking out offset read as a double/duplicate
+   nav layer and hid the AI input. Restore clearance wherever the nav
+   is visible; keyboard-open keeps composer on the keyboard. */
+@media(max-width:700px){
+  .ai-panel .composer-wrap{padding-bottom:calc(var(--nav-clear) - 4px)!important}
+  html[data-keyboard="1"] .ai-panel .composer-wrap{padding-bottom:8px!important}
+  .mobile-nav{max-width:none!important;width:auto!important}
+}
+.mobile-nav{box-shadow:0 6px 18px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.30)!important}
+html[data-theme="dark"] .mobile-nav{box-shadow:0 6px 18px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.12)!important}
+.mobile-nav button{height:100%!important}
+.mobile-nav .nav-badge{top:1px!important}
