@@ -2630,3 +2630,32 @@ html,body{overflow-x:hidden;max-width:100%}
 .story-cards .story-card-avatar{width:40px!important;height:40px!important}
 .story-cards .story-card-name{font-size:11px!important}
 .rail .rock-logo, .home-scroll .rock-logo{transform:scale(.88)}
+
+/* v2.9.17 Calls page horizontal overflow fix.
+   Root cause: .panel-scroll is display:grid with an implicit auto column,
+   so the column sized to the widest child's min-content (a .call-person
+   whose inner .conversation is width:100% plus two fixed call buttons),
+   pushing every row (header/search/cards) past the right edge on phones.
+   Force a shrinkable column and shrinkable rows everywhere this pattern
+   is used (Calls, Contacts and other panel-scroll pages). */
+.panel-scroll{grid-template-columns:minmax(0,1fr);overflow-x:hidden}
+.panel-scroll>*{min-width:0;max-width:100%}
+.call-person{max-width:100%;min-width:0}
+.call-person .conversation,.contact-person-card .conversation{width:auto;flex:1 1 auto;min-width:0}
+.call-person .conversation-copy,.contact-person-card .conversation-copy{min-width:0;overflow:hidden}
+.call-person .conversation-copy strong,.call-person .conversation-copy span,
+.contact-person-card .conversation-copy strong,.contact-person-card .conversation-copy span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.call-action{flex:0 0 auto}
+.search-box{max-width:100%;min-width:0}
+.search-box input{min-width:0}
+.conversation-header{max-width:calc(100% - 24px)}
+/* Bottom nav: 7 buttons x min-width:52px overflowed 360px phones */
+.mobile-nav{max-width:calc(100vw - 24px)}
+.mobile-nav button{min-width:0!important;flex:1 1 0}
+@media(max-width:430px){
+  .conversation-header{max-width:calc(100% - 12px)}
+  .calls-scroll{padding:12px!important}
+  .call-person{gap:6px;padding:5px}
+  .call-person .conversation{padding:8px 6px;gap:9px}
+  .call-action{min-width:46px!important;min-height:48px!important}
+}
