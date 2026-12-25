@@ -2621,3 +2621,12 @@ html,body{overflow-x:hidden;max-width:100%}
 .help-steps{gap:3px!important;font-size:12.5px!important;line-height:1.45!important}
 .help-actions{display:flex;gap:6px;flex-wrap:wrap}
 .help-actions button{min-height:40px;padding:6px 10px;font-size:12.5px;display:inline-flex;gap:5px;align-items:center}
+/* v2.9.16 homepage story tray: smooth horizontal scroll, compact */
+.story-cards{scroll-behavior:smooth}
+.story-cards .story-card{flex:0 0 auto;scroll-snap-align:start}
+
+/* v2.9.16 smaller story tray icons/logo, tap target kept */
+.story-cards .story-card{width:76px!important;min-height:96px!important}
+.story-cards .story-card-avatar{width:40px!important;height:40px!important}
+.story-cards .story-card-name{font-size:11px!important}
+.rail .rock-logo, .home-scroll .rock-logo{transform:scale(.88)}
