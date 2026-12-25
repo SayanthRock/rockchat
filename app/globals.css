@@ -2768,3 +2768,17 @@ html[data-easy="1"] .story-cards .story-card-avatar{width:62px!important;height:
 .story-page-scroll .story-mini-open{grid-template-rows:60px auto minmax(0,1fr) auto;gap:3px;padding:7px}
 .story-page-scroll .story-mini-avatar{width:44px!important;height:44px!important}
 .story-page-scroll .story-mini-actions button{min-height:40px;font-size:11px;padding:4px 6px}
+
+/* v2.9.19 compact chat/list rows app-wide (was huge tall oval cards) */
+.chat-row{margin:2px 8px!important;border-radius:16px!important;contain-intrinsic-size:auto 60px}
+.chat-row .conversation{min-height:60px!important;border-radius:16px!important;padding:7px 8px 7px 10px!important;gap:10px!important;max-width:100%}
+.chat-row .avatar,.conversation>.avatar{width:44px!important;height:44px!important;flex:none!important}
+.chat-row .rock-ai-avatar{width:44px!important;height:44px!important}
+.chat-row-top strong{font-size:14.5px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-row-preview{font-size:12.5px!important;line-height:1.35!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.chat-row .conversation-copy{min-width:0;flex:1}
+.call-person,.contact-person-card{border-radius:16px!important;padding:5px 6px!important;gap:6px!important}
+.call-person .conversation,.contact-person-card .conversation{min-height:56px!important;padding:6px 8px!important;gap:10px!important}
+.conversation{min-height:56px;padding:7px 10px;gap:10px;max-width:100%}
+html[data-easy="1"] .chat-row .conversation{min-height:68px!important}
+html[data-easy="1"] .chat-row .avatar{width:50px!important;height:50px!important}
