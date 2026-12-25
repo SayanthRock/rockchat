@@ -2742,3 +2742,29 @@ html[data-easy="1"] .story-cards .story-card-avatar{width:62px!important;height:
 .support-composer-row input{flex:1;min-width:0;min-height:44px;padding:8px 12px;border-radius:14px;font-size:15px}
 .support-send{min-height:44px;padding:8px 16px;flex:none;font-weight:800}
 @media(max-width:700px){.support-panel{padding-bottom:calc(76px + env(safe-area-inset-bottom))!important}.support-composer{padding-bottom:8px}}
+
+/* v2.9.19 compact Story page, well-sized + easy */
+.story-header{min-height:0!important;height:auto!important;padding:10px 14px!important}
+.story-header .contact-heading strong{font-size:17px}
+.story-header .contact-heading span{font-size:11.5px}
+.story-page-scroll{padding:10px 12px calc(92px + env(safe-area-inset-bottom))!important;gap:8px!important;overflow-y:auto;overflow-x:hidden;min-height:0}
+.story-page-scroll .story-audience{display:grid;gap:6px;padding:8px 10px;border-radius:14px}
+.story-page-scroll .story-audience>strong{font-size:12.5px}
+.story-page-scroll .story-audience-chips{display:flex;flex-wrap:wrap;gap:6px}
+.story-page-scroll .story-audience-chips button{min-height:40px;padding:5px 11px;font-size:12.5px;border-radius:999px}
+.story-page-scroll .story-audience-note{font-size:11.5px;line-height:1.4}
+.story-media-row{display:flex;gap:8px;align-items:stretch}
+.story-media-row>*{flex:1 1 0;min-width:0}
+.story-media-row .story-photo-btn,.story-media-row .story-music-picker>button,.story-media-row .story-music-selected button{width:100%;min-height:44px;padding:7px 10px;font-size:12.5px;border-radius:14px}
+.story-page-scroll .story-cards .story-card{flex-basis:72px!important;width:72px!important}
+.story-page-scroll .story-cards .story-card-avatar{width:58px!important;height:58px!important}
+.story-page-scroll .story-cards .story-card-add .story-card-avatar{width:58px!important;height:58px!important}
+.story-page-scroll .story-highlights>strong{font-size:13px}
+.story-page-scroll .story-highlight-chip{padding:5px 9px;font-size:11.5px;min-height:36px}
+.story-page-scroll .story-mini-head{display:flex;align-items:baseline;gap:8px}
+.story-page-scroll .story-mini-head strong{font-size:14px}
+.story-page-scroll .story-mini-head span{font-size:11px;color:var(--muted)}
+.story-page-scroll .story-mini-card{flex-basis:104px;width:104px;height:158px;border-radius:16px}
+.story-page-scroll .story-mini-open{grid-template-rows:60px auto minmax(0,1fr) auto;gap:3px;padding:7px}
+.story-page-scroll .story-mini-avatar{width:44px!important;height:44px!important}
+.story-page-scroll .story-mini-actions button{min-height:40px;font-size:11px;padding:4px 6px}

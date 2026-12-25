@@ -1809,10 +1809,9 @@ export default function Home() {
           </div>}
           {storyAudienceMode === "close" && <span className="story-audience-note">Only your close friends can see this story. Add close friends in Contacts (☆).</span>}
         </div>
-        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <div className="story-media-row">
           <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
           <button className="story-photo-btn" onClick={() => storyPhotoRef.current?.click()}>📷 സ്റ്റോറി ഫോട്ടോ/വീഡിയോ · Story photo/video (free, 5 MB)</button>
-        </div>
         <StoryMusicPicker user={user} selected={storyMusic} onSelect={setStoryMusic} onUploadAudio={async (file) => {
           if (!/^audio\//.test(fileTypeOf(file))) throw new Error("🎵 Audio file തിരഞ്ഞെടുക്കൂ / Choose an audio file.");
           if (file.size > FREE_UPLOAD_MAX) throw new Error("🎵 Audio 5 MB-ൽ താഴെ വേണം (free limit) / Audio must be under 5 MB.");
@@ -1820,7 +1819,7 @@ export default function Home() {
           const aud = storyAudience();
           const a = await uploadToStorage(file, file.name, fileTypeOf(file), { kind: "story", closeOnly: aud.closeOnly, audience: aud.audience });
           return { title: file.name.replace(/\.[^.]+$/, "").slice(0, 200) || "My audio", artist: myName(), streamUrl: a.url, pageUrl: "" };
-        }} />
+        }} /></div>
         {storyCards(() => myStories > 0 ? openStory(user.uid) : document.getElementById("status-input")?.focus())}
         {highlights.length > 0 && <div className="story-highlights"><strong>⭐ Highlights</strong><div className="story-highlight-scroll">
           {highlights.map(h => <span key={h.id} className="story-highlight-chip">⭐ {(h.text || "").slice(0, 60)}</span>)}
