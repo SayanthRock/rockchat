@@ -74,8 +74,9 @@ export async function fetchIceServers(user: User): Promise<IceConfig> {
   }
 }
 
-// Free-quota protection: cap what we send so relay GB lasts.
-// Voice <= 64 kbps, 1-1 video <= 1.2 Mbps, group video <= 500 kbps/person.
+// Free-quota protection: cap what we send so relay GB lasts, while keeping
+// 720p looking good on a normal connection.
+// Voice <= 64 kbps, 1-1 video <= 2 Mbps, group video <= 700 kbps/person.
 export function applyBitrateCaps(pc: RTCPeerConnection, kind: "one" | "group") {
   pc.getSenders().forEach((sender) => {
     const trackKind = sender.track?.kind;
@@ -84,7 +85,7 @@ export function applyBitrateCaps(pc: RTCPeerConnection, kind: "one" | "group") {
       const params = sender.getParameters();
       if (trackKind === "video") params.degradationPreference = "maintain-framerate";
       const encodings = params.encodings?.length ? params.encodings : [{}];
-      const totalCap = trackKind === "audio" ? 64_000 : kind === "group" ? 500_000 : 1_200_000;
+      const totalCap = trackKind === "audio" ? 64_000 : kind === "group" ? 700_000 : 2_000_000;
       params.encodings = encodings.map((encoding) => ({
         ...encoding,
         // Simulcast has several encodings; cap their combined bitrate.
@@ -191,4 +192,23 @@ export function startRelayStats(pc: RTCPeerConnection, user: User, servers: RTCI
     })();
     return stopPromise;
   };
+}
+
+// Prefer efficient modern codecs (VP9, then H264 for hardware decode on
+// Android, then VP8) when the browser supports setCodecPreferences.
+// Safe no-op on older browsers; call after addTrack/addTransceiver and
+// before createOffer/createAnswer.
+export function preferVideoCodecs(pc: RTCPeerConnection) {
+  try {
+    const caps = typeof RTCRtpReceiver !== "undefined" && RTCRtpReceiver.getCapabilities
+      ? RTCRtpReceiver.getCapabilities("video") : null;
+    if (!caps?.codecs?.length) return;
+    const rank = (mime: string) => /vp9/i.test(mime) ? 0 : /h264/i.test(mime) ? 1 : /vp8/i.test(mime) ? 2 : 3;
+    const codecs = [...caps.codecs].sort((a, b) => rank(a.mimeType) - rank(b.mimeType));
+    pc.getTransceivers().forEach((tr) => {
+      if (tr.sender.track?.kind === "video" || tr.receiver.track?.kind === "video") {
+        try { tr.setCodecPreferences(codecs); } catch { /* keep default order */ }
+      }
+    });
+  } catch { /* codec preference is an optimisation only */ }
 }

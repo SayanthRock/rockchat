@@ -2504,3 +2504,85 @@ html[data-theme="light"] .profile-stats strong{color:#141a26}
 .message-area{background:var(--bg)}
 html[data-theme="light"] .message-area{color:#141a26}
 html[data-theme="light"] .encryption-note{color:#47536a!important;background:rgba(60,60,67,.10)!important}
+
+/* v2.9.15: minimized call = small side PiP window (voice + video + group),
+   app stays usable underneath; tap window to restore full call. */
+.call-island.call-mini{left:auto;right:10px;top:calc(env(safe-area-inset-top,0px) + 64px);transform:none;flex-direction:column;align-items:stretch;width:172px;max-width:46vw;border-radius:22px!important;padding:8px!important;gap:6px}
+.call-mini .call-island-main{flex-direction:column;align-items:stretch;gap:6px;min-height:0}
+.call-mini-stage{position:relative;display:block;border-radius:16px;overflow:hidden;background:#000}
+.call-mini .call-mini-video{width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;border-radius:16px;display:block}
+.call-mini-local{position:absolute;right:6px;bottom:6px;width:44px;height:58px;object-fit:cover;border-radius:10px;border:2px solid rgba(255,255,255,.75);transform:scaleX(-1);background:#000}
+.call-mini .call-island-avatar{width:64px;height:64px;flex-basis:64px;font-size:26px;margin:8px auto 0}
+.call-mini .call-island-copy{text-align:center;justify-items:center}
+.call-mini .call-island-copy strong{max-width:100%}
+.call-mini .call-island-copy span{max-width:100%;white-space:normal}
+.call-mini .call-mini-controls{justify-content:center;flex-wrap:wrap}
+.gcall-screen.gcall-mini{left:auto;right:10px;width:min(52vw,228px)}
+.gcall-mini .call-inner{flex-direction:column;align-items:stretch}
+.gcall-mini-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:6px;width:100%}
+.gcall-mini-tiles .gcall-tile{min-height:0;aspect-ratio:4/3;border-radius:14px}
+.gcall-mini-tiles .gcall-tile video{width:100%;height:100%;object-fit:cover}
+.gcall-mini-tiles .gcall-name{font-size:10px}
+.gcall-mini .call-controls{flex-wrap:wrap;justify-content:center}
+/* v2.9.15: story music picker + viewer bar */
+.story-music-selected{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-radius:14px}
+.story-music-row{display:flex;gap:8px;align-items:center;padding:6px;border:1px solid var(--line);border-radius:12px}
+.story-music-bar{display:flex;gap:10px;align-items:center;justify-content:center;color:#fff;font-size:13px;text-align:center}
+.story-music-bar a{color:#9fe8b1}
+.story-music-mute{min-width:44px;min-height:44px;border-radius:50%;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);font-size:18px;cursor:pointer}
+.story-zoom img,.story-zoom video{max-width:100%;max-height:100%;object-fit:contain}
+
+/* v2.9.15: compact ROCK AI settings (language, voice reply, model, status) */
+.ai-settings-panel{padding-bottom:6px!important}
+.ai-settings-panel .ai-setting-row{padding:6px 12px 0!important;gap:6px!important}
+.ai-settings-panel .ai-setting-row label{font-size:12.5px!important;gap:6px!important}
+.ai-settings-panel .ai-setting-row select{min-height:40px!important;padding:5px 8px!important;font-size:13px!important;border-radius:12px!important}
+.ai-settings-panel .ai-voice-reply-btn{min-height:40px!important;padding:6px 12px!important;font-size:13px!important;gap:5px!important;flex:none}
+.ai-settings-panel .ai-status-line{padding:6px 12px 2px!important;font-size:10.5px!important;line-height:1.45}
+.ai-toolbar .ai-mode-btn,.ai-settings-btn,.ai-panel .ai-clear-btn{min-height:40px!important}
+
+/* Compact Story page (v2.9.15): smaller, neat, easy to use */
+.story-header{padding:8px 12px!important;min-height:0!important}
+.story-header .contact-heading strong{font-size:16px}
+.story-header .contact-heading span{font-size:12px}
+.story-page-scroll{font-size:14px}
+.story-page-scroll .story-audience{gap:6px;padding:8px 10px;border-radius:14px}
+.story-page-scroll .story-audience>strong{font-size:13px}
+.story-page-scroll .story-audience-chips{gap:5px}
+.story-page-scroll .story-audience-chips button{min-height:40px;padding:5px 10px;font-size:12px}
+.story-page-scroll .story-audience-note{font-size:11.5px;line-height:1.35}
+.story-photo-btn{min-height:40px;padding:7px 12px;border-radius:999px;font-size:13px;font-weight:700}
+.story-page-scroll .story-highlights{gap:4px}
+.story-page-scroll .story-highlights>strong{font-size:13px}
+.story-page-scroll .story-highlight-chip{padding:5px 9px;font-size:11.5px;max-width:150px}
+.story-page-scroll .story-mini-head strong{font-size:14px}
+.story-page-scroll .story-mini-head span{font-size:11.5px}
+.story-page-scroll .story-mini-scroll{gap:8px;padding:2px 2px 8px}
+.story-page-scroll .story-mini-card{flex-basis:118px;width:118px;height:176px;border-radius:18px}
+.story-page-scroll .story-mini-open{grid-template-rows:72px auto minmax(0,1fr) auto;gap:4px;padding:7px}
+.story-page-scroll .story-mini-avatar{width:46px!important;height:46px!important}
+.story-page-scroll .story-mini-open strong{font-size:12.5px}
+.story-page-scroll .story-mini-text{font-size:11.5px}
+.story-page-scroll .story-mini-actions button{min-height:40px;font-size:11px}
+@media(max-width:480px){.story-page-scroll .story-mini-card{flex-basis:112px;width:112px;height:170px}.story-page-scroll .story-mini-open{grid-template-rows:68px auto minmax(0,1fr) auto}}
+.story-page-scroll .story-music-picker .profile-btn{min-height:40px;padding:7px 12px;font-size:13px}
+.story-page-scroll .story-music-picker input{min-height:40px;font-size:14px;padding:8px 12px}
+.story-page-scroll .story-music-picker p{font-size:12.5px;line-height:1.45!important}
+
+/* Compact Profile + Settings (v2.9.15) */
+.profile-page{gap:10px!important;padding:10px 12px calc(110px + env(safe-area-inset-bottom))!important;font-size:14px}
+.profile-page .profile-hero{padding:16px 14px 12px;border-radius:20px}
+.profile-page .profile-ring{width:72px;height:72px;font-size:20px}
+.profile-page .profile-name{font-size:18px}
+.profile-page .profile-hero .profile-handle,.profile-page .profile-hero .profile-bio{font-size:12px;line-height:1.4}
+.profile-page .profile-progress{height:8px}
+.profile-page .profile-stats span{padding:8px 4px;border-radius:12px;font-size:11.5px}
+.profile-page .profile-stats strong{font-size:17px}
+.profile-page .profile-section{gap:8px!important;padding:12px!important;margin:0!important;border-radius:16px}
+.profile-page .profile-section h3{font-size:14.5px}
+.profile-page .profile-section label{gap:5px;font-size:12.5px}
+.profile-page .profile-section input:not([type="checkbox"]):not([type="color"]),.profile-page .profile-section select{min-height:40px;padding:8px 12px;border-radius:12px;font-size:14px}
+.profile-page .profile-section label:has(>input[type="checkbox"]){min-height:40px}
+.profile-page .profile-btn{min-height:40px;padding:8px 14px;font-size:13.5px}
+.profile-page .profile-note{font-size:11.5px;line-height:1.45}
+.profile-page .download-app{padding:12px!important}
