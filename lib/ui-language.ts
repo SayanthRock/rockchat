@@ -49,7 +49,7 @@ export function filterUiText(text: string, lang: string): string {
   if (lang === "ml") {
     if (EN_TO_ML[trimmed]) return text.replace(trimmed, EN_TO_ML[trimmed]);
     if (!ML.test(text)) return text;
-    const parts = text.split(SEP).filter(p => ML.test(p));
+    const parts = [...new Set(text.split(SEP).map(p=>p.trim()).filter(p => ML.test(p)))];
     const out = clean(parts.join(" · "));
     return out || text;
   }
@@ -57,7 +57,7 @@ export function filterUiText(text: string, lang: string): string {
   // no Malayalam script in UI chrome.
   if (!ML.test(text)) return text;
   if (ML_TO_EN[trimmed]) return text.replace(trimmed, ML_TO_EN[trimmed]);
-  const parts = text.split(SEP).filter(p => p.trim() && !ML.test(p));
+  const parts = [...new Set(text.split(SEP).map(p=>p.trim()).filter(p => p && !ML.test(p)))];
   if (parts.length) {
     const out = clean(parts.join(" · "));
     if (out) return text.startsWith(" ") ? ` ${out} ` : out;

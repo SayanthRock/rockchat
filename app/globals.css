@@ -2999,3 +2999,26 @@ html[data-easy="1"] .mobile-nav button span{font-size:11.5px!important}
 html[data-theme="dark"] .mobile-nav{box-shadow:0 6px 18px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.12)!important}
 .mobile-nav button{height:100%!important}
 .mobile-nav .nav-badge{top:1px!important}
+
+/* v2.9.25 mobile polish: single search pill, story actions, settings head.
+   Search double-layer came from layered glass/input backgrounds + blur
+   ghosting behind the pill; one flat surface, transparent input. */
+.search-box{width:100%!important;max-width:100%!important;margin-inline:0!important;position:relative;isolation:isolate;overflow:hidden!important;background:var(--ios-fill)!important;border:1px solid var(--glass-line)!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.search-box input{appearance:none!important;-webkit-appearance:none!important;background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;min-width:0!important}
+.search-box input:focus{outline:0!important;box-shadow:none!important}
+.search-box:focus-within{border-color:var(--accent)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 28%,transparent)!important}
+.chats-head .search-box,.calls-scroll .search-box,.contacts-search{margin:0!important}
+.settings-sub{display:flex!important;align-items:center;gap:6px;flex-wrap:wrap;white-space:normal!important}
+.settings-chip{flex:none;padding:1px 8px;border-radius:999px;background:var(--ios-fill);border:1px solid var(--glass-line);font-size:10.5px;font-weight:650}
+.story-mini-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;width:100%}
+.story-mini-actions button{min-width:0!important;width:100%;display:inline-flex!important;align-items:center;justify-content:center;gap:4px;white-space:nowrap!important;overflow:hidden;text-overflow:clip;padding:4px 2px!important;font-size:11.5px!important}
+.story-mini-actions button svg{flex:none}
+.story-mini-actions button:only-child{grid-column:1/-1}
+@media(max-width:700px){
+ .conversation-header{min-height:52px!important;padding:5px 8px!important}
+ .panel-scroll,.calls-scroll{padding:12px!important;gap:8px!important}
+ .call-person .conversation{min-height:52px!important}
+ .story-page-scroll{gap:7px!important}
+ .profile-section{padding:12px!important}
+ .mobile-nav{overflow:hidden!important}
+}
