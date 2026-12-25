@@ -178,35 +178,63 @@ function friendlyStorageError(e: unknown): string {
 type E2eeBlob = { v: number; iv: string; ct: string };
 const b64 = (buf: ArrayBuffer | Uint8Array) => { const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf); let out = ""; bytes.forEach(b => { out += String.fromCharCode(b); }); return btoa(out); };
 const unb64 = (str: string) => Uint8Array.from(atob(str), c => c.charCodeAt(0));
-async function ownE2eeKeys(uid: string): Promise<{ priv: JsonWebKey; pub: JsonWebKey }> {
-  const storeKey = `rock-e2ee-${uid}`;
-  try { const saved = JSON.parse(localStorage.getItem(storeKey) || "null"); if (saved?.priv && saved?.pub) return saved; } catch {}
-  const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
-  const keys = { priv: await crypto.subtle.exportKey("jwk", pair.privateKey), pub: await crypto.subtle.exportKey("jwk", pair.publicKey) };
-  try { localStorage.setItem(storeKey, JSON.stringify(keys)); } catch {}
-  return keys;
+type E2eeKeys = { priv: JsonWebKey; pub: JsonWebKey; persisted?: boolean };
+const validE2eeKeys = (k: unknown): k is E2eeKeys => { const v = k as E2eeKeys | null; return !!v?.priv?.d && !!v.pub?.x && !!v.pub?.y && v.priv.x === v.pub.x && v.priv.y === v.pub.y; };
+function e2eeHistory(uid: string): E2eeKeys[] { try { const v = JSON.parse(localStorage.getItem(`rock-e2ee-history-${uid}`) || "[]"); return Array.isArray(v) ? v.filter(validE2eeKeys).slice(0, 10) : []; } catch { return []; } }
+function archiveE2eeKeys(uid: string, keys: E2eeKeys) { if (!validE2eeKeys(keys)) return; try { const hist = e2eeHistory(uid).filter(k => k.pub.x !== keys.pub.x || k.pub.y !== keys.pub.y); localStorage.setItem(`rock-e2ee-history-${uid}`, JSON.stringify([{ priv: keys.priv, pub: keys.pub }, ...hist].slice(0, 10))); } catch {} }
+// Peer public keys seen on this device, newest first. If either side's key
+// rotates (new phone/browser/domain), old messages can still decrypt when
+// this device kept the matching old private key + the peer's old public key.
+function peerPubHistory(uid: string, peerUid: string, current?: JsonWebKey): JsonWebKey[] {
+  const storeKey = `rock-e2ee-peer-${uid}-${peerUid}`;
+  let list: JsonWebKey[] = [];
+  try { const v = JSON.parse(localStorage.getItem(storeKey) || "[]"); if (Array.isArray(v)) list = v.filter((k: JsonWebKey) => k?.x && k?.y); } catch {}
+  if (current?.x && current?.y && !list.some(k => k.x === current.x && k.y === current.y)) { list = [current, ...list].slice(0, 6); try { localStorage.setItem(storeKey, JSON.stringify(list)); } catch {} }
+  return list.length ? list : current ? [current] : [];
+}
+const ownKeysCache = new Map<string, Promise<E2eeKeys>>();
+function ownE2eeKeys(uid: string): Promise<E2eeKeys> {
+  if (!ownKeysCache.has(uid)) ownKeysCache.set(uid, (async () => {
+    const storeKey = `rock-e2ee-${uid}`;
+    try { const saved = JSON.parse(localStorage.getItem(storeKey) || "null"); if (validE2eeKeys(saved)) return { ...saved, persisted: true }; if (saved?.priv?.d && saved?.priv?.x && saved?.priv?.y) archiveE2eeKeys(uid, { priv: saved.priv, pub: { kty: "EC", crv: "P-256", x: saved.priv.x, y: saved.priv.y } }); } catch {}
+    const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
+    const keys: E2eeKeys = { priv: await crypto.subtle.exportKey("jwk", pair.privateKey), pub: await crypto.subtle.exportKey("jwk", pair.publicKey) };
+    // Only publish/use a new key if it truly persisted; an ephemeral key
+    // (storage blocked/full) would make new messages undecryptable later.
+    try { localStorage.setItem(storeKey, JSON.stringify(keys)); keys.persisted = validE2eeKeys(JSON.parse(localStorage.getItem(storeKey) || "null")); } catch { keys.persisted = false; }
+    return keys;
+  })());
+  return ownKeysCache.get(uid)!;
 }
 const e2eeKeyCache = new Map<string, Promise<CryptoKey>>();
-function sharedE2eeKey(uid: string, peerPub: JsonWebKey): Promise<CryptoKey> {
-  const cacheKey = `${uid}:${peerPub.x}:${peerPub.y}`;
+function sharedE2eeKey(uid: string, peerPub: JsonWebKey, priv?: JsonWebKey): Promise<CryptoKey> {
+  const cacheKey = `${uid}:${priv?.x || "current"}:${peerPub.x}:${peerPub.y}`;
   if (!e2eeKeyCache.has(cacheKey)) e2eeKeyCache.set(cacheKey, (async () => {
-    const { priv } = await ownE2eeKeys(uid);
-    const privateKey = await crypto.subtle.importKey("jwk", priv, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
+    const privateJwk = priv || (await ownE2eeKeys(uid)).priv;
+    const privateKey = await crypto.subtle.importKey("jwk", privateJwk, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]);
     const publicKey = await crypto.subtle.importKey("jwk", peerPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
     return crypto.subtle.deriveKey({ name: "ECDH", public: publicKey }, privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   })());
   return e2eeKeyCache.get(cacheKey)!;
 }
 async function encryptDmText(uid: string, peerPub: JsonWebKey, text: string): Promise<E2eeBlob> {
+  const own = await ownE2eeKeys(uid);
+  if (!own.persisted) throw new Error("🔒 Browser storage blocked ആണ് — encrypted message അയച്ചില്ല, അല്ലെങ്കിൽ പിന്നീട് വായിക്കാൻ പറ്റില്ല. / Browser storage is blocked, so the encrypted message was not sent (it would be unreadable later). Allow site storage and retry.");
   const key = await sharedE2eeKey(uid, peerPub);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text));
   return { v: 1, iv: b64(iv), ct: b64(ct) };
 }
-async function decryptDmText(uid: string, peerPub: JsonWebKey, blob: E2eeBlob): Promise<string> {
-  const key = await sharedE2eeKey(uid, peerPub);
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(blob.iv) }, key, unb64(blob.ct));
-  return new TextDecoder().decode(plain);
+async function decryptDmText(uid: string, peerUid: string, peerPub: JsonWebKey, blob: E2eeBlob): Promise<string> {
+  const own = await ownE2eeKeys(uid);
+  const privs = [own.priv, ...e2eeHistory(uid).map(k => k.priv)];
+  const pubs = peerPubHistory(uid, peerUid, peerPub);
+  let lastError: unknown = null;
+  for (const priv of privs) for (const pub of pubs) {
+    try { const key = await sharedE2eeKey(uid, pub, priv); const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(blob.iv) }, key, unb64(blob.ct)); return new TextDecoder().decode(plain); }
+    catch (e) { lastError = e; }
+  }
+  throw lastError instanceof Error ? lastError : new Error("cannot decrypt");
 }
 // Passphrase-encrypted key backup: export on this device, restore on a new
 // phone/browser so older encrypted DMs stay readable. The backup code is
@@ -217,22 +245,27 @@ async function backupKeyFromPassphrase(passphrase: string, salt: BufferSource): 
 }
 async function exportE2eeBackup(uid: string, passphrase: string): Promise<string> {
   const keys = await ownE2eeKeys(uid);
+  const payload = { current: { priv: keys.priv, pub: keys.pub }, history: e2eeHistory(uid) };
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await backupKeyFromPassphrase(passphrase, salt);
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(keys)));
-  return b64(new TextEncoder().encode(JSON.stringify({ v: 1, salt: b64(salt), iv: b64(iv), ct: b64(ct) })));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(payload)));
+  return b64(new TextEncoder().encode(JSON.stringify({ v: 2, salt: b64(salt), iv: b64(iv), ct: b64(ct) })));
 }
 async function importE2eeBackup(uid: string, passphrase: string, code: string): Promise<JsonWebKey> {
   const data = JSON.parse(new TextDecoder().decode(unb64(code.trim()))) as { v?: number; salt: string; iv: string; ct: string };
-  if (data.v !== 1 || !data.salt || !data.iv || !data.ct) throw new Error("Backup code ശരിയല്ല / That backup code is not valid.");
+  if ((data.v !== 1 && data.v !== 2) || !data.salt || !data.iv || !data.ct) throw new Error("Backup code ശരിയല്ല / That backup code is not valid.");
   const key = await backupKeyFromPassphrase(passphrase, unb64(data.salt));
   let plain: ArrayBuffer;
   try { plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(data.iv) }, key, unb64(data.ct)); }
   catch { throw new Error("Passphrase അല്ലെങ്കിൽ backup code തെറ്റാണ് / Wrong passphrase or backup code."); }
-  const keys = JSON.parse(new TextDecoder().decode(plain)) as { priv?: JsonWebKey; pub?: JsonWebKey };
-  if (!keys.priv?.d || !keys.pub?.x || !keys.pub?.y) throw new Error("Backup code ശരിയല്ല / That backup code is not valid.");
-  localStorage.setItem(`rock-e2ee-${uid}`, JSON.stringify(keys));
+  const parsed = JSON.parse(new TextDecoder().decode(plain)) as E2eeKeys & { current?: E2eeKeys; history?: E2eeKeys[] };
+  const keys = parsed.current || parsed;
+  if (!validE2eeKeys(keys)) throw new Error("Backup code ശരിയല്ല / That backup code is not valid.");
+  try { const prev = JSON.parse(localStorage.getItem(`rock-e2ee-${uid}`) || "null"); if (validE2eeKeys(prev) && prev.pub.x !== keys.pub.x) archiveE2eeKeys(uid, prev); } catch {}
+  (parsed.history || []).forEach(k => archiveE2eeKeys(uid, k));
+  localStorage.setItem(`rock-e2ee-${uid}`, JSON.stringify({ priv: keys.priv, pub: keys.pub }));
+  ownKeysCache.delete(uid);
   [...e2eeKeyCache.keys()].filter(k => k.startsWith(`${uid}:`)).forEach(k => e2eeKeyCache.delete(k));
   return keys.pub;
 }
@@ -311,6 +344,7 @@ export default function Home() {
   useEffect(() => { document.querySelectorAll(".home-scroll,.profile-page,.status-scroll,.admin-scroll,.panel-scroll").forEach(el => { (el as HTMLElement).scrollTop = 0; }); }, [panel]);
   const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showMsgSearch, setShowMsgSearch] = useState(false); const [showArchived, setShowArchived] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); 
+  const [activeMsgId, setActiveMsgId] = useState(""); const msgPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
   const [typingNames, setTypingNames] = useState<string[]>([]);
   const [groupTitle, setGroupTitle] = useState(""); const [groupDesc, setGroupDesc] = useState(""); const [groupSel, setGroupSel] = useState<Set<string>>(new Set()); const [groupSearch, setGroupSearch] = useState(""); const [groupPhotoFile, setGroupPhotoFile] = useState<File | null>(null); const [groupPhotoPreview, setGroupPhotoPreview] = useState(""); const [groupInfo, setGroupInfo] = useState(false); const [editGroupName, setEditGroupName] = useState(""); const [editGroupDesc, setEditGroupDesc] = useState(""); const groupPhotoRef = useRef<HTMLInputElement>(null); const changeGroupPhotoRef = useRef<HTMLInputElement>(null);
@@ -498,7 +532,7 @@ export default function Home() {
       const publicKeys = ["displayName", "photoURL", "bio", "online", "lastSeen", "username", "createdAt", "updatedAt", "e2eePublicKey"];
       const legacy = Object.keys(d).filter(k => !publicKeys.includes(k));
       if (legacy.length) await updateDoc(uref, Object.fromEntries([...legacy.map(k => [k, deleteField()]), ["updatedAt", serverTimestamp()]]));
-      try { const { pub } = await ownE2eeKeys(user.uid); const existing = (snap.data() || {}).e2eePublicKey as JsonWebKey | undefined; if (!existing || existing.x !== pub.x || existing.y !== pub.y) await updateDoc(uref, { e2eePublicKey: pub, updatedAt: serverTimestamp() }); } catch {}
+      try { const own = await ownE2eeKeys(user.uid); const pub = own.pub; const existing = (snap.data() || {}).e2eePublicKey as JsonWebKey | undefined; if (own.persisted && (!existing || existing.x !== pub.x || existing.y !== pub.y)) await updateDoc(uref, { e2eePublicKey: pub, updatedAt: serverTimestamp() }); } catch {}
     }).catch(e => fail(e, "Profile failed"));
     const beat = () => updateDoc(uref, { online: document.visibilityState === "visible", lastSeen: serverTimestamp() }).catch(() => {});
     beat(); const iv = setInterval(beat, 30000);
@@ -511,7 +545,7 @@ export default function Home() {
   }, [user]);
   useEffect(() => {
     if (!db || !user) { setProfiles([]); return; }
-    return onSnapshot(query(collection(db, "users"), limit(100)), s => setProfiles(s.docs.map(d => ({ uid: d.id, ...d.data() } as Profile)).filter(p => p.uid !== user.uid)), e => setError(e.message));
+    return onSnapshot(query(collection(db, "users"), limit(100)), s => { const list = s.docs.map(d => ({ uid: d.id, ...d.data() } as Profile)); list.forEach(p => { if (p.uid !== user.uid && p.e2eePublicKey) peerPubHistory(user.uid, p.uid, p.e2eePublicKey); }); setProfiles(list.filter(p => p.uid !== user.uid)); }, e => setError(e.message));
   }, [user]);
   // My chats (DMs + groups), prefs, starred, status
   useEffect(() => {
@@ -545,7 +579,7 @@ export default function Home() {
     return onSnapshot(q, s => setRawMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg)).reverse()), e => { setRawMsgs([]); if (panelRef.current === "chats") fail(e, "Could not load messages"); });
   }, [user, room.id, msgLimit]);
   // Long-term use: reset history window + restore this room draft + mark seen.
-  useEffect(() => { setMsgLimit(100); try { setText(localStorage.getItem(`rockchat-draft-${room.id}`) || ""); } catch {} }, [room.id]);
+  useEffect(() => { setActiveMsgId(""); setMsgLimit(100); try { setText(localStorage.getItem(`rockchat-draft-${room.id}`) || ""); } catch {} }, [room.id]);
   useEffect(() => { try { const raw = localStorage.getItem("rockchat-seen-rooms"); if (raw) setSeenRooms(JSON.parse(raw)); const cleared = localStorage.getItem("rockchat-cleared-rooms"); if (cleared) setClearedRooms(JSON.parse(cleared)); } catch {} }, []);
   useEffect(() => { if (!myRooms.length) return; try { if (!localStorage.getItem("rockchat-seen-rooms")) { const base: Record<string, number> = {}; myRooms.forEach(r => { base[r.id] = Date.now(); }); localStorage.setItem("rockchat-seen-rooms", JSON.stringify(base)); setSeenRooms(base); } } catch {} }, [myRooms]);
   useEffect(() => { const now = Date.now(); setSeenRooms(prev => { const next = { ...prev, [room.id]: now }; try { localStorage.setItem("rockchat-seen-rooms", JSON.stringify(next)); } catch {} return next; }); }, [room.id, msgs.length]);
@@ -557,12 +591,12 @@ export default function Home() {
       const peerPub = profiles.find(p => p.uid === peerUid)?.e2eePublicKey;
       const out = await Promise.all(rawMsgs.map(async m => {
         if (!m.e2ee) return m;
-        if (!peerPub) return { ...m, text: "🔒 Encrypted message (waiting for key…)" };
+        if (!peerPub || !peerUid) return { ...m, text: "🔒 Encrypted message (waiting for key…)" };
         const cacheKey = `${m.id}:${m.e2ee.ct}`;
         const cached = decryptCacheRef.current.get(cacheKey);
         if (cached) return { ...m, text: cached };
-        try { const text = await decryptDmText(user.uid, peerPub, m.e2ee); decryptCacheRef.current.set(cacheKey, text); return { ...m, text }; }
-        catch { return { ...m, text: "🔒 Encrypted message (cannot decrypt on this device)" }; }
+        try { const text = await decryptDmText(user.uid, peerUid, peerPub, m.e2ee); decryptCacheRef.current.set(cacheKey, text); return { ...m, text }; }
+        catch { return { ...m, text: "🔒 Encrypted message (old key not on this device)" }; }
       }));
       if (!cancelled) setMsgs(out);
     })();
@@ -1700,7 +1734,7 @@ export default function Home() {
     </span>
   );
 
-  return <main className="app-shell" style={{ gridTemplateColumns: "76px 1fr" }}><RockExtras lockOnly />
+  return <main className={`app-shell${panel === "chats" && !mobileList ? " chat-open" : ""}`} style={{ gridTemplateColumns: "76px 1fr" }}><RockExtras lockOnly />
     <aside className="rail"><button aria-label="ROCK CHAT home" title="ROCK CHAT" onClick={() => setPanel("home")} style={{ background: "none", border: 0, padding: 0, minWidth: 52, minHeight: 52, display: "grid", placeItems: "center" }}><RockLogo size={48} /><span style={{ fontSize: 9, fontWeight: 900, letterSpacing: .4, color: "inherit" }}>ROCK CHAT</span></button>
       {railBtn("home", t.home, <HomeIcon />)}
       {railBtn("chats", t.chats, <MessageCircle />)}
@@ -2125,7 +2159,7 @@ export default function Home() {
       </div>
 
       <div className="conversation-panel" style={{ flex: 1, minWidth: 0 }}>
-        <header className="conversation-header"><button className="back-btn" aria-label="All chats / എല്ലാ ചാറ്റുകളും" title="All chats / എല്ലാ ചാറ്റുകളും" onClick={() => setMobileList(true)}><ArrowLeft size={22} /></button><button type="button" aria-label="Open profile" onClick={() => { if (room.type === "dm" && otherUid) setProfileView(otherUid); if (room.type === "group") { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); } }} style={{background:"none",border:0,padding:0,flex:"none",minWidth:48,minHeight:48}}><Avatar name={room.title} photo={roomPhoto(room)} className="avatar small blue" online={room.type === "dm" ? otherProfile?.online : room.type === "lobby"} /></button>
+        <header className="conversation-header"><button className="back-btn" aria-label="All chats / എല്ലാ ചാറ്റുകളും" title="All chats / എല്ലാ ചാറ്റുകളും" onClick={() => setMobileList(true)}><ArrowLeft size={22} /></button><button type="button" aria-label="Open profile" onClick={() => { if (room.type === "dm" && otherUid) setProfileView(otherUid); if (room.type === "group") { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); } }} className="chat-avatar-btn"><Avatar name={room.title} photo={roomPhoto(room)} className="avatar small blue" online={room.type === "dm" ? otherProfile?.online : room.type === "lobby"} /></button>
           <button type="button" className="contact-heading" style={{background:"none",border:0,textAlign:"left",color:"inherit",cursor:"pointer"}} onClick={() => { if (room.type === "dm" && otherUid) setProfileView(otherUid); if (room.type === "group") { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); } }} aria-label={room.type === "group" ? t.groupSettings : "Open profile"}><strong>{room.title}</strong><span>{headerSub}</span></button>
           <span className="header-tools">
             {showMsgSearch && <input autoFocus value={msgSearch} onChange={e => setMsgSearch(e.target.value)} placeholder="Search" aria-label="Search messages" className="header-search" />}
@@ -2152,6 +2186,7 @@ export default function Home() {
         </div>}
         <div ref={msgAreaRef} className="message-area" onScroll={e => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 180; if (!nearBottomRef.current) initialScrollUntilRef.current = 0; }} onLoadCapture={() => { const el = msgAreaRef.current; if (el && (nearBottomRef.current || Date.now() <= initialScrollUntilRef.current)) el.scrollTop = el.scrollHeight; }} style={WALLPAPERS[myProfile?.wallpaper || "default"]?.[resolvedTheme] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"][resolvedTheme] } : undefined}>
           <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "സ്വകാര്യ ചാറ്റ്: എഴുത്ത് സന്ദേശങ്ങൾ end-to-end encrypted ആണ് — നിങ്ങൾക്കും ഈ ആൾക്കും മാത്രം വായിക്കാം. Photo/file, poll, പഴയ സന്ദേശങ്ങൾ encrypted അല്ല. / Private chat: text is end-to-end encrypted; attachments, polls and old messages are not." : room.type === "group" ? "ഗ്രൂപ്പ് ചാറ്റ്: അംഗങ്ങൾക്ക് എല്ലാവർക്കും സന്ദേശം കാണാം, end-to-end encrypted അല്ല. / Group chat: all members can read messages; not end-to-end encrypted." : "ഈ room-ലെ സന്ദേശങ്ങൾ end-to-end encrypted അല്ല. / Messages here are not end-to-end encrypted."}</div>
+          {room.type === "dm" && msgs.some(m => m.text.startsWith("🔒 Encrypted message (old key")) && <div className="e2ee-key-note" role="status"><span>🔒 ചില പഴയ encrypted messages ഈ device-ൽ തുറക്കില്ല — key മാറി (പുതിയ phone/browser/domain). പഴയ backup code ഉണ്ടെങ്കിൽ Settings → Encryption key backup-ൽ restore ചെയ്യൂ. പുതിയ messages സാധാരണ പോലെ work ചെയ്യും. / Some old encrypted messages cannot open here because the key changed (new phone/browser/domain). Restore your backup code in Settings → Encryption key backup if you have one. New messages work normally.</span><button type="button" onClick={() => setPanel("settings")}>Settings</button></div>}
           {rawMsgs.length >= msgLimit && <button type="button" className="profile-btn" style={{ alignSelf: "center", margin: "8px auto" }} onClick={() => setMsgLimit(n => n + 100)}><ChevronUp size={16} /> പഴയ സന്ദേശങ്ങൾ / Load older messages</button>}
           {visibleMsgs.length === 0 && <div className="empty-search">ഇതുവരെ സന്ദേശമില്ല. താഴെ എഴുതി അയയ്ക്കൂ — അല്ലെങ്കിൽ മുകളിലെ Voice / Video button ഉപയോഗിച്ച് വിളിക്കൂ.<br />No messages yet. Write below, or tap Voice / Video above to call.</div>}
           {visibleMsgs.map((m, mi) => {
@@ -2177,7 +2212,13 @@ export default function Home() {
             const prevDayKey = mi > 0 && visibleMsgs[mi - 1].createdAt ? visibleMsgs[mi - 1].createdAt!.toDate().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "";
             const todayKey = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
             const yKey = new Date(Date.now() - 86400000).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
-            return <div key={m.id} style={{ display: "contents" }}>{dayKey && dayKey !== prevDayKey && <div style={{ alignSelf: "center", margin: "10px auto 4px", padding: "3px 12px", borderRadius: 999, background: "rgba(127,127,127,.22)", fontSize: 11, fontWeight: 700 }}>{dayKey === todayKey ? "Today" : dayKey === yKey ? "Yesterday" : dayKey}</div>}<div className={`message-row ${mine ? "mine" : ""}`}>
+            return <div key={m.id} style={{ display: "contents" }}>{dayKey && dayKey !== prevDayKey && <div style={{ alignSelf: "center", margin: "10px auto 4px", padding: "3px 12px", borderRadius: 999, background: "rgba(127,127,127,.22)", fontSize: 11, fontWeight: 700 }}>{dayKey === todayKey ? "Today" : dayKey === yKey ? "Yesterday" : dayKey}</div>}<div className={`message-row ${mine ? "mine" : ""}${activeMsgId === m.id ? " actions-open" : ""}`}
+                onMouseEnter={() => { if (window.matchMedia("(hover:hover) and (pointer:fine)").matches) setActiveMsgId(m.id); }}
+                onContextMenu={e => { e.preventDefault(); setActiveMsgId(activeMsgId === m.id ? "" : m.id); }}
+                onPointerDown={e => { if ((e.target as HTMLElement).closest("button,a,input,textarea,select,summary")) return; if (msgPressRef.current) clearTimeout(msgPressRef.current); msgPressRef.current = setTimeout(() => setActiveMsgId(m.id), 450); }}
+                onPointerUp={() => { if (msgPressRef.current) clearTimeout(msgPressRef.current); }}
+                onPointerLeave={() => { if (msgPressRef.current) clearTimeout(msgPressRef.current); }}
+                onClick={e => { if ((e.target as HTMLElement).closest("button,a,input,textarea,select,summary,.reaction-picker-pop")) return; setActiveMsgId(activeMsgId === m.id ? "" : m.id); }}>
               <div className="bubble-wrap">{!mine && <button className="message-meta" onClick={() => openDmByUid(m.senderId, m.senderName)} title="Open DM" style={{ padding: 0, textAlign: "left", display: "inline-flex", gap: 6, alignItems: "center" }}><Avatar name={m.senderName || "User"} photo={profiles.find(p => p.uid === m.senderId)?.photoURL || m.senderPhoto} className="avatar tiny blue" />{m.senderName || "User"}</button>}
                 <div className="bubble">
                   {m.pinned && <div style={{ fontSize: 10, opacity: .85 }}>📌 Pinned</div>}{m.expiresAtMs && <div style={{ fontSize: 10, opacity: .75 }}>⏳ Disappearing</div>}{m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}>🔕 Silent</div>}
@@ -2195,23 +2236,24 @@ export default function Home() {
                 <div className="message-meta"><time>{fmtTime(m.createdAt) || "Sending…"}</time>
                   {m.editedAt && <span>edited{(m.editHistory || []).length ? ` (was: ${(m.editHistory || []).join(" → ")})` : ""}</span>}
                   {mine && (readOthers > 0 ? <span style={{ color: "#53bdeb", display: "inline-flex" }} title={`Read by ${readOthers}`}><CheckCheck size={14} /></span> : <Check size={14} />)}
-                  {!m.deletedEveryone && <>
-                    <button aria-label="Reply" title="Reply" onClick={() => { setReplyTo(m); setEditing(null); }}><Reply size={13} /></button>
+                  {!m.deletedEveryone && <button type="button" className="msg-actions-toggle" aria-label="Message options / സന്ദേശ ഓപ്ഷനുകൾ" aria-expanded={activeMsgId === m.id} title="Options / ഓപ്ഷനുകൾ" onClick={() => setActiveMsgId(activeMsgId === m.id ? "" : m.id)}>⋯</button>}
+                  {!m.deletedEveryone && activeMsgId === m.id && <span className="msg-actions" onClickCapture={e => { if ((e.target as HTMLElement).closest("button") && !(e.target as HTMLElement).closest(".reaction-picker")) setActiveMsgId(""); }}>
+                    <button aria-label="Reply / മറുപടി" title="Reply / മറുപടി" onClick={() => { setReplyTo(m); setEditing(null); }}><Reply size={13} /></button>
                     <details className="reaction-picker">
-                      <summary aria-label="Add a reaction" title="Add a reaction">☺</summary>
+                      <summary aria-label="Add a reaction / റിയാക്ഷൻ" title="React / റിയാക്ഷൻ">☺</summary>
                       <div className="reaction-picker-pop" role="group" aria-label="Choose a reaction">
                         {["❤️", "👍", "😂", "😮", "🙏", "🔥"].map(emoji => <button key={emoji} type="button" aria-label={`React with ${emoji}`} aria-pressed={m.reactions?.[user.uid] === emoji} onClick={event => { toggleMessageReaction(m, emoji); (event.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}>{emoji}</button>)}
                       </div>
                     </details>
-                    <button aria-label="Translate to Malayalam" title="Translate" onClick={() => translateMsg(m)}>🌐</button>
-                    <button aria-label="Message info" title="Message info" onClick={() => setNotice(`ℹ️ Sent ${fmtTime(m.createdAt)} · Read by ${(m.readBy || []).filter(x => x !== user.uid).length} · Reactions ${Object.keys(m.reactions || {}).length}`)}>ℹ️</button>
-                    <button aria-label="Pin message" title="Pin / Unpin" onClick={() => msgAction(m, "pin")}><Pin size={13} fill={m.pinned ? "currentColor" : "none"} /></button><button aria-label="Star" title="Star" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
-                    {!m.viewOnce && <button aria-label="Forward" title="Forward" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>}
+                    <button aria-label="Translate / വിവർത്തനം" title="Translate / വിവർത്തനം" onClick={() => translateMsg(m)}>🌐</button>
+                    <button aria-label="Message info / വിവരം" title="Info / വിവരം" onClick={() => setNotice(`ℹ️ Sent ${fmtTime(m.createdAt)} · Read by ${(m.readBy || []).filter(x => x !== user.uid).length} · Reactions ${Object.keys(m.reactions || {}).length}`)}>ℹ️</button>
+                    <button aria-label="Pin message / പിൻ" title="Pin / പിൻ" onClick={() => msgAction(m, "pin")}><Pin size={13} fill={m.pinned ? "currentColor" : "none"} /></button><button aria-label="Star / സ്റ്റാർ" title="Star / സ്റ്റാർ" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
+                    {!m.viewOnce && <button aria-label="Forward / ഫോർവേഡ്" title="Forward / ഫോർവേഡ്" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>}
                     {!mine && <button aria-label="Report message" title="🚨 Report / റിപ്പോർട്ട്" onClick={() => reportContent("message", m.senderId, m.senderName || "User", { roomId: room.id, messageId: m.id, snapshotText: m.text || "(photo/file)", mediaUrl: m.attachment?.url })}>🚨</button>}
-                    {mine && <button aria-label="Edit" title="Edit" onClick={() => { setEditing(m); setText(m.text || ""); setReplyTo(null); }}><Pencil size={13} /></button>}
-                    <button aria-label="Delete for me" title="Delete for me" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
-                    {mine && <button aria-label="Delete for everyone" title="Delete for everyone" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
-                  </>}
+                    {mine && <button aria-label="Edit / തിരുത്തൂ" title="Edit / തിരുത്തൂ" onClick={() => { setEditing(m); setText(m.text || ""); setReplyTo(null); }}><Pencil size={13} /></button>}
+                    <button aria-label="Delete for me / എനിക്ക് delete" title="Delete for me / എനിക്ക് delete" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
+                    {mine && <button aria-label="Delete for everyone / എല്ലാവർക്കും delete" title="Delete for everyone / എല്ലാവർക്കും delete" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
+                  </span>}
                 </div></div></div></div>;
           })}
           <div ref={endRef} /></div>
