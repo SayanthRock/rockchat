@@ -105,6 +105,11 @@ function Avatar({ name, photo, className = "avatar blue", online, badge }: { nam
   useEffect(() => setFailed(false), [resolved?.url]);
   return <span className={className}>{resolved?.url && !failed ? <img src={resolved.url} alt={name || "Profile photo"} referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : (name || "U").slice(0, 2).toUpperCase()}{online && <i />}{badge}</span>;
 }
+function PreviewText({ text }: { text: string }) {
+  const clean = (text || "").replace(/^\s*🔒\s*/, "");
+  if (/^Encrypted message\b/.test(clean)) return <span className="preview-lock"><Lock size={12} aria-hidden /> {clean}</span>;
+  return <>{text}</>;
+}
 function ResolvedMedia({ url, alt, thumb = false }: { url: string; alt: string; thumb?: boolean }) {
   const resolved = useResolvedUpload(url);
   if (resolved === "error") return <span style={{ color: "var(--muted)", fontSize: 12 }}>Media unavailable / മീഡിയ ലഭ്യമല്ല</span>;
@@ -1771,7 +1776,7 @@ export default function Home() {
         {personalRooms.length === 0 && <div className="glass-card home-note"><p style={{margin:"0 0 10px"}}>{t.noPersonal}</p><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}
         {personalRooms.slice(0,8).map(r => <button key={r.id} className="conversation glass-row" onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setPanel("chats"); }}>
  <Avatar name={roomTitle(r)} photo={roomPhoto(r)} className="avatar ember" online={roomProfile(r)?.online} />
- <span className="conversation-copy"><strong>{roomTitle(r)}</strong><span>{r.lastMessage || lastSeenText(profiles.find(x => x.uid === r.members.find(m => m !== user.uid)))}</span></span>
+ <span className="conversation-copy"><strong>{roomTitle(r)}</strong><span><PreviewText text={r.lastMessage || lastSeenText(profiles.find(x => x.uid === r.members.find(m => m !== user.uid)))} /></span></span>
           {r.lastAt && <time className="home-time">{fmtTime(r.lastAt)}</time>}</button>)}
  <h2 className="home-title">{t.explore}</h2>
  <div className="home-grid">
@@ -1948,7 +1953,7 @@ export default function Home() {
     {panel === "settings" && <section className="conversation-panel">
  <header className="conversation-header"><div className="contact-heading"><strong>സെറ്റിംഗ്സ് · Settings</strong><span>പ്രൊഫൈൽ ഇവിടെ തന്നെ മാറ്റാം · Your profile is inside Settings · {t.privateAccount}</span></div></header>
  <div className="profile-page">
- <button type="button" className="profile-btn" style={{ minHeight: 44, margin: "0 0 10px" }} onClick={() => setPanel("support")}><LifeBuoy size={16} /> Team Support — സഹായം ചോദിക്കൂ · Ask for help</button>
+ <button type="button" className="profile-btn" style={{ minHeight: 44, margin: "0 0 10px" }} onClick={() => setPanel("support")}><LifeBuoy size={16} /> Team Support — {uiLang === "ml" ? "സഹായം ചോദിക്കൂ" : "Ask for help"}</button>
  <div className="profile-hero">
  <Avatar name={myName()} photo={formPhoto || user.photoURL || undefined} className="story-ring profile-ring" />
  <strong className="profile-name"> {myName()}</strong><span className="profile-handle">{myProfile?.username ? `@${myProfile.username}` : "Google account · Gmail മറച്ചിരിക്കുന്നു / hidden"}</span>{myProfile?.bio && <span className="profile-bio">{myProfile.bio}</span>}
@@ -2133,14 +2138,14 @@ export default function Home() {
  <div className="chats-head">
  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
  <strong style={{ fontSize: 18 }}>{t.chats}</strong>
- <button type="button" className="send-btn" aria-label="Create group / ഗ്രൂപ്പ് ഉണ്ടാക്കൂ" title="Create group" style={{ width: "auto", minHeight: 40, padding: "6px 12px", borderRadius: 999, fontWeight: 800, fontSize: 13, whiteSpace: "nowrap" }} onClick={() => { setPanel("contacts"); window.setTimeout(() => document.getElementById("create-group")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}> Group +</button>
+ <button type="button" className="send-btn" aria-label="Create group / ഗ്രൂപ്പ് ഉണ്ടാക്കൂ" title="Create group" style={{ width: "auto", minHeight: 36, padding: "4px 11px", borderRadius: 999, fontWeight: 750, fontSize: 12.5, whiteSpace: "nowrap", flex: "none" }} onClick={() => { setPanel("contacts"); window.setTimeout(() => document.getElementById("create-group")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }}> Group +</button>
  </div>
  <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t.searchChats} aria-label={t.searchChats} />{search && <button type="button" aria-label="Clear search / തിരച്ചിൽ മായ്ക്കൂ" onClick={() => setSearch("")}><X size={16} /></button>}</div>
  <div className="chats-filters">{[["All","All"],["Unread",`Unread${unreadRooms ? ` (${unreadRooms})` : ""}`],["Personal","Personal"],["Groups","Groups"],["Channels","Channels"],["Work","Work"],["Family","Family"]].map(([f, flabel]) =>
- <button key={f} type="button" aria-pressed={folderFilter === f} className="filter-chip" onClick={() => setFolderFilter(f)} style={{ borderRadius: 999, padding: "5px 11px", fontSize: 12.5, minHeight: 34, fontWeight: 700, whiteSpace: "nowrap", border: "1px solid var(--line)", background: folderFilter === f ? "var(--accent)" : "transparent", color: folderFilter === f ? "#111" : "inherit" }}>{flabel}</button>)}</div><button onClick={() => setShowArchived(!showArchived)} style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)", fontSize: 12.5, padding: "2px 2px", minHeight: 32 }}><Archive size={14} /> {showArchived ? t.backToChats : t.archivedChats}</button>
+ <button key={f} type="button" aria-pressed={folderFilter === f} className="filter-chip" onClick={() => setFolderFilter(f)} style={{ borderRadius: 999, padding: "4px 10px", fontSize: 12, minHeight: 36, fontWeight: 700, whiteSpace: "nowrap", border: "1px solid var(--line)", background: folderFilter === f ? "var(--accent)" : "transparent", color: folderFilter === f ? "#111" : "inherit" }}>{flabel}</button>)}</div><button onClick={() => setShowArchived(!showArchived)} style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)", fontSize: 12.5, padding: "2px 2px", minHeight: 32 }}><Archive size={14} /> {showArchived ? t.backToChats : t.archivedChats}</button>
  </div>
  <div style={{ overflowY: "auto", flex: 1 }}>
- <button type="button" className="conversation" style={{ minHeight: 52 }} onClick={() => setPanel("support")}><span aria-hidden style={{ width: 44, height: 44, flex: "none", display: "grid", placeItems: "center", borderRadius: "50%", background: "var(--accent)", fontSize: 20 }}><LifeBuoy size={22} /></span><span className="conversation-copy"><strong>Team Support</strong><span>സഹായം ചോദിക്കൂ · Ask for help</span></span></button>
+ <button type="button" className="conversation" style={{ minHeight: 52 }} onClick={() => setPanel("support")}><span aria-hidden style={{ width: 44, height: 44, flex: "none", display: "grid", placeItems: "center", borderRadius: "50%", background: "var(--accent)", fontSize: 20 }}><LifeBuoy size={22} /></span><span className="conversation-copy"><strong>Team Support</strong><span>{uiLang === "ml" ? "സഹായം ചോദിക്കൂ" : "Ask for help"}</span></span></button>
           {chatList.length === 0 && <div className="empty-search"><p>{showArchived ? t.noArchived : t.noChatsMatch}</p>{!showArchived && <div style={{display:"flex",gap:8,justifyContent:"center",flexWrap:"wrap"}}><button className="profile-btn" onClick={() => { setSearch(""); setFolderFilter("All"); }}>{t.clearSearch}</button><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}</div>}
           {chatList.map(r => <div key={r.id} className="chat-row"
             onTouchStart={e => { const t0 = e.touches[0]; swipeRef.current = { id: r.id, x: t0.clientX, y: t0.clientY, t: Date.now() }; }}
@@ -2151,7 +2156,7 @@ export default function Home() {
  <span className="conversation-copy">
  <span className="chat-row-top"><strong>{prefs[r.id]?.pinned ? " " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " " : ""}</strong>
                 {r.lastAt && <time>{fmtTime(r.lastAt)}</time>}</span>
- <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? " " : ""}{(typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? ` Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastAt && clearedRooms[r.id] && r.lastAt.toMillis() <= clearedRooms[r.id] ? " Chat cleared" : (r.lastMessage || (r.type === "group" ? `${r.members.length} ${r.members.length === 1 ? "member" : "members"}` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in")))}</span>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && <span className="unread-pill">പുതിയത് · New</span>}
+ <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}><PreviewText text={(r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? " " : "") + ((typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? ` Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastAt && clearedRooms[r.id] && r.lastAt.toMillis() <= clearedRooms[r.id] ? " Chat cleared" : (r.lastMessage || (r.type === "group" ? `${r.members.length} ${r.members.length === 1 ? "member" : "members"}` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid)))  : "Everyone signed in"))))} /></span>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && <span className="unread-pill">പുതിയത് · New</span>}
  </span>
  </button>
  </div>)}
