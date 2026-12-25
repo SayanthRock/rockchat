@@ -2907,3 +2907,78 @@ html[data-keyboard="1"] .mobile-nav{display:none!important}
  .search-box button{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important}
  .msg-actions-toggle{min-width:36px!important;min-height:36px!important}
 }
+
+/* v2.9.23 bottom-nav fix. Layered overrides left the nav at a fixed
+   height while buttons kept larger min-heights, and the heavy offset
+   glass shadow read as a second duplicate pill behind the bar; the
+   active tab background overflowed/clipped and tinted its neighbour.
+   One clean liquid-glass surface, active pill fully contained. */
+.mobile-nav{
+  box-sizing:border-box!important;
+  align-items:stretch!important;
+  justify-content:space-between!important;
+  gap:2px!important;
+  padding:5px!important;
+  overflow:hidden!important;
+  isolation:isolate;
+  background:var(--glass)!important;
+  border:1px solid var(--glass-line)!important;
+  border-radius:32px!important;
+  box-shadow:0 8px 24px rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.35)!important;
+  -webkit-backdrop-filter:blur(24px) saturate(1.8)!important;
+  backdrop-filter:blur(24px) saturate(1.8)!important;
+}
+html[data-theme="dark"] .mobile-nav{
+  box-shadow:0 8px 24px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.14)!important;
+}
+.mobile-nav button{
+  box-sizing:border-box!important;
+  flex:1 1 0!important;
+  min-width:0!important;
+  width:auto!important;
+  height:auto!important;
+  min-height:0!important;
+  max-height:100%!important;
+  margin:0!important;
+  padding:4px 1px!important;
+  align-self:stretch!important;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:2px!important;
+  overflow:hidden!important;
+  border:0!important;
+  border-radius:26px!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  transform:none!important;
+}
+.mobile-nav button:active{transform:none!important}
+.mobile-nav button.selected{
+  background:var(--nav-active-bg)!important;
+  color:var(--nav-active-fg)!important;
+  box-shadow:none!important;
+}
+.mobile-nav button svg{width:21px!important;height:21px!important;flex:none!important}
+.mobile-nav button span{
+  display:block!important;max-width:100%!important;
+  white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;
+  font-size:10px!important;line-height:1.15!important;text-align:center!important;
+}
+.mobile-nav .nav-badge{top:2px!important;right:calc(50% - 22px)!important}
+@media(max-width:700px){
+  .mobile-nav{height:64px!important;left:max(10px,var(--safe-l))!important;right:max(10px,var(--safe-r))!important;bottom:calc(10px + var(--safe-b))!important}
+  :root{--nav-h:64px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .mobile-nav{height:56px!important}
+  :root{--nav-h:56px}
+  .mobile-nav button{flex-direction:row!important;gap:5px!important}
+}
+html[data-easy="1"] .mobile-nav{height:76px!important}
+html[data-easy="1"]{--nav-h:76px}
+html[data-easy="1"] .mobile-nav button{min-height:0!important}
+html[data-easy="1"] .mobile-nav button span{font-size:11.5px!important}
+/* Similar pill indicators: keep selected background inside its box */
+.rail-btn.selected,.filter.active,.filter-chip.active{box-shadow:none!important}
