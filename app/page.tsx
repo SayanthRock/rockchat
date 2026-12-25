@@ -17,7 +17,8 @@ import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectRes
 import { addDoc, arrayRemove, arrayUnion, collection, count, deleteDoc, deleteField, doc, getAggregateFromServer, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, sum, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
-import { applyBitrateCaps, fetchIceServers, preferVideoCodecs, startRelayStats } from "../lib/ice";
+import { applyBitrateCaps, fetchIceServers, preferVideoCodecs, startRelayStats, startAdaptiveQuality, tuneReceiver, holdWakeLock, tunedDescription, getMediaWithFallback, audioConstraints as cqAudioConstraints } from "../lib/ice";
+import { videoConstraintLadder } from "../lib/call-quality";
 import { estimateChunkCount, estimateUploadQuota, formatMb, MAX_UPLOAD_CHUNKS, SPARK_DAILY_WRITE_LIMIT } from "../lib/upload-guard";
 import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, startCallingTone, startRingtone, stopCallLoop, unlockCallAudio } from "../lib/call-sounds";
@@ -1279,23 +1280,27 @@ export default function Home() {
   }
   // ---- WebRTC calls ----
   const relayStatsStopRef = useRef<(() => Promise<void>) | null>(null);
+  const adaptiveStopRef = useRef<(() => void) | null>(null);
+  const wakeReleaseRef = useRef<(() => void) | null>(null);
+  const iceRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const iceRestartAttemptsRef = useRef(0);
   const cleanupCall = useCallback(() => {
     void relayStatsStopRef.current?.(); relayStatsStopRef.current = null;
+    adaptiveStopRef.current?.(); adaptiveStopRef.current = null;
+    wakeReleaseRef.current?.(); wakeReleaseRef.current = null;
+    if (iceRestartTimerRef.current) clearTimeout(iceRestartTimerRef.current); iceRestartTimerRef.current = null; iceRestartAttemptsRef.current = 0;
     callUnsubsRef.current.forEach(u => u()); callUnsubsRef.current = [];
     stopCallLoop(); lastConnStateRef.current = null; iceQueueRef.current = []; remoteSetRef.current = false; setMuted(false); setCamOff(false); setCallSecs(0);
     pcRef.current?.close(); pcRef.current = null;
     localStreamRef.current?.getTracks().forEach(t => t.stop()); localStreamRef.current = null; remoteStreamRef.current = null; setCallSwap(false); callMetaRef.current = null; myVideoRef.current = false; peerVideoRef.current = false;
   }, []);
-  // 720p ideal with room to fall back on weak cameras; audio processing on.
-  const videoConstraints = (facing: "user" | "environment"): MediaTrackConstraints => ({ facingMode: facing, width: { min: 640, ideal: 1280, max: 1920 }, height: { min: 360, ideal: 720, max: 1080 }, frameRate: { ideal: 30, max: 30 } });
-  const audioConstraints: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  // 1080p30 capture ideal (encoder scales down adaptively), full mic
+  // processing; constraint ladder falls back rung by rung on weak
+  // cameras instead of failing the call. See lib/call-quality.ts.
+  const videoConstraints = (facing: "user" | "environment"): MediaTrackConstraints => videoConstraintLadder(facing, "one")[0];
+  const audioConstraints: MediaTrackConstraints = cqAudioConstraints();
   async function grabCamera(facing: "user" | "environment"): Promise<MediaStream> {
-    try { return await navigator.mediaDevices.getUserMedia({ video: videoConstraints(facing) }); }
-    catch (e) {
-      const name = e instanceof Error ? e.name : "";
-      if (name === "OverconstrainedError" || name === "NotReadableError") return navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } });
-      throw e;
-    }
+    return getMediaWithFallback(false, facing, "one");
   }
   const mediaError = (e: unknown, what: string) => {
     const name = e instanceof Error ? e.name : "";
@@ -1319,9 +1324,14 @@ export default function Home() {
   }
   async function makePc(callId: string, mine: "caller" | "callee", video: boolean) {
     callMetaRef.current = { id: callId, mine };
+    // Fetch ICE/TURN in parallel with camera/mic startup instead of after
+    // it — call setup latency is part of perceived quality.
+    const icePromise = user ? fetchIceServers(user) : Promise.resolve(null);
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: video ? videoConstraints(facingRef.current) : false });
+      stream = video
+        ? await getMediaWithFallback(true, facingRef.current, "one")
+        : await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
     } catch (e) {
       if (!video) throw mediaError(e, "Mic");
       // Camera blocked/busy must not kill the call: retry voice-only and
@@ -1336,19 +1346,52 @@ export default function Home() {
     setCamOff(!myVideoRef.current);
     localStreamRef.current = stream;
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-    const ice = user ? await fetchIceServers(user) : null; if (ice?.message) setNotice(ice.message);
+    const ice = await icePromise; if (ice?.message) setNotice(ice.message);
     const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 4, iceServers: ice?.iceServers });
-    pc.onconnectionstatechange = () => {
+    // ICE restart only works with a fresh offer (iceRestart: true) sent
+    // over signalling — pc.restartIce() alone never renegotiates, which
+    // is why dropped calls used to stay dropped. Caller offers; callee
+    // asks the caller to offer (avoids glare). Backoff, max 5 tries.
+    const scheduleIceRestart = (immediate: boolean) => {
+      if (iceRestartTimerRef.current || iceRestartAttemptsRef.current >= 5) return;
+      const delay = immediate ? 0 : Math.min(8000, 2000 * 2 ** iceRestartAttemptsRef.current);
+      iceRestartTimerRef.current = setTimeout(() => {
+        iceRestartTimerRef.current = null;
+        if (pcRef.current !== pc || pc.connectionState === "connected" || pc.connectionState === "closed") return;
+        iceRestartAttemptsRef.current += 1;
+        if (mine === "caller") {
+          void (async () => {
+            try {
+              if (pc.signalingState !== "stable") return;
+              const offer = tunedDescription(await pc.createOffer({ iceRestart: true }), "one");
+              await pc.setLocalDescription(offer);
+              sendCallSignal("reneg-offer", { sdp: offer.sdp });
+            } catch { scheduleIceRestart(false); }
+          })();
+        } else {
+          sendCallSignal("ice-restart-request");
+          scheduleIceRestart(false);
+        }
+      }, delay);
+    };
+    const onConnState = () => {
       const st = pc.connectionState;
       const prev = lastConnStateRef.current;
       if (st === "connected") {
+        iceRestartAttemptsRef.current = 0;
+        if (iceRestartTimerRef.current) { clearTimeout(iceRestartTimerRef.current); iceRestartTimerRef.current = null; }
         playNetworkPing(prev === "disconnected" || prev === "failed" ? "recovered" : "connected");
       } else if (st === "disconnected" || st === "failed") {
-        if (st === "disconnected") pc.restartIce?.();
+        scheduleIceRestart(st === "failed");
         playNetworkPing("warning");
       }
       lastConnStateRef.current = st;
-      setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? "Reconnecting…" : st === "failed" ? "Connection failed — check network" : c.status } : c);
+      setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? "Reconnecting…" : st === "failed" ? "Reconnecting…" : c.status } : c);
+    };
+    pc.onconnectionstatechange = onConnState;
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === "failed") scheduleIceRestart(true);
+      else if (pc.iceConnectionState === "disconnected") scheduleIceRestart(false);
     };
     pcRef.current = pc;
     stream.getTracks().forEach(t => pc.addTrack(t, stream));
@@ -1356,8 +1399,11 @@ export default function Home() {
     // mid-call is a replaceTrack, no renegotiation needed (caller side).
     if (mine === "caller" && !stream.getVideoTracks().length) { try { pc.addTransceiver("video", { direction: "sendrecv" }); } catch {} }
     preferVideoCodecs(pc); applyBitrateCaps(pc, "one");
+    adaptiveStopRef.current?.(); adaptiveStopRef.current = startAdaptiveQuality(pc, "one");
+    wakeReleaseRef.current?.(); wakeReleaseRef.current = holdWakeLock();
     if (user && ice) relayStatsStopRef.current = startRelayStats(pc, user, ice.iceServers);
     pc.ontrack = e => {
+      tuneReceiver(e.receiver);
       const remote = e.streams[0] || remoteStreamRef.current || new MediaStream();
       if (!remote.getTracks().some(t => t.id === e.track.id)) remote.addTrack(e.track);
       remoteStreamRef.current = remote;
@@ -1381,14 +1427,22 @@ export default function Home() {
   async function handleCallSignal(signal: { type?: string; sdp?: string }) {
     const pc = pcRef.current; if (!pc) return;
     try {
-      if (signal.type === "video-on") { peerVideoRef.current = true; syncCallVideo(); setNotice(" മറുവശത്ത് video ON ആയി / Video turned on"); }
+      if (signal.type === "ice-restart-request") {
+        // Callee lost the path; caller re-offers with fresh ICE.
+        if (callMetaRef.current?.mine === "caller" && pc.signalingState === "stable") {
+          const offer = tunedDescription(await pc.createOffer({ iceRestart: true }), "one");
+          await pc.setLocalDescription(offer);
+          sendCallSignal("reneg-offer", { sdp: offer.sdp });
+        }
+      }
+      else if (signal.type === "video-on") { peerVideoRef.current = true; syncCallVideo(); setNotice(" മറുവശത്ത് video ON ആയി / Video turned on"); }
       else if (signal.type === "video-off") { peerVideoRef.current = false; syncCallVideo(); }
       else if (signal.type === "reneg-offer" && signal.sdp) {
         // Older app version without a pre-negotiated video m-line.
         if (pc.signalingState === "have-local-offer") await pc.setLocalDescription({ type: "rollback" }).catch(() => {});
         await pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: signal.sdp }));
         preferVideoCodecs(pc); applyBitrateCaps(pc, "one");
-        const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+        const answer = tunedDescription(await pc.createAnswer(), "one"); await pc.setLocalDescription(answer);
         sendCallSignal("reneg-answer", { sdp: answer.sdp });
         await flushIce();
       } else if (signal.type === "reneg-answer" && signal.sdp) {
@@ -1424,7 +1478,7 @@ export default function Home() {
     localStreamRef.current = next;
     if (localVideoRef.current) { localVideoRef.current.srcObject = next; await localVideoRef.current.play().catch(() => {}); }
   }
-  async function shareScreen() { try { const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 30 } } }); const track = stream.getVideoTracks()[0]; await attachLocalVideo(track); track.onended = () => { setNotice("Screen share stopped — camera back on."); switchCamera(true).catch(() => {}); }; setNotice("Sharing screen."); } catch { setError("Screen share not available here."); } }
+  async function shareScreen() { try { const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 30 } } }); const track = stream.getVideoTracks()[0]; if (track) track.contentHint = "detail"; await attachLocalVideo(track); if (pcRef.current) applyBitrateCaps(pcRef.current, "one"); track.onended = () => { setNotice("Screen share stopped — camera back on."); switchCamera(true).catch(() => {}); }; setNotice("Sharing screen."); } catch { setError("Screen share not available here."); } }
   function toggleMute() { const t = localStreamRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }
   // Camera button = voice <-> video switch mid-call. Turning on adds the
   // camera track (replaceTrack on the pre-negotiated m-line, or
@@ -1456,7 +1510,7 @@ export default function Home() {
       } else {
         pc.addTrack(track, localStreamRef.current || new MediaStream([track]));
         preferVideoCodecs(pc);
-        const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+        const offer = tunedDescription(await pc.createOffer(), "one"); await pc.setLocalDescription(offer);
         sendCallSignal("reneg-offer", { sdp: offer.sdp });
       }
       const audio = localStreamRef.current?.getAudioTracks() || [];
@@ -1492,6 +1546,7 @@ export default function Home() {
       }
       const track = stream.getVideoTracks()[0];
       if (!track) throw new Error("no camera track");
+      track.contentHint = "motion";
       track.enabled = !wasOff;
       facingRef.current = nextFacing; setFacing(nextFacing);
       await attachLocalVideo(track);
@@ -1529,7 +1584,7 @@ export default function Home() {
       const callRef = doc(collection(db, "calls"));
       endedCallSoundIdRef.current = null;
       const pc = await makePc(callRef.id, "caller", video);
-      const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+      const offer = tunedDescription(await pc.createOffer(), "one"); await pc.setLocalDescription(offer);
       await setDoc(callRef, { caller: user.uid, callerName: myName(), callee: peerUid, roomId, video, status: "ringing", offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
       setCallState({ id: callRef.id, peerName, video, status: "Calling…" });
       sendToRoom(roomId, { text: video ? " Video call വിളിച്ചു" : " Voice call വിളിച്ചു" }).catch(() => {});
@@ -1552,7 +1607,7 @@ export default function Home() {
       const pc = await makePc(callState.id, "callee", !!d.video);
       await pc.setRemoteDescription(new RTCSessionDescription(d.offer)); await flushIce();
       preferVideoCodecs(pc); applyBitrateCaps(pc, "one");
-      const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+      const answer = tunedDescription(await pc.createAnswer(), "one"); await pc.setLocalDescription(answer);
       await updateDoc(doc(db, "calls", callState.id), { answer: { type: answer.type, sdp: answer.sdp }, status: "connected" });
       callUnsubsRef.current.push(watchCandidates(callState.id, "caller"));
       setCallState({ ...callState, status: "Connected", incoming: false });

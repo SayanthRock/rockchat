@@ -8,6 +8,8 @@
 import type { User } from "firebase/auth";
 import { doc, increment, serverTimestamp, setDoc } from "firebase/firestore";
 import { db } from "./firebase";
+import { encodingForStep, initialQualityState, audioBitrate } from "./call-quality";
+export { startAdaptiveQuality, tuneReceiver, holdWakeLock, tunedDescription, getMediaWithFallback, audioConstraints } from "./call-quality";
 
 export const STUN_SERVERS: RTCIceServer[] = [
   { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
@@ -42,7 +44,19 @@ function validServers(raw: unknown): RTCIceServer[] {
 
 // Ask the server for ICE servers. Any failure = STUN-only direct call,
 // never a broken call screen.
+let iceCache: { uid: string; at: number; config: IceConfig } | null = null;
+
+// Short cache so back-to-back calls / group peers do not each wait on the
+// route. 60 s is short enough that the owner kill switch and usage caps
+// still bite almost immediately.
 export async function fetchIceServers(user: User): Promise<IceConfig> {
+  if (iceCache && iceCache.uid === user.uid && Date.now() - iceCache.at < 60_000) return iceCache.config;
+  const config = await fetchIceServersFresh(user);
+  iceCache = { uid: user.uid, at: Date.now(), config };
+  return config;
+}
+
+async function fetchIceServersFresh(user: User): Promise<IceConfig> {
   // AbortSignal.timeout is missing in older Android WebViews; calling it
   // there threw and silently disabled TURN for every call.
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -74,23 +88,25 @@ export async function fetchIceServers(user: User): Promise<IceConfig> {
   }
 }
 
-// Free-quota protection: cap what we send so relay GB lasts, while keeping
-// 720p looking good on a normal connection.
-// Voice <= 64 kbps, 1-1 video <= 2 Mbps, group video <= 700 kbps/person.
+// Initial sender parameters before the adaptive controller's first stats
+// sample (lib/call-quality.ts startAdaptiveQuality takes over from here
+// and moves bitrate/framerate/resolution with real network conditions).
+// Starting point: voice <= 96 kbps (64 group), 1-1 video ~1.4 Mbps
+// ramping to 4.2 Mbps direct / 2.2 Mbps relay, group ~800 kbps/peer
+// shrinking as peers join. Relay caps protect the free TURN quota.
 export function applyBitrateCaps(pc: RTCPeerConnection, kind: "one" | "group") {
+  const enc = encodingForStep(initialQualityState(kind).step);
   pc.getSenders().forEach((sender) => {
     const trackKind = sender.track?.kind;
     if (trackKind !== "audio" && trackKind !== "video") return;
     try {
       const params = sender.getParameters();
-      if (trackKind === "video") params.degradationPreference = "maintain-framerate";
       const encodings = params.encodings?.length ? params.encodings : [{}];
-      const totalCap = trackKind === "audio" ? 64_000 : kind === "group" ? 700_000 : 2_000_000;
+      if (trackKind === "video") params.degradationPreference = "balanced";
       params.encodings = encodings.map((encoding) => ({
         ...encoding,
-        // Simulcast has several encodings; cap their combined bitrate.
-        maxBitrate: Math.max(8_000, Math.floor(totalCap / encodings.length)),
-        ...(trackKind === "video" ? { maxFramerate: 30 } : {}),
+        maxBitrate: Math.max(8_000, Math.floor((trackKind === "audio" ? audioBitrate(kind, 0) : enc.maxBitrate) / encodings.length)),
+        ...(trackKind === "video" ? { maxFramerate: enc.maxFramerate, scaleResolutionDownBy: enc.scaleResolutionDownBy } : {}),
       }));
       sender.setParameters(params).catch(() => {});
     } catch { /* older browser: call still works without the cap */ }
@@ -201,13 +217,21 @@ export function startRelayStats(pc: RTCPeerConnection, user: User, servers: RTCI
 // before createOffer/createAnswer.
 export function preferVideoCodecs(pc: RTCPeerConnection) {
   try {
-    const caps = typeof RTCRtpReceiver !== "undefined" && RTCRtpReceiver.getCapabilities
-      ? RTCRtpReceiver.getCapabilities("video") : null;
-    if (!caps?.codecs?.length) return;
-    const rank = (mime: string) => /vp9/i.test(mime) ? 0 : /h264/i.test(mime) ? 1 : /vp8/i.test(mime) ? 2 : 3;
-    const codecs = [...caps.codecs].sort((a, b) => rank(a.mimeType) - rank(b.mimeType));
+    if (typeof RTCRtpReceiver === "undefined" || !RTCRtpReceiver.getCapabilities) return;
+    const videoCaps = RTCRtpReceiver.getCapabilities("video");
+    const audioCaps = RTCRtpReceiver.getCapabilities("audio");
+    // VP9 (efficient) -> H264 (hardware decode on Android) -> AV1 -> VP8.
+    // RTX/RED/ULPFEC keep their relative order after the video codecs so
+    // retransmission/FEC associations stay valid.
+    const rank = (mime: string) => /vp9/i.test(mime) ? 0 : /h264/i.test(mime) ? 1 : /av1/i.test(mime) ? 2 : /vp8/i.test(mime) ? 3 : 4;
+    const videoCodecs = videoCaps?.codecs?.length ? [...videoCaps.codecs].sort((a, b) => rank(a.mimeType) - rank(b.mimeType)) : null;
+    const audioCodecs = audioCaps?.codecs?.length
+      ? [...audioCaps.codecs].sort((a, b) => (/opus/i.test(a.mimeType) ? 0 : 1) - (/opus/i.test(b.mimeType) ? 0 : 1))
+      : null;
     pc.getTransceivers().forEach((tr) => {
-      if (tr.sender.track?.kind === "video" || tr.receiver.track?.kind === "video") {
+      const kind = tr.sender.track?.kind || tr.receiver.track?.kind;
+      const codecs = kind === "video" ? videoCodecs : kind === "audio" ? audioCodecs : null;
+      if (codecs) {
         try { tr.setCodecPreferences(codecs); } catch { /* keep default order */ }
       }
     });

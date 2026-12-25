@@ -5,7 +5,7 @@ import { ChevronDown, Headphones, Mic, MicOff, Minimize2, PictureInPicture2, Pho
 import type { User } from "firebase/auth";
 import { addDoc, collection, doc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
-import { applyBitrateCaps, fetchIceServers, preferVideoCodecs, startRelayStats, STUN_SERVERS } from "../lib/ice";
+import { applyBitrateCaps, fetchIceServers, preferVideoCodecs, startRelayStats, startAdaptiveQuality, tuneReceiver, holdWakeLock, tunedDescription, getMediaWithFallback, audioConstraints, STUN_SERVERS } from "../lib/ice";
 import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, unlockCallAudio } from "../lib/call-sounds";
 import { applySpeakerToMedia } from "../lib/call-audio";
@@ -18,7 +18,7 @@ import { applySpeakerToMedia } from "../lib/call-audio";
 // strict-NAT networks may fail to connect media (chat still works).
 export const GROUP_CALL_MAX = 6;
 type CallDoc = { id: string; roomId: string; title: string; host: string; hostName: string; video: boolean; status: string; members: string[]; createdAt?: Timestamp | null };
-type Peer = { pc: RTCPeerConnection; queue: RTCIceCandidateInit[]; remoteSet: boolean };
+type Peer = { pc: RTCPeerConnection; queue: RTCIceCandidateInit[]; remoteSet: boolean; stopAdaptive: () => void; restartAttempts: number; restartTimer: ReturnType<typeof setTimeout> | null };
 
 function RemoteVideo({ stream, name, video, speaker = true, hidden = false }: { stream?: MediaStream; name: string; video: boolean; speaker?: boolean; hidden?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -64,6 +64,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
   const peersRef = useRef(new Map<string, Peer>()); const unsubsRef = useRef<(() => void)[]>([]);
   const iceRef = useRef<RTCIceServer[]>(STUN_SERVERS); const relayStopsRef = useRef<(() => Promise<void>)[]>([]);
   const inCallRef = useRef<CallDoc | null>(null); inCallRef.current = inCall;
+  const wakeReleaseRef = useRef<(() => void) | null>(null);
 
   // Watch for an active group call I am invited to (members snapshot).
   useEffect(() => {
@@ -100,7 +101,8 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
   const cleanup = useCallback(() => {
     unsubsRef.current.forEach(u => u()); unsubsRef.current = [];
     relayStopsRef.current.forEach(stop => void stop()); relayStopsRef.current = [];
-    peersRef.current.forEach(p => p.pc.close()); peersRef.current.clear();
+    peersRef.current.forEach(p => { p.stopAdaptive(); if (p.restartTimer) clearTimeout(p.restartTimer); p.pc.close(); }); peersRef.current.clear();
+    wakeReleaseRef.current?.(); wakeReleaseRef.current = null;
     localRef.current?.getTracks().forEach(t => t.stop()); localRef.current = null;
     setPeers({}); setJoined([]); setMuted(false); setCamOff(false); setSecs(0); setMini(false); setMiniPos(null); setInCall(null);
   }, []);
@@ -120,28 +122,49 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
   function makePeer(call: CallDoc, otherUid: string): Peer {
     const existing = peersRef.current.get(otherUid); if (existing) return existing;
     const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 4, iceServers: iceRef.current });
-    const peer: Peer = { pc, queue: [], remoteSet: false };
+    const peer: Peer = { pc, queue: [], remoteSet: false, stopAdaptive: () => {}, restartAttempts: 0, restartTimer: null };
     peersRef.current.set(otherUid, peer);
     localRef.current?.getTracks().forEach(t => pc.addTrack(t, localRef.current!));
     if (!localRef.current?.getVideoTracks().length) { try { pc.addTransceiver("video", { direction: "sendrecv" }); } catch {} }
     preferVideoCodecs(pc); applyBitrateCaps(pc, "group");
+    // Mesh uplink is shared: per-peer budget shrinks as people join.
+    peer.stopAdaptive = startAdaptiveQuality(pc, "group", () => Math.max(1, peersRef.current.size));
     relayStopsRef.current.push(startRelayStats(pc, user, iceRef.current));
-    pc.ontrack = e => setPeers(prev => {
+    pc.ontrack = e => { tuneReceiver(e.receiver); setPeers(prev => {
       const stream = e.streams[0] || prev[otherUid] || new MediaStream();
       if (!stream.getTracks().some(t => t.id === e.track.id)) stream.addTrack(e.track);
       return { ...prev, [otherUid]: stream };
-    });
+    }); };
     pc.onicecandidate = e => { if (e.candidate && db) addDoc(collection(db, "groupCalls", call.id, "candidates"), { from: user.uid, to: otherUid, candidate: e.candidate.toJSON(), createdAt: serverTimestamp() }).catch(() => {}); };
     let prevConn: RTCPeerConnectionState | null = null;
+    // Real ICE restart = fresh offer over signalling (restartIce() alone
+    // never renegotiates). Either side may offer; the signal handler's
+    // rollback resolves glare. Backoff, max 5 tries per drop.
+    const scheduleRestart = (immediate: boolean) => {
+      if (peer.restartTimer || peer.restartAttempts >= 5) return;
+      const delay = immediate ? 0 : Math.min(8000, 2000 * 2 ** peer.restartAttempts);
+      peer.restartTimer = setTimeout(() => {
+        peer.restartTimer = null;
+        if (pc.connectionState === "connected" || pc.connectionState === "closed") return;
+        peer.restartAttempts += 1;
+        void offerTo(call, otherUid, true).catch(() => scheduleRestart(false));
+      }, delay);
+    };
     pc.onconnectionstatechange = () => {
       const st = pc.connectionState;
       if (st === "disconnected" || st === "failed") {
-        if (st === "disconnected") pc.restartIce?.();
+        scheduleRestart(st === "failed");
         playNetworkPing("warning");
-      } else if (st === "connected" && (prevConn === "disconnected" || prevConn === "failed")) {
-        playNetworkPing("recovered");
+      } else if (st === "connected") {
+        peer.restartAttempts = 0;
+        if (peer.restartTimer) { clearTimeout(peer.restartTimer); peer.restartTimer = null; }
+        if (prevConn === "disconnected" || prevConn === "failed") playNetworkPing("recovered");
       }
       prevConn = st;
+    };
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === "failed") scheduleRestart(true);
+      else if (pc.iceConnectionState === "disconnected") scheduleRestart(false);
     };
     return peer;
   }
@@ -149,10 +172,12 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     peer.remoteSet = true; const q = peer.queue; peer.queue = [];
     for (const c of q) await peer.pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
   }
-  async function offerTo(call: CallDoc, otherUid: string) {
+  async function offerTo(call: CallDoc, otherUid: string, iceRestart = false) {
     if (!db || otherUid === user.uid) return;
     const peer = makePeer(call, otherUid);
-    const offer = await peer.pc.createOffer(); await peer.pc.setLocalDescription(offer);
+    if (iceRestart && peer.pc.signalingState !== "stable") return;
+    const offer = tunedDescription(await peer.pc.createOffer(iceRestart ? { iceRestart: true } : undefined), "group");
+    await peer.pc.setLocalDescription(offer);
     await addDoc(collection(db, "groupCalls", call.id, "signals"), { from: user.uid, to: otherUid, type: "offer", sdp: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
   }
 
@@ -166,15 +191,18 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       const parts = await getDocs(collection(db, "groupCalls", call.id, "participants"));
       const present = parts.docs.map(d => ({ uid: d.id, ...(d.data() as { left?: boolean }) })).filter(p => !p.left && p.uid !== user.uid);
       if (present.length >= GROUP_CALL_MAX) { onError(`Group call നിറഞ്ഞു (പരമാവധി ${GROUP_CALL_MAX} പേർ). / Group call is full (max ${GROUP_CALL_MAX}).`); return; }
-      const ice = await fetchIceServers(user); iceRef.current = ice.iceServers; if (ice.message) onNotice(ice.message);
-      const audioC: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      const icePromise = fetchIceServers(user);
       try {
-        localRef.current = await navigator.mediaDevices.getUserMedia({ audio: audioC, video: call.video && !voiceOnly ? { facingMode: "user", width: { min: 640, ideal: 1280, max: 1920 }, height: { min: 360, ideal: 720, max: 1080 }, frameRate: { ideal: 30, max: 30 } } : false });
+        localRef.current = call.video && !voiceOnly
+          ? await getMediaWithFallback(true, "user", "group")
+          : await navigator.mediaDevices.getUserMedia({ audio: audioConstraints() });
       } catch (e) {
         if (!(call.video && !voiceOnly)) throw e;
-        localRef.current = await navigator.mediaDevices.getUserMedia({ audio: audioC });
+        localRef.current = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints() });
         onNotice(" Camera കിട്ടിയില്ല — voice ആയി join ചെയ്തു. Camera button തൊട്ട് video on ചെയ്യാം. / Camera unavailable, joined with voice; tap the camera button to add video.");
       }
+      const ice = await icePromise; iceRef.current = ice.iceServers; if (ice.message) onNotice(ice.message);
+      wakeReleaseRef.current?.(); wakeReleaseRef.current = holdWakeLock();
       localRef.current.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
       await setDoc(doc(db, "groupCalls", call.id, "participants", user.uid), { name: myName, left: false, joinedAt: serverTimestamp() });
       setCamOff(!localRef.current.getVideoTracks().length); setInCall({ ...call, video: call.video || localRef.current.getVideoTracks().length > 0 }); setJoined([user.uid, ...present.map(p => p.uid)]);
@@ -190,7 +218,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
             if (peer.pc.signalingState === "have-local-offer") await peer.pc.setLocalDescription({ type: "rollback" }).catch(() => {});
             await peer.pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).catch(() => {}); await flush(peer);
             preferVideoCodecs(peer.pc); applyBitrateCaps(peer.pc, "group");
-            const answer = await peer.pc.createAnswer(); await peer.pc.setLocalDescription(answer);
+            const answer = tunedDescription(await peer.pc.createAnswer(), "group"); await peer.pc.setLocalDescription(answer);
             await addDoc(collection(db, "groupCalls", call.id, "signals"), { from: user.uid, to: d.from, type: "answer", sdp: { type: answer.type, sdp: answer.sdp }, createdAt: serverTimestamp() }).catch(() => {});
           } else if (d.type === "answer" && peer.pc.signalingState !== "stable") {
             await peer.pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).catch(() => {}); await flush(peer);
@@ -207,7 +235,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       unsubsRef.current.push(onSnapshot(collection(db, "groupCalls", call.id, "participants"), s => {
         const presentNow = s.docs.map(d => ({ uid: d.id, ...(d.data() as { left?: boolean }) })).filter(p => !p.left).map(p => p.uid);
         setJoined(presentNow);
-        peersRef.current.forEach((peer, uid) => { if (!presentNow.includes(uid)) { peer.pc.close(); peersRef.current.delete(uid); setPeers(prev => { const n = { ...prev }; delete n[uid]; return n; }); } });
+        peersRef.current.forEach((peer, uid) => { if (!presentNow.includes(uid)) { peer.stopAdaptive(); if (peer.restartTimer) clearTimeout(peer.restartTimer); peer.pc.close(); peersRef.current.delete(uid); setPeers(prev => { const n = { ...prev }; delete n[uid]; return n; }); } });
       }, () => {}));
       unsubsRef.current.push(onSnapshot(doc(db, "groupCalls", call.id), s => {
         if (s.data()?.status === "ended") { playEndCallSound(); cleanup(); onNotice("Group call അവസാനിച്ചു. / Group call ended."); }
@@ -249,8 +277,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     }
     let track: MediaStreamTrack | undefined;
     try {
-      const cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { min: 640, ideal: 1280, max: 1920 }, height: { min: 360, ideal: 720, max: 1080 }, frameRate: { ideal: 30, max: 30 } } })
-        .catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } }));
+      const cam = await getMediaWithFallback(false, "user", "group");
       track = cam.getVideoTracks()[0];
     } catch (e) {
       const name = e instanceof Error ? e.name : "";
@@ -268,7 +295,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       else {
         peer.pc.addTrack(track, localRef.current);
         preferVideoCodecs(peer.pc);
-        const offer = await peer.pc.createOffer().catch(() => null);
+        const offer = await peer.pc.createOffer().then(o => tunedDescription(o, "group")).catch(() => null);
         if (offer) { await peer.pc.setLocalDescription(offer).catch(() => {}); await addDoc(collection(db, "groupCalls", call.id, "signals"), { from: user.uid, to: uid, type: "offer", sdp: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() }).catch(() => {}); }
       }
       preferVideoCodecs(peer.pc); applyBitrateCaps(peer.pc, "group");
