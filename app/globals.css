@@ -2595,3 +2595,19 @@ html[data-theme="light"] .encryption-note{color:#47536a!important;background:rgb
 .conversation-copy{min-width:0}
 .conversation-copy>strong,.conversation-copy>span{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html,body{overflow-x:hidden;max-width:100%}
+
+/* v2.9.16 story zoom: fill viewer, media must not steal touch/drag */
+.story-zoom{position:absolute;inset:0;touch-action:none}
+.story-zoom img{pointer-events:none;-webkit-user-drag:none;user-select:none}
+.story-viewers{max-height:30dvh;padding:8px}
+.story-viewer-row{min-height:44px;padding:4px 8px}
+.group-member-chip{min-height:44px}
+/* v2.9.16: minimized call must be a small card, not full-height
+   (.call-island bottom !important + top stretched it over the screen) */
+.call-island.call-mini{bottom:auto!important;height:auto!important;max-height:70dvh;width:160px;max-width:44vw}
+.call-mini .call-mini-video{aspect-ratio:3/4;max-height:190px}
+.call-mini .call-island-avatar{width:52px;height:52px;flex-basis:52px;font-size:22px}
+.call-mini .call-mini-controls button{min-width:40px!important;min-height:40px!important;width:40px;height:40px}
+.call-mini .call-island-copy strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.call-mini .call-island-copy span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.gcall-screen.gcall-mini{height:auto!important;max-height:70dvh;width:min(52vw,200px)}

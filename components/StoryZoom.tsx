@@ -29,7 +29,7 @@ export default function StoryZoom({ resetKey, onZoomChange, children }: {
   return (
     <div
       className="story-zoom"
-      style={{ touchAction: "none", overflow: "hidden", width: "100%", height: "100%", display: "grid", placeItems: "center", cursor: zoomed ? "grab" : "zoom-in" }}
+      style={{ touchAction: "none", overflow: "hidden", position: "absolute", inset: 0, display: "grid", placeItems: "center", cursor: zoomed ? "grab" : "zoom-in", WebkitUserSelect: "none", userSelect: "none" }}
       onPointerDown={(e) => {
         (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
         pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -62,7 +62,7 @@ export default function StoryZoom({ resetKey, onZoomChange, children }: {
         if (pointers.current.size === 0) gesture.current = null;
         if (wasPinch || moved.current) return;
         const now = Date.now();
-        if (now - lastTap.current < 320) {
+        if (now - lastTap.current < 450) {
           lastTap.current = 0;
           setView((v) => (v.scale > 1.01 ? { scale: 1, x: 0, y: 0 } : clamp(2.5, 0, 0, e.currentTarget as HTMLElement)));
         } else {
