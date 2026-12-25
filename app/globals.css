@@ -2659,3 +2659,18 @@ html,body{overflow-x:hidden;max-width:100%}
   .call-person .conversation{padding:8px 6px;gap:9px}
   .call-action{min-width:46px!important;min-height:48px!important}
 }
+
+/* v2.9.17 story tray redesign: tall cards -> compact circles row.
+   v2.9.16 shrank width to 76px but height:164px remained, so the row
+   stayed tall and hid Highlights/Stories below. Now: small round avatar
+   + name, sideways scroll, tap to open; add-story (+) kept first. */
+.story-cards{gap:8px!important;padding:4px 2px 8px!important;max-width:100%}
+.story-cards .story-card{flex:0 0 66px!important;width:66px!important;height:auto!important;min-height:0!important;display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 2px;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:18px!important;color:inherit!important;overflow:visible}
+.story-cards .story-card-preview,.story-cards .story-card-shade{display:none!important}
+.story-cards .story-card-avatar{position:relative!important;top:auto!important;left:auto!important;transform:none!important;width:52px!important;height:52px!important;flex:none;border-radius:50%!important;box-shadow:0 0 0 2px var(--bg,#fff),0 0 0 4.5px #25d366}
+.story-cards .story-card-seen .story-card-avatar{box-shadow:0 0 0 2px var(--bg,#fff),0 0 0 4.5px #b9c2cc}
+.story-cards .story-card-add .story-card-avatar{width:52px!important;height:52px!important;box-shadow:0 0 0 2px var(--bg,#fff),0 0 0 4.5px #25d366}
+.story-cards .story-card-add .story-card-avatar i{width:20px;height:20px;font-size:14px;right:-2px;bottom:-2px}
+.story-cards .story-card-name{position:static!important;max-width:64px;font-size:11px!important;font-weight:650;line-height:1.2;text-align:center;color:inherit!important;text-shadow:none!important;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-easy="1"] .story-cards .story-card{flex-basis:78px!important;width:78px!important;height:auto!important}
+html[data-easy="1"] .story-cards .story-card-avatar{width:62px!important;height:62px!important}
