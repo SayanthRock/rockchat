@@ -304,8 +304,6 @@ export default function RockAi({ user }: { user: User }) {
       </div>
       {settingsOpen && (
       <div className="ai-settings-panel">
-      <div className="ai-help-card"><strong style={{ color: "var(--text)" }}>എങ്ങനെ ഉപയോഗിക്കാം / How to use:</strong> 1. Chat അല്ലെങ്കിൽ Image തിരഞ്ഞെടുക്കൂ · 2. താഴെ എഴുതൂ അല്ലെങ്കിൽ mic ഉപയോഗിക്കൂ · 3. Send തൊടൂ. മറുപടിക്ക് താഴെ Copy, കേൾക്കാൻ speaker, മുകളിൽ Clear.</div>
-      <div role="status" className="ai-mode-note">{mode === "chat" ? "Chat mode — സാധാരണ message പോലെ മറുപടി" : "Image mode — ചിത്രം വിവരിച്ച് എഴുതൂ, ചിത്രം ഉണ്ടാക്കാം"}</div>
       <div className="ai-setting-row"><label>🌍 Reply language{" "}
         <select aria-label="ROCK AI reply language" value={language} onChange={(e) => { setLanguage(e.target.value); try { localStorage.setItem("rock-ai-language", e.target.value); } catch {} }}>
           {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
