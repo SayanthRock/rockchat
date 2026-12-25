@@ -2679,3 +2679,22 @@ html[data-easy="1"] .story-cards .story-card-avatar{width:62px!important;height:
 .toast{max-width:min(88vw,340px)!important;padding:8px 10px!important;font-size:12.5px!important;bottom:calc(84px + env(safe-area-inset-bottom))!important;z-index:60}
 .toast span{min-width:0;overflow-wrap:anywhere}
 .toast button{flex:none;width:32px;height:32px}
+
+/* v2.9.19 avatar stretch fix. Root cause: .story-viewer-row>span and
+   .story-pick-row>span {flex:1} also matched the Avatar <span>, stretching
+   it into a wide oval in Seen-by / audience-pick rows. Avatars must never
+   flex-grow anywhere (chat, contacts, calls, story, admin, support). */
+.avatar,.mini-avatar,.story-card-avatar,.gcall-avatar,.call-avatar,.call-island-avatar,.ios-call-avatar{flex:none!important;flex-grow:0!important;aspect-ratio:1/1;max-width:100%}
+.avatar{width:43px;height:43px;border-radius:50%!important;overflow:hidden}
+.avatar.small{width:40px;height:40px}
+.avatar.tiny{width:28px;height:28px}
+.avatar img,.mini-avatar img{width:100%!important;height:100%!important;object-fit:cover;display:block;border-radius:50%}
+.story-viewer-row>span:not(.avatar),.story-pick-row>span:not(.avatar){flex:1;min-width:0;display:grid}
+.story-viewer-row>.avatar,.story-pick-row>.avatar{flex:none!important}
+.story-viewers{padding:8px 10px;border-radius:16px;max-width:100%}
+.story-viewers>strong{font-size:13px}
+.story-viewer-row{width:100%;min-width:0;min-height:44px;padding:4px 6px;gap:10px}
+.story-viewer-row .avatar{width:36px!important;height:36px!important;font-size:11px}
+.story-viewer-row>span:not(.avatar) strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+.story-viewer-row>small{flex:none;white-space:nowrap}
+.story-viewer .story-menu-wrap>button{flex:none}
