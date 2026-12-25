@@ -12,7 +12,7 @@ if (q.get("apiKey")) {
     self.registration.showNotification(title, { body, icon: "/icons/192", badge: "/icons/192", tag: data.roomId || "rockchat", data: { url: data.url || "/" } });
   });
 }
-const VERSION = "rockchat-pwa-v2.9.10";
+const VERSION = "rockchat-pwa-v2.9.11";
 const STATIC_CACHE = VERSION + "-static";
 const PAGE_CACHE = VERSION + "-pages";
 const PRECACHE = ["/offline.html", "/manifest.webmanifest", "/icon.svg", "/lobby.svg", "/icons/192", "/icons/512", "/icons/maskable"];
@@ -22,7 +22,21 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k)))).then(() => clients.claim()));
 });
-self.addEventListener("message", (e) => { if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting(); });
+let launchRefreshInFlight = null;
+self.addEventListener("message", (e) => {
+  if (!e.data) return;
+  if (e.data.type === "SKIP_WAITING") self.skipWaiting();
+  // Refresh-on-launch fallback for when Chrome Periodic Sync stays silent
+  // (zero site engagement). Client throttles to 15 min; this in-flight guard
+  // also collapses duplicate launch/online/focus messages. Public shell +
+  // /api/version only — no private/chat data is fetched or cached.
+  if (e.data.type === "ROCKCHAT_REFRESH_ON_LAUNCH") {
+    if (!launchRefreshInFlight) {
+      launchRefreshInFlight = refreshAppShell().catch(() => {}).finally(() => { launchRefreshInFlight = null; });
+    }
+    if (e.waitUntil) e.waitUntil(launchRefreshInFlight);
+  }
+});
 self.addEventListener("push", () => {});
 // Real background refresh: revalidate the app shell assets and check for a
 // newer deployed version. No private/chat data is fetched or cached here.
