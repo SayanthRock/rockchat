@@ -8,6 +8,7 @@ import IosCallScreen from "../components/IosCallScreen";
 import RockExtras from "../components/RockExtras";
 import DownloadApp from "../components/DownloadApp";
 import RockAiAvatar from "../components/RockAiAvatar";
+import TeamSupport from "../components/TeamSupport";
 import StoryZoom from "../components/StoryZoom";
 import { StoryMusicPicker, StoryMusicPlayer, type StoryMusic } from "../components/StoryMusic";
 import { SettingsVersion } from "../components/UpdateBanner";
@@ -293,6 +294,7 @@ export default function Home() {
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
   const [storyView, setStoryView] = useState<number | null>(null); const [storyZoomed, setStoryZoomed] = useState(false); const [storyMusic, setStoryMusic] = useState<StoryMusic | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState<string | null>(null);
   const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const [storyEmoji, setStoryEmoji] = useState<{ id: string; emoji: string } | null>(null); const [storyReplyError, setStoryReplyError] = useState<{ id: string; text: string; message: string } | null>(null); const [callMiniPos, setCallMiniPos] = useState<{ x: number; y: number } | null>(null); const storyReplyBusyRef = useRef(false); const busyActionsRef = useRef<Set<string>>(new Set()); const claimAction = (k: string) => { if (busyActionsRef.current.has(k)) return false; busyActionsRef.current.add(k); return true; }; const releaseAction = (k: string) => busyActionsRef.current.delete(k);
+  useEffect(() => { const hide = () => { if (document.hidden) setOpenedOnce(new Set()); }; document.addEventListener("visibilitychange", hide); window.addEventListener("blur", hide); return () => { document.removeEventListener("visibilitychange", hide); window.removeEventListener("blur", hide); }; }, []);
   useEffect(() => { if (!notice) return; const tm = setTimeout(() => setNotice(""), 4000); return () => clearTimeout(tm); }, [notice]);
   useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); storyProgressRef.current = 0; setStoryProgress(0); setStoryHeld(false); setStoryReplyFocus(false); setStoryMenuOpen(false); setStoryViewers(null); setStoryViewersFor(""); setStoryViewersError(""); }, [storyView]);
   useEffect(() => { if (storyView === null) return; window.history.pushState({ rockStory: true }, ""); const onPop = () => setStoryView(null); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, [storyView !== null]);
@@ -302,7 +304,7 @@ export default function Home() {
   const [uiLang, setUiLang] = useState<UiLang>("en"); const t = { ...STR.en, ...STR[uiLang] }; const [showHelp, setShowHelp] = useState(true); const [loginBusy, setLoginBusy] = useState(false);
   const [bgKind, setBgKind] = useState<"default"|"colour"|"gradient"|"image">("default");
   const [bgColor1, setBgColor1] = useState("#241047"); const [bgColor2, setBgColor2] = useState("#0b3b4d"); const [bgImageUrl, setBgImageUrl] = useState("");
-  const [dotsOpen, setDotsOpen] = useState(""); const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "calls" | "settings" | "ai" | "status" | "feed" | "admin">("home");
+  const [dotsOpen, setDotsOpen] = useState(""); const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "calls" | "settings" | "ai" | "status" | "feed" | "admin" | "support">("home");
   useEffect(() => { const q = new URLSearchParams(window.location.search).get("panel"); if (q && ["home","chats","contacts","calls","settings","ai","status","feed"].includes(q)) setPanel(q as typeof panel); }, []);
   useEffect(() => { document.querySelectorAll(".home-scroll,.profile-page,.status-scroll,.admin-scroll,.panel-scroll").forEach(el => { (el as HTMLElement).scrollTop = 0; }); }, [panel]);
   const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showMsgSearch, setShowMsgSearch] = useState(false); const [showArchived, setShowArchived] = useState(false);
@@ -324,7 +326,7 @@ export default function Home() {
   useEffect(() => { try { const raw = localStorage.getItem("rockchat-seen-stories"); if (raw) setSeenStories(new Set(JSON.parse(raw) as string[])); const aud = JSON.parse(localStorage.getItem("rockchat-story-audience") || "null") as { mode?: string; selected?: string[] } | null; if (aud && (aud.mode === "close" || aud.mode === "selected" || aud.mode === "everyone")) { setStoryAudienceMode(aud.mode); setStorySelected(new Set(aud.selected || [])); } } catch {} }, []);
   useEffect(() => { try { localStorage.setItem("rockchat-story-audience", JSON.stringify({ mode: storyAudienceMode, selected: [...storySelected] })); } catch {} }, [storyAudienceMode, storySelected]); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null);
   const [isAdmin, setIsAdmin] = useState(false); const [adminChecked, setAdminChecked] = useState(false); const [banned, setBanned] = useState(false);
-  const [adminReports, setAdminReports] = useState<{ id: string; reporterId: string; reportedUid: string; reason?: string }[]>([]);
+  const [adminReports, setAdminReports] = useState<{ id: string; reporterId: string; reportedUid: string; reason?: string; kind?: string; note?: string; snapshotText?: string; mediaUrl?: string; roomId?: string; messageId?: string; storyId?: string; reportedName?: string }[]>([]); const [adminDetailUid, setAdminDetailUid] = useState(""); const [stickerSearch, setStickerSearch] = useState("");
   const [adminBans, setAdminBans] = useState<Set<string>>(new Set());
   const [adminMsgs, setAdminMsgs] = useState<(Msg & { roomId: string })[]>([]);
   const [adminStatuses, setAdminStatuses] = useState<StatusPost[]>([]);
@@ -420,7 +422,7 @@ export default function Home() {
   useEffect(() => { if (room.type !== "group" && room.type !== "channel") return; const fresh = [...myRooms, ...channels].find(r => r.id === room.id); if (fresh && (fresh.title !== room.title || fresh.description !== room.description || fresh.photoURL !== room.photoURL || JSON.stringify(fresh.members) !== JSON.stringify(room.members) || JSON.stringify(fresh.admins || []) !== JSON.stringify(room.admins || []))) setRoom(prev => prev.id === fresh.id ? { ...prev, title: fresh.title || prev.title, description: fresh.description || "", photoURL: fresh.photoURL || "", members: fresh.members, admins: fresh.admins || [], createdBy: fresh.createdBy || prev.createdBy } : prev); }, [myRooms, channels]);
   const otherUid = room.type === "dm" ? room.members.find(m => m !== user?.uid) : undefined;
   const otherProfile = profiles.find(p => p.uid === otherUid);
-  const fail = (e: unknown, fallback: string) => { const code = (e as { code?: string })?.code || ""; setError(code.includes("permission-denied") ? `Permission error (${fallback}) / അനുമതി പ്രശ്നം — latest firestore.rules Firebase Console-ൽ publish ചെയ്ത് reload ചെയ്യൂ. / Publish the latest firestore.rules in Firebase Console, then reload.` : e instanceof Error ? e.message : fallback); };
+  const fail = (e: unknown, fallback: string) => { const code = (e as { code?: string })?.code || ""; setError(code.includes("permission-denied") ? `⚠️ അനുമതി പ്രശ്നം / Permission error (${fallback}) — rules publish ചെയ്ത് reload ചെയ്യൂ.` : e instanceof Error ? e.message : fallback); };
 
   useEffect(() => { if (!auth) return; getRedirectResult(auth).then(r => { try { if (r?.user) sessionStorage.removeItem("rockchat-redirect-login"); else if (sessionStorage.getItem("rockchat-redirect-login")) { sessionStorage.removeItem("rockchat-redirect-login"); setError("Login പൂർത്തിയായില്ല / Login did not complete — Google button വീണ്ടും തൊടൂ, account തിരഞ്ഞെടുക്കൂ."); } } catch {} }).catch(e => { try { sessionStorage.removeItem("rockchat-redirect-login"); } catch {} authFail(e, "Google login failed"); }); return onAuthStateChanged(auth, u => { setUser(u); setReady(true); }); }, []);
   // Native APK (v12+): phone Google account picker hands an ID token to the web session.
@@ -441,7 +443,7 @@ export default function Home() {
   useEffect(() => { if (panel === "admin" && adminChecked && !isAdmin) setPanel("home"); }, [panel, adminChecked, isAdmin]);
   useEffect(() => {
     if (!db || !user || !isAdmin) return;
-    const u1 = onSnapshot(query(collection(db, "reports"), orderBy("createdAt", "desc"), limit(50)), s => setAdminReports(s.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; reporterId: string; reportedUid: string; reason?: string }))), () => {});
+    const u1 = onSnapshot(query(collection(db, "reports"), orderBy("createdAt", "desc"), limit(50)), s => setAdminReports(s.docs.map(d => ({ id: d.id, ...d.data() } as typeof adminReports[number]))), () => {});
     const u2 = onSnapshot(collection(db, "bannedUsers"), s => setAdminBans(new Set(s.docs.map(d => d.id))), () => {});
     // No collectionGroup query: it also matches private aiRooms/messages, which
     // rules rightly deny, failing the whole query. Read rooms, then each room.
@@ -718,7 +720,7 @@ export default function Home() {
     try {
       const blob = await compressImage(file, 320);
       if (blob.size > 500 * 1024) { setError("Sticker photo വലുതാണ്, ചെറിയ photo തിരഞ്ഞെടുക്കൂ / Sticker photo is too large."); return; }
-      const dataUrl = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
+      const dataUrl = await new Promise<string>((resolve) => { const img = new Image(); const fallback = () => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.readAsDataURL(blob); }; img.onload = () => { try { const c = document.createElement("canvas"); const scale = Math.min(1, 320 / Math.max(img.width, img.height)); c.width = Math.max(1, Math.round(img.width * scale)); c.height = Math.max(1, Math.round(img.height * scale)); const ctx = c.getContext("2d")!; ctx.drawImage(img, 0, 0, c.width, c.height); const id = ctx.getImageData(0, 0, c.width, c.height); const d = id.data; const corners = [0, (c.width - 1) * 4, (c.height - 1) * c.width * 4, d.length - 4]; const bg = [0, 1, 2].map(i => corners.reduce((a, o) => a + d[o + i], 0) / 4); for (let i = 0; i < d.length; i += 4) { const dist = Math.hypot(d[i] - bg[0], d[i + 1] - bg[1], d[i + 2] - bg[2]); if (dist < 42) d[i + 3] = 0; else if (dist < 80) d[i + 3] = Math.round(d[i + 3] * (dist - 42) / 38); } ctx.putImageData(id, 0, 0); resolve(c.toDataURL("image/png")); } catch { fallback(); } }; img.onerror = fallback; img.src = URL.createObjectURL(blob); });
       setCustomStickers(prev => { const next = [dataUrl, ...prev.filter(x => x !== dataUrl)].slice(0, 24); try { localStorage.setItem("rockchat-custom-stickers", JSON.stringify(next)); } catch { setError("Phone storage നിറഞ്ഞു / Phone storage is full."); } return next; });
       setNotice("✅ Sticker add ചെയ്തു / Sticker added. താഴെ tap ചെയ്ത് അയയ്ക്കൂ.");
     } catch (e) { fail(e, "Sticker add failed"); } finally { if (stickerFileRef.current) stickerFileRef.current.value = ""; }
@@ -726,7 +728,7 @@ export default function Home() {
   async function sendCustomSticker(dataUrl: string) {
     try {
       const blob = await (await fetch(dataUrl)).blob();
-      const attachment = await uploadToStorage(blob, "sticker.webp", blob.type || "image/webp", { kind: "room", roomId: room.id });
+      const attachment = await uploadToStorage(blob, blob.type === "image/png" ? "sticker.png" : "sticker.webp", blob.type || "image/webp", { kind: "room", roomId: room.id });
       await sendToRoom(room.id, { text: "", attachment: { ...attachment, sticker: true } });
       setStickers(false);
     } catch (e) { fail(e, "Sticker failed"); }
@@ -976,6 +978,37 @@ export default function Home() {
     try { const oldPhoto = myProfile?.photoURL; const prepared = await compressImage(file, 1024, true); const a = await uploadToStorage(prepared, "profile-photo.jpg", prepared.type || "image/jpeg", { kind: "profile" }); setFormPhoto(a.url); await updateDoc(doc(db, "users", user.uid), { photoURL: a.url, updatedAt: serverTimestamp() }); if (oldPhoto && oldPhoto !== a.url) await deleteFirestoreUpload(oldPhoto); setNotice("Profile photo updated — free upload, no Blaze needed."); }
     catch (e) { setError(friendlyStorageError(e) + " Photo URL paste ചെയ്തും profile photo set ചെയ്യാം."); }
     finally { if (photoRef.current) photoRef.current.value = ""; }
+  }
+  async function reportContent(kind: string, reportedUid: string, reportedName: string, extra: { roomId?: string; messageId?: string; storyId?: string; snapshotText?: string; mediaUrl?: string }) {
+    if (!db || !user) return;
+    const reason = window.prompt("🚨 എന്തുകൊണ്ട് report? നമ്പർ എഴുതൂ / Why? Type a number:\n1 Spam / സ്പാം\n2 Abuse / ചീത്ത വാക്ക്\n3 Photo leak / ഫോട്ടോ leak (private photo)\n4 Other / മറ്റെന്തെങ്കിലും", extra.mediaUrl ? "3" : "2");
+    if (reason === null) return;
+    const reasons: Record<string, string> = { "1": "Spam / സ്പാം", "2": "Abuse / ചീത്ത വാക്ക്", "3": "Photo leak / ഫോട്ടോ leak", "4": "Other / മറ്റെന്തെങ്കിലും" };
+    const note = (window.prompt("കുറിപ്പ് (optional) / Note (optional)", "") || "").slice(0, 300);
+    try {
+      await addDoc(collection(db, "reports"), { reporterId: user.uid, reportedUid, reportedName: reportedName.slice(0, 80), kind, reason: reasons[reason.trim()] || reasons["4"], note, snapshotText: (extra.snapshotText || "").slice(0, 500), ...(extra.mediaUrl ? { mediaUrl: extra.mediaUrl.slice(0, 2000) } : {}), ...(extra.roomId ? { roomId: extra.roomId } : {}), ...(extra.messageId ? { messageId: extra.messageId } : {}), ...(extra.storyId ? { storyId: extra.storyId } : {}), createdAt: serverTimestamp() });
+      setNotice("🚨 Report അയച്ചു — Admin നോക്കും. / Reported. Thank you.");
+    } catch (e) { fail(e, "Report failed"); }
+  }
+  async function adminDeleteEverywhere(r: typeof adminReports[number]) {
+    if (!db || !window.confirm("ഈ content എല്ലായിടത്തും delete ചെയ്യട്ടെ? / Delete this content everywhere in the app?")) return;
+    let n = 0;
+    try {
+      if (r.roomId && r.messageId) { await deleteDoc(doc(db, "rooms", r.roomId, "messages", r.messageId)).catch(() => {}); n++; }
+      if (r.storyId) { await deleteDoc(doc(db, "statuses", r.storyId)).catch(() => {}); n++; }
+      if (r.mediaUrl) {
+        const hid = Array.from(r.mediaUrl).reduce((a, c) => ((a * 31 + c.charCodeAt(0)) >>> 0), 7).toString(16);
+        await setDoc(doc(db, "blockedMedia", hid), { mediaUrl: r.mediaUrl, by: user?.uid || "", createdAt: serverTimestamp() }).catch(() => {});
+        for (const room of adminRooms) {
+          try { const ms = await getDocs(query(collection(db, "rooms", room.id, "messages"), limit(200))); for (const d of ms.docs) { if ((d.data() as Msg).attachment?.url === r.mediaUrl) { await deleteDoc(d.ref).catch(() => {}); n++; } } } catch {}
+        }
+        for (const st of adminStatuses) if (st.mediaUrl === r.mediaUrl) { await deleteDoc(doc(db, "statuses", st.id)).catch(() => {}); n++; }
+        for (const po of posts) if ((po as { imageUrl?: string }).imageUrl === r.mediaUrl) { await deleteDoc(doc(db, "posts", po.id)).catch(() => {}); n++; }
+      }
+      await deleteDoc(doc(db, "reports", r.id)).catch(() => {});
+      void logAdmin("delete-everywhere", `${r.kind || "report"} ${n} copies`);
+      setNotice(`🗑️ Delete ചെയ്തു — ${n} copy എല്ലായിടത്തും നീക്കി. / Deleted everywhere (${n}).`);
+    } catch (e) { fail(e, "Delete everywhere failed"); }
   }
   async function adminBan(uid: string, ban: boolean) { void logAdmin(ban ? "ban" : "unban", uid);
     if (!db || !user || !isAdmin) return;
@@ -1678,12 +1711,13 @@ export default function Home() {
         {(appConfig.announcement || appConfig.updateNotice) && <section className="glass-card" role="status" style={{ padding: "14px 18px", lineHeight: 1.65 }}>{appConfig.announcement && <p style={{ margin: 0 }}>📢 <strong>{appConfig.announcement}</strong></p>}{appConfig.updateNotice && <p style={{ margin: "4px 0 0" }}>⬆️ {appConfig.updateNotice}</p>}</section>}
         {showHelp && <section className="glass-card help-card" aria-label={t.helpTitle}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}><strong>{t.helpTitle}</strong>
-          <button type="button" aria-label={t.helpClose} title={t.helpClose} onClick={() => setShowHelp(false)} style={{ minWidth: 44, minHeight: 44 }}>✕</button></div>
-          <ol className="help-steps"><li>{t.help1}</li><li>{t.help2}</li><li>{t.help3}</li><li>{t.help4}</li></ol>
+          <button type="button" aria-label={t.helpClose} title={t.helpClose} onClick={() => setShowHelp(false)} style={{ minWidth: 40, minHeight: 40, padding: 0 }}>✕</button></div>
+          <ol className="help-steps"><li>{t.help1}</li><li>{t.help2}</li><li>{t.help3}</li><li>{t.help4}</li><li>⚙️ Settings: പ്രൊഫൈൽ, privacy, app download · Profile, privacy, download app</li></ol>
           <div className="help-actions">
-            <button type="button" onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle size={17} /> {t.chats}</button>
-            <button type="button" onClick={() => setPanel("status")}><Aperture size={17} /> {t.story}</button>
-            <button type="button" onClick={() => setPanel("ai")}><Bot size={17} /> ROCK AI</button>
+            <button type="button" onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle size={15} /> {t.chats}</button>
+            <button type="button" onClick={() => setPanel("status")}><Aperture size={15} /> {t.story}</button>
+            <button type="button" onClick={() => setPanel("ai")}><Bot size={15} /> ROCK AI</button>
+            <button type="button" onClick={() => setPanel("settings")}><Settings size={15} /> Settings</button>
           </div>
         </section>}
         {storyCards(() => myStories > 0 ? openStory(user.uid) : setPanel("status"))}
@@ -1708,6 +1742,7 @@ export default function Home() {
         </div>
       </div></section>}
 
+    {panel === "support" && <TeamSupport user={user} myName={myName()} />}
     {panel === "ai" && (appConfig.aiEnabled === false && !isAdmin ? <section className="conversation-panel"><header className="conversation-header"><div className="contact-heading"><strong>ROCK AI</strong><span>ഇപ്പോൾ OFF ആണ്</span></div></header><div className="empty-search">🤖 ROCK AI owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു. പിന്നീട് വരൂ.</div></section> : <RockAi user={user} />)}
 
 
@@ -1869,6 +1904,7 @@ export default function Home() {
     {panel === "settings" && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>സെറ്റിംഗ്സ് · Settings</strong><span>പ്രൊഫൈൽ ഇവിടെ തന്നെ മാറ്റാം · Your profile is inside Settings · {t.privateAccount}</span></div></header>
       <div className="profile-page">
+        <button type="button" className="profile-btn" style={{ minHeight: 44, margin: "0 0 10px" }} onClick={() => setPanel("support")}>🛟 Team Support — സഹായം ചോദിക്കൂ · Ask for help</button>
         <div className="profile-hero">
           <Avatar name={myName()} photo={formPhoto || user.photoURL || undefined} className="story-ring profile-ring" />
           <strong className="profile-name">🔥 {myName()}</strong><span className="profile-handle">{myProfile?.username ? `@${myProfile.username}` : "Google account · Gmail മറച്ചിരിക്കുന്നു / hidden"}</span>{myProfile?.bio && <span className="profile-bio">{myProfile.bio}</span>}
@@ -1984,20 +2020,34 @@ export default function Home() {
         <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={adminSearch} onChange={e => setAdminSearch(e.target.value)} placeholder={t.searchAdmin} aria-label={t.searchAdmin} /></div>
         <h3 style={{ margin: 0 }}>{t.reports}</h3>
         {adminReports.length === 0 && <p style={{ color: "var(--muted)", margin: 0 }}>No reports.</p>}
-        {adminReports.filter(r => adminMatch(profiles.find(x => x.uid === r.reportedUid)?.displayName, r.reportedUid, r.reason)).map(r => <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ flex: 1 }}>{profiles.find(x => x.uid === r.reportedUid)?.displayName || r.reportedUid} · {r.reason || "report"}</span>
-          <button onClick={() => adminBan(r.reportedUid, true)}>{t.banUser}</button>
-          <button onClick={() => adminDelete(["reports", r.id], "Report")}>{t.dismiss}</button>
+        {adminReports.filter(r => adminMatch(profiles.find(x => x.uid === r.reportedUid)?.displayName, r.reportedUid, r.reason)).map(r => <div key={r.id} style={{ display: "grid", gap: 4, border: "1px solid var(--line)", borderRadius: 12, padding: 10 }}>
+          <span><strong>{r.reportedName || profiles.find(x => x.uid === r.reportedUid)?.displayName || r.reportedUid}</strong> · {r.kind || "user"} · {r.reason || "report"}{r.note ? ` · “${r.note}”` : ""}</span>
+          {r.snapshotText && <span style={{ color: "var(--muted)", fontSize: 13 }}>{r.snapshotText.slice(0, 160)}</span>}
+          {r.mediaUrl && !r.mediaUrl.startsWith("firestore-upload:") && <a href={r.mediaUrl} target="_blank" rel="noreferrer">🖼️ Photo കാണൂ / Open photo</a>}
+          <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button style={{ minHeight: 40 }} onClick={() => adminDeleteEverywhere(r)}>🗑️ എല്ലായിടത്തും delete · Delete everywhere</button>
+          <button style={{ minHeight: 40 }} onClick={() => adminBan(r.reportedUid, true)}>{t.banUser}</button>
+          <button style={{ minHeight: 40 }} onClick={() => adminDelete(["reports", r.id], "Report")}>{t.dismiss}</button></span>
         </div>)}
+        <TeamSupport user={user} myName={myName()} admin />
         <h3 style={{ margin: 0 }}>{t.usersAdmin}</h3>
         {[{ uid: user.uid, displayName: myProfile?.displayName || myName(), username: myProfile?.username, photoURL: myProfile?.photoURL || user.photoURL || undefined, online: true } as Profile, ...profiles].filter(u => adminMatch(u.displayName, u.username, u.uid)).map(u => <div key={u.uid} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <button onClick={() => setProfileView(u.uid)} title="Open profile" style={{ flex: 1, textAlign: "left", display: "flex", gap: 8, alignItems: "center", minHeight: 48 }}><Avatar name={u.displayName || "User"} photo={u.photoURL} className="avatar tiny blue" online={u.online} /><span>{u.displayName || "User"}{u.username ? ` @${u.username}` : ""} {u.online ? "· online" : ""}{adminBans.has(u.uid) ? " · 🚫 banned" : ""}</span></button>
+          <button onClick={() => setAdminDetailUid(u.uid)} title="Open user detail" style={{ flex: 1, textAlign: "left", display: "flex", gap: 8, alignItems: "center", minHeight: 48 }}><Avatar name={u.displayName || "User"} photo={u.photoURL} className="avatar tiny blue" online={u.online} /><span>{u.displayName || "User"}{u.username ? ` @${u.username}` : ""} {u.online ? "· online" : ""}{adminBans.has(u.uid) ? " · 🚫 banned" : ""}</span></button>
           <button onClick={() => openDmByUid(u.uid, u.displayName)}>💬 DM</button>
           <button onClick={() => adminBan(u.uid, !adminBans.has(u.uid))}>{adminBans.has(u.uid) ? t.unban : t.ban}</button>
           <button onClick={() => adminResetProfile(u)}>Reset profile</button>
           <button onClick={() => adminDelete(["users", u.uid], "Public profile")}>{t.delete} · {t.profile}</button>
         </div>)}
-        <h3 style={{ margin: 0 }}>{t.recentMessages}</h3>
+                {adminDetailUid && (() => { const u = profiles.find(x => x.uid === adminDetailUid); const name = u?.displayName || (adminDetailUid === user.uid ? myName() : adminDetailUid.slice(0, 8)); const uStories = adminStatuses.filter(st => st.uid === adminDetailUid); const uRooms = adminRoomsDeduped.filter(r => (r.members || []).includes(adminDetailUid)); const uReports = adminReports.filter(r => r.reportedUid === adminDetailUid || r.reporterId === adminDetailUid); const uMsgs = adminMsgs.filter(m => m.senderId === adminDetailUid); const uPosts = posts.filter(po => (po as { uid?: string }).uid === adminDetailUid);
+          return <section style={{ display: "grid", gap: 6, border: "1px solid var(--line)", borderRadius: 14, padding: 12 }}>
+            <strong>👤 {name}{u?.username ? ` @${u.username}` : ""} {u?.online ? "· 🟢 online" : "· offline"}{adminBans.has(adminDetailUid) ? " · 🚫 banned" : ""}</strong>
+            <span style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>Stories: {uStories.length} · Groups/channels: {uRooms.length} ({uRooms.map(r => adminRoomTitle(r)).slice(0, 6).join(", ") || "—"}) · Posts: {uPosts.length} · Reports: {uReports.length} · Recent public/group messages: {uMsgs.length}<br />🔒 Private DM എഴുത്ത് encrypted ആണ് — Admin-ന് വായിക്കാൻ പറ്റില്ല. / Private DMs are encrypted; admin cannot read them.</span>
+            {uStories.slice(0, 5).map(st => <span key={st.id} style={{ fontSize: 13 }}>⭕ {(st.text || "(photo)").slice(0, 80)} <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete</button></span>)}
+            {uMsgs.slice(0, 5).map(m => <span key={m.id} style={{ fontSize: 13 }}>💬 {(m.text || "(attachment)").slice(0, 80)} <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>Delete</button></span>)}
+            {uReports.slice(0, 5).map(r => <span key={r.id} style={{ fontSize: 13 }}>🚨 {r.reason || "report"} — {(r.snapshotText || "").slice(0, 80)}</span>)}
+            <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button style={{ minHeight: 40 }} onClick={() => adminBan(adminDetailUid, !adminBans.has(adminDetailUid))}>{adminBans.has(adminDetailUid) ? t.unban : t.ban}</button><button style={{ minHeight: 40 }} onClick={() => setProfileView(adminDetailUid)}>Profile</button><button style={{ minHeight: 40 }} onClick={() => setAdminDetailUid("")}>Close ✕</button></span>
+          </section>; })()}
+<h3 style={{ margin: 0 }}>{t.recentMessages}</h3>
         {adminMsgs.filter(m => adminMatch(m.senderName, m.text, adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo)))).slice(0, 20).map(m => <div key={`${m.roomId}_${m.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ flex: 1 }}><strong>{m.senderName || "User"}</strong> <small>({adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo))})</small>: {(m.text || "(attachment)").slice(0, 100)} <small>🕐 {fmtTime(m.createdAt)} IST</small>{m.attachment?.url ? <> · <a href={m.attachment.url} target="_blank" rel="noreferrer">🖼️ Open file</a></> : null}</span>
           <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>{t.delete}</button>
@@ -2046,6 +2096,7 @@ export default function Home() {
             <button key={f} type="button" aria-pressed={folderFilter === f} className="filter-chip" onClick={() => setFolderFilter(f)} style={{ borderRadius: 999, padding: "5px 11px", fontSize: 12.5, minHeight: 34, fontWeight: 700, whiteSpace: "nowrap", border: "1px solid var(--line)", background: folderFilter === f ? "var(--accent)" : "transparent", color: folderFilter === f ? "#111" : "inherit" }}>{flabel}</button>)}</div><button onClick={() => setShowArchived(!showArchived)} style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)", fontSize: 12.5, padding: "2px 2px", minHeight: 32 }}><Archive size={14} /> {showArchived ? t.backToChats : t.archivedChats}</button>
         </div>
         <div style={{ overflowY: "auto", flex: 1 }}>
+          <button type="button" className="conversation" style={{ minHeight: 52 }} onClick={() => setPanel("support")}><span aria-hidden style={{ width: 44, height: 44, flex: "none", display: "grid", placeItems: "center", borderRadius: "50%", background: "var(--accent)", fontSize: 20 }}>🛟</span><span className="conversation-copy"><strong>Team Support</strong><span>സഹായം ചോദിക്കൂ · Ask for help</span></span></button>
           {chatList.length === 0 && <div className="empty-search"><p>{showArchived ? t.noArchived : t.noChatsMatch}</p>{!showArchived && <div style={{display:"flex",gap:8,justifyContent:"center",flexWrap:"wrap"}}><button className="profile-btn" onClick={() => { setSearch(""); setFolderFilter("All"); }}>{t.clearSearch}</button><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}</div>}
           {chatList.map(r => <div key={r.id} className="chat-row"
             onTouchStart={e => { const t0 = e.touches[0]; swipeRef.current = { id: r.id, x: t0.clientX, y: t0.clientY, t: Date.now() }; }}
@@ -2122,7 +2173,7 @@ export default function Home() {
                   {m.pinned && <div style={{ fontSize: 10, opacity: .85 }}>📌 Pinned</div>}{m.expiresAtMs && <div style={{ fontSize: 10, opacity: .75 }}>⏳ Disappearing</div>}{m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}>🔕 Silent</div>}
                   {m.replyTo && ((m.replyTo.text || "").startsWith("Story:") || m.replyTo.text === "Story photo/video" ? <button onClick={() => { const si = viewableStories.findIndex(x => x.id === m.replyTo!.id); if (si >= 0) setStoryView(si); else setNotice("ആ story ഇപ്പോൾ ലഭ്യമല്ല (expired/deleted). / That story is no longer available."); }} title="Open story / Story തുറക്കൂ" aria-label="Open the story this reply is about" style={{ display: "block", width: "100%", textAlign: "left", background: "rgba(255,255,255,.14)", border: 0, borderLeft: "3px solid var(--accent)", borderRadius: 8, padding: "6px 8px", marginBottom: 6, opacity: .95, fontSize: 11, color: "inherit", cursor: "pointer" }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div><div style={{ marginTop: 2, fontWeight: 700 }}>⭕ Story തുറക്കൂ / Open story</div></button> : <div style={{ borderLeft: "3px solid var(--accent)", padding: "4px 8px", marginBottom: 6, opacity: .85, fontSize: 11 }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>)}
                   {m.deletedEveryone ? <em style={{ opacity: .7 }}>🚫 This message was deleted</em> : m.text}
-{m.attachment && !m.deletedEveryone && (m.viewOnce && !mine && (m.viewedBy || []).includes(user.uid) && !openedOnce.has(m.id) ? <div style={{ marginTop: 8, opacity: .75 }}>👁️ View-once photo — opened, ഇനി കാണില്ല</div> : m.viewOnce && !mine && !openedOnce.has(m.id) ? <button className="profile-btn" style={{ marginTop: 8 }} onClick={() => { setOpenedOnce(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); setTimeout(() => setOpenedOnce(prev => { const n = new Set(prev); n.delete(m.id); return n; }), 10000); }}>👁️ ഒരിക്കൽ കാണൂ · View once (10 sec)</button> : <div style={{ marginTop: m.text ? 8 : 0 }}><AttachmentView attachment={m.attachment} />{m.viewOnce && <div style={{ fontSize: 11, opacity: .75 }}>👁️ View once{mine ? " — receiver ഒരിക്കൽ മാത്രം കാണും" : " — 10 sec-ൽ മറയും"} · screenshot തടയാൻ പറ്റില്ല</div>}</div>)}
+{m.attachment && !m.deletedEveryone && (m.viewOnce && !mine && (m.viewedBy || []).includes(user.uid) && !openedOnce.has(m.id) ? <div style={{ marginTop: 8, opacity: .75 }}>👁️ View-once photo — opened, ഇനി കാണില്ല</div> : m.viewOnce && !mine && !openedOnce.has(m.id) ? <button className="profile-btn" style={{ marginTop: 8 }} onClick={() => { setOpenedOnce(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); setTimeout(() => setOpenedOnce(prev => { const n = new Set(prev); n.delete(m.id); return n; }), 10000); }}>👁️ ഒരിക്കൽ കാണൂ · View once (10 sec)</button> : <div style={{ marginTop: m.text ? 8 : 0 }} onContextMenu={m.viewOnce ? e => e.preventDefault() : undefined} draggable={!m.viewOnce}><AttachmentView attachment={m.attachment} />{m.viewOnce && <div style={{ fontSize: 11, opacity: .75 }}>👁️ View once{mine ? " — receiver ഒരിക്കൽ മാത്രം കാണും" : " — 10 sec-ൽ മറയും"} · screenshot തടയാൻ പറ്റില്ല</div>}</div>)}
                   {m.poll && <div className="poll-options" style={{ display: "grid", gap: 6, marginTop: 8, minWidth: 200, width: "100%" }}>
                     {m.poll.options.map((opt, i) => { const votes = Object.values(m.poll?.votes || {}); const n = votes.filter(v => v === i).length; const pct = votes.length ? Math.round((n / votes.length) * 100) : 0;
                       return <button key={i} className="poll-option" onClick={() => vote(m, i)} style={{ display: "block", width: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left", border: "1px solid var(--line)", borderRadius: 10, padding: "7px 10px", background: `linear-gradient(90deg, rgba(139,167,255,.35) ${pct}%, transparent ${pct}%)` }}>
@@ -2145,7 +2196,8 @@ export default function Home() {
                     <button aria-label="Translate to Malayalam" title="Translate" onClick={() => translateMsg(m)}>🌐</button>
                     <button aria-label="Message info" title="Message info" onClick={() => setNotice(`ℹ️ Sent ${fmtTime(m.createdAt)} · Read by ${(m.readBy || []).filter(x => x !== user.uid).length} · Reactions ${Object.keys(m.reactions || {}).length}`)}>ℹ️</button>
                     <button aria-label="Pin message" title="Pin / Unpin" onClick={() => msgAction(m, "pin")}><Pin size={13} fill={m.pinned ? "currentColor" : "none"} /></button><button aria-label="Star" title="Star" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
-                    <button aria-label="Forward" title="Forward" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>
+                    {!m.viewOnce && <button aria-label="Forward" title="Forward" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>}
+                    {!mine && <button aria-label="Report message" title="🚨 Report / റിപ്പോർട്ട്" onClick={() => reportContent("message", m.senderId, m.senderName || "User", { roomId: room.id, messageId: m.id, snapshotText: m.text || "(photo/file)", mediaUrl: m.attachment?.url })}>🚨</button>}
                     {mine && <button aria-label="Edit" title="Edit" onClick={() => { setEditing(m); setText(m.text || ""); setReplyTo(null); }}><Pencil size={13} /></button>}
                     <button aria-label="Delete for me" title="Delete for me" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
                     {mine && <button aria-label="Delete for everyone" title="Delete for everyone" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
@@ -2195,7 +2247,8 @@ export default function Home() {
               <span style={{ color: "var(--muted)", fontSize: 12 }}>Photo തിരഞ്ഞെടുക്കൂ, sticker ആയി save ആകും · Pick a photo, saved as your sticker</span>
             </div>
             {customStickers.length > 0 && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{customStickers.map((src, i) => <span key={i} style={{ position: "relative", display: "inline-block" }}><button type="button" aria-label="Send my sticker" onClick={() => sendCustomSticker(src)} style={{ padding: 0, border: 0, background: "transparent", cursor: "pointer" }}><img src={src} alt="My sticker" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 16, display: "block" }} /></button><button type="button" aria-label="Remove sticker" onClick={() => removeCustomSticker(src)} style={{ position: "absolute", top: -6, right: -6, width: 22, height: 22, borderRadius: 999, border: 0, background: "#e11d48", color: "#fff", cursor: "pointer", lineHeight: 1 }}>×</button></span>)}</div>}
-            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{["😀","😂","❤️","👍","🙏","🔥","🎉","😮","😢","👏","💯","🌹"].map(e => <button key={e} style={{ fontSize: 30, background: "transparent", border: 0, cursor: "pointer" }} aria-label={`Send sticker ${e}`} onClick={() => { sendToRoom(room.id, { text: e }).catch(err => fail(err, "Sticker failed")); setStickers(false); }}>{e}</button>)}</div>
+            <input value={stickerSearch} onChange={e => setStickerSearch(e.target.value)} placeholder="🔍 Sticker തിരയൂ · Search (happy, love, സ്നേഹം…)" aria-label="Search stickers" style={{ minHeight: 42 }} />
+            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{([["😀","happy smile സന്തോഷം"],["😂","laugh funny ചിരി"],["❤️","love heart സ്നേഹം"],["👍","ok good ശരി"],["🙏","thanks please നന്ദി"],["🔥","fire super തീ"],["🎉","party congrats ആഘോഷം"],["😮","wow surprise അത്ഭുതം"],["😢","sad cry സങ്കടം"],["👏","clap great കൈയടി"],["💯","perfect best മികച്ചത്"],["🌹","rose flower പൂവ്"],["😍","love cute ഇഷ്ടം"],["🤔","think doubt സംശയം"],["😴","sleep tired ഉറക്കം"],["🥳","birthday party പിറന്നാൾ"]] as [string,string][]).filter(([,k]) => !stickerSearch.trim() || k.toLowerCase().includes(stickerSearch.trim().toLowerCase())).map(([e]) => <button key={e} style={{ fontSize: 30, background: "transparent", border: 0, cursor: "pointer" }} aria-label={`Send sticker ${e}`} onClick={() => { sendToRoom(room.id, { text: e }).catch(err => fail(err, "Sticker failed")); setStickers(false); }}>{e}</button>)}</div>
           </div>}
           {recording && <div role="status" aria-label="Recording voice note" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", margin: "6px 0", borderRadius: 14, background: "#3a1220", color: "#fff", fontWeight: 800 }}><span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: "#ff4d6d", flex: "none" }} /><span>Record ചെയ്യുന്നു · {Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, "0")}</span><button type="button" className="profile-btn" onClick={cancelRecording}><Trash2 size={16} /> ഒഴിവാക്കൂ · Cancel</button><button type="button" className="profile-btn profile-btn-primary" onClick={toggleRecording}><Send size={16} /> നിർത്തി അയയ്ക്കൂ · Stop &amp; send</button></div>}
           <div className="composer-hint"><span>{recording ? `🔴 ${recSecs} sec — അയയ്ക്കാൻ Stop & send, ഒഴിവാക്കാൻ Cancel` : "Enter = അയയ്ക്കൂ / Enter to send"}</span><span>Firestore real-time</span></div></div>
@@ -2349,6 +2402,7 @@ export default function Home() {
             : s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 20, textAlign: "center", overflowWrap: "anywhere", maxWidth: 560 }}>{s.text}</p>}
           {s.mediaUrl && s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 20, textAlign: "center", overflowWrap: "anywhere", maxWidth: 560 }}>{s.text}</p>}
         </div>
+        {s.uid !== user.uid && <button type="button" className="profile-btn" style={{ minHeight: 40, fontSize: 13, alignSelf: "flex-start" }} onClick={() => reportContent("story", s.uid, s.name, { storyId: s.id, snapshotText: s.text || "(story photo)", mediaUrl: s.mediaUrl })}>🚨 Report story / റിപ്പോർട്ട്</button>}
         {s.music?.streamUrl && <StoryMusicPlayer music={s.music} storyKey={s.id} resolveUrl={async (url) => (await resolveUpload(url)).url} />}
         {s.uid !== user.uid && <div style={{ display: "grid", gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
           <p style={{ margin: 0, textAlign: "center", fontSize: 12.5, color: "#d7deee" }}>Emoji തൊടൂ — {s.name}-ന്റെ DM-ലേക്ക് reaction പോകും 👇</p>{storyEmoji?.id === s.id && <div className="story-emoji-pop" role="status" aria-label={`Sent ${storyEmoji.emoji}`}>{storyEmoji.emoji}<span>DM-ലേക്ക് അയച്ചു ✅</span></div>}<div className="story-emoji-row" onPointerDown={e => e.stopPropagation()} style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }} aria-label="Quick emoji story reply">

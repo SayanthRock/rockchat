@@ -2611,3 +2611,13 @@ html,body{overflow-x:hidden;max-width:100%}
 .call-mini .call-island-copy strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .call-mini .call-island-copy span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
 .gcall-screen.gcall-mini{height:auto!important;max-height:70dvh;width:min(52vw,200px)}
+
+/* v2.9.16 compact toast: normal rounded card, never giant oval */
+.toast{border-radius:14px!important;max-width:min(92vw,420px)!important;width:auto!important;padding:10px 12px!important;font-size:13px!important;line-height:1.45!important;align-items:flex-start!important;white-space:normal;overflow-wrap:anywhere}
+
+/* v2.9.16 compact welcome/help card */
+.help-card{padding:10px 12px!important;gap:6px!important;font-size:13px}
+.help-card strong{font-size:14px}
+.help-steps{gap:3px!important;font-size:12.5px!important;line-height:1.45!important}
+.help-actions{display:flex;gap:6px;flex-wrap:wrap}
+.help-actions button{min-height:40px;padding:6px 10px;font-size:12.5px;display:inline-flex;gap:5px;align-items:center}
