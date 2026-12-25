@@ -1,0 +1,66 @@
+/* Settings page compact + neat v2.9.8: smaller hero/cards/controls,
+   every existing option kept, tap targets stay 40px+ (44px main). */
+.settings-panel .conversation-header{min-height:52px!important;margin:8px 10px 0;padding:7px 12px!important;border-radius:20px!important}
+.settings-panel .contact-heading strong{font-size:16px}
+.settings-panel .contact-heading span{font-size:11.5px;white-space:normal;line-height:1.35}
+.profile-page{gap:10px!important;padding:10px 12px calc(var(--nav-clear,110px) + 8px)!important;max-width:680px!important;margin-inline:auto;width:100%}
+.profile-page .profile-hero{padding:16px 14px 14px!important;gap:5px!important;border-radius:24px!important}
+.profile-page .profile-ring{width:72px!important;height:72px!important;font-size:20px!important}
+.profile-page .profile-name{font-size:20px!important;line-height:1.2}
+.profile-page .profile-handle{font-size:12.5px!important}
+.profile-page .profile-bio{font-size:12.5px!important;line-height:1.45!important}
+.profile-page .profile-hero>span{font-size:11.5px}
+.profile-page .profile-progress{height:7px!important;width:min(320px,100%)}
+.profile-page .profile-stats{gap:7px!important}
+.profile-page .profile-stats span{padding:8px 4px!important;border-radius:14px!important;font-size:10.5px!important}
+.profile-page .profile-stats strong{font-size:17px!important}
+.profile-page .profile-section{margin:0!important;padding:14px!important;gap:9px!important;border-radius:20px!important}
+.profile-page .profile-section h3{font-size:15px!important;margin:0!important;line-height:1.35}
+.profile-page .rock-extras h4{font-size:14.5px;margin:12px 0 0}
+.profile-page .profile-section label{gap:5px!important;margin:0!important;font-size:12.5px!important;line-height:1.4}
+.profile-page .profile-section input:not([type="checkbox"]):not([type="color"]),
+.profile-page .profile-section select,
+.profile-page .profile-section textarea{min-height:44px!important;padding:9px 12px!important;border-radius:12px!important;font-size:16px}
+.profile-page .profile-section textarea{line-height:1.45}
+.profile-page .profile-section label:has(>input[type="checkbox"]){min-height:40px}
+.profile-page .profile-section input[type="checkbox"]{width:19px;height:19px;flex:none}
+.profile-page .profile-section input[type="color"]{width:40px;height:40px;padding:2px;border-radius:12px}
+.profile-page .profile-btn{min-height:44px!important;padding:8px 14px!important;font-size:13.5px;line-height:1.25}
+.profile-page .profile-btn-primary{min-height:46px!important}
+.profile-page .profile-note{font-size:12px;line-height:1.5;margin:0}
+.profile-page .profile-section p{margin:0}
+.profile-page .theme-mode-row{gap:6px;margin-top:2px}
+.profile-page .theme-mode-row .ai-mode-btn{min-height:38px!important;padding:6px 12px!important;font-size:13px!important}
+.profile-page .accent-swatch{width:30px;height:30px}
+.profile-page .lang-picker{gap:7px;margin:2px 0}
+.profile-page .lang-picker>strong{font-size:13.5px}
+.profile-page .lang-row{gap:6px}
+.profile-page .lang-btn{flex:1 1 30%;min-height:40px!important;padding:7px 8px!important;font-size:13.5px!important;border-radius:12px!important}
+.profile-page .rock-theme-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.profile-page .rock-theme-card{min-height:84px;padding:10px;border-radius:18px}
+.profile-page .rock-theme-swatch{height:28px;border-radius:10px}
+.profile-page .rock-inline{gap:6px}
+.profile-page .rock-qr{padding:12px;border-radius:20px;margin-top:4px}
+.profile-page .rock-reminder{padding:8px 10px;border-radius:14px;gap:8px}
+.profile-page .rock-extras-msg{padding:9px 11px;border-radius:14px}
+.profile-page>p{margin:0;padding-inline:4px;font-size:12.5px;line-height:1.55}
+@media(max-width:400px){
+  .profile-page{padding-inline:9px!important}
+  .profile-page .profile-section{padding:12px!important}
+  .profile-page .profile-ring{width:64px!important;height:64px!important}
+  .profile-page .lang-btn{flex-basis:31%}
+}
+/* Easy Mode stays big and easy — compact sizes above must not shrink it. */
+html[data-easy="1"] .profile-page{gap:14px!important}
+html[data-easy="1"] .profile-page .profile-hero{padding:24px 18px 20px!important;gap:8px!important}
+html[data-easy="1"] .profile-page .profile-ring{width:96px!important;height:96px!important;font-size:26px!important}
+html[data-easy="1"] .profile-page .profile-name{font-size:24px!important}
+html[data-easy="1"] .profile-page .profile-section{padding:18px!important;gap:12px!important}
+html[data-easy="1"] .profile-page .profile-section h3{font-size:17px!important}
+html[data-easy="1"] .profile-page .profile-section label{font-size:14.5px!important}
+html[data-easy="1"] .profile-page .profile-section input:not([type="checkbox"]):not([type="color"]),
+html[data-easy="1"] .profile-page .profile-section select,
+html[data-easy="1"] .profile-page .profile-section textarea{min-height:56px!important;font-size:17px}
+html[data-easy="1"] .profile-page .profile-btn{min-height:56px!important;font-size:15.5px}
+html[data-easy="1"] .profile-page .lang-btn{min-height:52px!important;font-size:15px!important}
+html[data-easy="1"] .profile-page .theme-mode-row .ai-mode-btn{min-height:48px!important;font-size:14.5px!important}
