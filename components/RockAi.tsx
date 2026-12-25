@@ -120,6 +120,7 @@ export default function RockAi({ user }: { user: User }) {
   const [voiceReply, setVoiceReply] = useState(() => { try { return localStorage.getItem("rock-ai-voice-reply") === "1"; } catch { return false; } });
   const [speakingId, setSpeakingId] = useState(""); const [copiedId, setCopiedId] = useState(""); const [clearing, setClearing] = useState(false); const [settingsOpen, setSettingsOpen] = useState(false);
   const recRef = useRef<SpeechRec | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null); const audioUrlRef = useRef("");
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -174,13 +175,51 @@ export default function RockAi({ user }: { user: User }) {
   }
 
 
+  function stopAudio() {
+    try { audioRef.current?.pause(); } catch {}
+    audioRef.current = null;
+    if (audioUrlRef.current) { try { URL.revokeObjectURL(audioUrlRef.current); } catch {} audioUrlRef.current = ""; }
+  }
+  // Server TTS fallback (/api/ai/tts) for browsers/WebViews without
+  // speechSynthesis — plays MP3 audio, same speaker button.
+  async function speakServer(clean: string, id: string) {
+    setSpeakingId(id); setError("");
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch("/api/ai/tts", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ text: clean, lang: voiceLangFor(language) }),
+        signal: timeoutSignal(35_000),
+      });
+      if (!res.ok) throw new Error("tts");
+      const blob = await res.blob();
+      stopAudio();
+      const url = URL.createObjectURL(blob);
+      audioUrlRef.current = url;
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => { setSpeakingId(""); stopAudio(); };
+      audio.onerror = () => { setSpeakingId(""); stopAudio(); };
+      await audio.play();
+    } catch {
+      setSpeakingId(""); stopAudio();
+      setError("🔊 Voice reply ഇപ്പോൾ work ചെയ്യുന്നില്ല — കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. / Voice reply is busy right now, please try again.");
+    }
+  }
+
   async function speak(msgText: string, id: string) {
+    const clean = msgText.replace(/[*_#>`~]/g, "").slice(0, 1200);
+    // Tap again while speaking = stop, whichever engine is playing.
+    if (speakingId === id) {
+      try { window.speechSynthesis?.cancel(); } catch {}
+      stopAudio(); setSpeakingId(""); return;
+    }
     try {
       const synth = window.speechSynthesis;
-      if (!synth) { setError(" Voice reply ഈ browser-ൽ support ഇല്ല / Spoken replies aren't supported in this browser. Chrome try ചെയ്യൂ."); return; }
-      if (speakingId === id && synth.speaking) { synth.cancel(); setSpeakingId(""); return; }
+      if (!synth || typeof SpeechSynthesisUtterance === "undefined") { await speakServer(clean, id); return; }
+      stopAudio();
       synth.cancel();
-      const clean = msgText.replace(/[*_#>`~]/g, "").slice(0, 1200);
       const utter = new SpeechSynthesisUtterance(clean);
       const lang = voiceLangFor(language);
       utter.lang = lang;
@@ -199,7 +238,7 @@ export default function RockAi({ user }: { user: User }) {
       if (voice && score(voice) > 0) { utter.voice = voice; if (!voice.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase())) utter.lang = voice.lang; }
       utter.rate = 0.95; utter.pitch = 1.02; utter.volume = 1;
       utter.onend = () => setSpeakingId("");
-      utter.onerror = () => setSpeakingId("");
+      utter.onerror = (e) => { if (e.error !== "canceled" && e.error !== "interrupted") void speakServer(clean, id); else setSpeakingId(""); };
       setSpeakingId(id);
       synth.resume?.(); // Android sometimes starts paused
       synth.speak(utter);
