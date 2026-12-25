@@ -317,7 +317,7 @@ function lastSeenText(p?: Profile | null) {
   if (p.online) return "online";
   if (!p.lastSeen) return "offline";
   const d = new Date(Math.min(p.lastSeen.toMillis(), Date.now())); const today = istDay(new Date()) === istDay(d);
-  return `last seen ${today ? "today" : istDay(d)} at ${fmtTime(p.lastSeen)} IST`;
+  return `last seen ${today ? "today" : istDay(d)} ${fmtTime(p.lastSeen)}`;
 }
 
 export default function Home() {
@@ -1830,16 +1830,16 @@ export default function Home() {
 
     {panel === "status" && appConfig.storiesEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search"> Stories owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
     {panel === "status" && (appConfig.storiesEnabled !== false || isAdmin) && <section className="conversation-panel">
- <header className="conversation-header story-header"><div className="contact-heading"><strong> {t.story} · Story</strong><span>{t.statusSub}</span></div></header>
+ <header className="conversation-header story-header"><div className="contact-heading"><strong>{t.story}</strong><span>{t.statusSub}</span></div></header>
  <div className="status-scroll story-page-scroll" style={{ padding: 10, display: "grid", gap: 8, maxWidth: 720, width: "100%", alignContent: "start" }}>
  <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} id="status-input" placeholder={t.writeStatus} aria-label={t.writeStatus} style={{ flex: 1, minHeight: 40, fontSize: 14, padding: "8px 12px" }} />
  <button className="send-btn" style={{ width: "auto", minHeight: 40, padding: "0 14px", fontSize: 14, fontWeight: 800 }} onClick={postStatus}>{t.postStatus}</button></div>
  <div className="story-audience" aria-label="Who can see this story">
- <strong> Who can see · ആർക്കൊക്കെ കാണാം</strong>
+ <strong>{uiLang === "ml" ? "ആർക്കൊക്കെ കാണാം" : "Who can see"}</strong>
  <div className="story-audience-chips" role="radiogroup" aria-label="Story audience">
  <button type="button" role="radio" aria-checked={storyAudienceMode === "everyone"} className={storyAudienceMode === "everyone" ? "selected" : ""} onClick={() => setStoryAudienceMode("everyone")}> Everyone</button>
- <button type="button" role="radio" aria-checked={storyAudienceMode === "close"} className={storyAudienceMode === "close" ? "selected" : ""} onClick={() => setStoryAudienceMode("close")}> Close friends ({(myProfile?.closeFriends || []).length})</button>
- <button type="button" role="radio" aria-checked={storyAudienceMode === "selected"} className={storyAudienceMode === "selected" ? "selected" : ""} onClick={() => setStoryAudienceMode("selected")}> Selected people ({storySelected.size})</button>
+ <button type="button" role="radio" aria-checked={storyAudienceMode === "close"} className={storyAudienceMode === "close" ? "selected" : ""} onClick={() => setStoryAudienceMode("close")}>{`Close friends (${(myProfile?.closeFriends || []).length})`}</button>
+ <button type="button" role="radio" aria-checked={storyAudienceMode === "selected"} className={storyAudienceMode === "selected" ? "selected" : ""} onClick={() => setStoryAudienceMode("selected")}>{`Selected people (${storySelected.size})`}</button>
  </div>
           {storyAudienceMode === "selected" && <div className="story-pick">
  <div className="search-box" style={{ margin: 0 }}><Search size={16} /><input value={storyPickSearch} onChange={e => setStoryPickSearch(e.target.value)} placeholder="Search people · ആളെ തിരയൂ" aria-label="Search people for story" /></div>
@@ -1849,7 +1849,8 @@ export default function Home() {
               {profiles.length === 0 && <span className="empty-search">No people yet — a friend must login once first.</span>}
  </div>
  </div>}
-          {storyAudienceMode === "close" && <span className="story-audience-note">Only your close friends can see this story. Add close friends in Contacts ().</span>}
+          {storyAudienceMode === "everyone" && <span className="story-audience-note">{uiLang === "ml" ? "login ചെയ്ത എല്ലാവർക്കും ഈ story കാണാം." : "Everyone signed in can see this story."}</span>}
+          {storyAudienceMode === "close" && <span className="story-audience-note">{(myProfile?.closeFriends || []).length > 0 ? `Only your close friends (${(myProfile?.closeFriends || []).length}) can see this story.` : "No close friends yet — add close friends in Contacts, or choose Everyone."}</span>}
  </div>
  <div className="story-media-row">
  <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
@@ -1878,16 +1879,16 @@ export default function Home() {
  </button>
  <div className="story-mini-actions">
               {s.uid !== user.uid && <button type="button" onClick={() => openDmByUid(s.uid, s.name)} title="Open DM">DM</button>}
-              {s.uid === user.uid && <button type="button" onClick={() => { setStoryView(si); setStoryViewersOpen(true); void loadStoryViewers(s.id); }}> കണ്ടവർ · Seen by</button>}
-              {s.uid === user.uid && <button type="button" onClick={() => saveHighlight(s)}>{t.highlight}</button>}
-              {s.uid === user.uid && db && <button type="button" aria-label="Delete my story" onClick={() => deleteStory(s)}><Trash2 size={14} /> {t.delete}</button>}
+              {s.uid === user.uid && <button type="button" onClick={() => { setStoryView(si); setStoryViewersOpen(true); void loadStoryViewers(s.id); }}><Eye size={14} /> Seen</button>}
+              {s.uid === user.uid && <button type="button" onClick={() => saveHighlight(s)}><Star size={14} /> Highlight</button>}
+              {s.uid === user.uid && db && <button type="button" aria-label="Delete my story" onClick={() => deleteStory(s)}><Trash2 size={14} /> Delete</button>}
  </div>
  </article>; })}
  </div>}
  </div></section>}
 
     {panel === "calls" && <section className="conversation-panel">
- <header className="conversation-header"><div className="contact-heading"><strong>കോളുകൾ · Calls</strong><span>ഒരാളെ തൊട്ട് Voice / Video വിളിക്കൂ · Tap to call</span></div></header>
+ <header className="conversation-header"><div className="contact-heading"><strong>{t.calls}</strong><span>{uiLang === "ml" ? "ഒരാളെ തൊട്ട് Voice / Video വിളിക്കൂ" : "Tap a person to call"}</span></div></header>
  <div className="panel-scroll calls-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
  <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="വിളിക്കാൻ ആളെ തിരയൂ · Search people to call" aria-label="Search people to call" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</div>
         {callState && <button type="button" className="conversation glass-row" onClick={() => setCallMin(false)}><span className="avatar green"><Phone size={19} /></span><span className="conversation-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"} · {callState.status} — തൊട്ട് കോൾ തുറക്കൂ</span></span></button>}
@@ -1908,7 +1909,7 @@ export default function Home() {
  </div></section>}
 
     {panel === "contacts" && <section className="conversation-panel">
- <header className="conversation-header"><div className="contact-heading"><strong> {t.contacts} · കോൺടാക്ടുകൾ</strong><span>{visibleProfiles.length} ആളുകൾ · {profiles.filter(p=>p.online).length} online · ഒരാളെ തൊടൂ = chat</span></div></header>
+ <header className="conversation-header"><div className="contact-heading"><strong>{t.contacts}</strong><span>{visibleProfiles.length} ആളുകൾ · {profiles.filter(p=>p.online).length} online · ഒരാളെ തൊടൂ = chat</span></div></header>
  <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
  <div className="contacts-quick"><button type="button" className="contacts-quick-btn primary" onClick={() => document.getElementById("create-group")?.scrollIntoView({behavior:"smooth",block:"start"})}> ഗ്രൂപ്പ് ഉണ്ടാക്കൂ<br/><small>New group</small></button><button type="button" className="contacts-quick-btn" onClick={() => document.getElementById("create-channel")?.scrollIntoView({behavior:"smooth",block:"start"})}> ചാനൽ<br/><small>Channel</small></button><button type="button" className="contacts-quick-btn" onClick={() => setPanel("ai")}> ROCK AI<br/><small>Chat · Image</small></button></div>
  <div className="search-box contacts-search"><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="പേര് / @username തിരയൂ · Search" aria-label="Search contacts" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</div>
@@ -1954,7 +1955,7 @@ export default function Home() {
  </div></section>}
 
     {panel === "settings" && <section className="conversation-panel">
- <header className="conversation-header"><div className="contact-heading"><strong>സെറ്റിംഗ്സ് · Settings</strong><span>പ്രൊഫൈൽ ഇവിടെ തന്നെ മാറ്റാം · Your profile is inside Settings · {t.privateAccount}</span></div></header>
+ <header className="conversation-header"><div className="contact-heading"><strong>{t.settings}</strong><span className="settings-sub"><span>{uiLang === "ml" ? "പ്രൊഫൈൽ ഇവിടെ മാറ്റാം" : "Your profile is inside Settings"}</span><span className="settings-chip">{t.privateAccount.trim()}</span></span></div></header>
  <div className="profile-page">
  <button type="button" className="profile-btn" style={{ minHeight: 44, margin: "0 0 10px" }} onClick={() => setPanel("support")}><LifeBuoy size={16} /> Team Support — {uiLang === "ml" ? "സഹായം ചോദിക്കൂ" : "Ask for help"}</button>
  <div className="profile-hero">
@@ -1964,7 +1965,7 @@ export default function Home() {
  <span>{t.profile} {profilePct}% {t.complete}</span>
  <div className="profile-stats"><span><strong>{personalRooms.length}</strong>{t.personalChats}</span><span><strong>{myStories}</strong>{t.stories}</span><span><strong>{myPosts}</strong>{t.posts}</span></div>
  </div>
- <section className="profile-section" id="settings-profile"><h3> എന്റെ പ്രൊഫൈൽ · My profile — {t.editProfile}</h3><p className="profile-note">ഫോട്ടോ, പേര്, @username, bio/status എല്ലാം ഇവിടെ മാറ്റാം. QR, Easy Mode, Theme Store, App Lock താഴെയുണ്ട്.</p><label>{t.displayName}<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
+ <section className="profile-section" id="settings-profile"><h3>{uiLang === "ml" ? "എന്റെ പ്രൊഫൈൽ" : "My profile"}</h3><p className="profile-note">{uiLang === "ml" ? "ഫോട്ടോ, പേര്, @username, bio/status എല്ലാം ഇവിടെ മാറ്റാം." : "Change your photo, name, @username and bio here."}</p><label>{t.displayName}<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
  <label>{t.username}<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button className="profile-btn" onClick={saveUsername}>{t.setUsername}</button></span></label>
  <label>{t.photoUrl}<input aria-label="Photo URL" value={formPhoto} onChange={e => setFormPhoto(e.target.value)} placeholder="https://…" /></label>
  <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload profile photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); }} />
