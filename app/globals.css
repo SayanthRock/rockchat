@@ -2497,3 +2497,10 @@ html[data-theme="light"] .profile-hero .profile-name{color:#141a26}
 html[data-theme="light"] .profile-hero .profile-handle,html[data-theme="light"] .profile-hero .profile-bio,html[data-theme="light"] .profile-hero>span{color:#47536a}
 html[data-theme="light"] .profile-stats span{color:#47536a;background:#eef1f8}
 html[data-theme="light"] .profile-stats strong{color:#141a26}
+
+/* v2.9.13: chat centre must match header/composer theme (no dark maroon
+   block in light mode). Wallpaper inline style is theme-aware in page.tsx;
+   default message area uses the theme canvas in both modes. */
+.message-area{background:var(--bg)}
+html[data-theme="light"] .message-area{color:#141a26}
+html[data-theme="light"] .encryption-note{color:#47536a!important;background:rgba(60,60,67,.10)!important}

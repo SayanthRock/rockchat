@@ -238,9 +238,17 @@ type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: st
 type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
 type Post = { id: string; uid: string; name: string; text: string; imageUrl?: string; likes?: string[]; createdAt?: Timestamp | null };
 type Comment = { id: string; uid: string; name: string; text: string; createdAt?: Timestamp | null };
-const WALLPAPERS: Record<string, string> = {
-  default: "", midnight: "linear-gradient(160deg,#0b1026,#101a33)", forest: "linear-gradient(160deg,#071a12,#0d2b1d)",
-  sunset: "linear-gradient(160deg,#2b1020,#3a1c12)", ocean: "linear-gradient(160deg,#06202e,#0a3049)", plain: "#0b0e14",
+// Wallpapers are theme-aware: a dark wallpaper (e.g. sunset maroon) must
+// not sit between a white light-theme header and composer. Each wallpaper
+// has a matching light variant so the whole chat screen stays consistent
+// and message text/notes stay readable in both modes.
+const WALLPAPERS: Record<string, { dark: string; light: string }> = {
+  default: { dark: "", light: "" },
+  midnight: { dark: "linear-gradient(160deg,#0b1026,#101a33)", light: "linear-gradient(160deg,#e8ecfb,#dfe8fa)" },
+  forest: { dark: "linear-gradient(160deg,#071a12,#0d2b1d)", light: "linear-gradient(160deg,#e6f4ec,#d8efe2)" },
+  sunset: { dark: "linear-gradient(160deg,#2b1020,#3a1c12)", light: "linear-gradient(160deg,#fdeef2,#fdeeda)" },
+  ocean: { dark: "linear-gradient(160deg,#06202e,#0a3049)", light: "linear-gradient(160deg,#e6f3fa,#d9eef8)" },
+  plain: { dark: "#0b0e14", light: "#f2f2f7" },
 };
 type UiLang = "en"|"ml"|"hi"|"ta"|"te"|"kn";
 const UI_LANGS: {code: UiLang; label: string}[] = [
@@ -1924,7 +1932,7 @@ export default function Home() {
           <button type="button" className="profile-btn" style={{ minHeight: 48, fontWeight: 800 }} onClick={() => { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); }}>👥 {t.members} ({room.members.length}) · ⚙️ {t.groupSettings}</button>
           <span style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{room.description || room.members.slice(0, 4).map(m => m === user.uid ? t.you : profiles.find(p => p.uid === m)?.displayName || "User").join(", ")}{room.members.length > 4 ? "…" : ""}</span>
         </div>}
-        <div className="message-area" style={WALLPAPERS[myProfile?.wallpaper || "default"] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"] } : undefined}>
+        <div className="message-area" style={WALLPAPERS[myProfile?.wallpaper || "default"]?.[resolvedTheme] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"][resolvedTheme] } : undefined}>
           <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "സ്വകാര്യ ചാറ്റ്: എഴുത്ത് സന്ദേശങ്ങൾ end-to-end encrypted ആണ് — നിങ്ങൾക്കും ഈ ആൾക്കും മാത്രം വായിക്കാം. Photo/file, poll, പഴയ സന്ദേശങ്ങൾ encrypted അല്ല. / Private chat: text is end-to-end encrypted; attachments, polls and old messages are not." : room.type === "group" ? "ഗ്രൂപ്പ് ചാറ്റ്: അംഗങ്ങൾക്ക് എല്ലാവർക്കും സന്ദേശം കാണാം, end-to-end encrypted അല്ല. / Group chat: all members can read messages; not end-to-end encrypted." : "ഈ room-ലെ സന്ദേശങ്ങൾ end-to-end encrypted അല്ല. / Messages here are not end-to-end encrypted."}</div>
           {rawMsgs.length >= msgLimit && <button type="button" className="profile-btn" style={{ alignSelf: "center", margin: "8px auto" }} onClick={() => setMsgLimit(n => n + 100)}><ChevronUp size={16} /> പഴയ സന്ദേശങ്ങൾ / Load older messages</button>}
           {visibleMsgs.length === 0 && <div className="empty-search">ഇതുവരെ സന്ദേശമില്ല. താഴെ എഴുതി അയയ്ക്കൂ — അല്ലെങ്കിൽ മുകളിലെ Voice / Video button ഉപയോഗിച്ച് വിളിക്കൂ.<br />No messages yet. Write below, or tap Voice / Video above to call.</div>}
