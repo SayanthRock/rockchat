@@ -2062,10 +2062,10 @@ export default function Home() {
     <nav className="mobile-nav" aria-label="Main">
       <button className={panel === "home" ? "selected" : ""} aria-current={panel === "home" ? "page" : undefined} onClick={() => setPanel("home")}><HomeIcon /><span>{t.home}</span></button>
       <button className={panel === "chats" || panel === "contacts" || panel === "feed" ? "selected" : ""} aria-current={panel === "chats" ? "page" : undefined} onClick={() => { setPanel("chats"); setMobileList(true); }}><MessageCircle /><span>{t.chat}</span>{unreadRooms > 0 && <b className="nav-badge" aria-label={`${unreadRooms} unread chats`}>{unreadRooms > 99 ? "99+" : unreadRooms}</b>}</button>
-      <button className={panel === "calls" ? "selected" : ""} aria-current={panel === "calls" ? "page" : undefined} onClick={() => setPanel("calls")}><Phone /><span>കോളുകൾ</span></button>
+      <button className={panel === "calls" ? "selected" : ""} aria-current={panel === "calls" ? "page" : undefined} onClick={() => setPanel("calls")}><Phone /><span>Calls</span></button>
       <button className={panel === "status" ? "selected" : ""} aria-current={panel === "status" ? "page" : undefined} onClick={() => setPanel("status")} aria-label={t.story}><Aperture /><span>{t.story}</span></button>
       <button className={panel === "ai" ? "selected" : ""} aria-current={panel === "ai" ? "page" : undefined} onClick={() => setPanel("ai")}><Bot /><span>AI</span></button>
-      <button className={panel === "settings" ? "selected" : ""} aria-current={panel === "settings" ? "page" : undefined} onClick={() => setPanel("settings")}><Settings /><span>സെറ്റിംഗ്സ്</span></button>
+      <button className={panel === "settings" ? "selected" : ""} aria-current={panel === "settings" ? "page" : undefined} onClick={() => setPanel("settings")}><Settings /><span>Settings</span></button>
     </nav>
     {error && <div className="toast" role="alert"><Info size={15} /><span>{error}</span><button aria-label={t.close} title={t.close} onClick={() => setError("")}>✕</button></div>}
     {notice && <div className="toast" role="status"><Info size={15} /><span>{notice}</span><button aria-label={t.close} title={t.close} onClick={() => setNotice("")}>✕</button></div>}
