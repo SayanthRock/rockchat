@@ -4,7 +4,7 @@
 export default function RockAiAvatar({ size = 40, className }: { size?: number; className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src="/rock-ai.svg" alt="ROCK AI" width={size} height={size}
+ <img src="/rock-ai.svg" alt="ROCK AI" width={size} height={size}
       className={className ? `rock-ai-avatar ${className}` : "rock-ai-avatar"}
       style={{
         // Explicit CSS size: a global `.conversation img{width:100%;height:100%}`

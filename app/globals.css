@@ -2824,3 +2824,36 @@ html[data-easy="1"] .chat-row .avatar{width:50px!important;height:50px!important
   .app-shell.chat-open{height:100dvh}
 }
 html[data-easy="1"] .msg-actions button,html[data-easy="1"] .header-tools button{min-width:44px!important;min-height:44px!important;width:44px!important;height:44px!important}
+
+/* v2.9.20 liquid glass, app-wide: frosted translucent surfaces with a
+   specular top highlight, hairline border and soft shadow. Blur is kept
+   to chrome/menus/overlays (performance); list rows/cards use the same
+   glass tint without backdrop blur. Solid fallbacks below. */
+:root{--glass:rgba(26,33,52,.58);--glass-strong:rgba(30,38,60,.86);--glass-line:rgba(255,255,255,.18);--glass-hi:rgba(255,255,255,.22);--glass-shadow:0 16px 40px rgba(0,0,0,.34),inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 rgba(255,255,255,.05)}
+html[data-theme="light"]{--glass:rgba(255,255,255,.62);--glass-strong:rgba(255,255,255,.88);--glass-line:rgba(25,40,80,.12);--glass-hi:rgba(255,255,255,.95);--glass-shadow:0 16px 38px rgba(35,55,110,.16),inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 rgba(25,40,80,.05)}
+.conversation-header,.mobile-nav,.composer,.composer-more>summary,.rail,.home-header,.story-header,.support-head,.ai-header,.call-island,.toast,.dots-pop,.chat-row-menu-pop,.reaction-picker-pop,.composer-more-body,.story-viewers,.encryption-note,.e2ee-key-note,.msg-actions,.glass-card,.profile-section,.admin-card,.support-welcome,.support-composer,.story-audience,.modal-card,.profile-full>div{
+  background:linear-gradient(160deg,var(--glass-hi),transparent 42%),var(--glass)!important;
+  -webkit-backdrop-filter:blur(22px) saturate(1.75);backdrop-filter:blur(22px) saturate(1.75);
+  border:1px solid var(--glass-line)!important;box-shadow:var(--glass-shadow)}
+.dots-pop,.chat-row-menu-pop,.reaction-picker-pop,.toast,.composer,.mobile-nav,.conversation-header{background:linear-gradient(160deg,var(--glass-hi),transparent 42%),var(--glass-strong)!important}
+.chat-row .conversation,.conversation.glass-row,.call-person,.contact-person-card,.support-msg,.bubble:not(.mine .bubble),.story-mini-card,.contacts-quick-btn,.profile-btn,.support-chip,.story-audience-chips button,.help-actions button,.composer-more-body button,.composer-more-body label{
+  background:linear-gradient(160deg,var(--glass-hi),transparent 55%),var(--glass-strong)!important;
+  border:1px solid var(--glass-line)!important;box-shadow:0 8px 24px rgba(0,0,0,.14),inset 0 1px 0 var(--glass-hi)}
+.header-tools button,.composer>button:not(.send-btn),.msg-actions button,.dots-btn,.back-btn,.chat-avatar-btn,.story-music-mute,.msg-actions-toggle{
+  background:linear-gradient(160deg,var(--glass-hi),transparent 60%),var(--glass)!important;
+  border:1px solid var(--glass-line)!important;box-shadow:inset 0 1px 0 var(--glass-hi),0 4px 14px rgba(0,0,0,.12)}
+.mobile-nav button.selected,.send-btn,.composer-plus{box-shadow:0 8px 22px rgba(0,160,110,.35),inset 0 1px 0 rgba(255,255,255,.45)}
+input,textarea,select{background:linear-gradient(160deg,var(--glass-hi),transparent 55%),var(--glass-strong)!important;border:1px solid var(--glass-line)!important}
+.story-viewer .story-menu-wrap>button,.story-viewer>button{background:rgba(20,24,36,.55)!important;-webkit-backdrop-filter:blur(16px) saturate(1.6);backdrop-filter:blur(16px) saturate(1.6);border:1px solid rgba(255,255,255,.22)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root{--glass:rgba(30,38,60,.96);--glass-strong:rgba(30,38,60,.98)}
+  html[data-theme="light"]{--glass:rgba(255,255,255,.97);--glass-strong:#fff}
+}
+@media (prefers-reduced-transparency:reduce){
+  :root{--glass:rgba(28,35,55,.97);--glass-strong:rgba(28,35,55,.99)}
+  html[data-theme="light"]{--glass:rgba(255,255,255,.98);--glass-strong:#fff}
+  *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { APP_VERSION } from "../lib/version";
+import { ArrowUpCircle } from "lucide-react";
 
 async function hardReload(build: string) {
   try {
@@ -40,16 +41,16 @@ export function SettingsVersion() {
   }, []);
   useEffect(() => { check(); }, [check]);
   return (
-    <div className="rock-version-card">
-      <div className="rock-version-icon" aria-hidden="true">R</div>
-      <div className="rock-version-copy">
-        <strong>ROCK CHAT v{APP_VERSION}</strong>
-        <span>{build ? `Build ${build.slice(0, 7)} · ` : ""}{state === "checking" ? "Update check ചെയ്യുന്നു…" : state === "update" ? "പുതിയ update വന്നിട്ടുണ്ട്" : state === "latest" ? "ഏറ്റവും പുതിയ version ആണ് ✅" : state === "error" ? "Check ചെയ്യാൻ പറ്റിയില്ല, വീണ്ടും നോക്കൂ" : "Version വിവരം"}</span>
-      </div>
+ <div className="rock-version-card">
+ <div className="rock-version-icon" aria-hidden="true">R</div>
+ <div className="rock-version-copy">
+ <strong>ROCK CHAT v{APP_VERSION}</strong>
+ <span>{build ? `Build ${build.slice(0, 7)} · ` : ""}{state === "checking" ? "Update check ചെയ്യുന്നു…" : state === "update" ? "പുതിയ update വന്നിട്ടുണ്ട്" : state === "latest" ? "ഏറ്റവും പുതിയ version ആണ് " : state === "error" ? "Check ചെയ്യാൻ പറ്റിയില്ല, വീണ്ടും നോക്കൂ" : "Version വിവരം"}</span>
+ </div>
       {state === "update" && build
         ? <button type="button" className="rock-update-btn" onClick={() => hardReload(build)}>Update ചെയ്യൂ</button>
         : <button type="button" className="rock-version-check" disabled={state === "checking"} onClick={check}>{state === "checking" ? "നോക്കുന്നു…" : "Update check"}</button>}
-    </div>
+ </div>
   );
 }
 
@@ -75,16 +76,16 @@ export default function UpdateBanner() {
   }, [check]);
   if (!update || later) return null;
   return (
-    <div role="alert" className="rock-update-banner">
-      <div className="rock-update-icon" aria-hidden="true">⬆️</div>
-      <div className="rock-update-copy">
-        <strong>പുതിയ update വന്നിട്ടുണ്ട്</strong>
-        <span>ROCK CHAT പുതിയ version തയ്യാറാണ്. Update ചെയ്താൽ പുതിയത് കിട്ടും.</span>
-      </div>
-      <div className="rock-update-actions">
-        <button type="button" className="rock-update-btn" onClick={() => hardReload(update)}>Update ചെയ്യൂ</button>
-        <button type="button" className="rock-update-later" onClick={() => setLater(true)}>പിന്നീട്</button>
-      </div>
-    </div>
+ <div role="alert" className="rock-update-banner">
+ <div className="rock-update-icon" aria-hidden="true"><ArrowUpCircle size={22} /></div>
+ <div className="rock-update-copy">
+ <strong>പുതിയ update വന്നിട്ടുണ്ട്</strong>
+ <span>ROCK CHAT പുതിയ version തയ്യാറാണ്. Update ചെയ്താൽ പുതിയത് കിട്ടും.</span>
+ </div>
+ <div className="rock-update-actions">
+ <button type="button" className="rock-update-btn" onClick={() => hardReload(update)}>Update ചെയ്യൂ</button>
+ <button type="button" className="rock-update-later" onClick={() => setLater(true)}>പിന്നീട്</button>
+ </div>
+ </div>
   );
 }
