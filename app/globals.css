@@ -2718,3 +2718,27 @@ html[data-easy="1"] .story-cards .story-card-avatar{width:62px!important;height:
 .composer textarea{font-size:15px!important;padding:6px 4px!important;min-width:0!important}
 .composer-hint{padding:4px 4px 0!important;font-size:10px!important}
 @media(max-width:430px){.composer>button:not(.send-btn){width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important}}
+
+/* v2.9.19 compact Team Support: small header, FAQ chips, admin message
+   composer always visible above bottom nav, messages scroll. */
+.support-panel{display:flex;flex-direction:column;min-height:0;height:100dvh;max-height:100dvh;padding-bottom:0!important}
+.support-head{display:flex;align-items:center;gap:9px;padding:10px 14px;border-bottom:1px solid var(--line);flex:none}
+.support-head-icon{width:36px;height:36px;flex:none;display:grid;place-items:center;font-size:19px;border-radius:50%;background:var(--glass-strong,rgba(127,127,127,.18))}
+.support-head .contact-heading{flex:1;min-width:0}
+.support-head .contact-heading strong{font-size:15px}
+.support-head .contact-heading span{font-size:11.5px;color:var(--muted)}
+.support-inbox-btn{min-height:40px;padding:6px 12px}
+.support-scroll{overflow-y:auto;flex:1;min-height:0;padding:10px 12px;display:grid;gap:8px;align-content:start}
+.support-welcome{padding:9px 11px;border-radius:14px;background:var(--glass-strong,rgba(127,127,127,.16));line-height:1.5;font-size:13px;display:grid;gap:2px}
+.support-faq{display:flex;gap:6px;flex-wrap:wrap}
+.support-chip{min-height:40px;padding:6px 11px;border-radius:999px;font-size:12.5px;font-weight:650}
+.support-msg{justify-self:start;max-width:85%;padding:7px 11px;border-radius:15px;background:var(--glass-strong,rgba(127,127,127,.18));line-height:1.5;font-size:13.5px;display:grid;overflow-wrap:anywhere}
+.support-msg.mine{justify-self:end}
+.support-msg small{opacity:.72;font-size:11px}
+.support-err{color:#ff9a9a;margin:0;font-size:12.5px}
+.support-composer{flex:none;padding:8px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);display:grid;gap:6px;background:var(--panel,transparent)}
+.support-composer-label{font-size:12.5px;font-weight:750}
+.support-composer-row{display:flex;gap:8px;align-items:center}
+.support-composer-row input{flex:1;min-width:0;min-height:44px;padding:8px 12px;border-radius:14px;font-size:15px}
+.support-send{min-height:44px;padding:8px 16px;flex:none;font-weight:800}
+@media(max-width:700px){.support-panel{padding-bottom:calc(76px + env(safe-area-inset-bottom))!important}.support-composer{padding-bottom:8px}}
