@@ -31,7 +31,7 @@ function RemoteVideo({ stream, name, video, speaker = true, hidden = false }: { 
     track?.addEventListener("unmute", update); track?.addEventListener("mute", update); track?.addEventListener("ended", update);
     return () => { track?.removeEventListener("unmute", update); track?.removeEventListener("mute", update); track?.removeEventListener("ended", update); };
   }, [stream]);
-  const showVideo = !!stream && (liveVideo || (video && stream.getVideoTracks().length > 0));
+  const showVideo = !!stream && liveVideo; void video;
   return (
  <div className="gcall-tile" style={hidden ? { position: "fixed", width: 1, height: 1, opacity: 0, pointerEvents: "none", bottom: 0, left: 0 } : undefined}>
  <video
@@ -280,7 +280,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
   const toggleSpeaker = async () => {
     const next = !speaker; setSpeaker(next);
     const isIos = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
-    const routed = await applySpeakerToMedia(document.querySelectorAll<HTMLVideoElement>(".gcall-screen video"), next, 1);
+    const routed = await applySpeakerToMedia(document.querySelectorAll<HTMLVideoElement>(".gcall-screen .gcall-tile:not(.local) video, .gcall-screen .gcall-remote video"), next, 1);
     onNotice(isIos
       ? "iPhone: side volume buttons അല്ലെങ്കിൽ Control Center / AirPods ഉപയോഗിച്ച് speaker മാറ്റൂ / Use iPhone volume buttons or Control Center for audio."
       : next ? "Speaker ON  — ശബ്ദം ഉച്ചത്തിൽ" : routed ? "Speaker OFF  — earpiece" : "Speaker OFF — ശബ്ദം കുറച്ചു (ഈ phone browser-ൽ earpiece മാറ്റാൻ പറ്റില്ല, volume മാത്രം മാറും)");
@@ -337,7 +337,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
 
  <div className="ios-gcall-body">
  <div className="ios-gcall-grid" data-count={Math.min(totalTiles, 6)}>
- <div className="gcall-tile ios-gcall-tile">
+ <div className="gcall-tile ios-gcall-tile local">
  <video
                   ref={el => {
                     localVideoRef.current = el;
@@ -422,7 +422,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
 
               {inCall.video && (
  <button type="button" className="ios-dock-btn" aria-label="Picture in picture, smallest" title="PiP · ചെറുത്"
-                  onClick={async () => { const v = document.querySelector<HTMLVideoElement>(".gcall-screen .gcall-tile video"); const ok = await enterSmallestPip(v); if (!ok) setMini(true); }}>
+                  onClick={async () => { const v = document.querySelector<HTMLVideoElement>(".gcall-screen .gcall-tile:not(.local) video") || document.querySelector<HTMLVideoElement>(".gcall-screen .gcall-tile video"); const ok = await enterSmallestPip(v); if (!ok) setMini(true); }}>
  <span className="ios-dock-circle"><PictureInPicture2 size={21} aria-hidden="true" /></span>
  <span className="ios-dock-label">PiP</span>
  </button>

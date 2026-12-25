@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
-import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp } from "firebase/firestore";
+import { addDoc, collection, doc, limit, limitToLast, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { LifeBuoy, Send } from "lucide-react";
 
@@ -22,7 +22,7 @@ export default function TeamSupport({ user, myName, admin = false }: { user: Use
   const [openUid, setOpenUid] = useState<string>("");
   const [text, setText] = useState("");
   const [faq, setFaq] = useState("");
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState(""); const [sending, setSending] = useState(false);
   const threadUid = admin ? openUid : user.uid;
 
   useEffect(() => {
@@ -33,19 +33,19 @@ export default function TeamSupport({ user, myName, admin = false }: { user: Use
 
   useEffect(() => {
     if (!db || !threadUid) { setMsgs([]); return; }
-    return onSnapshot(query(collection(db, "supportThreads", threadUid, "messages"), orderBy("createdAt", "asc"), limit(100)),
+    return onSnapshot(query(collection(db, "supportThreads", threadUid, "messages"), orderBy("createdAt", "asc"), limitToLast(100)),
       s => setMsgs(s.docs.map(d => ({ id: d.id, ...(d.data() as object) } as SMsg))),
       () => setErr("Support load ആയില്ല, വീണ്ടും ശ്രമിക്കൂ / Could not load, try again"));
   }, [threadUid]);
 
   async function send() {
     const t = text.trim().slice(0, 1000);
-    if (!db || !t || !threadUid) return;
+    if (!db || !t || !threadUid || sending) return; setSending(true);
     try {
       await setDoc(doc(db, "supportThreads", threadUid), { uid: threadUid, name: admin ? (threads.find(x => x.id === threadUid)?.name || "User") : myName, lastText: t.slice(0, 120), lastAt: serverTimestamp() }, { merge: true });
       await addDoc(collection(db, "supportThreads", threadUid, "messages"), { senderId: user.uid, senderName: admin ? "Team Support" : myName, text: t, fromAdmin: admin, createdAt: serverTimestamp() });
       setText(""); setErr("");
-    } catch { setErr("അയയ്ക്കാൻ പറ്റിയില്ല, വീണ്ടും ശ്രമിക്കൂ / Could not send, try again"); }
+    } catch { setErr("അയയ്ക്കാൻ പറ്റിയില്ല, വീണ്ടും ശ്രമിക്കൂ / Could not send, try again"); } finally { setSending(false); }
   }
 
   if (admin && !openUid) return (
@@ -72,7 +72,7 @@ export default function TeamSupport({ user, myName, admin = false }: { user: Use
  <label className="support-composer-label" htmlFor="support-admin-input"> Admin-ന് message അയക്കൂ / Message admin</label>
  <div className="support-composer-row">
  <input id="support-admin-input" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void send(); }} placeholder="Admin-ന് എഴുതൂ… / Write to admin…" aria-label="Message admin / Admin-ന് message അയക്കൂ" maxLength={1000} />
- <button type="button" className="profile-btn profile-btn-primary support-send" disabled={!text.trim()} onClick={() => void send()}><Send size={15} /> അയയ്ക്കൂ / Send</button>
+ <button type="button" className="profile-btn profile-btn-primary support-send" disabled={!text.trim() || sending} onClick={() => void send()}><Send size={15} /> അയയ്ക്കൂ / Send</button>
  </div>
  </div>
  </section>

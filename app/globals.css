@@ -2886,3 +2886,24 @@ input,textarea,select{background:linear-gradient(160deg,var(--glass-hi),transpar
 html[data-easy="1"] .chat-row .conversation{height:70px;min-height:70px!important;max-height:70px}
 html[data-easy="1"] .search-box{height:50px!important;min-height:50px!important;max-height:50px}
 html[data-easy="1"] .chats-filters .filter-chip{min-height:42px!important}
+
+/* v2.9.22 mobile audit fixes */
+.conversation-header{overflow:visible!important}
+html[data-keyboard="1"] .app-shell{height:calc(100dvh - var(--kb-inset,0px))!important}
+html[data-keyboard="1"] .composer-wrap{padding-bottom:8px!important}
+html[data-keyboard="1"] .mobile-nav{display:none!important}
+.chats-filters .filter-chip[aria-pressed="true"]{background:var(--accent)!important;color:#fff!important}
+.chat-row{position:relative;touch-action:pan-y;contain-intrinsic-size:auto 64px}
+.unread-pill{position:absolute;right:12px;bottom:7px;z-index:2}
+.chat-row-preview{padding-right:92px}
+.search-box input,.composer textarea,.header-search{font-size:16px!important}
+@media(max-width:430px){.conversation-header:has(.header-search) .call-btn{display:none!important}}
+@media(max-width:700px){
+ .app-shell{padding-top:0!important}
+ .conversation-header{margin-top:calc(6px + env(safe-area-inset-top))}
+ .chats-head{padding-top:calc(10px + env(safe-area-inset-top))!important}
+ .header-tools button,.back-btn{min-width:40px!important;min-height:40px!important}
+ .chats-filters .filter-chip{min-height:40px!important}
+ .search-box button{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important}
+ .msg-actions-toggle{min-width:36px!important;min-height:36px!important}
+}

@@ -116,7 +116,7 @@ function ResolvedMedia({ url, alt, thumb = false }: { url: string; alt: string; 
   if (!resolved) return <span style={{ color: "var(--muted)", fontSize: 12 }}>Loading media…</span>;
   return resolved.type.startsWith("video/") ? <video src={resolved.url} controls={!thumb} muted={thumb} playsInline preload="metadata" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={resolved.url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} />;
 }
-function AttachmentView({ attachment }: { attachment: Attachment }) {
+function AttachmentView({ attachment, viewOnce = false }: { attachment: Attachment; viewOnce?: boolean }) {
   const resolvedRaw = useResolvedUpload(attachment.url);
   const resolved = resolvedRaw === "error" ? null : resolvedRaw;
   if (resolvedRaw === "error") return <span style={{ color: "var(--muted)", fontSize: 12 }}> {attachment.name} — unavailable / ലഭ്യമല്ല</span>;
@@ -124,7 +124,7 @@ function AttachmentView({ attachment }: { attachment: Attachment }) {
     {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={attachment.sticker ? { width: 180, maxWidth: "70vw", height: "auto", borderRadius: 18, display: "block" } : { maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
     {attachment.type.startsWith("video/") && (resolved ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading video…</span>)}
     {attachment.type.startsWith("audio/") && (resolved ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}><audio src={resolved.url} controls style={{ maxWidth: "100%" }} /><button type="button" aria-label="Voice note speed" onClick={e => { const a = e.currentTarget.parentElement?.querySelector("audio"); if (a) { a.playbackRate = a.playbackRate >= 2 ? 1 : a.playbackRate + 0.5; e.currentTarget.textContent = `${a.playbackRate}×`; } }}>1×</button></span> : <span>Loading audio…</span>)}
-    {!attachment.sticker && (resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>)}
+    {!attachment.sticker && !viewOnce && (resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>)}
  </div>;
 }
 // Some Android pickers return an empty MIME type; infer from extension.
@@ -345,7 +345,7 @@ export default function Home() {
   const [bgKind, setBgKind] = useState<"default"|"colour"|"gradient"|"image">("default");
   const [bgColor1, setBgColor1] = useState("#241047"); const [bgColor2, setBgColor2] = useState("#0b3b4d"); const [bgImageUrl, setBgImageUrl] = useState("");
   const [dotsOpen, setDotsOpen] = useState(""); const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "calls" | "settings" | "ai" | "status" | "feed" | "admin" | "support">("home");
-  useEffect(() => { const q = new URLSearchParams(window.location.search).get("panel"); if (q && ["home","chats","contacts","calls","settings","ai","status","feed"].includes(q)) setPanel(q as typeof panel); }, []);
+  useEffect(() => { const q = new URLSearchParams(window.location.search).get("panel"); if (q && ["home","chats","contacts","calls","settings","ai","status","feed","admin","support"].includes(q)) setPanel(q as typeof panel); }, []);
   useEffect(() => { document.querySelectorAll(".home-scroll,.profile-page,.status-scroll,.admin-scroll,.panel-scroll").forEach(el => { (el as HTMLElement).scrollTop = 0; }); }, [panel]);
   const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showMsgSearch, setShowMsgSearch] = useState(false); const [showArchived, setShowArchived] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); 
@@ -458,8 +458,9 @@ export default function Home() {
     if (storyView === null || !user) return;
     const list = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid))).sort((a, b) => (a.createdAt?.toMillis() || 0) - (b.createdAt?.toMillis() || 0));
     const cur = list[Math.min(storyView, list.length - 1)]; if (!cur || cur.uid === user.uid) return;
+    const alreadySeen = seenStories.has(cur.id);
     setSeenStories(prev => { if (prev.has(cur.id)) return prev; const next = new Set(prev); next.add(cur.id); try { localStorage.setItem("rockchat-seen-stories", JSON.stringify([...next].slice(-500))); } catch {} return next; });
-    if (db) setDoc(doc(db, "statuses", cur.id, "views", user.uid), { uid: user.uid, name: myName(), seenAt: serverTimestamp() }, { merge: true }).catch(() => {});
+    if (db && !alreadySeen) setDoc(doc(db, "statuses", cur.id, "views", user.uid), { uid: user.uid, name: myName(), seenAt: serverTimestamp() }, { merge: true }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storyView, statuses, blocked, user]);
   useEffect(() => { if (room.type !== "group" && room.type !== "channel") return; const fresh = [...myRooms, ...channels].find(r => r.id === room.id); if (fresh && (fresh.title !== room.title || fresh.description !== room.description || fresh.photoURL !== room.photoURL || JSON.stringify(fresh.members) !== JSON.stringify(room.members) || JSON.stringify(fresh.admins || []) !== JSON.stringify(room.admins || []))) setRoom(prev => prev.id === fresh.id ? { ...prev, title: fresh.title || prev.title, description: fresh.description || "", photoURL: fresh.photoURL || "", members: fresh.members, admins: fresh.admins || [], createdBy: fresh.createdBy || prev.createdBy } : prev); }, [myRooms, channels]);
@@ -544,13 +545,13 @@ export default function Home() {
     const onVis = () => beat(); document.addEventListener("visibilitychange", onVis);
     let pub: Profile = { uid: user.uid }; let priv: Partial<Profile> = {}; let formInit = false;
     const merge = () => { const p = { ...pub, ...priv, uid: user.uid } as Profile; setMyProfile(p); if (!formInit && (p.displayName || p.username || p.bio)) { formInit = true; setFormName(p.displayName || ""); setFormPhoto(p.photoURL || ""); setFormBio(p.bio || ""); setFormUsername(p.username || ""); } };
-    const unsub = onSnapshot(uref, s => { pub = { uid: user.uid, ...(s.data() || {}) } as Profile; merge(); }, e => setError(e.message));
+    const unsub = onSnapshot(uref, s => { pub = { uid: user.uid, ...(s.data() || {}) } as Profile; merge(); }, () => {});
     const unsubPriv = onSnapshot(pref, s => { priv = (s.data() || {}) as Partial<Profile>; merge(); }, () => {});
     return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onVis); updateDoc(uref, { online: false, lastSeen: serverTimestamp() }).catch(() => {}); unsub(); unsubPriv(); };
   }, [user]);
   useEffect(() => {
     if (!db || !user) { setProfiles([]); return; }
-    return onSnapshot(query(collection(db, "users"), limit(100)), s => { const list = s.docs.map(d => ({ uid: d.id, ...d.data() } as Profile)); list.forEach(p => { if (p.uid !== user.uid && p.e2eePublicKey) peerPubHistory(user.uid, p.uid, p.e2eePublicKey); }); setProfiles(list.filter(p => p.uid !== user.uid)); }, e => setError(e.message));
+    return onSnapshot(query(collection(db, "users"), limit(100)), s => { const list = s.docs.map(d => ({ uid: d.id, ...d.data() } as Profile)); list.forEach(p => { if (p.uid !== user.uid && p.e2eePublicKey) peerPubHistory(user.uid, p.uid, p.e2eePublicKey); }); setProfiles(list.filter(p => p.uid !== user.uid)); }, () => {});
   }, [user]);
   // My chats (DMs + groups), prefs, starred, status
   useEffect(() => {
@@ -595,7 +596,7 @@ export default function Home() {
       const peerUid = room.members.find(m => m !== user.uid);
       const peerPub = profiles.find(p => p.uid === peerUid)?.e2eePublicKey;
       const out = await Promise.all(rawMsgs.map(async m => {
-        if (!m.e2ee) return m;
+        if (!m.e2ee || m.deletedEveryone) return m;
         if (!peerPub || !peerUid) return { ...m, text: " Encrypted message (waiting for key…)" };
         const cacheKey = `${m.id}:${m.e2ee.ct}`;
         const cached = decryptCacheRef.current.get(cacheKey);
@@ -776,12 +777,13 @@ export default function Home() {
     } catch (e) { fail(e, "Sticker add failed"); } finally { if (stickerFileRef.current) stickerFileRef.current.value = ""; }
   }
   async function sendCustomSticker(dataUrl: string) {
+    if (!claimAction("custom-sticker")) return;
     try {
       const blob = await (await fetch(dataUrl)).blob();
       const attachment = await uploadToStorage(blob, blob.type === "image/png" ? "sticker.png" : "sticker.webp", blob.type || "image/webp", { kind: "room", roomId: room.id });
       await sendToRoom(room.id, { text: "", attachment: { ...attachment, sticker: true } });
       setStickers(false);
-    } catch (e) { fail(e, "Sticker failed"); }
+    } catch (e) { fail(e, "Sticker failed"); } finally { releaseAction("custom-sticker"); }
   }
   function removeCustomSticker(dataUrl: string) { setCustomStickers(prev => { const next = prev.filter(x => x !== dataUrl); try { localStorage.setItem("rockchat-custom-stickers", JSON.stringify(next)); } catch {} return next; }); }
   async function uploadFile(file: File) {
@@ -1042,22 +1044,22 @@ export default function Home() {
   }
   async function adminDeleteEverywhere(r: typeof adminReports[number]) {
     if (!db || !window.confirm("ഈ content എല്ലായിടത്തും delete ചെയ്യട്ടെ? / Delete this content everywhere in the app?")) return;
-    let n = 0;
+    let n = 0; let failed = 0; const del = async (ref: Parameters<typeof deleteDoc>[0]) => { try { await deleteDoc(ref); n++; } catch { failed++; } };
     try {
-      if (r.roomId && r.messageId) { await deleteDoc(doc(db, "rooms", r.roomId, "messages", r.messageId)).catch(() => {}); n++; }
-      if (r.storyId) { await deleteDoc(doc(db, "statuses", r.storyId)).catch(() => {}); n++; }
+      if (r.roomId && r.messageId) await del(doc(db, "rooms", r.roomId, "messages", r.messageId));
+      if (r.storyId) await del(doc(db, "statuses", r.storyId));
       if (r.mediaUrl) {
         const hid = Array.from(r.mediaUrl).reduce((a, c) => ((a * 31 + c.charCodeAt(0)) >>> 0), 7).toString(16);
         await setDoc(doc(db, "blockedMedia", hid), { mediaUrl: r.mediaUrl, by: user?.uid || "", createdAt: serverTimestamp() }).catch(() => {});
         for (const room of adminRooms) {
-          try { const ms = await getDocs(query(collection(db, "rooms", room.id, "messages"), limit(200))); for (const d of ms.docs) { if ((d.data() as Msg).attachment?.url === r.mediaUrl) { await deleteDoc(d.ref).catch(() => {}); n++; } } } catch {}
+          try { const ms = await getDocs(query(collection(db, "rooms", room.id, "messages"), limit(200))); for (const d of ms.docs) { if ((d.data() as Msg).attachment?.url === r.mediaUrl) await del(d.ref); } } catch {}
         }
-        for (const st of adminStatuses) if (st.mediaUrl === r.mediaUrl) { await deleteDoc(doc(db, "statuses", st.id)).catch(() => {}); n++; }
-        for (const po of posts) if ((po as { imageUrl?: string }).imageUrl === r.mediaUrl) { await deleteDoc(doc(db, "posts", po.id)).catch(() => {}); n++; }
+        for (const st of adminStatuses) if (st.mediaUrl === r.mediaUrl) await del(doc(db, "statuses", st.id));
+        for (const po of posts) if ((po as { imageUrl?: string }).imageUrl === r.mediaUrl) await del(doc(db, "posts", po.id));
       }
-      await deleteDoc(doc(db, "reports", r.id)).catch(() => {});
-      void logAdmin("delete-everywhere", `${r.kind || "report"} ${n} copies`);
-      setNotice(` Delete ചെയ്തു — ${n} copy എല്ലായിടത്തും നീക്കി. / Deleted everywhere (${n}).`);
+      if (!failed) await deleteDoc(doc(db, "reports", r.id)).catch(() => {});
+      void logAdmin("delete-everywhere", `${r.kind || "report"} ${n} copies, ${failed} failed`);
+      setNotice(failed ? ` ${n} delete ചെയ്തു, ${failed} പറ്റിയില്ല — report സൂക്ഷിച്ചു. / Deleted ${n}, ${failed} failed — report kept.` : ` Delete ചെയ്തു — ${n} copy എല്ലായിടത്തും നീക്കി. / Deleted everywhere (${n}).`);
     } catch (e) { fail(e, "Delete everywhere failed"); }
   }
   async function adminBan(uid: string, ban: boolean) { void logAdmin(ban ? "ban" : "unban", uid);
@@ -1066,7 +1068,7 @@ export default function Home() {
       if (ban) await setDoc(doc(db, "bannedUsers", uid), { bannedBy: user.uid, reason: "admin", createdAt: serverTimestamp() });
       else await deleteDoc(doc(db, "bannedUsers", uid));
       setNotice(ban ? "User banned. Rules now block them everywhere." : "User unbanned.");
-    } catch (e) { fail(e, "Ban failed (admin rules published?)"); }
+    } catch (e) { fail(e, "Ban failed"); }
   }
   async function adminDelete(path: string[], label: string) { void logAdmin("delete", `${label}: ${path.join("/")}`);
     if (!db || !isAdmin) return;
@@ -1076,7 +1078,7 @@ export default function Home() {
   async function adminRemoveMember(roomId: string, uid: string) {
     if (!db || !isAdmin) return;
     try { await updateDoc(doc(db, "rooms", roomId), { members: arrayRemove(uid) }); setNotice("Member removed by admin."); }
-    catch (e) { fail(e, "Remove member failed (publish updated firestore.rules?)"); }
+    catch (e) { fail(e, "Remove member failed"); }
   }
   async function adminResetProfile(u: Profile) {
     if (!db || !isAdmin) return;
@@ -1084,7 +1086,7 @@ export default function Home() {
       if (u.username) await deleteDoc(doc(db, "usernames", u.username));
       await updateDoc(doc(db, "users", u.uid), { username: "", photoURL: "", bio: "", updatedAt: serverTimestamp() });
       setNotice("Profile reset (username/photo/bio cleared). Account still exists — ban to block access.");
-    } catch (e) { fail(e, "Profile reset failed (publish updated firestore.rules?)"); }
+    } catch (e) { fail(e, "Profile reset failed"); }
   }
   async function reportUser(uid: string) {
     if (!db || !user) return;
@@ -1127,17 +1129,17 @@ export default function Home() {
       await updateDoc(doc(db, "rooms", room.id, "messages", m.id), {
         [`reactions.${user.uid}`]: current === emoji ? deleteField() : emoji,
       });
-    } catch (e) { fail(e, "Reaction failed (publish updated firestore.rules?)"); }
+    } catch (e) { fail(e, "Reaction failed"); }
   }
   async function msgAction(m: Msg, action: string) {
     if (!db || !user) return;
     const mref = doc(db, "rooms", room.id, "messages", m.id);
     try {
       if (action === "deleteMe") await updateDoc(mref, { deletedFor: arrayUnion(user.uid) });
-      else if (action === "deleteEveryone" && m.senderId === user.uid) { await updateDoc(mref, { text: "", attachment: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
+      else if (action === "deleteEveryone" && m.senderId === user.uid) { await updateDoc(mref, { text: "", attachment: deleteField(), e2ee: deleteField(), replyTo: deleteField(), poll: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
       else if (action === "pin") await updateDoc(mref, { pinned: !m.pinned });
       else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: m.e2ee ? " Encrypted message" : (m.text || "").slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
-    } catch (e) { fail(e, "Action failed (publish updated firestore.rules?)"); }
+    } catch (e) { fail(e, "Action failed"); }
   }
   async function doForward(target: RoomInfo) {
     if (!forwardMsg) return;
@@ -1475,7 +1477,7 @@ export default function Home() {
     const prevFacing = facingRef.current;
     const nextFacing = keepFacing ? prevFacing : (prevFacing === "user" ? "environment" : "user");
     const wasOff = camOff;
-    if (!localStreamRef.current?.getVideoTracks().length) { void toggleVideoCall(); return; }
+    if (!localStreamRef.current?.getVideoTracks().length) { flippingRef.current = false; void toggleVideoCall(); return; }
     const grab = async (facing: "user" | "environment") => {
       try { return await navigator.mediaDevices.getUserMedia({ video: { ...videoConstraints(facing), facingMode: { exact: facing } } }); }
       catch { return grabCamera(facing); }
@@ -1546,7 +1548,7 @@ export default function Home() {
     unlockCallAudio();
     endedCallSoundIdRef.current = null;
     try {
-      const snap = await getDoc(doc(db, "calls", callState.id)); const d = snap.data(); if (!d?.offer) return;
+      const snap = await getDoc(doc(db, "calls", callState.id)); const d = snap.data(); if (!d?.offer || d.status !== "ringing") { setCallState(null); setNotice("Call ended."); return; }
       const pc = await makePc(callState.id, "callee", !!d.video);
       await pc.setRemoteDescription(new RTCSessionDescription(d.offer)); await flushIce();
       preferVideoCodecs(pc); applyBitrateCaps(pc, "one");
@@ -1563,8 +1565,8 @@ export default function Home() {
     unlockCallAudio();
     playEndOnce(callState?.id);
     setCallMin(false);
-    if (db && callState) await updateDoc(doc(db, "calls", callState.id), { status: reject ? "rejected" : "ended" }).catch(() => {});
-    cleanupCall(); setCallState(null);
+    const endId = callState?.id; cleanupCall(); setCallState(null);
+    if (db && endId) updateDoc(doc(db, "calls", endId), { status: reject ? "rejected" : "ended" }).catch(() => {});
   }
   useEffect(() => {
     const unlock = () => unlockCallAudio();
@@ -1585,7 +1587,7 @@ export default function Home() {
     const iv = setInterval(() => {
       scheduled.filter(x => x.sendAt && x.sendAt.toMillis() <= Date.now() && !sendingScheduledRef.current.has(x.id)).forEach(async x => {
         sendingScheduledRef.current.add(x.id);
-        try { await sendToRoom(x.roomId, { text: x.text, ...(x.e2ee ? { e2ee: x.e2ee } : {}) }); await deleteDoc(doc(db!, "users", user.uid, "scheduled", x.id)); setNotice("Scheduled message sent."); } catch { /* retry next tick */ } finally { sendingScheduledRef.current.delete(x.id); }
+        try { await deleteDoc(doc(db!, "users", user.uid, "scheduled", x.id)); await sendToRoom(x.roomId, { text: x.text, ...(x.e2ee ? { e2ee: x.e2ee } : {}) }); setNotice("Scheduled message sent."); } catch { /* retry next tick */ } finally { sendingScheduledRef.current.delete(x.id); }
       });
     }, 15000);
     return () => clearInterval(iv);
@@ -1615,7 +1617,7 @@ export default function Home() {
     };
     window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop);
   }, [callState, callMin, groupCall, profileView, groupInfo, panel, mobileList]);
-  useEffect(() => { if (!callState) return; if (localVideoRef.current && localStreamRef.current && localVideoRef.current.srcObject !== localStreamRef.current) { localVideoRef.current.srcObject = localStreamRef.current; localVideoRef.current.play().catch(() => {}); } const rv = remoteVideoRef.current; if (rv && remoteStreamRef.current) { if (rv.srcObject !== remoteStreamRef.current) rv.srcObject = remoteStreamRef.current; rv.muted = false; rv.volume = speaker ? callVol : Math.min(callVol, 0.3); rv.play().catch(() => {}); } }, [callState, callSwap, callMin, speaker, callVol]);
+  useEffect(() => { if (!callState) return; if (localVideoRef.current && localStreamRef.current && localVideoRef.current.srcObject !== localStreamRef.current) { localVideoRef.current.srcObject = localStreamRef.current; localVideoRef.current.play().catch(() => {}); } const rv = remoteVideoRef.current; if (rv && remoteStreamRef.current) { if (rv.srcObject !== remoteStreamRef.current) rv.srcObject = remoteStreamRef.current; rv.muted = false; rv.volume = speaker ? callVol : Math.min(callVol, 0.3); rv.play().catch(() => {}); } }, [callState, callSwap, callMin, speaker, callVol, camOff]);
   useEffect(() => { if (!callState || callState.status !== "Connected") return; const iv = setInterval(() => setCallSecs(x => x + 1), 1000); return () => clearInterval(iv); }, [callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!callState || callState.incoming || callState.status !== "Calling…") return; const id = callState.id; const tm = setTimeout(() => { playEndOnce(id); if (db) updateDoc(doc(db, "calls", id), { status: "ended" }).catch(() => {}); cleanupCall(); setCallState(null); setNotice("No answer — call ended."); }, 45000); return () => clearTimeout(tm); }, [callState?.id, callState?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -1636,6 +1638,7 @@ export default function Home() {
     return onSnapshot(query(collection(db, "calls"), where("callee", "==", user.uid), orderBy("createdAt", "desc"), limit(20)), s => {
       const ringing = s.docs.map(d => ({ id: d.id, ...d.data() } as DocumentData & { id: string })).find(c => c.status === "ringing" && Date.now() - ((c.createdAt as Timestamp | undefined)?.toMillis() || 0) < 60000);
       if (ringing) setCallState(prev => prev ? prev : { id: ringing.id, peerName: ringing.callerName || "Caller", video: !!ringing.video, status: "Incoming call", incoming: true });
+      else setCallState(prev => prev?.incoming ? null : prev);
     }, () => {});
   }, [user]);
   // Recent calls (real Firestore call docs, both directions; empty if rules deny)
@@ -1686,8 +1689,8 @@ export default function Home() {
     .filter(r => roomTitle(r).toLowerCase().includes(search.toLowerCase()) || (r.lastMessage || "").toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned) || (b.lastAt?.toMillis() || 0) - (a.lastAt?.toMillis() || 0));
   if (locked) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}><div style={{ maxWidth: 360, padding: 32, textAlign: "center" }}><h1> ROCK CHAT locked</h1><input type="password" inputMode="numeric" aria-label="Chat lock PIN" value={pinInput} onChange={e => setPinInput(e.target.value)} placeholder="PIN" style={{ width: "100%", padding: 14, fontSize: 20, textAlign: "center" }} /><button className="profile-btn profile-btn-primary" style={{ width: "100%", marginTop: 12 }} onClick={() => { if (btoa(pinInput) === localStorage.getItem("rockchat-lock-pin")) { setLocked(false); setPinInput(""); } else setError("PIN തെറ്റാണ്"); }}>Unlock / തുറക്കൂ</button>{error && <p role="alert">{error}</p>}</div></main>;
-  const unreadRooms = dedupeSaved([lobby, ...myRooms]).filter(r => !prefs[r.id]?.archived && r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0)).length;
-  const visibleMsgs = msgs.filter(m => !(m.expiresAtMs && m.expiresAtMs < Date.now()) && !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid) && (!msgSearch.trim() || (m.text || "").toLowerCase().includes(msgSearch.trim().toLowerCase())))
+  const unreadRooms = dedupeSaved([lobby, ...myRooms]).filter(r => !prefs[r.id]?.muted && !prefs[r.id]?.archived && r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0)).length;
+  const visibleMsgs = msgs.filter(m => !(m.deletedEveryone && msgSearch.trim()) && !(m.expiresAtMs && m.expiresAtMs < Date.now()) && !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid) && (!msgSearch.trim() || (m.text || "").toLowerCase().includes(msgSearch.trim().toLowerCase())))
     .filter(m => !msgSearch || (m.text || "").toLowerCase().includes(msgSearch.toLowerCase()));
   const headerSub = typingNames.length ? `${typingNames.join(", ")} typing…`
     : room.type === "dm" ? `${lastSeenText(otherProfile)} ·  സ്വകാര്യ ചാറ്റ്`
@@ -2154,7 +2157,7 @@ export default function Home() {
  <button className={`conversation ${room.id === r.id ? "active" : ""}`} onClick={() => { if (Date.now() - suppressChatClickRef.current < 450) return; setRoom({ ...r, title: roomTitle(r) }); setMobileList(false); }}>
  <Avatar name={roomTitle(r)} photo={roomPhoto(r)} className="avatar blue" online={roomProfile(r)?.online} />
  <span className="conversation-copy">
- <span className="chat-row-top"><strong>{prefs[r.id]?.pinned ? " " : ""}{roomTitle(r)}{prefs[r.id]?.muted ? " " : ""}</strong>
+ <span className="chat-row-top"><strong>{prefs[r.id]?.pinned && <Pin size={12} aria-label="Pinned" />} {roomTitle(r)}{prefs[r.id]?.muted && <> <VolumeX size={12} aria-label="Muted" /></>}</strong>
                 {r.lastAt && <time>{fmtTime(r.lastAt)}</time>}</span>
  <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}><PreviewText text={(r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? " " : "") + ((typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? ` Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastAt && clearedRooms[r.id] && r.lastAt.toMillis() <= clearedRooms[r.id] ? " Chat cleared" : (r.lastMessage || (r.type === "group" ? `${r.members.length} ${r.members.length === 1 ? "member" : "members"}` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid)))  : "Everyone signed in"))))} /></span>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && <span className="unread-pill">പുതിയത് · New</span>}
  </span>
@@ -2229,7 +2232,7 @@ export default function Home() {
                   {m.pinned && <div style={{ fontSize: 10, opacity: .85 }}> Pinned</div>}{m.expiresAtMs && <div style={{ fontSize: 10, opacity: .75 }}>Disappearing</div>}{m.forwarded && <div style={{ fontSize: 10, opacity: .75 }}>↪ Forwarded</div>}{m.silent && <div style={{ fontSize: 10, opacity: .75 }}> Silent</div>}
                   {m.replyTo && ((m.replyTo.text || "").startsWith("Story:") || m.replyTo.text === "Story photo/video" ? <button onClick={() => { const si = viewableStories.findIndex(x => x.id === m.replyTo!.id); if (si >= 0) setStoryView(si); else setNotice("ആ story ഇപ്പോൾ ലഭ്യമല്ല (expired/deleted). / That story is no longer available."); }} title="Open story / Story തുറക്കൂ" aria-label="Open the story this reply is about" style={{ display: "block", width: "100%", textAlign: "left", background: "rgba(255,255,255,.14)", border: 0, borderLeft: "3px solid var(--accent)", borderRadius: 8, padding: "6px 8px", marginBottom: 6, opacity: .95, fontSize: 11, color: "inherit", cursor: "pointer" }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div><div style={{ marginTop: 2, fontWeight: 700 }}> Story തുറക്കൂ / Open story</div></button> : <div style={{ borderLeft: "3px solid var(--accent)", padding: "4px 8px", marginBottom: 6, opacity: .85, fontSize: 11 }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>)}
                   {m.deletedEveryone ? <em style={{ opacity: .7 }}> This message was deleted</em> : m.text}
-{m.attachment && !m.deletedEveryone && (m.viewOnce && !mine && (m.viewedBy || []).includes(user.uid) && !openedOnce.has(m.id) ? <div style={{ marginTop: 8, opacity: .75 }}> View-once photo — opened, ഇനി കാണില്ല</div> : m.viewOnce && !mine && !openedOnce.has(m.id) ? <button className="profile-btn" style={{ marginTop: 8 }} onClick={() => { setOpenedOnce(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); setTimeout(() => setOpenedOnce(prev => { const n = new Set(prev); n.delete(m.id); return n; }), 10000); }}> ഒരിക്കൽ കാണൂ · View once (10 sec)</button> : <div style={{ marginTop: m.text ? 8 : 0 }} onContextMenu={m.viewOnce ? e => e.preventDefault() : undefined} draggable={!m.viewOnce}><AttachmentView attachment={m.attachment} />{m.viewOnce && <div style={{ fontSize: 11, opacity: .75 }}> View once{mine ? " — receiver ഒരിക്കൽ മാത്രം കാണും" : " — 10 sec-ൽ മറയും"} · screenshot തടയാൻ പറ്റില്ല</div>}</div>)}
+{m.attachment && !m.deletedEveryone && (m.viewOnce && !mine && (m.viewedBy || []).includes(user.uid) && !openedOnce.has(m.id) ? <div style={{ marginTop: 8, opacity: .75 }}> View-once photo — opened, ഇനി കാണില്ല</div> : m.viewOnce && !mine && !openedOnce.has(m.id) ? <button className="profile-btn" style={{ marginTop: 8 }} onClick={() => { setOpenedOnce(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); setTimeout(() => setOpenedOnce(prev => { const n = new Set(prev); n.delete(m.id); return n; }), 10000); }}> ഒരിക്കൽ കാണൂ · View once (10 sec)</button> : <div style={{ marginTop: m.text ? 8 : 0 }} onContextMenu={m.viewOnce ? e => e.preventDefault() : undefined} draggable={!m.viewOnce}><AttachmentView attachment={m.attachment} viewOnce={!!m.viewOnce} />{m.viewOnce && <div style={{ fontSize: 11, opacity: .75 }}> View once{mine ? " — receiver ഒരിക്കൽ മാത്രം കാണും" : " — 10 sec-ൽ മറയും"} · screenshot തടയാൻ പറ്റില്ല</div>}</div>)}
                   {m.poll && <div className="poll-options" style={{ display: "grid", gap: 6, marginTop: 8, minWidth: 200, width: "100%" }}>
                     {m.poll.options.map((opt, i) => { const votes = Object.values(m.poll?.votes || {}); const n = votes.filter(v => v === i).length; const pct = votes.length ? Math.round((n / votes.length) * 100) : 0;
                       return <button key={i} className="poll-option" onClick={() => vote(m, i)} style={{ display: "block", width: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left", border: "1px solid var(--line)", borderRadius: 10, padding: "7px 10px", background: `linear-gradient(90deg, rgba(139,167,255,.35) ${pct}%, transparent ${pct}%)` }}>

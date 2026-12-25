@@ -163,8 +163,9 @@ export function startRelayStats(pc: RTCPeerConnection, user: User, servers: RTCI
         totalBytes: increment(total),
         updatedAt: serverTimestamp(),
       };
-      if (dExpress > 0) patch.expressBytes = increment(dExpress);
-      if (dMetered > 0) patch.meteredBytes = increment(dMetered);
+      // Always send both: rules require all byte fields numeric on create.
+      patch.expressBytes = increment(dExpress);
+      patch.meteredBytes = increment(dMetered);
       await Promise.all([
         setDoc(doc(db, "turnUsage", month), patch, { merge: true }).catch(() => {}),
         setDoc(doc(db, "turnUserUsage", `${day}_${user.uid}`), { uid: user.uid, day, ...patch }, { merge: true }).catch(() => {}),
