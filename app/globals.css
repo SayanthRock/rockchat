@@ -2630,3 +2630,52 @@ html,body{overflow-x:hidden;max-width:100%}
 .story-cards .story-card-avatar{width:40px!important;height:40px!important}
 .story-cards .story-card-name{font-size:11px!important}
 .rail .rock-logo, .home-scroll .rock-logo{transform:scale(.88)}
+
+/* v2.9.17 Calls page horizontal overflow fix.
+   Root cause: .panel-scroll is display:grid with an implicit auto column,
+   so the column sized to the widest child's min-content (a .call-person
+   whose inner .conversation is width:100% plus two fixed call buttons),
+   pushing every row (header/search/cards) past the right edge on phones.
+   Force a shrinkable column and shrinkable rows everywhere this pattern
+   is used (Calls, Contacts and other panel-scroll pages). */
+.panel-scroll{grid-template-columns:minmax(0,1fr);overflow-x:hidden}
+.panel-scroll>*{min-width:0;max-width:100%}
+.call-person{max-width:100%;min-width:0}
+.call-person .conversation,.contact-person-card .conversation{width:auto;flex:1 1 auto;min-width:0}
+.call-person .conversation-copy,.contact-person-card .conversation-copy{min-width:0;overflow:hidden}
+.call-person .conversation-copy strong,.call-person .conversation-copy span,
+.contact-person-card .conversation-copy strong,.contact-person-card .conversation-copy span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.call-action{flex:0 0 auto}
+.search-box{max-width:100%;min-width:0}
+.search-box input{min-width:0}
+.conversation-header{max-width:calc(100% - 24px)}
+/* Bottom nav: 7 buttons x min-width:52px overflowed 360px phones */
+.mobile-nav{max-width:calc(100vw - 24px)}
+.mobile-nav button{min-width:0!important;flex:1 1 0}
+@media(max-width:430px){
+  .conversation-header{max-width:calc(100% - 12px)}
+  .calls-scroll{padding:12px!important}
+  .call-person{gap:6px;padding:5px}
+  .call-person .conversation{padding:8px 6px;gap:9px}
+  .call-action{min-width:46px!important;min-height:48px!important}
+}
+
+/* v2.9.17 story tray redesign: tall cards -> compact circles row.
+   v2.9.16 shrank width to 76px but height:164px remained, so the row
+   stayed tall and hid Highlights/Stories below. Now: small round avatar
+   + name, sideways scroll, tap to open; add-story (+) kept first. */
+.story-cards{gap:8px!important;padding:4px 2px 8px!important;max-width:100%}
+.story-cards .story-card{flex:0 0 66px!important;width:66px!important;height:auto!important;min-height:0!important;display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 2px;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:18px!important;color:inherit!important;overflow:visible}
+.story-cards .story-card-preview,.story-cards .story-card-shade{display:none!important}
+.story-cards .story-card-avatar{position:relative!important;top:auto!important;left:auto!important;transform:none!important;width:52px!important;height:52px!important;flex:none;border-radius:50%!important;box-shadow:0 0 0 2px var(--bg,#fff),0 0 0 4.5px #25d366}
+.story-cards .story-card-seen .story-card-avatar{box-shadow:0 0 0 2px var(--bg,#fff),0 0 0 4.5px #b9c2cc}
+.story-cards .story-card-add .story-card-avatar{width:52px!important;height:52px!important;box-shadow:0 0 0 2px var(--bg,#fff),0 0 0 4.5px #25d366}
+.story-cards .story-card-add .story-card-avatar i{width:20px;height:20px;font-size:14px;right:-2px;bottom:-2px}
+.story-cards .story-card-name{position:static!important;max-width:64px;font-size:11px!important;font-weight:650;line-height:1.2;text-align:center;color:inherit!important;text-shadow:none!important;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-easy="1"] .story-cards .story-card{flex-basis:78px!important;width:78px!important;height:auto!important}
+html[data-easy="1"] .story-cards .story-card-avatar{width:62px!important;height:62px!important}
+
+/* v2.9.17 small non-blocking toast (was a large dark popup over Settings) */
+.toast{max-width:min(88vw,340px)!important;padding:8px 10px!important;font-size:12.5px!important;bottom:calc(84px + env(safe-area-inset-bottom))!important;z-index:60}
+.toast span{min-width:0;overflow-wrap:anywhere}
+.toast button{flex:none;width:32px;height:32px}
