@@ -412,7 +412,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .chat-row-menu summary{min-width:44px;min-height:44px;display:grid;place-items:center;cursor:pointer}
 .profile-full input,.profile-full textarea,.profile-full select{min-height:48px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:16px}
 .empty-search p{line-height:1.6}
-@media(max-width:700px){.conversation-copy strong,.conversation-copy span{overflow-wrap:anywhere}.glass-card span{overflow-wrap:anywhere;line-height:1.45}}
+@media(max-width:700px){.glass-card span{overflow-wrap:anywhere;line-height:1.45}}
 
 /* Logo + Chats/Story clarity */
 .story-ring{width:72px;height:72px}
@@ -2586,3 +2586,47 @@ html[data-theme="light"] .encryption-note{color:#47536a!important;background:rgb
 .profile-page .profile-btn{min-height:40px;padding:8px 14px;font-size:13.5px}
 .profile-page .profile-note{font-size:11.5px;line-height:1.45}
 .profile-page .download-app{padding:12px!important}
+
+/* v2.9.16: ROCK AI avatar must stay a fixed circle in list rows
+   (global .conversation img{width:100%;height:100%} stretched it wide) */
+.rock-ai-avatar{flex:none!important;aspect-ratio:1/1;object-fit:cover;border-radius:50%}
+.conversation>.rock-ai-avatar{width:44px;height:44px}
+.glass-card>.rock-ai-avatar{width:40px;height:40px}
+.conversation-copy{min-width:0}
+.conversation-copy>strong,.conversation-copy>span{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html,body{overflow-x:hidden;max-width:100%}
+
+/* v2.9.16 story zoom: fill viewer, media must not steal touch/drag */
+.story-zoom{position:absolute;inset:0;touch-action:none}
+.story-zoom img{pointer-events:none;-webkit-user-drag:none;user-select:none}
+.story-viewers{max-height:30dvh;padding:8px}
+.story-viewer-row{min-height:44px;padding:4px 8px}
+.group-member-chip{min-height:44px}
+/* v2.9.16: minimized call must be a small card, not full-height
+   (.call-island bottom !important + top stretched it over the screen) */
+.call-island.call-mini{bottom:auto!important;height:auto!important;max-height:70dvh;width:160px;max-width:44vw}
+.call-mini .call-mini-video{aspect-ratio:3/4;max-height:190px}
+.call-mini .call-island-avatar{width:52px;height:52px;flex-basis:52px;font-size:22px}
+.call-mini .call-mini-controls button{min-width:40px!important;min-height:40px!important;width:40px;height:40px}
+.call-mini .call-island-copy strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.call-mini .call-island-copy span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.gcall-screen.gcall-mini{height:auto!important;max-height:70dvh;width:min(52vw,200px)}
+
+/* v2.9.16 compact toast: normal rounded card, never giant oval */
+.toast{border-radius:14px!important;max-width:min(92vw,420px)!important;width:auto!important;padding:10px 12px!important;font-size:13px!important;line-height:1.45!important;align-items:flex-start!important;white-space:normal;overflow-wrap:anywhere}
+
+/* v2.9.16 compact welcome/help card */
+.help-card{padding:10px 12px!important;gap:6px!important;font-size:13px}
+.help-card strong{font-size:14px}
+.help-steps{gap:3px!important;font-size:12.5px!important;line-height:1.45!important}
+.help-actions{display:flex;gap:6px;flex-wrap:wrap}
+.help-actions button{min-height:40px;padding:6px 10px;font-size:12.5px;display:inline-flex;gap:5px;align-items:center}
+/* v2.9.16 homepage story tray: smooth horizontal scroll, compact */
+.story-cards{scroll-behavior:smooth}
+.story-cards .story-card{flex:0 0 auto;scroll-snap-align:start}
+
+/* v2.9.16 smaller story tray icons/logo, tap target kept */
+.story-cards .story-card{width:76px!important;min-height:96px!important}
+.story-cards .story-card-avatar{width:40px!important;height:40px!important}
+.story-cards .story-card-name{font-size:11px!important}
+.rail .rock-logo, .home-scroll .rock-logo{transform:scale(.88)}

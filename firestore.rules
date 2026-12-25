@@ -124,9 +124,36 @@ service cloud.firestore {
     }
     match /reports/{reportId} {
       allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid
-        && request.resource.data.keys().hasOnly(['reporterId','reportedUid','roomId','messageId','reason','createdAt']);
+        && request.resource.data.keys().hasOnly(['reporterId','reportedUid','roomId','messageId','storyId','kind','reason','note','snapshotText','mediaUrl','reportedName','createdAt'])
+        && request.resource.data.reason is string && request.resource.data.reason.size() <= 80
+        && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 300))
+        && (!('snapshotText' in request.resource.data) || (request.resource.data.snapshotText is string && request.resource.data.snapshotText.size() <= 500))
+        && (!('mediaUrl' in request.resource.data) || (request.resource.data.mediaUrl is string && request.resource.data.mediaUrl.size() <= 2000));
       allow read, delete: if isAdmin();
       allow update: if false;
+    }
+    // Team Support: user own thread, admin inbox/reply
+    match /supportThreads/{uid} {
+      allow get, list: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if signedIn() && (request.auth.uid == uid || isAdmin())
+        && request.resource.data.keys().hasOnly(['uid','name','username','lastText','lastAt']);
+      allow delete: if isAdmin();
+      match /messages/{msgId} {
+        allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+        allow create: if signedIn() && (request.auth.uid == uid || isAdmin())
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['senderId','senderName','text','fromAdmin','createdAt'])
+          && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
+          && request.resource.data.fromAdmin == isAdmin();
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+    }
+    // Admin-blocked leaked media (by mediaUrl hash id): anyone signed in may
+    // check one id before sending; only admin creates/lists/deletes.
+    match /blockedMedia/{mediaId} {
+      allow get: if signedIn();
+      allow list, create, update, delete: if isAdmin();
     }
     match /feedback/{feedbackId} {
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
@@ -225,7 +252,8 @@ service cloud.firestore {
           && request.resource.data.text.size() <= 2000
           && (request.resource.data.text.size() > 0 || 'attachment' in request.resource.data)
           && (!('attachment' in request.resource.data) || (
-            request.resource.data.attachment.keys().hasOnly(['name','url','type','size','path'])
+            request.resource.data.attachment.keys().hasOnly(['name','url','type','size','path','sticker'])
+            && (!('sticker' in request.resource.data.attachment) || request.resource.data.attachment.sticker is bool)
             && request.resource.data.attachment.name is string
             && request.resource.data.attachment.url is string
             && request.resource.data.attachment.type is string
