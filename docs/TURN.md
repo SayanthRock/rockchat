@@ -14,8 +14,9 @@ those calls need a TURN relay. This setup is **free-only, no card**:
    the relay, never create a bill. (Cloudflare Realtime TURN is not used:
    1,000 GB free, then $0.05/GB with no hard spending cap.)
 
-Rough usage: voice ≈ 0.045 GB/hour relayed, 720p video ≈ 1.35 GB/hour.
-1 TB ≈ 740 hours of relayed 720p video. Direct calls use no relay GB.
+Rough usage: voice ≈ 0.04 GB/hour relayed, relayed video ≈ 0.5–1.0 GB/hour
+(adaptive, capped at 2.2 Mbps 1-1). Direct calls use no relay GB and may
+run up to ~4.2 Mbps / 1080p on a good network.
 
 ## Owner steps (one time, ~10 minutes)
 
@@ -51,8 +52,14 @@ Rough usage: voice ≈ 0.045 GB/hour relayed, 720p video ≈ 1.35 GB/hour.
 - Clients report relay bytes from WebRTC `getStats()` into
   `turnUsage/{month}` and `turnUserUsage/{day}_{uid}` (rules bound each
   increment). Admin Control shows this month's GB and the kill switch.
-- Bitrate caps protect the free quota: voice ≤ 64 kbps, 1-1 video
-  ≤ 1.2 Mbps, group video ≤ 500 kbps/person.
+- Adaptive quality (`lib/call-quality.ts`) protects the free quota:
+  voice ≤ 96 kbps (64 group), relayed 1-1 video ≤ 2.2 Mbps, group video
+  shares a ~2.4 Mbps uplink budget across peers. Direct (non-relay)
+  1-1 video may ramp to ~4.2 Mbps / 1080p30 when the network is clean,
+  and steps down fast on loss/jitter. Without TURN env vars set in
+  Vercel, strict-NAT/CGNAT/VPN users get STUN-only calls that may fail
+  or freeze — setting the six variables above is the single biggest
+  call-quality fix available.
 - Old `NEXT_PUBLIC_TURN_*` variables are no longer used (they exposed the
   credential in the client bundle) — delete them from Vercel if present.
 - ExpressTURN free credentials are static: rotate them monthly in the

@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:rules": "firebase emulators:exec --only firestore \"node --test tests/rules.test.mjs\""
+    "test:rules": "firebase emulators:exec --only firestore \"node --test tests/rules.test.mjs\"",
+    "test:call": "node --test tests/call-quality.test.mjs"
   },
   "dependencies": {
     "firebase": "^11.1.0",
