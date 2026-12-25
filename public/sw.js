@@ -12,7 +12,7 @@ if (q.get("apiKey")) {
     self.registration.showNotification(title, { body, icon: "/icons/192", badge: "/icons/192", tag: data.roomId || "rockchat", data: { url: data.url || "/" } });
   });
 }
-const VERSION = "rockchat-pwa-v2.9.21";
+const VERSION = "rockchat-pwa-v2.9.22";
 const STATIC_CACHE = VERSION + "-static";
 const PAGE_CACHE = VERSION + "-pages";
 const PRECACHE = ["/offline.html", "/manifest.webmanifest", "/icon.svg", "/lobby.svg", "/icons/192", "/icons/512", "/icons/maskable"];
@@ -89,7 +89,7 @@ self.addEventListener("fetch", (e) => {
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || "/";
+  let url = (e.notification.data && e.notification.data.url) || "/"; try { const u = new URL(url, self.location.origin); url = u.origin === self.location.origin ? u.pathname + u.search + u.hash : "/"; } catch { url = "/"; }
   e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
     for (const c of list) { if ("focus" in c) { c.navigate(url); return c.focus(); } }
     return clients.openWindow(url);

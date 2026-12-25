@@ -123,11 +123,14 @@ function walk(root: Node, lang: string) {
 export function applyUiLanguage(lang: string): () => void {
   walk(document.body, lang);
   let queued = false;
+  let pending: MutationRecord[] = [];
   const obs = new MutationObserver(muts => {
+    pending.push(...muts);
     if (queued) return;
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
+      const muts = pending; pending = [];
       obs.disconnect();
       for (const m of muts) {
         if (m.type === "characterData") applyToText(m.target as Text, lang);

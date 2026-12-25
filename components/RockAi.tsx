@@ -142,12 +142,17 @@ export default function RockAi({ user }: { user: User }) {
   useEffect(() => { api("/api/ai/status").then(setStatus).catch(() => setStatus(null)); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function timeoutSignal(ms: number): AbortSignal {
+    // AbortSignal.timeout is missing on older Android WebViews.
+    if (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal) return AbortSignal.timeout(ms);
+    const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal;
+  }
   async function api(path: string, init: RequestInit = {}, timeoutMs = 35_000) {
     const token = await user.getIdToken();
     try {
       const res = await fetch(path, {
         ...init,
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: timeoutSignal(timeoutMs),
         headers: { "content-type": "application/json", authorization: `Bearer ${token}`, ...(init.headers || {}) },
       });
       const data = await res.json().catch(() => ({}));
@@ -231,7 +236,7 @@ export default function RockAi({ user }: { user: User }) {
           // Auto language: Malayalam hint (English still transcribes fine);
           // a chosen reply language hints that language instead.
           form.append("language", language.toLowerCase().startsWith("auto") ? "ml" : voiceLangFor(language).slice(0, 2).toLowerCase());
-          const res = await fetch("/api/ai/transcribe", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(45_000) });
+          const res = await fetch("/api/ai/transcribe", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form, signal: timeoutSignal(55_000) });
           const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
           if (!res.ok || !data.text?.trim()) throw new Error(data.error || "Voice failed");
           setText((prev) => `${prev.trim() ? `${prev.trim()} ` : ""}${data.text!.trim()}`.slice(0, 4000));
@@ -271,7 +276,7 @@ export default function RockAi({ user }: { user: User }) {
     };
     rec.onerror = (e) => {
       setListening(false);
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      if (e.error !== "no-speech" && e.error !== "aborted") {
         // Recognition service blocked on this browser (common on realme /
         // in-app browsers): quietly switch to recording, no extra steps.
         if (!heardAny) { void startRecordingFallback(); return; }
@@ -309,7 +314,7 @@ export default function RockAi({ user }: { user: User }) {
       }
       await deleteDoc(doc(db, "aiRooms", user.uid)).catch(() => {});
       setMsgs([]); setText("");
-    } catch { setError("Clear ചെയ്യാൻ പറ്റിയില്ല / Could not clear — latest firestore.rules publish ചെയ്ത് reload ചെയ്യൂ."); }
+    } catch { setError("Clear ചെയ്യാൻ പറ്റിയില്ല / Could not clear — വീണ്ടും try ചെയ്യൂ / please try again."); }
     finally { setClearing(false); }
   }
 
@@ -338,7 +343,7 @@ export default function RockAi({ user }: { user: User }) {
     } catch (e) {
       const raw = e instanceof Error ? e.message : "";
       setError(/not configured|API_KEY/i.test(raw) ? " ROCK AI setup ആയിട്ടില്ല / ROCK AI isn't set up yet — free key Vercel-ൽ add ചെയ്ത് redeploy ചെയ്യൂ. Key chat-ൽ അയക്കരുത്."
-        : /permission|insufficient/i.test(raw) ? " Permission പ്രശ്നം / Permission problem — latest firestore.rules publish ചെയ്ത് reload ചെയ്യൂ."
+        : /permission|insufficient/i.test(raw) ? " Permission പ്രശ്നം / Permission problem — വീണ്ടും try ചെയ്യൂ / please try again."
         : /quota|limit/i.test(raw) && !raw.includes("കഴിഞ്ഞു") ? " Free limit കഴിഞ്ഞു / Free limit reached — കുറച്ച് കഴിഞ്ഞ് try ചെയ്യൂ."
         : raw || "ROCK AI failed. Try again.");
     } finally { setBusy(""); setCountdown(0); }
@@ -346,7 +351,7 @@ export default function RockAi({ user }: { user: User }) {
 
   const msgMode = (m: AiMsg): Mode => m.mode === "image" || m.imageUrl || m.text.startsWith(" Image created") || m.text.startsWith("Image created") ? "image" : "chat";
   const visibleMsgs = msgs.filter((m) => msgMode(m) === mode);
-  const placeholder = mode === "chat" ? "ROCK AI-യോട് ചോദിക്കൂ…" : "ചിത്രം വിവരിക്കൂ…";
+  const placeholder = mode === "chat" ? "Ask ROCK AI… / ROCK AI-യോട് ചോദിക്കൂ…" : "Describe the image… / ചിത്രം വിവരിക്കൂ…";
 
   return (
  <section className="conversation-panel ai-panel">

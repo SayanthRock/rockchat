@@ -21,12 +21,12 @@ type Provider = { id: string; url: string; model: string; key?: string; timeoutM
 
 function providers(): Provider[] {
   const list: Provider[] = [
-    { id: "ahar", url: "https://api.aharbot.qzz.io/v1/audio/transcriptions", model: "whisper-large-v3-turbo", timeoutMs: 25_000 },
-    { id: "ovh", url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/audio/transcriptions", model: "whisper-large-v3-turbo", timeoutMs: 20_000 },
+    { id: "ahar", url: "https://api.aharbot.qzz.io/v1/audio/transcriptions", model: "whisper-large-v3-turbo", timeoutMs: 15_000 },
+    { id: "ovh", url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/audio/transcriptions", model: "whisper-large-v3-turbo", timeoutMs: 10_000 },
   ];
   const groqKey = (process.env.GROQ_API_KEY || "").trim();
   if (groqKey) {
-    list.push({ id: "groq", url: "https://api.groq.com/openai/v1/audio/transcriptions", model: "whisper-large-v3-turbo", key: groqKey, timeoutMs: 25_000 });
+    list.push({ id: "groq", url: "https://api.groq.com/openai/v1/audio/transcriptions", model: "whisper-large-v3-turbo", key: groqKey, timeoutMs: 15_000 });
   }
   return list;
 }
