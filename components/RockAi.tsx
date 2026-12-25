@@ -327,11 +327,6 @@ export default function RockAi({ user }: { user: User }) {
       )}
       {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI is not set up yet. Free no-key models ആണ് ഉപയോഗിക്കുന്നത്, key വേണ്ട. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
       <div className="message-area ai-message-area">
-        {visibleMsgs.length === 0 && !busy && (
-          <div className="empty-search">ഞാൻ ROCK AI. ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്. എന്തും ചോദിക്കൂ, ചിത്രവും ഉണ്ടാക്കാം.<br />Ask me anything, or create an image.
-            <div className="ai-quick-row">{["ഒരു ചെറിയ കഥ പറയൂ","Explain photosynthesis simply","Write a birthday wish"].map(q => <button key={q} className="ai-quick-btn" onClick={() => setText(q)}>{q}</button>)}</div>
-          </div>
-        )}
         {visibleMsgs.map((m) => (
           <div key={m.id} className={`message-row ${m.senderId === user.uid ? "mine" : ""}`}>
             <div className="bubble-wrap">
