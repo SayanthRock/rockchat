@@ -4,6 +4,7 @@ import { Check, ChevronDown, Copy, Image as ImageIcon, Mic, MoreVertical, Send, 
 import type { User } from "firebase/auth";
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, writeBatch, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
+import RockAiAvatar from "./RockAiAvatar";
 
 // AI replies must read like a real chat message: no emojis, no markdown stars.
 export function cleanAiText(text: string): string {
@@ -113,6 +114,9 @@ export default function RockAi({ user }: { user: User }) {
   const [imageModel, setImageModel] = useState(() => { try { return localStorage.getItem("rock-ai-image-model") || "auto"; } catch { return "auto"; } });
   const [status, setStatus] = useState<{chat:boolean;image:boolean;video:boolean;freeChat:boolean;providers?:Record<string,boolean>}|null>(null);
   const [listening, setListening] = useState(false);
+  const [recording, setRecording] = useState(false); const [transcribing, setTranscribing] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const recorderRef = useRef<MediaRecorder | null>(null); const recStreamRef = useRef<MediaStream | null>(null); const recTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [voiceReply, setVoiceReply] = useState(() => { try { return localStorage.getItem("rock-ai-voice-reply") === "1"; } catch { return false; } });
   const [speakingId, setSpeakingId] = useState(""); const [copiedId, setCopiedId] = useState(""); const [clearing, setClearing] = useState(false); const [settingsOpen, setSettingsOpen] = useState(false);
   const recRef = useRef<SpeechRec | null>(null);
@@ -122,11 +126,12 @@ export default function RockAi({ user }: { user: User }) {
     if (!db) return;
     const q = query(collection(db, "aiRooms", user.uid, "messages"), orderBy("createdAt", "desc"), limit(100));
     return onSnapshot(q, (s) => {
+      setHistoryError("");
       const saved = s.docs.map((d) => ({ id: d.id, ...d.data() } as AiMsg)).reverse();
       setMsgs((prev) => [...saved, ...prev.filter((m) => m.id.startsWith("local-") && !saved.some((x) => x.senderId === m.senderId && x.text === m.text))]);
-    }, () => {});
+    }, () => setHistoryError("⚠️ ROCK AI history load ചെയ്യാൻ പറ്റിയില്ല — chat work ചെയ്യും, പഴയ messages കാണില്ല. / History could not load; chat still works."));
   }, [user.uid]);
-  useEffect(() => () => { try { recRef.current?.stop(); } catch {} try { window.speechSynthesis?.cancel(); } catch {} }, []);
+  useEffect(() => () => { try { recRef.current?.stop(); } catch {} try { recorderRef.current?.stop(); } catch {} recStreamRef.current?.getTracks().forEach(t => t.stop()); if (recTimerRef.current) clearTimeout(recTimerRef.current); try { window.speechSynthesis?.cancel(); } catch {} }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
   // Waiting-time countdown: 20 -> 19 -> ... -> 0 while the image is created.
   useEffect(() => {
@@ -160,11 +165,11 @@ export default function RockAi({ user }: { user: User }) {
       await addDoc(collection(db, "aiRooms", user.uid, "messages"), {
         text: msgText.slice(0, 8000), senderId, mode: msgMode, createdAt: serverTimestamp(),
       });
-    } catch { /* history is best-effort until the new firestore.rules are published */ }
+    } catch { setHistoryError("⚠️ Message history-യിൽ save ആയില്ല — reply കിട്ടും, പക്ഷേ reload ചെയ്താൽ ഈ message കാണില്ല. / This message could not be saved to history."); }
   }
 
 
-  function speak(msgText: string, id: string) {
+  async function speak(msgText: string, id: string) {
     try {
       const synth = window.speechSynthesis;
       if (!synth) { setError("🔊 Voice reply ഈ browser-ൽ support ഇല്ല / Spoken replies aren't supported in this browser. Chrome try ചെയ്യൂ."); return; }
@@ -174,47 +179,110 @@ export default function RockAi({ user }: { user: User }) {
       const utter = new SpeechSynthesisUtterance(clean);
       const lang = voiceLangFor(language);
       utter.lang = lang;
-      const voices = synth.getVoices();
-      const score = (v: SpeechSynthesisVoice) => (v.lang.toLowerCase() === lang.toLowerCase() ? 4 : v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()) ? 2 : 0) + (/google|natural|neural|premium|enhanced/i.test(v.name) ? 3 : 0) + (v.localService ? 0 : 1);
+      // Android Chrome often returns an empty voice list on first call;
+      // wait briefly for voiceschanged so a Malayalam voice can be found.
+      let voices = synth.getVoices();
+      if (!voices.length) {
+        voices = await new Promise<SpeechSynthesisVoice[]>((resolve) => {
+          const done = () => resolve(synth.getVoices());
+          const timer = setTimeout(done, 800);
+          synth.addEventListener?.("voiceschanged", () => { clearTimeout(timer); done(); }, { once: true });
+        });
+      }
+      const score = (v: SpeechSynthesisVoice) => (v.lang.toLowerCase() === lang.toLowerCase() ? 8 : v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()) ? 5 : v.lang.toLowerCase() === "en-in" ? 3 : v.lang.toLowerCase().startsWith("en") ? 1 : 0) + (/google|natural|neural|premium|enhanced/i.test(v.name) ? 2 : 0) + (v.localService ? 0 : 1);
       const voice = [...voices].sort((a, b) => score(b) - score(a))[0];
-      if (voice && score(voice) > 0) utter.voice = voice;
+      if (voice && score(voice) > 0) { utter.voice = voice; if (!voice.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase())) utter.lang = voice.lang; }
       utter.rate = 0.95; utter.pitch = 1.02; utter.volume = 1;
       utter.onend = () => setSpeakingId("");
       utter.onerror = () => setSpeakingId("");
       setSpeakingId(id);
+      synth.resume?.(); // Android sometimes starts paused
       synth.speak(utter);
     } catch { setSpeakingId(""); }
   }
 
+  // One tap, no settings: browser speech recognition when available,
+  // otherwise record a short clip and transcribe it server-side
+  // (/api/ai/transcribe, free no-key Whisper). Same mic button either way.
+  async function startRecordingFallback() {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        setError("🎤 Voice ഈ browser-ൽ work ചെയ്യുന്നില്ല — type ചെയ്യൂ. / Voice is not available in this browser, please type.");
+        return;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      recStreamRef.current = stream;
+      const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find((m) => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }) || "";
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      recorder.onstop = async () => {
+        if (recTimerRef.current) clearTimeout(recTimerRef.current);
+        recStreamRef.current?.getTracks().forEach((t) => t.stop()); recStreamRef.current = null;
+        setRecording(false);
+        const blob = new Blob(chunks, { type: recorder.mimeType || mime || "audio/webm" });
+        if (blob.size < 800) { setError("🎤 ഒന്നും കേട്ടില്ല — വീണ്ടും mic തൊട്ട് സംസാരിക്കൂ. / Nothing heard, tap the mic and speak again."); return; }
+        setTranscribing(true); setError("");
+        try {
+          const token = await user.getIdToken();
+          const form = new FormData();
+          const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
+          form.append("file", blob, `voice.${ext}`);
+          // Auto language: Malayalam hint (English still transcribes fine);
+          // a chosen reply language hints that language instead.
+          form.append("language", language.toLowerCase().startsWith("auto") ? "ml" : voiceLangFor(language).slice(0, 2).toLowerCase());
+          const res = await fetch("/api/ai/transcribe", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(45_000) });
+          const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+          if (!res.ok || !data.text?.trim()) throw new Error(data.error || "Voice failed");
+          setText((prev) => `${prev.trim() ? `${prev.trim()} ` : ""}${data.text!.trim()}`.slice(0, 4000));
+        } catch (e) {
+          setError(e instanceof Error && e.message ? e.message : "🎤 Voice എഴുതാൻ പറ്റിയില്ല — വീണ്ടും try ചെയ്യൂ. / Could not write your voice, please try again.");
+        } finally { setTranscribing(false); }
+      };
+      recorderRef.current = recorder;
+      recorder.start();
+      setRecording(true); setError("");
+      recTimerRef.current = setTimeout(() => { try { recorder.stop(); } catch {} }, 60_000); // 1 minute max
+    } catch (e) {
+      const name = e instanceof Error ? e.name : "";
+      setError(/NotAllowed|Permission/i.test(name)
+        ? "🎤 Mic permission വേണം — browser-ൽ mic Allow ചെയ്യൂ. / Microphone permission is needed, allow the mic in your browser."
+        : "🎤 Voice തുടങ്ങാൻ പറ്റിയില്ല — വീണ്ടും try ചെയ്യൂ. / Could not start voice, please try again.");
+    }
+  }
+
   function toggleMic() {
+    if (transcribing) return;
+    if (recording) { try { recorderRef.current?.stop(); } catch {} return; }
     if (listening) { try { recRef.current?.stop(); } catch {} setListening(false); return; }
     const Ctor = speechRecognitionCtor();
-    if (!Ctor) {
-      setError("🎤 Voice typing ഈ browser-ൽ support ഇല്ല / Voice typing isn't supported in this browser — Chrome (Android) ഉപയോഗിക്കൂ, അല്ലെങ്കിൽ type ചെയ്യൂ.");
-      return;
-    }
+    if (!Ctor) { void startRecordingFallback(); return; }
     setError("");
     const rec = new Ctor();
     rec.lang = voiceLangFor(language);
     rec.interimResults = true;
     rec.continuous = false;
     const base = text.trim() ? text.trim() + " " : "";
+    let heardAny = false;
     rec.onresult = (e) => {
       let heard = "";
       for (let i = e.resultIndex; i < e.results.length; i++) heard += e.results[i][0].transcript;
-      if (heard) setText((base + heard).slice(0, 4000));
+      if (heard) { heardAny = true; setText((base + heard).slice(0, 4000)); }
     };
     rec.onerror = (e) => {
       setListening(false);
-      setError(e.error === "not-allowed" || e.error === "service-not-allowed"
-        ? "🎤 Mic permission വേണം / Microphone permission is needed — browser-ൽ mic Allow ചെയ്യൂ."
-        : e.error === "no-speech"
-          ? "🎤 ഒന്നും കേട്ടില്ല / Nothing heard — വീണ്ടും mic tap ചെയ്ത് സംസാരിക്കൂ."
-          : "🎤 Voice typing failed — വീണ്ടും try ചെയ്യൂ, അല്ലെങ്കിൽ type ചെയ്യൂ.");
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        // Recognition service blocked on this browser (common on realme /
+        // in-app browsers): quietly switch to recording, no extra steps.
+        if (!heardAny) { void startRecordingFallback(); return; }
+      }
+      setError(e.error === "no-speech"
+        ? "🎤 ഒന്നും കേട്ടില്ല — വീണ്ടും mic തൊട്ട് സംസാരിക്കൂ. / Nothing heard, tap the mic and speak again."
+        : "🎤 Voice work ചെയ്തില്ല — വീണ്ടും try ചെയ്യൂ. / Voice did not work, please try again.");
     };
     rec.onend = () => setListening(false);
     recRef.current = rec;
-    try { rec.start(); setListening(true); } catch { setListening(false); }
+    try { rec.start(); setListening(true); } catch { setListening(false); void startRecordingFallback(); }
   }
 
 
@@ -259,7 +327,7 @@ export default function RockAi({ user }: { user: User }) {
         if (!data?.text) throw new Error("ROCK AI മറുപടി തന്നില്ല — വീണ്ടും try ചെയ്യൂ / ROCK AI returned no reply, please try again.");
         setMsgs((m) => [...m, { id: `local-${Date.now()}-a`, text: data.text, senderId: "rock-ai", mode: "chat" as Mode }]);
         void save("rock-ai", data.text);
-        if (voiceReply) speak(cleanAiText(data.text), "latest");
+        if (voiceReply) void speak(cleanAiText(data.text), "latest");
       } else if (mode === "image") {
         setBusy("ചിത്രം ഉണ്ടാക്കുന്നു… / Creating your image…");
         setCountdown(20);
@@ -283,7 +351,7 @@ export default function RockAi({ user }: { user: User }) {
   return (
     <section className="conversation-panel ai-panel">
       <header className="conversation-header">
-        <span className="avatar small blue">AI<i /></span>
+        <RockAiAvatar size={40} />
         <div className="contact-heading"><strong>ROCK AI</strong><span>Chat · Image</span></div>
         <button className="ai-mode-btn ai-clear-btn" style={{ marginLeft: "auto", minHeight: 44 }} disabled={clearing || msgs.length === 0} onClick={clearHistory} aria-label="Clear ROCK AI history / AI chat clear ചെയ്യൂ" title="Clear history"><Trash2 size={15} /> {clearing ? "…" : "Clear"}</button>
         <button type="button" className="dots-btn" aria-label="എല്ലാ ഓപ്ഷനുകളും / All options" aria-expanded={settingsOpen} title="എല്ലാ ഓപ്ഷനുകളും / All options" onClick={() => setSettingsOpen((v) => !v)}><MoreVertical size={20} /></button>
@@ -308,10 +376,10 @@ export default function RockAi({ user }: { user: User }) {
         <select aria-label="ROCK AI reply language" value={language} onChange={(e) => { setLanguage(e.target.value); try { localStorage.setItem("rock-ai-language", e.target.value); } catch {} }}>
           {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
         </select></label>
-        <button className={`ai-mode-btn ${voiceReply ? "active" : ""}`} aria-pressed={voiceReply}
+        <button className={`ai-mode-btn ai-voice-reply-btn ${voiceReply ? "active" : ""}`} aria-pressed={voiceReply}
           title="Speak ROCK AI replies aloud (free browser voice)"
           onClick={() => { const v = !voiceReply; setVoiceReply(v); try { localStorage.setItem("rock-ai-voice-reply", v ? "1" : "0"); } catch {} if (!v) { try { window.speechSynthesis?.cancel(); } catch {} setSpeakingId(""); } }}>
-          {voiceReply ? <Volume2 size={15} /> : <VolumeX size={15} />} Voice reply
+          {voiceReply ? <Volume2 size={14} /> : <VolumeX size={14} />} Voice reply
         </button></div>
       <div className="ai-setting-row">
         <label>🤖 Model തിരഞ്ഞെടുക്കൂ / Model{" "}
@@ -326,13 +394,14 @@ export default function RockAi({ user }: { user: User }) {
       </div>
       )}
       {status && !status.chat && !bannerOff && <div role="alert" className="ai-setup-banner"><span>🤖 ROCK AI ഇപ്പോൾ setup ആയിട്ടില്ല / ROCK AI is not set up yet. Free no-key models ആണ് ഉപയോഗിക്കുന്നത്, key വേണ്ട. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. (docs/AI.md)</span><button aria-label="Dismiss AI setup banner" title="Dismiss" onClick={() => setBannerOff(true)}>✕</button></div>}
+      {historyError && <div role="alert" className="ai-setup-banner"><span>{historyError}</span><button aria-label="Dismiss history warning" title="Dismiss" onClick={() => setHistoryError("")}>✕</button></div>}
       <div className="message-area ai-message-area">
         {visibleMsgs.map((m) => (
           <div key={m.id} className={`message-row ${m.senderId === user.uid ? "mine" : ""}`}>
             <div className="bubble-wrap">
-              {m.senderId === "rock-ai" && <div className="message-meta">ROCK AI{" "}
+              {m.senderId === "rock-ai" && <div className="message-meta"><RockAiAvatar size={18} /> ROCK AI{" "}
                 <button aria-label={speakingId === m.id ? "Stop speaking" : "Listen to this reply"} title="Listen / കേൾക്കൂ"
-                  onClick={() => speak(cleanAiText(m.text), m.id)}
+                  onClick={() => void speak(cleanAiText(m.text), m.id)}
                   style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", padding: 2, verticalAlign: "middle" }}>
                   {speakingId === m.id ? <Square size={13} /> : <Volume2 size={13} />}
                 </button>
@@ -362,14 +431,14 @@ export default function RockAi({ user }: { user: User }) {
         <div className="composer">
           <input value={text} maxLength={4000} onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") send(); }} placeholder={placeholder} aria-label={placeholder} />
-          <button className={`send-btn ${listening ? "active" : ""}`} onClick={toggleMic} disabled={!!busy}
-            aria-label={listening ? "Stop voice typing" : "Voice typing — speak instead of typing"}
-            aria-pressed={listening} title={listening ? "Listening… tap to stop" : "🎤 സംസാരിക്കൂ / Speak"}>
-            {listening ? <Square size={17} /> : <Mic size={17} />}
+          <button className={`send-btn ${listening || recording ? "active" : ""}`} onClick={toggleMic} disabled={!!busy || transcribing}
+            aria-label={recording || listening ? "Stop voice" : "Voice — speak instead of typing"}
+            aria-pressed={listening || recording} title={recording ? "സംസാരിക്കൂ… നിർത്താൻ വീണ്ടും തൊടൂ" : listening ? "Listening… tap to stop" : "🎤 സംസാരിക്കൂ / Speak"}>
+            {listening || recording ? <Square size={17} /> : <Mic size={17} />}
           </button>
           <button className="send-btn" onClick={send} disabled={!!busy || !text.trim()} aria-label="Send to ROCK AI"><Send size={17} /></button>
         </div>
-        <div className="composer-hint"><span>{listening ? "🎤 Listening… സംസാരിക്കൂ" : "Enter to send · 🎤 voice typing"}</span><span>AI can make mistakes — check important answers</span></div>
+        <div className="composer-hint"><span>{transcribing ? "⏳ നിങ്ങളുടെ voice എഴുതുന്നു… / Writing your voice…" : recording ? "🔴 സംസാരിക്കൂ… നിർത്താൻ mic വീണ്ടും തൊടൂ / Speak… tap mic again to stop" : listening ? "🎤 Listening… സംസാരിക്കൂ" : "Enter to send · 🎤 mic തൊട്ട് സംസാരിക്കൂ"}</span><span>AI can make mistakes — check important answers</span></div>
       </div>
     </section>
   );

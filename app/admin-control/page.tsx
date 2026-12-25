@@ -98,15 +98,21 @@ export default function AdminControl() {
       <Link href="/" style={{ fontWeight: 800 }}>← ROCK CHAT-ലേക്ക് തിരികെ</Link>
     </div></main>;
 
-  if (!ready) return shell(<p>⏳ തുറക്കുന്നു…</p>);
-  if (!user) return shell(<>
-    <p>ആദ്യം owner Google account കൊണ്ട് login ചെയ്യൂ.</p>
-    <button className="profile-btn profile-btn-primary" style={{ minHeight: 56, fontWeight: 900 }} onClick={() => auth && signInWithPopup(auth, googleProvider).catch(e => setMsg(e instanceof Error ? e.message : "Login failed"))}>🔐 Google login (owner)</button>
+  const generic = (children: React.ReactNode) => <main style={{ minHeight: "100dvh", padding: 24, display: "grid", placeItems: "center" }}>
+    <div style={{ width: "min(420px,100%)", display: "grid", gap: 14, textAlign: "center" }}>
+      <h1 style={{ margin: 0, fontSize: 24 }}>ROCK CHAT</h1>
+      {msg && <p role="status" style={{ lineHeight: 1.6 }}>{msg}</p>}
+      {children}
+      <Link href="/" style={{ fontWeight: 800 }}>← ROCK CHAT</Link>
+    </div></main>;
+  if (!ready) return generic(<p>⏳ തുറക്കുന്നു… / Loading…</p>);
+  if (!user) return generic(<>
+    <p style={{ color: "var(--muted)", lineHeight: 1.65 }}>തുടരാൻ login ചെയ്യൂ. / Sign in to continue.</p>
+    <button className="profile-btn profile-btn-primary" style={{ minHeight: 56, fontWeight: 900 }} onClick={() => auth && signInWithPopup(auth, googleProvider).catch(e => setMsg(e instanceof Error ? e.message : "Login failed"))}>🔐 Google login</button>
   </>);
-  if (isAdmin === null) return shell(<p>⏳ Admin അനുമതി check ചെയ്യുന്നു…</p>);
-  if (!isAdmin) return shell(<>
-    <h2>🚫 പ്രവേശനം ഇല്ല · Access denied</h2>
-    <p style={{ lineHeight: 1.7 }}>ഈ Google account owner/admin അല്ല. Owner Firebase Console-ൽ <code>admins/{"{uid}"}</code> ഉണ്ടാക്കിയാൽ മാത്രം പ്രവേശനം കിട്ടും. നിങ്ങളുടെ UID: <code style={{ wordBreak: "break-all" }}>{user.uid}</code></p>
+  if (isAdmin === null) return generic(<p>⏳ തുറക്കുന്നു… / Loading…</p>);
+  if (!isAdmin) return generic(<>
+    <p style={{ color: "var(--muted)", lineHeight: 1.65 }}>ഈ page ലഭ്യമല്ല. / This page is not available.</p>
     <button className="profile-btn" onClick={() => auth && signOut(auth)}>Logout</button>
   </>);
   if (!unlocked) return shell(<>

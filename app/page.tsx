@@ -6,12 +6,16 @@ import RockAi from "../components/RockAi";
 import GroupCall from "../components/GroupCall";
 import IosCallScreen from "../components/IosCallScreen";
 import RockExtras from "../components/RockExtras";
+import DownloadApp from "../components/DownloadApp";
+import RockAiAvatar from "../components/RockAiAvatar";
+import StoryZoom from "../components/StoryZoom";
+import { StoryMusicPicker, StoryMusicPlayer, type StoryMusic } from "../components/StoryMusic";
 import { SettingsVersion } from "../components/UpdateBanner";
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, count, deleteDoc, deleteField, doc, getAggregateFromServer, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, sum, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
-import { applyBitrateCaps, fetchIceServers, startRelayStats } from "../lib/ice";
+import { applyBitrateCaps, fetchIceServers, preferVideoCodecs, startRelayStats } from "../lib/ice";
 import { estimateChunkCount, estimateUploadQuota, formatMb, MAX_UPLOAD_CHUNKS, SPARK_DAILY_WRITE_LIMIT } from "../lib/upload-guard";
 import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, startCallingTone, startRingtone, stopCallLoop, unlockCallAudio } from "../lib/call-sounds";
@@ -235,7 +239,7 @@ type Msg = { id: string; text: string; senderId: string; senderName?: string; se
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; description?: string; photoURL?: string; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string };
-type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
+type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; music?: StoryMusic; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
 type Post = { id: string; uid: string; name: string; text: string; imageUrl?: string; likes?: string[]; createdAt?: Timestamp | null };
 type Comment = { id: string; uid: string; name: string; text: string; createdAt?: Timestamp | null };
 // Wallpapers are theme-aware: a dark wallpaper (e.g. sunset maroon) must
@@ -287,7 +291,7 @@ export default function Home() {
   const [prefs, setPrefs] = useState<Record<string, Pref>>({}); const [clearTarget, setClearTarget] = useState<{ id: string; title: string } | null>(null); const [clearBusy, setClearBusy] = useState(false); const [clearedRooms, setClearedRooms] = useState<Record<string, number>>({});
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
-  const [storyView, setStoryView] = useState<number | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState<string | null>(null);
+  const [storyView, setStoryView] = useState<number | null>(null); const [storyZoomed, setStoryZoomed] = useState(false); const [storyMusic, setStoryMusic] = useState<StoryMusic | null>(null); const [storyProgress, setStoryProgress] = useState(0); const storyProgressRef = useRef(0); const [storyHeld, setStoryHeld] = useState(false); const [storyReplyFocus, setStoryReplyFocus] = useState(false); const [profileView, setProfileView] = useState<string | null>(null);
   const [storyReplyText, setStoryReplyText] = useState(""); const [storyReplyBusy, setStoryReplyBusy] = useState(false); const [storyReplySentId, setStoryReplySentId] = useState(""); const [storyEmoji, setStoryEmoji] = useState<{ id: string; emoji: string } | null>(null); const [storyReplyError, setStoryReplyError] = useState<{ id: string; text: string; message: string } | null>(null); const [callMiniPos, setCallMiniPos] = useState<{ x: number; y: number } | null>(null); const storyReplyBusyRef = useRef(false); const busyActionsRef = useRef<Set<string>>(new Set()); const claimAction = (k: string) => { if (busyActionsRef.current.has(k)) return false; busyActionsRef.current.add(k); return true; }; const releaseAction = (k: string) => busyActionsRef.current.delete(k);
   useEffect(() => { if (!notice) return; const tm = setTimeout(() => setNotice(""), 4000); return () => clearTimeout(tm); }, [notice]);
   useEffect(() => { setStoryReplyText(""); setStoryReplySentId(""); storyProgressRef.current = 0; setStoryProgress(0); setStoryHeld(false); setStoryReplyFocus(false); setStoryMenuOpen(false); setStoryViewers(null); setStoryViewersFor(""); setStoryViewersError(""); }, [storyView]);
@@ -333,7 +337,7 @@ export default function Home() {
   const [adminAudit, setAdminAudit] = useState<{ id: string; action?: string; detail?: string; byName?: string; createdAt?: Timestamp | null }[]>([]);
   const [aiStatusText, setAiStatusText] = useState("");
   const [scheduled, setScheduled] = useState<{ id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }[]>([]);
-  const endRef = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLDivElement>(null); const msgAreaRef = useRef<HTMLDivElement>(null); const nearBottomRef = useRef(true); const initialScrollRoomRef = useRef(""); const initialScrollUntilRef = useRef(0); const lastMsgKeyRef = useRef(""); const fileRef = useRef<HTMLInputElement>(null); const photoRef = useRef<HTMLInputElement>(null);
   const [uploadPct, setUploadPct] = useState<number | null>(null); const [storageDown, setStorageDown] = useState(false); const [notifState, setNotifState] = useState(""); const [msgLimit, setMsgLimit] = useState(100); const [seenRooms, setSeenRooms] = useState<Record<string, number>>({}); const [backupPass, setBackupPass] = useState(""); const [backupCode, setBackupCode] = useState(""); const [restoreCode, setRestoreCode] = useState(""); const [backupMsg, setBackupMsg] = useState(""); const [viewOnceNext, setViewOnceNext] = useState(false); const [disappear, setDisappear] = useState(false); const [locked, setLocked] = useState(false); const [pinInput, setPinInput] = useState(""); const [openedOnce, setOpenedOnce] = useState<Set<string>>(new Set());
   const [recording, setRecording] = useState(false); const [recSecs, setRecSecs] = useState(0); const recorderRef = useRef<MediaRecorder | null>(null); const chunksRef = useRef<Blob[]>([]); const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null); const recCancelRef = useRef(false);
   // Calls (WebRTC 1-1, Firestore signalling)
@@ -346,6 +350,8 @@ export default function Home() {
   const pcRef = useRef<RTCPeerConnection | null>(null); const localStreamRef = useRef<MediaStream | null>(null);
   const [muted, setMuted] = useState(false); const [callSwap, setCallSwap] = useState(false); const [stickers, setStickers] = useState(false); const [customStickers, setCustomStickers] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem("rockchat-custom-stickers") || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string").slice(0, 24) : []; } catch { return []; } }); const stickerFileRef = useRef<HTMLInputElement | null>(null); const [speaker, setSpeaker] = useState(true); const [callVol, setCallVol] = useState(1); const [camOff, setCamOff] = useState(false); const [callSecs, setCallSecs] = useState(0); const facingRef = useRef<"user" | "environment">("user"); const [facing, setFacing] = useState<"user" | "environment">("user"); const lastConnStateRef = useRef<RTCPeerConnectionState | null>(null); const endedCallSoundIdRef = useRef<string | null>(null); const iceQueueRef = useRef<RTCIceCandidateInit[]>([]); const remoteSetRef = useRef(false);
   const callUnsubsRef = useRef<(() => void)[]>([]);
+  const callMetaRef = useRef<{ id: string; mine: "caller" | "callee" } | null>(null);
+  const myVideoRef = useRef(false); const peerVideoRef = useRef(false); const videoBusyRef = useRef(false);
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null); const remoteStreamRef = useRef<MediaStream | null>(null);
   useEffect(() => {
     const savedMode = localStorage.getItem("rockchat-theme") as typeof themeMode | null;
@@ -393,14 +399,14 @@ export default function Home() {
     if (storyView === null || !user) return;
     const list = statuses.filter(x => !blocked.has(x.uid) && (!x.closeOnly || x.uid === user.uid || (x.audience || []).includes(user.uid))).sort((a, b) => (a.createdAt?.toMillis() || 0) - (b.createdAt?.toMillis() || 0));
     if (!list.length || storyView >= list.length - 1) { if (list.length && storyView >= list.length - 1) { storyProgressRef.current = 1; setStoryProgress(1); } return; }
-    if (storyHeld || storyMenuOpen || storyReplyFocus || storyReplyText.trim() || storyReplyBusy || storyEmoji || storyReplyError) return;
+    if (storyHeld || storyZoomed || storyMenuOpen || storyReplyFocus || storyReplyText.trim() || storyReplyBusy || storyEmoji || storyReplyError) return;
     const iv = window.setInterval(() => {
       storyProgressRef.current = Math.min(1, storyProgressRef.current + 0.05 / 5);
       setStoryProgress(storyProgressRef.current);
       if (storyProgressRef.current >= 1) { window.clearInterval(iv); storyProgressRef.current = 0; setStoryView(v => (v === null ? v : v + 1)); }
     }, 50);
     return () => window.clearInterval(iv);
-  }, [storyView, storyHeld, storyMenuOpen, storyReplyFocus, storyReplyText, storyReplyBusy, storyEmoji, storyReplyError, statuses, blocked, user]);
+  }, [storyView, storyHeld, storyZoomed, storyMenuOpen, storyReplyFocus, storyReplyText, storyReplyBusy, storyEmoji, storyReplyError, statuses, blocked, user]);
   // Seen state: remember on this phone + record a viewer doc so the story
   // owner can see who viewed (statuses/{id}/views/{viewerUid}, rules-guarded).
   useEffect(() => {
@@ -432,6 +438,7 @@ export default function Home() {
     const u2 = onSnapshot(doc(db, "bannedUsers", user.uid), s => setBanned(s.exists()), () => {});
     return () => { u1(); u2(); };
   }, [user]);
+  useEffect(() => { if (panel === "admin" && adminChecked && !isAdmin) setPanel("home"); }, [panel, adminChecked, isAdmin]);
   useEffect(() => {
     if (!db || !user || !isAdmin) return;
     const u1 = onSnapshot(query(collection(db, "reports"), orderBy("createdAt", "desc"), limit(50)), s => setAdminReports(s.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; reporterId: string; reportedUid: string; reason?: string }))), () => {});
@@ -569,7 +576,22 @@ export default function Home() {
     const unread = msgs.filter(m => m.senderId !== user.uid && !(m.readBy || []).includes(user.uid)).slice(0, 40);
     if (unread.length) { const batch = writeBatch(db); unread.forEach(m => batch.update(doc(db!, "rooms", room.id, "messages", m.id), { readBy: arrayUnion(user.uid) })); batch.commit().catch(() => {}); }
   }, [msgs, user, room.id, panel]);
-  const lastMsgIdRef = useRef(""); useEffect(() => { const lastId = msgs[msgs.length - 1]?.id || ""; if (lastId && lastId !== lastMsgIdRef.current) { lastMsgIdRef.current = lastId; endRef.current?.scrollIntoView({ behavior: "smooth" }); } }, [msgs, panel]);
+  // Open/switch chat at the last message; afterwards only follow new
+  // messages when already near the bottom (or own message), never yank
+  // the user down while reading older messages.
+  useEffect(() => { if (panel === "chats" && !mobileList) { initialScrollRoomRef.current = room.id; nearBottomRef.current = true; lastMsgKeyRef.current = ""; } }, [room.id, panel, mobileList]);
+  useEffect(() => {
+    if (panel !== "chats" || mobileList || !msgs.length) return;
+    const last = msgs[msgs.length - 1]; const key = `${room.id}:${last?.id || ""}`;
+    const toBottom = (behavior: ScrollBehavior) => { const el = msgAreaRef.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior }); };
+    if (initialScrollRoomRef.current === room.id) {
+      initialScrollRoomRef.current = ""; initialScrollUntilRef.current = Date.now() + 2500; lastMsgKeyRef.current = key;
+      const timers = [0, 100, 300, 700, 1400, 2400].map(ms => window.setTimeout(() => { if (Date.now() <= initialScrollUntilRef.current && nearBottomRef.current) toBottom("auto"); }, ms));
+      requestAnimationFrame(() => toBottom("auto"));
+      return () => timers.forEach(clearTimeout);
+    }
+    if (key !== lastMsgKeyRef.current) { const follow = nearBottomRef.current || Date.now() <= initialScrollUntilRef.current || last?.senderId === user?.uid; lastMsgKeyRef.current = key; if (follow) requestAnimationFrame(() => toBottom("smooth")); }
+  }, [msgs, panel, mobileList, room.id, user?.uid]);
   useEffect(() => {
     if (!app || !user || !vapidKey || typeof window === "undefined" || !("serviceWorker" in navigator)) return;
     let unsub = () => {};
@@ -1059,10 +1081,10 @@ export default function Home() {
     try { await deleteDoc(doc(db, "statuses", st.id)); setStoryMenuOpen(false); setStoryView(null); setNotice("Story deleted. / Story delete ചെയ്തു."); } catch (e) { fail(e, "Delete failed"); }
   }
   async function postStatus() {
-    if (!db || !user || !statusText.trim() || !storyAudienceReady() || !claimAction("status")) return;
+    if (!db || !user || (!statusText.trim() && !storyMusic) || !storyAudienceReady() || !claimAction("status")) return;
     const aud = storyAudience();
-    try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300), closeOnly: aud.closeOnly, audience: aud.audience, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setNotice(aud.closeOnly ? `Story posted for ${aud.audience.length} selected ${aud.audience.length === 1 ? "person" : "people"} only — 24 hours.` : "Status posted for 24 hours."); }
-    catch (e) { fail(e, "Status failed (publish updated firestore.rules?)"); } finally { releaseAction("status"); }
+    try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "🎵 Music story", closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setStoryMusic(null); setNotice(aud.closeOnly ? `Story posted for ${aud.audience.length} selected ${aud.audience.length === 1 ? "person" : "people"} only — 24 hours.` : "Status posted for 24 hours."); }
+    catch (e) { fail(e, storyMusic ? "🎵 Music story save ആയില്ല — updated firestore.rules publish ചെയ്യണം / Music story needs the updated firestore.rules published." : "Status failed (publish updated firestore.rules?)"); } finally { releaseAction("status"); }
   }
 
   async function createChannel() {
@@ -1160,8 +1182,8 @@ export default function Home() {
       if (!storyAudienceReady()) return;
       const aud = storyAudience();
       const a = await uploadToStorage(prepared, file.name, prepared.type || storyType, { kind: "story", closeOnly: aud.closeOnly, audience: aud.audience });
-      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "📷 Story", mediaUrl: a.url, closeOnly: aud.closeOnly, audience: aud.audience, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
-      setStatusText(""); setNotice("Story posted for 24 hours — free upload, no Blaze needed."); }
+      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "📷 Story", mediaUrl: a.url, closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
+      setStatusText(""); setStoryMusic(null); setNotice("Story posted for 24 hours — free upload, no Blaze needed."); }
     catch (e) { setError(friendlyStorageError(e) + " Text status work ചെയ്യും."); }
     finally { if (storyPhotoRef.current) storyPhotoRef.current.value = ""; }
   }
@@ -1177,10 +1199,56 @@ export default function Home() {
     callUnsubsRef.current.forEach(u => u()); callUnsubsRef.current = [];
     stopCallLoop(); lastConnStateRef.current = null; iceQueueRef.current = []; remoteSetRef.current = false; setMuted(false); setCamOff(false); setCallSecs(0);
     pcRef.current?.close(); pcRef.current = null;
-    localStreamRef.current?.getTracks().forEach(t => t.stop()); localStreamRef.current = null; remoteStreamRef.current = null; setCallSwap(false);
+    localStreamRef.current?.getTracks().forEach(t => t.stop()); localStreamRef.current = null; remoteStreamRef.current = null; setCallSwap(false); callMetaRef.current = null; myVideoRef.current = false; peerVideoRef.current = false;
   }, []);
+  // 720p ideal with room to fall back on weak cameras; audio processing on.
+  const videoConstraints = (facing: "user" | "environment"): MediaTrackConstraints => ({ facingMode: facing, width: { min: 640, ideal: 1280, max: 1920 }, height: { min: 360, ideal: 720, max: 1080 }, frameRate: { ideal: 30, max: 30 } });
+  const audioConstraints: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  async function grabCamera(facing: "user" | "environment"): Promise<MediaStream> {
+    try { return await navigator.mediaDevices.getUserMedia({ video: videoConstraints(facing) }); }
+    catch (e) {
+      const name = e instanceof Error ? e.name : "";
+      if (name === "OverconstrainedError" || name === "NotReadableError") return navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } });
+      throw e;
+    }
+  }
+  const mediaError = (e: unknown, what: string) => {
+    const name = e instanceof Error ? e.name : "";
+    return new Error(/NotAllowed|Permission/i.test(name)
+      ? `🎥 ${what} permission വേണം — browser settings-ൽ Allow ചെയ്യൂ. / ${what} permission is needed, allow it in your browser settings.`
+      : /NotFound|DevicesNotFound/i.test(name)
+        ? `🎥 ${what} കിട്ടിയില്ല — ഈ phone-ൽ ${what.toLowerCase()} ഇല്ലേ എന്ന് നോക്കൂ. / No ${what.toLowerCase()} found on this device.`
+        : `🎥 ${what} തുടങ്ങാൻ പറ്റിയില്ല — വീണ്ടും try ചെയ്യൂ. / Could not start the ${what.toLowerCase()}, please try again.`);
+  };
+  function syncCallVideo() {
+    const video = myVideoRef.current || peerVideoRef.current;
+    setCamOff(!myVideoRef.current);
+    setCallState(c => c ? { ...c, video } : c);
+  }
+  function sendCallSignal(type: string, extra: Record<string, unknown> = {}) {
+    const meta = callMetaRef.current;
+    if (!db || !meta) return;
+    // Signal docs ride the existing candidate collections, so mid-call
+    // video switch works with the already-published Firestore rules.
+    addDoc(collection(db, "calls", meta.id, meta.mine === "caller" ? "callerCandidates" : "calleeCandidates"), { signal: { type, ...extra, at: Date.now() } }).catch(() => {});
+  }
   async function makePc(callId: string, mine: "caller" | "callee", video: boolean) {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: video ? { facingMode: facingRef.current, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } : false }); stream.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
+    callMetaRef.current = { id: callId, mine };
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: video ? videoConstraints(facingRef.current) : false });
+    } catch (e) {
+      if (!video) throw mediaError(e, "Mic");
+      // Camera blocked/busy must not kill the call: retry voice-only and
+      // let the user turn video on later with the camera button.
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints }); }
+      catch (e2) { throw mediaError(e2, "Mic"); }
+      setNotice("📹 Camera കിട്ടിയില്ല — voice call ആയി തുടങ്ങി. Camera button തൊട്ട് പിന്നീട് video on ചെയ്യാം. / Camera unavailable, started as voice; tap the camera button to add video.");
+    }
+    stream.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
+    myVideoRef.current = stream.getVideoTracks().length > 0;
+    peerVideoRef.current = video;
+    setCamOff(!myVideoRef.current);
     localStreamRef.current = stream;
     if (localVideoRef.current) localVideoRef.current.srcObject = stream;
     const ice = user ? await fetchIceServers(user) : null; if (ice?.message) setNotice(ice.message);
@@ -1198,17 +1266,50 @@ export default function Home() {
       setCallState(c => c ? { ...c, status: st === "connected" ? "Connected" : st === "disconnected" ? "Reconnecting…" : st === "failed" ? "Connection failed — check network" : c.status } : c);
     };
     pcRef.current = pc;
-    stream.getTracks().forEach(t => pc.addTrack(t, stream)); applyBitrateCaps(pc, "one");
+    stream.getTracks().forEach(t => pc.addTrack(t, stream));
+    // Voice call: pre-negotiate a video m-line so switching to video
+    // mid-call is a replaceTrack, no renegotiation needed (caller side).
+    if (mine === "caller" && !stream.getVideoTracks().length) { try { pc.addTransceiver("video", { direction: "sendrecv" }); } catch {} }
+    preferVideoCodecs(pc); applyBitrateCaps(pc, "one");
     if (user && ice) relayStatsStopRef.current = startRelayStats(pc, user, ice.iceServers);
-    pc.ontrack = e => { remoteStreamRef.current = e.streams[0]; if (remoteVideoRef.current) { remoteVideoRef.current.srcObject = e.streams[0]; remoteVideoRef.current.play().catch(() => {}); } };
+    pc.ontrack = e => {
+      const remote = e.streams[0] || remoteStreamRef.current || new MediaStream();
+      if (!remote.getTracks().some(t => t.id === e.track.id)) remote.addTrack(e.track);
+      remoteStreamRef.current = remote;
+      if (e.track.kind === "video") { peerVideoRef.current = true; syncCallVideo(); }
+      if (remoteVideoRef.current) { if (remoteVideoRef.current.srcObject !== remote) remoteVideoRef.current.srcObject = remote; remoteVideoRef.current.play().catch(() => {}); }
+    };
     pc.onicecandidate = e => { if (e.candidate && db) addDoc(collection(db, "calls", callId, mine === "caller" ? "callerCandidates" : "calleeCandidates"), e.candidate.toJSON()).catch(() => {}); };
     return pc;
   }
   function watchCandidates(callId: string, other: "caller" | "callee") {
     if (!db) return () => {};
     return onSnapshot(collection(db, "calls", callId, other === "caller" ? "callerCandidates" : "calleeCandidates"), s => {
-      s.docChanges().filter(c => c.type === "added").forEach(c => { const init = c.doc.data() as RTCIceCandidateInit; if (remoteSetRef.current) pcRef.current?.addIceCandidate(new RTCIceCandidate(init)).catch(() => {}); else iceQueueRef.current.push(init); });
+      s.docChanges().filter(c => c.type === "added").forEach(c => {
+        const data = c.doc.data() as { signal?: { type?: string; sdp?: string } } & RTCIceCandidateInit;
+        if (data.signal?.type) { void handleCallSignal(data.signal); return; }
+        const init = data as RTCIceCandidateInit;
+        if (remoteSetRef.current) pcRef.current?.addIceCandidate(new RTCIceCandidate(init)).catch(() => {}); else iceQueueRef.current.push(init);
+      });
     }, () => {});
+  }
+  async function handleCallSignal(signal: { type?: string; sdp?: string }) {
+    const pc = pcRef.current; if (!pc) return;
+    try {
+      if (signal.type === "video-on") { peerVideoRef.current = true; syncCallVideo(); setNotice("📹 മറുവശത്ത് video ON ആയി / Video turned on"); }
+      else if (signal.type === "video-off") { peerVideoRef.current = false; syncCallVideo(); }
+      else if (signal.type === "reneg-offer" && signal.sdp) {
+        // Older app version without a pre-negotiated video m-line.
+        if (pc.signalingState === "have-local-offer") await pc.setLocalDescription({ type: "rollback" }).catch(() => {});
+        await pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: signal.sdp }));
+        preferVideoCodecs(pc); applyBitrateCaps(pc, "one");
+        const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+        sendCallSignal("reneg-answer", { sdp: answer.sdp });
+        await flushIce();
+      } else if (signal.type === "reneg-answer" && signal.sdp) {
+        if (pc.signalingState !== "stable") { await pc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: signal.sdp })); await flushIce(); }
+      }
+    } catch { /* keep the call alive; user can tap camera again */ }
   }
   async function flushIce() { remoteSetRef.current = true; const q = iceQueueRef.current; iceQueueRef.current = []; for (const init of q) await pcRef.current?.addIceCandidate(new RTCIceCandidate(init)).catch(() => {}); }
   async function toggleSpeaker() {
@@ -1227,7 +1328,9 @@ export default function Home() {
   async function translateMsg(m: Msg) { try { const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent((m.text || "").slice(0, 400))}&langpair=autodetect|ml`); const j = await r.json(); setNotice("🌐 " + (j?.responseData?.translatedText || "Translation unavailable")); } catch { setError("Translation failed."); } }
   function shareLocation() { if (!navigator.geolocation) { setError("Location not available on this device."); return; } navigator.geolocation.getCurrentPosition(pos => { const { latitude, longitude } = pos.coords; sendToRoom(room.id, { text: `📍 Location: https://maps.google.com/?q=${latitude},${longitude}` }).then(() => setNotice("Location sent.")).catch(e => fail(e, "Location send failed")); }, () => setError("Location permission denied.")); }
   async function attachLocalVideo(track: MediaStreamTrack) {
-    const sender = pcRef.current?.getSenders().find(x => x.track?.kind === "video") || pcRef.current?.getSenders()[1];
+    const pc = pcRef.current;
+    const sender = pc?.getTransceivers().find(tr => tr.sender.track?.kind === "video" || tr.receiver.track?.kind === "video")?.sender
+      || pc?.getSenders().find(x => x.track?.kind === "video");
     if (sender) await sender.replaceTrack(track);
     const old = localStreamRef.current;
     const audio = old?.getAudioTracks() || [];
@@ -1238,16 +1341,61 @@ export default function Home() {
   }
   async function shareScreen() { try { const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 30 } } }); const track = stream.getVideoTracks()[0]; await attachLocalVideo(track); track.onended = () => { setNotice("Screen share stopped — camera back on."); switchCamera(true).catch(() => {}); }; setNotice("Sharing screen."); } catch { setError("Screen share not available here."); } }
   function toggleMute() { const t = localStreamRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }
-  function toggleCam() { const t = localStreamRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setCamOff(!t.enabled); } }
+  // Camera button = voice <-> video switch mid-call. Turning on adds the
+  // camera track (replaceTrack on the pre-negotiated m-line, or
+  // renegotiation for older peers); turning off stops the camera fully.
+  async function toggleVideoCall() {
+    const pc = pcRef.current;
+    if (!pc || videoBusyRef.current) return;
+    videoBusyRef.current = true;
+    try {
+      if (myVideoRef.current) {
+        const tr = pc.getTransceivers().find(x => x.sender.track?.kind === "video" || x.receiver.track?.kind === "video");
+        await tr?.sender.replaceTrack(null).catch(() => {});
+        localStreamRef.current?.getVideoTracks().forEach(t => { localStreamRef.current?.removeTrack(t); t.stop(); });
+        myVideoRef.current = false; syncCallVideo();
+        sendCallSignal("video-off");
+        setNotice("📞 Voice call ആയി / Back to voice call");
+        return;
+      }
+      let camStream: MediaStream;
+      try { camStream = await grabCamera(facingRef.current); }
+      catch (e) { setError(mediaError(e, "Camera").message); return; }
+      const track = camStream.getVideoTracks()[0];
+      if (!track) { setError("🎥 Camera കിട്ടിയില്ല / No camera track."); return; }
+      track.contentHint = "motion";
+      const tr = pc.getTransceivers().find(x => x.sender.track?.kind === "video" || x.receiver.track?.kind === "video");
+      if (tr) {
+        tr.direction = "sendrecv";
+        await tr.sender.replaceTrack(track);
+      } else {
+        pc.addTrack(track, localStreamRef.current || new MediaStream([track]));
+        preferVideoCodecs(pc);
+        const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+        sendCallSignal("reneg-offer", { sdp: offer.sdp });
+      }
+      const audio = localStreamRef.current?.getAudioTracks() || [];
+      localStreamRef.current = new MediaStream([...audio, track]);
+      if (localVideoRef.current) { localVideoRef.current.srcObject = localStreamRef.current; localVideoRef.current.play().catch(() => {}); }
+      preferVideoCodecs(pc); applyBitrateCaps(pc, "one");
+      myVideoRef.current = true; syncCallVideo();
+      sendCallSignal("video-on");
+      setNotice("📹 Video ON ആയി / Video is on");
+    } catch {
+      setError("📹 Video on ചെയ്യാൻ പറ്റിയില്ല — വീണ്ടും try ചെയ്യൂ. / Could not turn video on, please try again.");
+    } finally { videoBusyRef.current = false; }
+  }
+  function toggleCam() { void toggleVideoCall(); }
   const flippingRef = useRef(false); const callBusyRef = useRef(false);
   async function switchCamera(keepFacing = false) {
     if (flippingRef.current) return; flippingRef.current = true;
     const prevFacing = facingRef.current;
     const nextFacing = keepFacing ? prevFacing : (prevFacing === "user" ? "environment" : "user");
     const wasOff = camOff;
+    if (!localStreamRef.current?.getVideoTracks().length) { void toggleVideoCall(); return; }
     const grab = async (facing: "user" | "environment") => {
-      try { return await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } }); }
-      catch { return navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } }); }
+      try { return await navigator.mediaDevices.getUserMedia({ video: { ...videoConstraints(facing), facingMode: { exact: facing } } }); }
+      catch { return grabCamera(facing); }
     };
     try {
       let stream: MediaStream;
@@ -1268,7 +1416,7 @@ export default function Home() {
       facingRef.current = prevFacing; setFacing(prevFacing);
       // Fallback: restart the previous camera so the call never stays black.
       try { const stream = await grab(prevFacing); const track = stream.getVideoTracks()[0]; if (track) { track.enabled = !wasOff; await attachLocalVideo(track); } } catch { /* keep call alive */ }
-      setError("Camera switch failed on this device — previous camera restored.");
+      setError("📷 Camera മാറ്റാൻ പറ്റിയില്ല — പഴയ camera തിരികെ വെച്ചു. / Camera switch failed, previous camera restored.");
     } finally { flippingRef.current = false; }
   }
   async function startCall(video: boolean) {
@@ -1306,7 +1454,7 @@ export default function Home() {
         if (d.answer && pc.signalingState !== "stable") { await pc.setRemoteDescription(new RTCSessionDescription(d.answer)).catch(() => {}); await flushIce(); setCallState(c => c && c.id === callRef.id ? { ...c, status: "Connected" } : c); }
         if (d.status === "rejected" || d.status === "ended") { playEndOnce(callRef.id); setNotice(d.status === "rejected" ? "Call declined." : "Call ended."); cleanupCall(); setCallState(null); }
       }));
-    } catch (e) { cleanupCall(); setCallState(null); fail(e, "Call failed (camera/mic permission?)"); }
+    } catch (e) { cleanupCall(); setCallState(null); setError(e instanceof Error ? e.message : "Call failed — വീണ്ടും try ചെയ്യൂ / please try again."); }
     finally { if (!alreadyClaimed) callBusyRef.current = false; }
   }
   async function acceptCall() {
@@ -1318,13 +1466,14 @@ export default function Home() {
       const snap = await getDoc(doc(db, "calls", callState.id)); const d = snap.data(); if (!d?.offer) return;
       const pc = await makePc(callState.id, "callee", !!d.video);
       await pc.setRemoteDescription(new RTCSessionDescription(d.offer)); await flushIce();
+      preferVideoCodecs(pc); applyBitrateCaps(pc, "one");
       const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
       await updateDoc(doc(db, "calls", callState.id), { answer: { type: answer.type, sdp: answer.sdp }, status: "connected" });
       callUnsubsRef.current.push(watchCandidates(callState.id, "caller"));
       setCallState({ ...callState, status: "Connected", incoming: false });
       const acceptedId = callState.id;
       callUnsubsRef.current.push(onSnapshot(doc(db, "calls", acceptedId), s => { if (s.data()?.status === "ended") { playEndOnce(acceptedId); cleanupCall(); setCallState(null); setNotice("Call ended."); } }));
-    } catch (e) { cleanupCall(); fail(e, "Could not accept call"); }
+    } catch (e) { cleanupCall(); setError(e instanceof Error ? e.message : "Could not accept call"); }
     finally { callBusyRef.current = false; }
   }
   async function endCall(reject = false) {
@@ -1432,7 +1581,9 @@ export default function Home() {
       <div style={{ display: "grid", gap: 10, justifyItems: "center" }}>
       <button className="send-btn" disabled={loginBusy} aria-busy={loginBusy} style={{ width: "100%", maxWidth: 360, padding: "0 26px", height: 58, minHeight: 58, fontWeight: 900, fontSize: 17, borderRadius: 18 }} onClick={googleLogin}>{loginBusy ? "⏳ ലോഗിൻ ചെയ്യുന്നു… / Logging in…" : uiLang === "en" ? `🔐 ${t.loginGoogle}` : `🔐 ${t.loginGoogle} / Login with Google`}</button>
       <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0, fontSize: 14 }}>1. ഭാഷ തിരഞ്ഞെടുക്കൂ · 2. Google button തൊടൂ · 3. നിങ്ങളുടെ Google account തിരഞ്ഞെടുക്കൂ<br />Choose language, tap the Google button, pick your account. നിങ്ങളുടെ Gmail മറ്റുള്ളവർക്ക് കാണിക്കില്ല.</p>
-      </div>{openSourceLink}</div></main>;
+      </div>
+      <div style={{ marginTop: 18 }}><DownloadApp /></div>
+      {openSourceLink}</div></main>;
 
   if (banned && !isAdmin) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr" }}>
     <div className="rock-status-card"><div className="rock-status-logo"><RockLogo size={64} /></div><h1>🚫 Account banned</h1>
@@ -1515,7 +1666,7 @@ export default function Home() {
       {railBtn("feed", t.feed, <LayoutGrid />)}
       {railBtn("ai", "ROCK AI", <Bot />)}
       {railBtn("settings", t.settings, <Settings />)}
-      {railBtn("admin", t.admin, <ShieldCheck />)}
+      {isAdmin && railBtn("admin", t.admin, <ShieldCheck />)}
       <div className="rail-spacer" />
       <button className="rail-btn" aria-label="Logout" title="Logout" onClick={logout} style={{ height: "auto", padding: "6px 2px", fontSize: 9, gap: 2 }}><LogOut /><span>{t.logout}</span></button>
       <span title={myName()}><Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="mini-avatar" /></span></aside>
@@ -1550,10 +1701,10 @@ export default function Home() {
           <button className="glass-card" onClick={() => { setFolderFilter("Unread"); setPanel("chats"); setMobileList(true); }}><MessageCircle /><strong>വായിക്കാത്തത് · Unread{unreadRooms ? ` (${unreadRooms})` : ""}</strong><span>പുതിയ സന്ദേശങ്ങളുള്ള ചാറ്റുകൾ</span></button>
           <button className="glass-card" onClick={() => setPanel("contacts")}><Users /><strong>{t.contacts}</strong><span>{t.peopleGroups}</span></button>
           <button className="glass-card" onClick={() => setPanel("feed")}><LayoutGrid /><strong>{t.feed}</strong><span>{t.postsReels}</span></button>
-          <button className="glass-card" onClick={() => setPanel("ai")}><Bot /><strong>ROCK AI</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></button>
+          <button className="glass-card" onClick={() => setPanel("ai")}><RockAiAvatar size={40} /><strong>ROCK AI</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></button>
           <button className="glass-card" onClick={() => setPanel("status")}><Aperture /><strong>{t.status}</strong><span>{t.storiesHighlights}</span></button>
           <button className="glass-card" onClick={openSaved}><Star /><strong>{t.savedMessages}</strong><span>{t.privateNotes}</span></button>
-          <button className="glass-card" onClick={() => setPanel("admin")}><ShieldCheck /><strong>{t.admin}</strong><span>{isAdmin ? t.reportsUsers : t.adminCheck}</span></button>
+          {isAdmin && <button className="glass-card" onClick={() => setPanel("admin")}><ShieldCheck /><strong>{t.admin}</strong><span>{t.reportsUsers}</span></button>}
         </div>
       </div></section>}
 
@@ -1591,10 +1742,10 @@ export default function Home() {
 
     {panel === "status" && appConfig.storiesEnabled === false && !isAdmin && <section className="conversation-panel"><div className="empty-search">⭕ Stories owner താൽക്കാലികമായി OFF ചെയ്തിരിക്കുന്നു.</div></section>}
     {panel === "status" && (appConfig.storiesEnabled !== false || isAdmin) && <section className="conversation-panel">
-      <header className="conversation-header"><div className="contact-heading"><strong>⭕ {t.story} · Story</strong><span>{t.statusSub}</span></div></header>
-      <div className="status-scroll story-page-scroll" style={{ padding: 12, display: "grid", gap: 10, maxWidth: 720, width: "100%", alignContent: "start" }}>
-        <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} id="status-input" placeholder={t.writeStatus} aria-label={t.writeStatus} style={{ flex: 1 }} />
-          <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={postStatus}>{t.postStatus}</button></div>
+      <header className="conversation-header story-header"><div className="contact-heading"><strong>⭕ {t.story} · Story</strong><span>{t.statusSub}</span></div></header>
+      <div className="status-scroll story-page-scroll" style={{ padding: 10, display: "grid", gap: 8, maxWidth: 720, width: "100%", alignContent: "start" }}>
+        <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} id="status-input" placeholder={t.writeStatus} aria-label={t.writeStatus} style={{ flex: 1, minHeight: 40, fontSize: 14, padding: "8px 12px" }} />
+          <button className="send-btn" style={{ width: "auto", minHeight: 40, padding: "0 14px", fontSize: 14, fontWeight: 800 }} onClick={postStatus}>{t.postStatus}</button></div>
         <div className="story-audience" aria-label="Who can see this story">
           <strong>👁️ Who can see · ആർക്കൊക്കെ കാണാം</strong>
           <div className="story-audience-chips" role="radiogroup" aria-label="Story audience">
@@ -1614,8 +1765,16 @@ export default function Home() {
         </div>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
-          <button onClick={() => storyPhotoRef.current?.click()}>📷 സ്റ്റോറി ഫോട്ടോ/വീഡിയോ · Story photo/video (free, 5 MB)</button>
+          <button className="story-photo-btn" onClick={() => storyPhotoRef.current?.click()}>📷 സ്റ്റോറി ഫോട്ടോ/വീഡിയോ · Story photo/video (free, 5 MB)</button>
         </div>
+        <StoryMusicPicker user={user} selected={storyMusic} onSelect={setStoryMusic} onUploadAudio={async (file) => {
+          if (!/^audio\//.test(fileTypeOf(file))) throw new Error("🎵 Audio file തിരഞ്ഞെടുക്കൂ / Choose an audio file.");
+          if (file.size > FREE_UPLOAD_MAX) throw new Error("🎵 Audio 5 MB-ൽ താഴെ വേണം (free limit) / Audio must be under 5 MB.");
+          if (!storyAudienceReady()) throw new Error("ആദ്യം story ആർക്കൊക്കെ കാണാം എന്ന് തിരഞ്ഞെടുക്കൂ / Choose the story audience first.");
+          const aud = storyAudience();
+          const a = await uploadToStorage(file, file.name, fileTypeOf(file), { kind: "story", closeOnly: aud.closeOnly, audience: aud.audience });
+          return { title: file.name.replace(/\.[^.]+$/, "").slice(0, 200) || "My audio", artist: myName(), streamUrl: a.url, pageUrl: "" };
+        }} />
         {storyCards(() => myStories > 0 ? openStory(user.uid) : document.getElementById("status-input")?.focus())}
         {highlights.length > 0 && <div className="story-highlights"><strong>⭐ Highlights</strong><div className="story-highlight-scroll">
           {highlights.map(h => <span key={h.id} className="story-highlight-chip">⭐ {(h.text || "").slice(0, 60)}</span>)}
@@ -1666,7 +1825,7 @@ export default function Home() {
       <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
         <div className="contacts-quick"><button type="button" className="contacts-quick-btn primary" onClick={() => document.getElementById("create-group")?.scrollIntoView({behavior:"smooth",block:"start"})}>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ<br/><small>New group</small></button><button type="button" className="contacts-quick-btn" onClick={() => document.getElementById("create-channel")?.scrollIntoView({behavior:"smooth",block:"start"})}>📣 ചാനൽ<br/><small>Channel</small></button><button type="button" className="contacts-quick-btn" onClick={() => setPanel("ai")}>🤖 ROCK AI<br/><small>Chat · Image</small></button></div>
         <div className="search-box contacts-search"><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="പേര് / @username തിരയൂ · Search" aria-label="Search contacts" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}>✕</button>}</div>
-        <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue">AI</span><span className="conversation-copy"><strong>ROCK AI</strong><span>ചാറ്റ് · ചിത്രം / Chat · Image — എന്തും ചോദിക്കൂ</span></span></button>
+        <button className="conversation" onClick={() => setPanel("ai")}><RockAiAvatar size={44} /><span className="conversation-copy"><strong>ROCK AI</strong><span>ചാറ്റ് · ചിത്രം / Chat · Image — എന്തും ചോദിക്കൂ</span></span></button>
         <button className="conversation" onClick={() => { setRoom(lobby); setPanel("chats"); }}><Avatar name="ROCK CHAT Lobby" photo="/lobby.svg" className="avatar blue" online /><span className="conversation-copy"><strong>ROCK CHAT Lobby</strong><span>{t.everyoneSignedIn}</span></span></button>
         <button className="conversation" onClick={openSaved}><span className="avatar blue"><Star size={19} /></span><span className="conversation-copy"><strong>{t.savedMessages}</strong><span>{t.privateNotes}</span></span></button>
         <h3 id="create-channel" className="contacts-section-title">📣 {t.channels} · ചാനലുകൾ ({channels.length})</h3><p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>ചാനൽ തൊട്ടാൽ സന്ദേശങ്ങൾ കാണാം. Join ചെയ്താൽ അംഗമാകും.</p>
@@ -1677,7 +1836,7 @@ export default function Home() {
           {!c.members.includes(user.uid) && <button onClick={() => joinRoom(c)}>Join</button>}
         </div>)}
         <h3 className="contacts-section-title">🤖 Bots</h3>
-        <button className="conversation" onClick={() => setPanel("ai")}><span className="avatar blue"><Bot size={19} /></span><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></span></button>
+        <button className="conversation" onClick={() => setPanel("ai")}><RockAiAvatar size={44} /><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></span></button>
         <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Third-party bots: no bot API yet — not faked. A BotFather-style token API is a future server step.</p>
         <div id="create-group" className="group-create-card">
         <h3>👥 ഗ്രൂപ്പ് ഉണ്ടാക്കൂ <small>New group</small></h3>
@@ -1744,6 +1903,7 @@ export default function Home() {
         <h3>{t.language}</h3>
         {langPicker}
         <button className="profile-btn profile-btn-primary" onClick={saveSettings}>{t.saveSettings}</button></section>
+        <section className="profile-section"><h3>⬇️ Download App · App download ചെയ്യൂ</h3><DownloadApp /></section>
         <RockExtras username={myProfile?.username} />
         <section className="profile-section"><h3>{t.notifications}</h3>
         {(["messages", "groups", "status"] as const).map(k => <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", textTransform: "capitalize" }}>
@@ -1770,14 +1930,9 @@ export default function Home() {
         <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. 1-1 DM text is end-to-end encrypted; Lobby, groups, channels, attachments and old messages are not.</p>
       </div></section>}
 
-    {panel === "admin" && <section className="conversation-panel">
+    {panel === "admin" && isAdmin && <section className="conversation-panel">
       <header className="conversation-header"><div className="contact-heading"><strong>{t.adminPanel}</strong><span>{t.adminOnly}</span></div></header>
-      {!adminChecked ? <div style={{ padding: 20 }}><p>⏳ Admin access check ചെയ്യുന്നു… / Checking admin access…</p></div> : !isAdmin ? <div className="admin-scroll" style={{ padding: 20, display: "grid", gap: 12, maxWidth: 560 }}>
-        <h3 style={{ margin: 0 }}>🔒 Admin access missing for this account</h3>
-        <p style={{ color: "var(--muted)", lineHeight: 1.7, margin: 0 }}>You are signed in, but this Google account is not an admin yet, so reports, users and moderation stay hidden. The owner must add this account in Firebase Console → Firestore → create <code>admins/{"{uid}"}</code> with the UID below (or set custom claim <code>admin: true</code>), then reload. Clients cannot grant admin — that keeps the app safe.</p>
-        <p style={{ margin: 0 }}>Your UID: <code style={{ wordBreak: "break-all" }}>{user.uid}</code></p>
-        <button className="send-btn" style={{ width: "auto", height: 44, padding: "0 18px", fontWeight: 800, justifySelf: "start" }} onClick={() => { if (navigator.clipboard?.writeText) navigator.clipboard.writeText(user.uid).then(() => setNotice("UID copied.")).catch(() => setError("Copy failed — select the UID text manually.")); else setError("Copy failed — select the UID text manually."); }}>Copy my UID</button>
-      </div> : <div className="admin-scroll">
+<div className="admin-scroll">
         <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>✅ Admin active ആണ്. Permissions: users ban/reset/delete, reports dismiss, messages/stories/feed delete, rooms delete — private E2EE DM, private profile, ROCK AI history owner-only, Admin-ന് വായിക്കാൻ പറ്റില്ല. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <span className="bubble" style={{ padding: "10px 14px" }}>👥 Users: <strong>{profiles.length + 1}</strong></span>
@@ -1875,7 +2030,7 @@ export default function Home() {
           <button onClick={() => adminDelete(["highlights", h.id], "Highlight")}>{t.delete}</button>
         </div>)}
                 <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>Deleting a room removes the room document; its old messages stay in Firestore but no one can open the room. Admins cannot read private profiles (email, FCM tokens, blocked/close-friends lists) or ROCK AI history — those stay owner-only in rules. Make an admin in Firebase Console: create <code>admins/{"{uid}"}</code> or set custom claim <code>admin: true</code>.</p>
-      </div>}</section>}
+      </div></section>}
 
     {panel === "chats" && <section style={{ display: "flex", minWidth: 0 }}>
       <div className={`wa-list ${mobileList ? "mobile-open" : ""}`} style={{ width: 300, flex: "none", borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", minHeight: 0 }}>
@@ -1932,7 +2087,7 @@ export default function Home() {
           <button type="button" className="profile-btn" style={{ minHeight: 48, fontWeight: 800 }} onClick={() => { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); }}>👥 {t.members} ({room.members.length}) · ⚙️ {t.groupSettings}</button>
           <span style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{room.description || room.members.slice(0, 4).map(m => m === user.uid ? t.you : profiles.find(p => p.uid === m)?.displayName || "User").join(", ")}{room.members.length > 4 ? "…" : ""}</span>
         </div>}
-        <div className="message-area" style={WALLPAPERS[myProfile?.wallpaper || "default"]?.[resolvedTheme] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"][resolvedTheme] } : undefined}>
+        <div ref={msgAreaRef} className="message-area" onScroll={e => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 180; if (!nearBottomRef.current) initialScrollUntilRef.current = 0; }} onLoadCapture={() => { const el = msgAreaRef.current; if (el && (nearBottomRef.current || Date.now() <= initialScrollUntilRef.current)) el.scrollTop = el.scrollHeight; }} style={WALLPAPERS[myProfile?.wallpaper || "default"]?.[resolvedTheme] ? { background: WALLPAPERS[myProfile?.wallpaper || "default"][resolvedTheme] } : undefined}>
           <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "സ്വകാര്യ ചാറ്റ്: എഴുത്ത് സന്ദേശങ്ങൾ end-to-end encrypted ആണ് — നിങ്ങൾക്കും ഈ ആൾക്കും മാത്രം വായിക്കാം. Photo/file, poll, പഴയ സന്ദേശങ്ങൾ encrypted അല്ല. / Private chat: text is end-to-end encrypted; attachments, polls and old messages are not." : room.type === "group" ? "ഗ്രൂപ്പ് ചാറ്റ്: അംഗങ്ങൾക്ക് എല്ലാവർക്കും സന്ദേശം കാണാം, end-to-end encrypted അല്ല. / Group chat: all members can read messages; not end-to-end encrypted." : "ഈ room-ലെ സന്ദേശങ്ങൾ end-to-end encrypted അല്ല. / Messages here are not end-to-end encrypted."}</div>
           {rawMsgs.length >= msgLimit && <button type="button" className="profile-btn" style={{ alignSelf: "center", margin: "8px auto" }} onClick={() => setMsgLimit(n => n + 100)}><ChevronUp size={16} /> പഴയ സന്ദേശങ്ങൾ / Load older messages</button>}
           {visibleMsgs.length === 0 && <div className="empty-search">ഇതുവരെ സന്ദേശമില്ല. താഴെ എഴുതി അയയ്ക്കൂ — അല്ലെങ്കിൽ മുകളിലെ Voice / Video button ഉപയോഗിച്ച് വിളിക്കൂ.<br />No messages yet. Write below, or tap Voice / Video above to call.</div>}
@@ -2096,14 +2251,14 @@ export default function Home() {
       onPointerDown={e => { if ((e.target as HTMLElement).closest(".call-mini-controls")) return; const el = e.currentTarget; const r = el.getBoundingClientRect(); const dx = e.clientX - r.left; const dy = e.clientY - r.top; let moved = false; const mv = (ev: PointerEvent) => { moved = true; setCallMiniPos({ x: Math.min(Math.max(6, ev.clientX - dx), window.innerWidth - r.width - 6), y: Math.min(Math.max(6, ev.clientY - dy), window.innerHeight - r.height - 6) }); }; const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); if (moved) suppressChatClickRef.current = Date.now(); }; window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); }}>
       <button type="button" className="call-island-main" onClick={() => { if (Date.now() - suppressChatClickRef.current < 350) return; setCallMin(false); }} aria-label="Open call full screen / കോൾ വലുതാക്കൂ" title="തൊട്ട് വലുതാക്കൂ · വലിച്ചിടാം (drag)">
         {callState.video
-          ? <video ref={remoteVideoRef} autoPlay playsInline className="call-mini-video" aria-label="Remote video" />
+          ? <span className="call-mini-stage"><video ref={remoteVideoRef} autoPlay playsInline className="call-mini-video" aria-label="Remote video" />{!camOff && <video ref={localVideoRef} autoPlay playsInline muted className="call-mini-local" aria-label="Your video" />}</span>
           : <><video ref={remoteVideoRef} autoPlay playsInline className="ios-hidden-media" /><span className="call-island-avatar">{(callState.peerName || "R").slice(0, 1).toUpperCase()}</span></>}
         <span className="call-island-copy"><strong>{callState.peerName}</strong><span>{callState.video ? "Video" : "Voice"} · {callState.status}{callState.status === "Connected" ? ` · ${String(Math.floor(callSecs / 60)).padStart(2, "0")}:${String(callSecs % 60).padStart(2, "0")}` : ""} · തൊട്ട് തുറക്കൂ</span></span>
       </button>
       <span className="call-mini-controls">
         {callState.incoming && <button type="button" aria-label="Accept call / കോൾ എടുക്കൂ" title="Accept / എടുക്കൂ" style={{ background: "#57d6a0", color: "#06281a", fontWeight: 900 }} onClick={acceptCall}><Phone size={19} /></button>}
         <button type="button" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={toggleMute}>{muted ? <MicOff size={19} /> : <Mic size={19} />}</button>
-        {callState.video && <button type="button" aria-label={camOff ? "Camera on" : "Camera off"} title={camOff ? "Camera on" : "Camera off"} onClick={toggleCam}>{camOff ? <VideoOff size={19} /> : <Video size={19} />}</button>}
+        <button type="button" aria-label={camOff ? "Video on — switch to video call" : "Video off — back to voice call"} title={camOff ? "📹 Video ON ചെയ്യൂ" : "📞 Voice ആക്കൂ"} onClick={toggleCam}>{camOff ? <VideoOff size={19} /> : <Video size={19} />}</button>
         {callState.video && <button type="button" aria-label="Picture in picture, smallest" title="PiP · ഏറ്റവും ചെറുത്" onClick={() => void enterSmallestPip(remoteVideoRef.current)}><PictureInPicture2 size={19} /></button>}
         <button type="button" aria-label={speaker ? "Speaker on, tap to turn off" : "Speaker off, tap to turn on"} title={speaker ? "Speaker ON" : "Speaker OFF"} onClick={toggleSpeaker}>{speaker ? <Volume2 size={19} /> : <Headphones size={19} />}</button>
         <button type="button" className="call-island-end" aria-label={t.endCall} title={t.endCall} onClick={() => endCall(false)}><PhoneOff size={19} /></button>
@@ -2185,7 +2340,14 @@ export default function Home() {
           {storyViewersFor === s.id && storyViewers !== null && storyViewers.length === 0 && !storyViewersError && <span className="story-viewers-note">No one has seen this story yet.</span>}
           {storyViewersFor === s.id && (storyViewers || []).map(v => { const vp = profiles.find(pr => pr.uid === v.uid); return <button type="button" key={v.uid} className="story-viewer-row" onClick={() => { setStoryMenuOpen(false); setStoryView(null); setProfileView(v.uid); }} aria-label={`Open profile of ${vp?.displayName || v.name || "viewer"}`}><Avatar name={vp?.displayName || v.name || "User"} photo={vp?.photoURL} className="avatar tiny blue" /><span><strong>{vp?.displayName || v.name || "User"}</strong>{vp?.username ? <small>@{vp.username}</small> : null}</span><small>{storyAgo(v.seenAt)} · {fmtTime(v.seenAt)} IST</small></button>; })}
         </div>}
-        <div className="story-media-wrap" style={{ flex: 1, minHeight: 0, display: "grid", placeItems: "center", alignContent: "center", gap: 12, overflow: "hidden", width: "100%" }}>{s.mediaUrl && <ResolvedMedia url={s.mediaUrl} alt={`Story by ${s.name}`} />}{s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 20, textAlign: "center", overflowWrap: "anywhere", maxWidth: 560 }}>{s.text}</p>}</div>
+        <div className="story-media-wrap" style={{ flex: 1, minHeight: 0, display: "grid", placeItems: "center", alignContent: "center", gap: 12, overflow: "hidden", width: "100%" }}>
+          {s.mediaUrl
+            ? <StoryZoom resetKey={s.id} onZoomChange={setStoryZoomed}><ResolvedMedia url={s.mediaUrl} alt={`Story by ${s.name}`} /></StoryZoom>
+            : s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 20, textAlign: "center", overflowWrap: "anywhere", maxWidth: 560 }}>{s.text}</p>}
+          {s.mediaUrl && s.text && <p style={{ margin: 0, lineHeight: 1.6, fontSize: 20, textAlign: "center", overflowWrap: "anywhere", maxWidth: 560 }}>{s.text}</p>}
+        </div>
+        {s.music?.streamUrl && <StoryMusicPlayer music={s.music} storyKey={s.id} resolveUrl={async (url) => (await resolveUpload(url)).url} />}
+        {s.mediaUrl && <p style={{ margin: 0, textAlign: "center", fontSize: 12, color: "#d7deee" }}>🔍 Zoom: രണ്ട് വിരൽ pinch / double-tap · വലിച്ചിടാം (drag)</p>}
         {s.uid !== user.uid && <div style={{ display: "grid", gap: 8, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
           <p style={{ margin: 0, textAlign: "center", fontSize: 12.5, color: "#d7deee" }}>Emoji തൊടൂ — {s.name}-ന്റെ DM-ലേക്ക് reaction പോകും 👇</p>{storyEmoji?.id === s.id && <div className="story-emoji-pop" role="status" aria-label={`Sent ${storyEmoji.emoji}`}>{storyEmoji.emoji}<span>DM-ലേക്ക് അയച്ചു ✅</span></div>}<div className="story-emoji-row" onPointerDown={e => e.stopPropagation()} style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap" }} aria-label="Quick emoji story reply">
             {["❤️", "😂", "😮", "😢", "👏", "🔥"].map(emoji => <button key={emoji} disabled={storyReplyBusy} aria-label={`Send ${emoji} to ${s.name}'s DM`} title={`Send ${emoji} to DM`} onClick={() => sendStoryReply(s, emoji)} className={storyEmoji?.id === s.id && storyEmoji.emoji === emoji ? "story-emoji-sent" : undefined} style={{ fontSize: 26, lineHeight: 1, width: 52, height: 52, flex: "0 0 52px", padding: 0, borderRadius: "50%", display: "grid", placeItems: "center", background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.25)" }}>{emoji}</button>)}

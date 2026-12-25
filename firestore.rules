@@ -287,7 +287,13 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
         && request.resource.data.text is string && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 300
-        && request.resource.data.keys().hasOnly(['uid','name','text','mediaUrl','closeOnly','audience','createdAt','expiresAt'])
+        && request.resource.data.keys().hasOnly(['uid','name','text','mediaUrl','closeOnly','audience','music','createdAt','expiresAt'])
+        && (!('music' in request.resource.data) || (request.resource.data.music is map
+          && request.resource.data.music.keys().hasOnly(['title','artist','streamUrl','pageUrl'])
+          && request.resource.data.music.title is string && request.resource.data.music.title.size() <= 200
+          && request.resource.data.music.artist is string && request.resource.data.music.artist.size() <= 200
+          && request.resource.data.music.streamUrl is string && request.resource.data.music.streamUrl.size() <= 1000
+          && request.resource.data.music.get('pageUrl', '') is string && request.resource.data.music.get('pageUrl', '').size() <= 1000))
         && request.resource.data.get('closeOnly', false) is bool
         && request.resource.data.get('audience', []) is list
         && request.resource.data.get('audience', []).size() <= 500;
@@ -319,7 +325,7 @@ service cloud.firestore {
         && request.resource.data.status == 'ringing'
         && request.resource.data.keys().hasOnly(['caller','callerName','callee','roomId','video','status','offer','createdAt']);
       allow update: if signedIn() && (resource.data.caller == request.auth.uid || resource.data.callee == request.auth.uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status','video']);
       allow delete: if false;
       match /callerCandidates/{candId} {
         allow read: if signedIn() && get(/databases/$(database)/documents/calls/$(callId)).data.callee == request.auth.uid;
@@ -408,7 +414,8 @@ service cloud.firestore {
           && (request.resource.data.senderId == uid || request.resource.data.senderId == 'rock-ai')
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 8000
-          && request.resource.data.keys().hasOnly(['text','senderId','createdAt']);
+          && request.resource.data.keys().hasOnly(['text','senderId','mode','createdAt'])
+          && request.resource.data.get('mode', 'chat') in ['chat', 'image'];
         allow update: if false;
       }
     }

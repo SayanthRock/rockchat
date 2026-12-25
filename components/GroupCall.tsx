@@ -5,7 +5,7 @@ import { ChevronDown, Headphones, Mic, MicOff, Minimize2, PictureInPicture2, Pho
 import type { User } from "firebase/auth";
 import { addDoc, collection, doc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
-import { applyBitrateCaps, fetchIceServers, startRelayStats, STUN_SERVERS } from "../lib/ice";
+import { applyBitrateCaps, fetchIceServers, preferVideoCodecs, startRelayStats, STUN_SERVERS } from "../lib/ice";
 import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, unlockCallAudio } from "../lib/call-sounds";
 import { applySpeakerToMedia } from "../lib/call-audio";
@@ -22,16 +22,25 @@ type Peer = { pc: RTCPeerConnection; queue: RTCIceCandidateInit[]; remoteSet: bo
 
 function RemoteVideo({ stream, name, video, speaker = true, hidden = false }: { stream?: MediaStream; name: string; video: boolean; speaker?: boolean; hidden?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const [liveVideo, setLiveVideo] = useState(false);
   useEffect(() => { const v = ref.current; if (!v || !stream) return; if (v.srcObject !== stream) v.srcObject = stream; v.muted = false; v.volume = speaker ? 1 : 0.3; v.play().catch(() => {}); }, [stream, speaker]);
+  useEffect(() => {
+    const track = stream?.getVideoTracks()[0];
+    const update = () => setLiveVideo(!!track && track.readyState === "live" && !track.muted);
+    update();
+    track?.addEventListener("unmute", update); track?.addEventListener("mute", update); track?.addEventListener("ended", update);
+    return () => { track?.removeEventListener("unmute", update); track?.removeEventListener("mute", update); track?.removeEventListener("ended", update); };
+  }, [stream]);
+  const showVideo = !!stream && (liveVideo || (video && stream.getVideoTracks().length > 0));
   return (
     <div className="gcall-tile" style={hidden ? { position: "fixed", width: 1, height: 1, opacity: 0, pointerEvents: "none", bottom: 0, left: 0 } : undefined}>
       <video
         ref={ref}
         autoPlay
         playsInline
-        style={video && stream ? undefined : { position: "fixed", width: 1, height: 1, opacity: 0, pointerEvents: "none", bottom: 0, left: 0 }}
+        style={showVideo ? undefined : { position: "fixed", width: 1, height: 1, opacity: 0, pointerEvents: "none", bottom: 0, left: 0 }}
       />
-      {(!video || !stream) && <div className="gcall-avatar" aria-hidden="true">{(name || "R").slice(0, 1).toUpperCase()}</div>}
+      {!showVideo && <div className="gcall-avatar" aria-hidden="true">{(name || "R").slice(0, 1).toUpperCase()}</div>}
       <span className="gcall-name">{name}</span>
     </div>
   );
@@ -113,9 +122,15 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     const pc = new RTCPeerConnection({ iceTransportPolicy: "all", bundlePolicy: "max-bundle", rtcpMuxPolicy: "require", iceCandidatePoolSize: 4, iceServers: iceRef.current });
     const peer: Peer = { pc, queue: [], remoteSet: false };
     peersRef.current.set(otherUid, peer);
-    localRef.current?.getTracks().forEach(t => pc.addTrack(t, localRef.current!)); applyBitrateCaps(pc, "group");
+    localRef.current?.getTracks().forEach(t => pc.addTrack(t, localRef.current!));
+    if (!localRef.current?.getVideoTracks().length) { try { pc.addTransceiver("video", { direction: "sendrecv" }); } catch {} }
+    preferVideoCodecs(pc); applyBitrateCaps(pc, "group");
     relayStopsRef.current.push(startRelayStats(pc, user, iceRef.current));
-    pc.ontrack = e => setPeers(prev => ({ ...prev, [otherUid]: e.streams[0] }));
+    pc.ontrack = e => setPeers(prev => {
+      const stream = e.streams[0] || prev[otherUid] || new MediaStream();
+      if (!stream.getTracks().some(t => t.id === e.track.id)) stream.addTrack(e.track);
+      return { ...prev, [otherUid]: stream };
+    });
     pc.onicecandidate = e => { if (e.candidate && db) addDoc(collection(db, "groupCalls", call.id, "candidates"), { from: user.uid, to: otherUid, candidate: e.candidate.toJSON(), createdAt: serverTimestamp() }).catch(() => {}); };
     let prevConn: RTCPeerConnectionState | null = null;
     pc.onconnectionstatechange = () => {
@@ -152,9 +167,17 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       const present = parts.docs.map(d => ({ uid: d.id, ...(d.data() as { left?: boolean }) })).filter(p => !p.left && p.uid !== user.uid);
       if (present.length >= GROUP_CALL_MAX) { onError(`Group call നിറഞ്ഞു (പരമാവധി ${GROUP_CALL_MAX} പേർ). / Group call is full (max ${GROUP_CALL_MAX}).`); return; }
       const ice = await fetchIceServers(user); iceRef.current = ice.iceServers; if (ice.message) onNotice(ice.message);
-      localRef.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: call.video && !voiceOnly ? { facingMode: "user", width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 30, max: 30 } } : false }); localRef.current.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
+      const audioC: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      try {
+        localRef.current = await navigator.mediaDevices.getUserMedia({ audio: audioC, video: call.video && !voiceOnly ? { facingMode: "user", width: { min: 640, ideal: 1280, max: 1920 }, height: { min: 360, ideal: 720, max: 1080 }, frameRate: { ideal: 30, max: 30 } } : false });
+      } catch (e) {
+        if (!(call.video && !voiceOnly)) throw e;
+        localRef.current = await navigator.mediaDevices.getUserMedia({ audio: audioC });
+        onNotice("📹 Camera കിട്ടിയില്ല — voice ആയി join ചെയ്തു. Camera button തൊട്ട് video on ചെയ്യാം. / Camera unavailable, joined with voice; tap the camera button to add video.");
+      }
+      localRef.current.getVideoTracks().forEach(t => { t.contentHint = "motion"; });
       await setDoc(doc(db, "groupCalls", call.id, "participants", user.uid), { name: myName, left: false, joinedAt: serverTimestamp() });
-      setCamOff(voiceOnly); setInCall(call); setJoined([user.uid, ...present.map(p => p.uid)]);
+      setCamOff(!localRef.current.getVideoTracks().length); setInCall({ ...call, video: call.video || localRef.current.getVideoTracks().length > 0 }); setJoined([user.uid, ...present.map(p => p.uid)]);
       playNetworkPing("connected");
       // Newcomer offers to everyone already present (deterministic, no glare).
       for (const p of present) await offerTo(call, p.uid).catch(() => {});
@@ -164,7 +187,9 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
           if (!db || d.from === user.uid) return;
           const peer = makePeer(call, d.from);
           if (d.type === "offer") {
+            if (peer.pc.signalingState === "have-local-offer") await peer.pc.setLocalDescription({ type: "rollback" }).catch(() => {});
             await peer.pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).catch(() => {}); await flush(peer);
+            preferVideoCodecs(peer.pc); applyBitrateCaps(peer.pc, "group");
             const answer = await peer.pc.createAnswer(); await peer.pc.setLocalDescription(answer);
             await addDoc(collection(db, "groupCalls", call.id, "signals"), { from: user.uid, to: d.from, type: "answer", sdp: { type: answer.type, sdp: answer.sdp }, createdAt: serverTimestamp() }).catch(() => {});
           } else if (d.type === "answer" && peer.pc.signalingState !== "stable") {
@@ -190,7 +215,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     } catch (e) {
       cleanup();
       onError(e instanceof Error && /permission|denied|NotAllowed/i.test(e.message + e.name)
-        ? (call.video && !voiceOnly ? "Camera and microphone permission is needed for the group video call." : "Microphone permission is needed for the group voice call.")
+        ? (call.video && !voiceOnly ? "🎥 Camera/mic permission വേണം — browser settings-ൽ Allow ചെയ്യൂ. / Camera and microphone permission is needed." : "🎤 Mic permission വേണം — browser settings-ൽ Allow ചെയ്യൂ. / Microphone permission is needed.")
         : "Group call തുടങ്ങാൻ പറ്റിയില്ല. Rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ. / Could not start group call — check the published Firestore rules.");
     } finally { busyRef.current = false; setBusy(false); }
   }
@@ -209,6 +234,49 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
     } catch { busyRef.current = false; setBusy(false); onError("Group call തുടങ്ങാൻ പറ്റിയില്ല. / Could not start group call."); }
   }
 
+  // Camera button = voice <-> video switch for the whole mesh.
+  async function toggleGroupVideo() {
+    const call = inCallRef.current;
+    if (!db || !call || !localRef.current) return;
+    if (!camOff && localRef.current.getVideoTracks().length) {
+      peersRef.current.forEach(peer => {
+        const tr = peer.pc.getTransceivers().find(x => x.sender.track?.kind === "video" || x.receiver.track?.kind === "video");
+        void tr?.sender.replaceTrack(null).catch(() => {});
+      });
+      localRef.current.getVideoTracks().forEach(t => { localRef.current?.removeTrack(t); t.stop(); });
+      setCamOff(true); onNotice("📞 Voice ആയി / Back to voice");
+      return;
+    }
+    let track: MediaStreamTrack | undefined;
+    try {
+      const cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { min: 640, ideal: 1280, max: 1920 }, height: { min: 360, ideal: 720, max: 1080 }, frameRate: { ideal: 30, max: 30 } } })
+        .catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } }));
+      track = cam.getVideoTracks()[0];
+    } catch (e) {
+      const name = e instanceof Error ? e.name : "";
+      onError(/NotAllowed|Permission/i.test(name) ? "🎥 Camera permission വേണം — browser settings-ൽ Allow ചെയ്യൂ. / Camera permission is needed." : "🎥 Camera തുടങ്ങാൻ പറ്റിയില്ല — വീണ്ടും try ചെയ്യൂ. / Could not start the camera.");
+      return;
+    }
+    if (!track) return;
+    track.contentHint = "motion";
+    const audio = localRef.current.getAudioTracks();
+    localRef.current = new MediaStream([...audio, track]);
+    if (localVideoRef.current) { localVideoRef.current.srcObject = localRef.current; localVideoRef.current.play().catch(() => {}); }
+    for (const [uid, peer] of peersRef.current) {
+      const tr = peer.pc.getTransceivers().find(x => x.sender.track?.kind === "video" || x.receiver.track?.kind === "video");
+      if (tr) { tr.direction = "sendrecv"; await tr.sender.replaceTrack(track).catch(() => {}); }
+      else {
+        peer.pc.addTrack(track, localRef.current);
+        preferVideoCodecs(peer.pc);
+        const offer = await peer.pc.createOffer().catch(() => null);
+        if (offer) { await peer.pc.setLocalDescription(offer).catch(() => {}); await addDoc(collection(db, "groupCalls", call.id, "signals"), { from: user.uid, to: uid, type: "offer", sdp: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() }).catch(() => {}); }
+      }
+      preferVideoCodecs(peer.pc); applyBitrateCaps(peer.pc, "group");
+    }
+    setCamOff(false);
+    setInCall(c => c ? { ...c, video: true } : c);
+    onNotice("📹 Video ON ആയി / Video is on");
+  }
   const toggleSpeaker = async () => {
     const next = !speaker; setSpeaker(next);
     const isIos = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -281,9 +349,9 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
                   autoPlay
                   playsInline
                   muted
-                  style={inCall.video && !camOff ? { transform: "scaleX(-1)" } : { display: "none" }}
+                  style={!camOff ? { transform: "scaleX(-1)" } : { display: "none" }}
                 />
-                {(!inCall.video || camOff) && (
+                {camOff && (
                   <div className="gcall-avatar" aria-hidden="true">{(myName || "R").slice(0, 1).toUpperCase()}</div>
                 )}
                 <span className="ios-gcall-badge">
@@ -319,22 +387,19 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
                 <span className="ios-dock-label">{speaker ? "Audio" : "Quiet"}</span>
               </button>
 
-              {inCall.video && !!localRef.current?.getVideoTracks().length && (
+              {(
                 <button
                   type="button"
                   className={`ios-dock-btn${camOff ? " is-active" : ""}`}
                   aria-pressed={camOff}
-                  aria-label={camOff ? "Camera on" : "Camera off"}
-                  title={camOff ? "Camera on" : "Camera off"}
-                  onClick={() => {
-                    const t = localRef.current?.getVideoTracks()[0];
-                    if (t) { t.enabled = !t.enabled; setCamOff(!t.enabled); }
-                  }}
+                  aria-label={camOff ? "Video on — switch to video / Video ON ചെയ്യൂ" : "Video off — back to voice"}
+                  title={camOff ? "📹 Video ON ചെയ്യൂ" : "📞 Voice ആക്കൂ"}
+                  onClick={() => void toggleGroupVideo()}
                 >
                   <span className="ios-dock-circle">
                     {camOff ? <VideoOff size={22} aria-hidden="true" /> : <Video size={22} aria-hidden="true" />}
                   </span>
-                  <span className="ios-dock-label">{camOff ? "Cam Off" : "Cam"}</span>
+                  <span className="ios-dock-label">{camOff ? "Video" : "Cam"}</span>
                 </button>
               )}
 
@@ -397,10 +462,10 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
         <div className="call-inner" style={{ pointerEvents: "auto" }}>
           <button type="button" className="profile-btn gcall-mini-main" style={{ fontWeight: 900 }} onClick={() => { if (Date.now() - suppressClickRef.current < 350) return; setMini(false); }}>📞 {inCall.title} · {mm}:{ss} — tap to open, chat while calling</button>
           <span style={{ color: "var(--muted)" }}>{inCall.video && !camOff ? "Group video" : "Group voice"} · {joined.length}/{GROUP_CALL_MAX} people · {mm}:{ss}</span>
-          {Object.keys(peers).map(uid => <RemoteVideo key={uid} stream={peers[uid]} name={nameOf(uid)} video={false} speaker={speaker} hidden />)}
+          <div className="gcall-mini-tiles">{joined.filter(uid => uid !== user.uid).map(uid => <RemoteVideo key={uid} stream={peers[uid]} name={nameOf(uid)} video={inCall.video} speaker={speaker} />)}</div>
           <div className="call-controls">
             <button className="send-btn call-ctl" aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} onClick={() => { const t = localRef.current?.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; setMuted(!t.enabled); } }}>{muted ? <MicOff size={24} /> : <Mic size={24} />}<span>{muted ? "Unmute" : "Mute"}</span></button>
-            {inCall.video && !!localRef.current?.getVideoTracks().length && <button className="send-btn call-ctl" aria-label={camOff ? "Camera on" : "Camera off"} title={camOff ? "Camera on" : "Camera off"} onClick={() => { const t = localRef.current?.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; setCamOff(!t.enabled); } }}>{camOff ? <VideoOff size={24} /> : <Video size={24} />}<span>{camOff ? "Cam on" : "Cam off"}</span></button>}
+            <button className="send-btn call-ctl" aria-label={camOff ? "Video on" : "Video off"} title={camOff ? "📹 Video ON ചെയ്യൂ" : "📞 Voice ആക്കൂ"} onClick={() => void toggleGroupVideo()}>{camOff ? <VideoOff size={24} /> : <Video size={24} />}<span>{camOff ? "Video" : "Cam off"}</span></button>
             <button className="send-btn call-ctl" aria-label={speaker ? "Speaker on, tap to turn off" : "Speaker off, tap to turn on"} title={speaker ? "Speaker ON" : "Speaker OFF"} onClick={toggleSpeaker}>{speaker ? <Volume2 size={24} /> : <Headphones size={24} />}<span>{speaker ? "Speaker" : "Earpiece"}</span></button>
             <button className="send-btn call-end" aria-label="Leave group call" title="Leave / വിടൂ" onClick={() => leave(true)}><PhoneOff size={24} /></button>
           </div>

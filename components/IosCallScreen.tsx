@@ -553,13 +553,13 @@ export default function IosCallScreen({
               <span className="ios-dock-label">{speaker ? "Audio" : "Quiet"}</span>
             </button>
 
-            {video && (
+            {(
               <button
                 type="button"
                 className={`ios-dock-btn${camOff ? " is-active" : ""}`}
                 aria-pressed={camOff}
-                aria-label={camOff ? labels.cameraOn : labels.cameraOff}
-                title={camOff ? labels.cameraOn : labels.cameraOff}
+                aria-label={camOff ? "Video on — switch to video call / Video ON ചെയ്യൂ" : labels.cameraOff}
+                title={camOff ? "📹 Video ON ചെയ്യൂ" : "📞 Voice ആക്കൂ"}
                 onClick={() => {
                   onToggleCam();
                   bumpControls();
@@ -572,7 +572,7 @@ export default function IosCallScreen({
                     <Video size={22} aria-hidden="true" />
                   )}
                 </span>
-                <span className="ios-dock-label">{camOff ? "Cam Off" : "Cam"}</span>
+                <span className="ios-dock-label">{camOff ? "Video" : "Cam"}</span>
               </button>
             )}
 

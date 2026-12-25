@@ -66,3 +66,24 @@ default no-key setup.
 
 All routes require a Firebase ID token, verified server-side. Built-in
 rate limits per user: chat 20/min, image 5/min.
+
+## Voice typing (one tap, no key) — v2.9.15
+
+Tapping the mic uses browser speech recognition when available. Browsers
+without it (many realme / in-app browsers) automatically record a short
+clip instead and send it to `POST /api/ai/transcribe` (signed-in, 20/min,
+8 MB cap). No user setup, no model picker.
+
+Provider chain, live-tested 2026-12-25 with Malayalam + English clips:
+
+1. AharAPI Whisper large-v3-turbo — no key/signup, ~1s warm. Malayalam
+   needs the `language=ml` hint (sent automatically); English still
+   transcribes correctly with that hint.
+2. OVHcloud AI Endpoints whisper-large-v3-turbo — anonymous; queued/slow
+   in tests (timed out at 45-90s), so it is only a short-timeout fallback.
+3. Groq Whisper — only if the owner set `GROQ_API_KEY` in Vercel env.
+
+Pollinations audio now requires an API key (401 without one), so it is
+not used. Audio is forwarded for transcription only, never stored.
+Honest limit: AharAPI is a third-party free gateway, not a major
+provider; reliability/privacy are weaker than a paid STT API.
