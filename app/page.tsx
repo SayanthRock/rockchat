@@ -1883,7 +1883,7 @@ export default function Home() {
         <div style={{ overflowY: "auto", flex: 1 }}>
           {chatList.length === 0 && <div className="empty-search"><p>{showArchived ? t.noArchived : t.noChatsMatch}</p>{!showArchived && <div style={{display:"flex",gap:8,justifyContent:"center",flexWrap:"wrap"}}><button className="profile-btn" onClick={() => { setSearch(""); setFolderFilter("All"); }}>{t.clearSearch}</button><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}</div>}
           {chatList.map(r => <div key={r.id} className="chat-row"
-            onTouchStart={e => { const t0 = e.touches[0]; swipeRef.current = { id: r.id, x: t0.clientX, y: t0.clientY, t: Date.now() }; if (longPressRef.current) clearTimeout(longPressRef.current); longPressRef.current = setTimeout(() => { const d = document.getElementById(`chat-menu-${r.id}`) as HTMLDetailsElement | null; if (d) { d.open = true; suppressChatClickRef.current = Date.now(); if (navigator.vibrate) navigator.vibrate(15); } }, 550); }}
+            onTouchStart={e => { const t0 = e.touches[0]; swipeRef.current = { id: r.id, x: t0.clientX, y: t0.clientY, t: Date.now() }; }}
             onTouchMove={e => { const st = swipeRef.current; if (st && Math.hypot(e.touches[0].clientX - st.x, e.touches[0].clientY - st.y) > 12 && longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; } }}
             onTouchEnd={e => { if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; } const st = swipeRef.current; swipeRef.current = null; if (!st || st.id !== r.id) return; const dx = e.changedTouches[0].clientX - st.x; const dy = e.changedTouches[0].clientY - st.y; if (Math.abs(dx) > 72 && Math.abs(dx) > Math.abs(dy) * 1.6) { suppressChatClickRef.current = Date.now(); if (dx > 0) { setPref(r.id, { pinned: !prefs[r.id]?.pinned }); setNotice(prefs[r.id]?.pinned ? "📌 Pin നീക്കി" : "📌 Pin ചെയ്തു — മുകളിൽ നിൽക്കും"); } else { setPref(r.id, { archived: !prefs[r.id]?.archived }); setNotice(prefs[r.id]?.archived ? "Archive-ൽ നിന്ന് എടുത്തു" : "🗄️ Archive ചെയ്തു — Archived-ൽ കാണാം"); } if (navigator.vibrate) navigator.vibrate(12); } }}>
             <button className={`conversation ${room.id === r.id ? "active" : ""}`} onClick={() => { if (Date.now() - suppressChatClickRef.current < 450) return; setRoom({ ...r, title: roomTitle(r) }); setMobileList(false); }}>
@@ -1894,19 +1894,6 @@ export default function Home() {
                 <span className="chat-row-preview" style={r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? { fontWeight: 800 } : undefined}>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && !prefs[r.id]?.muted ? "🔵 " : ""}{(typeof window !== "undefined" && localStorage.getItem(`rockchat-draft-${r.id}`)) ? `✏️ Draft: ${localStorage.getItem(`rockchat-draft-${r.id}`)}` : (r.lastAt && clearedRooms[r.id] && r.lastAt.toMillis() <= clearedRooms[r.id] ? "🧹 Chat cleared" : (r.lastMessage || (r.type === "group" ? `${r.members.length} ${r.members.length === 1 ? "member" : "members"}` : r.type === "dm" ? lastSeenText(profiles.find(p => p.uid === r.members.find(m => m !== user.uid))) : "Everyone signed in")))}</span>{r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && <span className="unread-pill">പുതിയത് · New</span>}
               </span>
             </button>
-            <details className="chat-row-menu" id={`chat-menu-${r.id}`}>
-              <summary aria-label={`Chat options for ${roomTitle(r)}`} title="Chat options">⋯</summary>
-              <div className="chat-row-menu-pop">
-              <button aria-label={prefs[r.id]?.pinned ? "Unpin chat" : "Pin chat"} onClick={e => { setPref(r.id, { pinned: !prefs[r.id]?.pinned }); (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}><Pin size={14} /> {prefs[r.id]?.pinned ? "Unpin" : "Pin"}</button>
-              <button aria-label={prefs[r.id]?.muted ? "Unmute chat" : "Mute chat"} onClick={e => { setPref(r.id, { muted: !prefs[r.id]?.muted }); (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}><VolumeX size={14} /> {prefs[r.id]?.muted ? "Unmute" : "Mute"}</button>
-              <button aria-label={prefs[r.id]?.archived ? "Unarchive chat" : "Archive chat"} onClick={e => { setPref(r.id, { archived: !prefs[r.id]?.archived }); (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); }}><Archive size={14} /> {prefs[r.id]?.archived ? "Unarchive" : "Archive"}</button>
-              <button aria-label={`Clear chat ${roomTitle(r)}`} onClick={e => { (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open"); setClearTarget({ id: r.id, title: roomTitle(r) }); }}><Trash2 size={14} /> Clear chat</button>
-              <label>Folder
-              <select aria-label="Chat folder" title="Folder" value={prefs[r.id]?.folder || ""} onChange={e => setPref(r.id, { folder: e.target.value })}>
-                <option value="">No folder</option><option value="Work">Work</option><option value="Family">Family</option>
-              </select></label>
-              </div>
-            </details>
           </div>)}
         </div>
       </div>
