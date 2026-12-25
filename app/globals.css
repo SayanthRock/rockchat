@@ -2674,3 +2674,8 @@ html,body{overflow-x:hidden;max-width:100%}
 .story-cards .story-card-name{position:static!important;max-width:64px;font-size:11px!important;font-weight:650;line-height:1.2;text-align:center;color:inherit!important;text-shadow:none!important;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[data-easy="1"] .story-cards .story-card{flex-basis:78px!important;width:78px!important;height:auto!important}
 html[data-easy="1"] .story-cards .story-card-avatar{width:62px!important;height:62px!important}
+
+/* v2.9.17 small non-blocking toast (was a large dark popup over Settings) */
+.toast{max-width:min(88vw,340px)!important;padding:8px 10px!important;font-size:12.5px!important;bottom:calc(84px + env(safe-area-inset-bottom))!important;z-index:60}
+.toast span{min-width:0;overflow-wrap:anywhere}
+.toast button{flex:none;width:32px;height:32px}

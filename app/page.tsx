@@ -167,7 +167,7 @@ function friendlyStorageError(e: unknown): string {
   if (code.includes("quota")) return "📎 Storage full ആണ് / Storage quota is full. Text messages still work — owner, please check Firebase Storage usage.";
   if (code.includes("canceled")) return "Upload cancelled / Upload നിർത്തി.";
   if (code.includes("unauthenticated")) return "Login വീണ്ടും ചെയ്യൂ / Please log in again, then try the upload.";
-  if (code.includes("permission-denied")) return "📎 Upload permission ഇല്ല / Upload permission denied — latest firestore.rules Firebase Console-ൽ publish ചെയ്ത് reload ചെയ്യൂ.";
+  if (code.includes("permission-denied")) return "📎 Upload ചെയ്യാൻ പറ്റിയില്ല / Upload failed — വീണ്ടും ശ്രമിക്കൂ · Please retry.";
   return STORAGE_UNAVAILABLE_MSG;
 }
 
@@ -423,7 +423,12 @@ export default function Home() {
   useEffect(() => { if (room.type !== "group" && room.type !== "channel") return; const fresh = [...myRooms, ...channels].find(r => r.id === room.id); if (fresh && (fresh.title !== room.title || fresh.description !== room.description || fresh.photoURL !== room.photoURL || JSON.stringify(fresh.members) !== JSON.stringify(room.members) || JSON.stringify(fresh.admins || []) !== JSON.stringify(room.admins || []))) setRoom(prev => prev.id === fresh.id ? { ...prev, title: fresh.title || prev.title, description: fresh.description || "", photoURL: fresh.photoURL || "", members: fresh.members, admins: fresh.admins || [], createdBy: fresh.createdBy || prev.createdBy } : prev); }, [myRooms, channels]);
   const otherUid = room.type === "dm" ? room.members.find(m => m !== user?.uid) : undefined;
   const otherProfile = profiles.find(p => p.uid === otherUid);
-  const fail = (e: unknown, fallback: string) => { const code = (e as { code?: string })?.code || ""; setError(code.includes("permission-denied") ? `⚠️ അനുമതി പ്രശ്നം / Permission error (${fallback}) — rules publish ചെയ്ത് reload ചെയ്യൂ.` : e instanceof Error ? e.message : fallback); };
+  const panelRef = useRef(panel); panelRef.current = panel;
+  // User-facing errors stay short and friendly — never tell users to
+  // publish Firebase rules (that is an owner/admin task, not theirs).
+  const fail = (e: unknown, fallback: string) => { const code = (e as { code?: string })?.code || ""; setError(code.includes("permission-denied") ? "⚠️ ചിലത് load ചെയ്യാൻ പറ്റിയില്ല / Something could not load — വീണ്ടും ശ്രമിക്കൂ · Please retry." : e instanceof Error ? e.message : fallback); };
+  // Toasts auto-dismiss so they never block the page (e.g. Settings).
+  useEffect(() => { if (!error && !notice) return; const t = setTimeout(() => { setError(""); setNotice(""); }, 6000); return () => clearTimeout(t); }, [error, notice]);
 
   useEffect(() => { if (!auth) return; getRedirectResult(auth).then(r => { try { if (r?.user) sessionStorage.removeItem("rockchat-redirect-login"); else if (sessionStorage.getItem("rockchat-redirect-login")) { sessionStorage.removeItem("rockchat-redirect-login"); setError("Login പൂർത്തിയായില്ല / Login did not complete — Google button വീണ്ടും തൊടൂ, account തിരഞ്ഞെടുക്കൂ."); } } catch {} }).catch(e => { try { sessionStorage.removeItem("rockchat-redirect-login"); } catch {} authFail(e, "Google login failed"); }); return onAuthStateChanged(auth, u => { setUser(u); setReady(true); }); }, []);
   // Native APK (v12+): phone Google account picker hands an ID token to the web session.
@@ -532,7 +537,9 @@ export default function Home() {
   useEffect(() => {
     if (!db || !user) { setRawMsgs([]); setMsgs([]); return; }
     const q = query(collection(db, "rooms", room.id, "messages"), orderBy("createdAt", "desc"), limit(msgLimit));
-    return onSnapshot(q, s => setRawMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg)).reverse()), e => fail(e, "Could not load messages"));
+    // Background listener: a denied room (removed member / deleted room)
+    // must not pop an error over Settings/Home — only surface it in Chats.
+    return onSnapshot(q, s => setRawMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg)).reverse()), e => { setRawMsgs([]); if (panelRef.current === "chats") fail(e, "Could not load messages"); });
   }, [user, room.id, msgLimit]);
   // Long-term use: reset history window + restore this room draft + mark seen.
   useEffect(() => { setMsgLimit(100); try { setText(localStorage.getItem(`rockchat-draft-${room.id}`) || ""); } catch {} }, [room.id]);
@@ -784,7 +791,7 @@ export default function Home() {
   }
   function authFail(e: unknown, fallback: string) {
     const code = (e as { code?: string })?.code || "";
-    const msg = code.includes("operation-not-allowed") ? "ഈ login രീതി enable ചെയ്തിട്ടില്ല / This login method is not enabled yet — owner: Firebase Console → Authentication → Sign-in method-ൽ enable ചെയ്യൂ."
+    const msg = code.includes("operation-not-allowed") ? "ഈ login രീതി enable ചെയ്തിട്ടില്ല / This login method is not enabled yet."
       : code.includes("unauthorized-domain") ? "ഈ domain Firebase-ൽ authorised അല്ല / This domain is not authorised in Firebase — owner: Authentication → Settings → Authorized domains-ൽ ഈ Vercel domain add ചെയ്യൂ."
       : code.includes("network-request-failed") ? "Network പ്രശ്നം / Network problem — connection check ചെയ്ത് വീണ്ടും try ചെയ്യൂ."
       : code.includes("popup-closed") || code.includes("cancelled-popup") ? "Login window അടഞ്ഞു / Login window was closed — വീണ്ടും try ചെയ്യൂ."
@@ -938,14 +945,14 @@ export default function Home() {
       setRoom(prev => ({ ...prev, photoURL }));
       if (oldPhoto && oldPhoto !== photoURL) await deleteFirestoreUpload(oldPhoto);
       setNotice("ഗ്രൂപ്പ് ഫോട്ടോ മാറ്റി. / Group photo updated.");
-    } catch (e) { fail(e, "Group photo change failed — rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
+    } catch (e) { fail(e, "Group photo change failed"); }
     finally { releaseAction("group-photo"); if (changeGroupPhotoRef.current) changeGroupPhotoRef.current.value = ""; }
   }
   async function saveGroupEdit() {
     if (!db || !user || room.type !== "group" || !isGroupAdmin) return;
     if (!editGroupName.trim()) { setError("ഗ്രൂപ്പ് പേര് വേണം. / Group name is needed."); return; }
     try { await updateDoc(doc(db, "rooms", room.id), { title: editGroupName.trim().slice(0, 80), description: editGroupDesc.trim().slice(0, 300) }); setRoom(prev => ({ ...prev, title: editGroupName.trim(), description: editGroupDesc.trim() })); setNotice("ഗ്രൂപ്പ് സേവ് ചെയ്തു. / Group saved."); }
-    catch (e) { fail(e, "Group save failed — rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
+    catch (e) { fail(e, "Group save failed"); }
   }
   async function addMember() {
     if (!db || !user || !addSel || room.type !== "group" || !isGroupAdmin) return;
@@ -955,13 +962,13 @@ export default function Home() {
   async function removeGroupMember(uid: string) {
     if (!db || !user || room.type !== "group" || !isGroupAdmin || uid === room.createdBy) return;
     try { await updateDoc(doc(db, "rooms", room.id), { members: arrayRemove(uid), admins: arrayRemove(uid) }); setRoom(prev => ({ ...prev, members: prev.members.filter(m => m !== uid), admins: (prev.admins || []).filter(m => m !== uid) })); setNotice("അംഗത്തെ നീക്കി. / Member removed."); }
-    catch (e) { fail(e, "Remove member failed — rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
+    catch (e) { fail(e, "Remove member failed"); }
   }
   async function toggleGroupAdmin(uid: string, make: boolean) {
     if (!db || !user || room.type !== "group" || !isGroupCreator || uid === room.createdBy) return;
     const nextAdmins = [...new Set([room.createdBy || user.uid, ...(room.admins || []).filter(m => m !== uid), ...(make ? [uid] : [])])];
     try { await updateDoc(doc(db, "rooms", room.id), { admins: nextAdmins }); setRoom(prev => ({ ...prev, admins: nextAdmins })); setNotice(make ? "ഗ്രൂപ്പ് അഡ്മിൻ ആക്കി. / Made group admin." : "അഡ്മിൻ നീക്കി. / Admin removed."); }
-    catch (e) { fail(e, "Admin change failed — rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
+    catch (e) { fail(e, "Admin change failed"); }
   }
   async function saveSettings() {
     if (!db || !user || !auth?.currentUser) return; setError("");
@@ -1107,7 +1114,7 @@ export default function Home() {
   async function loadStoryViewers(storyId: string) {
     if (!db) return; setStoryViewersFor(storyId); setStoryViewers(null); setStoryViewersError("");
     try { const snap = await getDocs(query(collection(db, "statuses", storyId, "views"), orderBy("seenAt", "desc"), limit(100))); setStoryViewers(snap.docs.map(d => ({ uid: d.id, ...(d.data() as Record<string, unknown>) } as { uid: string; name: string; seenAt?: Timestamp | null }))); }
-    catch { setStoryViewers([]); setStoryViewersError("Viewer list needs the latest firestore.rules published in Firebase Console. / Viewer list-ന് പുതിയ rules publish ചെയ്യണം."); }
+    catch { setStoryViewers([]); setStoryViewersError("കണ്ടവരുടെ list load ചെയ്യാൻ പറ്റിയില്ല / Could not load viewers — വീണ്ടും ശ്രമിക്കൂ."); }
   }
   async function deleteStory(st: StatusPost) {
     if (!db || !user || st.uid !== user.uid) return;
@@ -1118,7 +1125,7 @@ export default function Home() {
     if (!db || !user || (!statusText.trim() && !storyMusic) || !storyAudienceReady() || !claimAction("status")) return;
     const aud = storyAudience();
     try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "🎵 Music story", closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setStoryMusic(null); setNotice(aud.closeOnly ? `Story posted for ${aud.audience.length} selected ${aud.audience.length === 1 ? "person" : "people"} only — 24 hours.` : "Status posted for 24 hours."); }
-    catch (e) { fail(e, storyMusic ? "🎵 Music story save ആയില്ല — updated firestore.rules publish ചെയ്യണം / Music story needs the updated firestore.rules published." : "Status failed (publish updated firestore.rules?)"); } finally { releaseAction("status"); }
+    catch (e) { fail(e, storyMusic ? "🎵 Music story save ആയില്ല / Music story could not be saved" : "Status failed"); } finally { releaseAction("status"); }
   }
 
   async function createChannel() {
