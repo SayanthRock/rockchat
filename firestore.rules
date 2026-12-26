@@ -55,28 +55,39 @@ service cloud.firestore {
         && (!('verified' in request.resource.data) || request.resource.data.verified is bool);
       allow update: if signedIn() && request.auth.uid == uid
         && (request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated'])
+              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','frame','callPrivacy','dnd','birthdayPublic','showBirthday'])
             || request.resource.data.keys()
-              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','verified','deactivated']))
+              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','verified','deactivated','frame','callPrivacy','dnd','birthdayPublic','showBirthday']))
         && (!('deactivated' in request.resource.data) || request.resource.data.deactivated is bool)
+        && request.resource.data.get('frame', 'none') in ['none','gold','rainbow','neon','rose','ocean']
+        && request.resource.data.get('callPrivacy', 'everyone') in ['everyone','following','nobody']
+        && (!('dnd' in request.resource.data) || request.resource.data.dnd is bool)
+        && (!('showBirthday' in request.resource.data) || request.resource.data.showBirthday is bool)
+        && request.resource.data.get('birthdayPublic', '') is string
+        && request.resource.data.get('birthdayPublic', '').size() <= 5
+        // Birthday is public only with opt-in: no public day/month while off.
+        && (request.resource.data.get('showBirthday', false) == true
+            || request.resource.data.get('birthdayPublic', '') == '')
         // Verified is admin-granted only: an owner update must never change it.
         && request.resource.data.get('verified', false) == resource.data.get('verified', false);
       allow delete: if isAdmin() && request.auth.uid != uid;
       match /private/{docId} {
         allow read, delete: if signedIn() && request.auth.uid == uid && docId == 'profile';
         allow create: if signedIn() && request.auth.uid == uid && docId == 'profile'
-          && request.resource.data.keys().hasOnly(['email','blocked','mutedUsers','savedPosts','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
+          && request.resource.data.keys().hasOnly(['email','blocked','mutedUsers','savedPosts','birthday','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
         allow update: if signedIn() && request.auth.uid == uid && docId == 'profile'
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['email','blocked','mutedUsers','savedPosts','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
+               .hasOnly(['email','blocked','mutedUsers','savedPosts','birthday','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
       }
       // Per-user chat options + starred messages: owner only.
       match /chatPrefs/{roomId} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
         allow create: if signedIn() && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['pinned','archived','muted','folder']);
+          && request.resource.data.keys().hasOnly(['pinned','archived','muted','folder','bgImage','bgColor']);
         allow update: if signedIn() && request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned','archived','muted','folder']);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned','archived','muted','folder','bgImage','bgColor'])
+          && request.resource.data.get('bgImage', '') is string && request.resource.data.get('bgImage', '').size() <= 500
+          && request.resource.data.get('bgColor', '') is string && request.resource.data.get('bgColor', '').size() <= 32;
       }
       match /scheduled/{schedId} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
@@ -125,6 +136,19 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['bannedBy','reason','createdAt']);
       allow update: if false;
       allow delete: if isAdmin();
+    }
+    // Public follow edges for real followers/following lists. Only the
+    // follower can create/delete their own edge.
+    match /follows/{edgeId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && edgeId == request.auth.uid + '_' + request.resource.data.followingId
+        && request.resource.data.followerId == request.auth.uid
+        && request.resource.data.followingId is string
+        && request.resource.data.followingId != request.auth.uid
+        && request.resource.data.keys().hasOnly(['followerId','followingId','createdAt']);
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.followerId == request.auth.uid;
     }
     match /usernames/{username} {
       allow read: if signedIn();
@@ -393,7 +417,15 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.caller == request.auth.uid
         && request.resource.data.callee != request.auth.uid
         && request.resource.data.status == 'ringing'
-        && request.resource.data.keys().hasOnly(['caller','callerName','callee','roomId','video','status','offer','createdAt']);
+        && request.resource.data.keys().hasOnly(['caller','callerName','callee','roomId','video','status','offer','createdAt'])
+        // Call privacy / do-not-disturb, enforced here (not just UI):
+        // callee DND or 'nobody' blocks everyone; 'following' allows only
+        // people the callee follows (public follows edge callee -> caller).
+        && (!exists(/databases/$(database)/documents/users/$(request.resource.data.callee))
+          || (get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('dnd', false) != true
+            && get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('callPrivacy', 'everyone') != 'nobody'
+            && (get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('callPrivacy', 'everyone') != 'following'
+              || exists(/databases/$(database)/documents/follows/$(request.resource.data.callee + '_' + request.auth.uid)))));
       allow update: if signedIn() && (resource.data.caller == request.auth.uid || resource.data.callee == request.auth.uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status','video']);
       allow delete: if false;
@@ -490,9 +522,15 @@ service cloud.firestore {
           && (request.resource.data.senderId == uid || request.resource.data.senderId == 'rock-ai')
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 8000
-          && request.resource.data.keys().hasOnly(['text','senderId','mode','createdAt'])
+          && request.resource.data.keys().hasOnly(['text','senderId','mode','reactions','createdAt'])
+          && request.resource.data.get('reactions', '') is string
+          && request.resource.data.get('reactions', '').size() <= 8
           && request.resource.data.get('mode', 'chat') in ['chat', 'image'];
-        allow update: if false;
+        // Owner emoji reaction on a ROCK AI reply (reactions field only).
+        allow update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          && request.resource.data.get('reactions', '') is string
+          && request.resource.data.get('reactions', '').size() <= 8;
       }
     }
     // Free uploads without Blaze: <=5 MB files split into base64 chunks.
