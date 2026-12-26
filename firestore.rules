@@ -42,7 +42,7 @@ service cloud.firestore {
       allow read: if signedIn();
       // Public profile only. Private fields live in users/{uid}/private/profile.
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']);
+        && request.resource.data.keys().hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']);
       // Update by affected keys, not resulting keys: presence/settings must
       // still work on a legacy doc that still holds private fields, and the
       // migration update (deleting every non-public key) must be allowed.
@@ -51,12 +51,12 @@ service cloud.firestore {
       // Admin moderation: reset public username/photo/bio/displayName only.
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['displayName','photoURL','bio','username','updatedAt']);
+             .hasOnly(['displayName','photoURL','coverURL','bio','username','updatedAt']);
       allow update: if signedIn() && request.auth.uid == uid
         && (request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey'])
+              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey'])
             || request.resource.data.keys()
-              .hasOnly(['displayName','photoURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']));
+              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']));
       allow delete: if isAdmin() && request.auth.uid != uid;
       match /private/{docId} {
         allow read, delete: if signedIn() && request.auth.uid == uid && docId == 'profile';
@@ -89,6 +89,15 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['roomId','messageId','text','senderName','at']);
         allow update: if signedIn() && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['roomId','messageId','text','senderName','at']);
+      }
+      // Linked devices registry: owner only. Label/platform are coarse
+      // browser/platform names; no email or fingerprint is stored.
+      match /devices/{deviceId} {
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['label','platform','lastActiveAt','createdAt'])
+          && request.resource.data.label is string && request.resource.data.label.size() <= 80
+          && request.resource.data.platform is string && request.resource.data.platform.size() <= 40;
       }
     }
     match /admins/{uid} {
@@ -413,6 +422,10 @@ service cloud.firestore {
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
         && ownListToggle(resource.data.get('likes', []), request.resource.data.get('likes', []));
+      // Owner edits own post text only (likes/uid/image stay untouched).
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','editedAt'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 1000;
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       match /comments/{commentId} {
         allow read: if signedIn();
