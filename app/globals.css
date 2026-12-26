@@ -4112,8 +4112,8 @@ html[data-theme="light"] .header-tools button.call-btn{
 .profile-cover-shade{position:absolute;inset:auto 0 0 0;height:45%;background:linear-gradient(transparent,rgba(3,6,16,.55));pointer-events:none}
 .profile-close-btn{position:absolute;top:10px;right:10px;min-width:48px;min-height:48px;border-radius:50%;display:grid;place-items:center;background:rgba(3,6,16,.45);color:#fff;border:1px solid rgba(255,255,255,.35);z-index:2}
 .profile-pic-btn{padding:0;border:0;background:none;cursor:zoom-in;border-radius:50%}
-.profile-pic-large{margin-top:-56px;position:relative;z-index:1}
-.profile-pic-large img{width:132px!important;height:132px!important;object-fit:cover;border-radius:50%!important;border:4px solid rgba(255,255,255,.85);display:block}
+.profile-pic-large{margin-top:-84px;position:relative;z-index:1}
+.profile-pic-large img{width:168px!important;height:168px!important;object-fit:cover;border-radius:50%!important;border:4px solid rgba(255,255,255,.85);display:block}
 .photo-lightbox{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.94);display:grid;place-items:center;padding:18px}
 .photo-lightbox figure{margin:0;display:grid;gap:12px;justify-items:center;max-width:min(920px,100%);max-height:100%;overflow:auto}
 .photo-lightbox figure img,.photo-lightbox figure video{max-width:100%!important;max-height:78dvh!important;object-fit:contain;border-radius:16px}
@@ -4167,3 +4167,27 @@ button.story-highlight-chip{cursor:pointer;background:var(--panel2);color:var(--
 .voice-speed{min-width:46px;min-height:34px;border-radius:999px;border:1px solid var(--line);background:rgba(127,127,127,.16);color:inherit;font-weight:800;cursor:pointer}
 .photo-editor-preview{display:grid;place-items:center;overflow:hidden;border-radius:16px;background:#000;min-height:220px}
 .photo-editor-preview img{max-width:100%;max-height:46dvh;width:100%;transition:transform .25s ease,filter .15s ease}
+
+/* v2.9.34 profile redesign: big photo, clear tappable Posts/Followers/Following */
+.public-profile>.avatar{width:168px;height:168px;margin-top:-84px;position:relative;z-index:1;font-size:56px;border:4px solid rgba(255,255,255,.85)}
+.public-profile-main-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:min(560px,100%)}
+.public-profile-main-stats button{display:grid;justify-items:center;gap:2px;min-height:76px;padding:12px 6px;border-radius:18px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#d7deee;font-size:13px;cursor:pointer}
+.public-profile-main-stats button:active{transform:scale(.98)}
+.public-profile-main-stats strong{color:#fff;font-size:26px;line-height:1.1}
+.profile-list-card{max-height:84dvh;overflow-y:auto;text-align:left}
+.profile-list-row{display:flex;align-items:center;gap:12px;width:100%;padding:10px;border:0;border-radius:14px;background:transparent;color:inherit;text-align:left;cursor:pointer;min-height:56px}
+.profile-list-row span{display:grid;gap:2px;min-width:0}
+.profile-list-row small{color:var(--muted)}
+.profile-list-post{margin:8px 0}
+.profile-list-card .public-post-row{background:var(--panel2);color:var(--text)}
+.profile-list-card .public-post-row small{color:var(--muted)}
+
+.highlight-circles{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 8px}
+.highlight-circle{display:grid;justify-items:center;gap:6px;background:none;border:0;color:#fff;cursor:pointer;flex:none;width:76px}
+.highlight-circle-ring{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#7c4dff,#ff3d7e);border:3px solid rgba(255,255,255,.85);color:#fff}
+.highlight-circle-title{font-size:12px;max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-posts-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;width:100%}
+.profile-post-cell{position:relative;aspect-ratio:1;padding:0;border:0;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.1);color:#fff;cursor:pointer}
+.profile-post-cell img,.profile-post-cell video{width:100%!important;height:100%!important;object-fit:cover;display:block}
+.profile-post-cell-text{display:block;padding:10px;font-size:13px;line-height:1.45;text-align:left;overflow:hidden}
+.profile-post-cell-likes{position:absolute;left:6px;bottom:6px;display:inline-flex;gap:3px;align-items:center;background:rgba(3,6,16,.55);border-radius:99px;padding:2px 8px;font-size:12px}
