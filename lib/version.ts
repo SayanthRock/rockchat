@@ -1,2 +1,2 @@
-export const APP_VERSION = "2.9.34";
+export const APP_VERSION = "2.9.35";
 export const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || process.env.VERCEL_GIT_COMMIT_SHA || "dev";
