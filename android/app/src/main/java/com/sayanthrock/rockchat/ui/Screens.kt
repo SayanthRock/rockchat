@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -622,7 +623,7 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
         ActivityResultContracts.PickMultipleVisualMedia(10)
     ) { uris -> uploadStories(uris) }
 
-    Column(Modifier.fillMaxSize().padding(18.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         AppHeader("സ്റ്റോറി 📸", "Website-ലെ അതേ സ്റ്റോറികൾ • 24 മണിക്കൂർ")
         Spacer(Modifier.height(16.dp))
         Text("Create story", style = MaterialTheme.typography.titleMedium,
@@ -727,7 +728,7 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
         if (loading) CircularProgressIndicator()
         else if (stories.isEmpty()) Text("സ്റ്റോറികൾ ഇല്ല. ആദ്യത്തേത് post ചെയ്യൂ.", color = RockMuted)
         else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(stories, key = { it.id }) { s ->
                     ChatRow(
                         s.name,
