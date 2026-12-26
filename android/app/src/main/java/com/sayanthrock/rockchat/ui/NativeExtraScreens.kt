@@ -49,6 +49,7 @@ import com.sayanthrock.rockchat.data.FirestoreChunkUpload
 import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.UserProfile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 private data class FeedPost(
     val id: String, val uid: String, val name: String, val text: String,
@@ -69,13 +70,32 @@ fun ContactsScreen(
     onOpenProfile: (String) -> Unit = {}
 ) {
     var contacts by remember { mutableStateOf<List<Contact>>(emptyList()) }
+    var birthdayToday by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(me.uid) {
+        try {
+            val today = java.text.SimpleDateFormat("MM-dd", java.util.Locale.US)
+                .format(java.util.Date())
+            val snap = FirebaseFirestore.getInstance().collection("users")
+                .whereEqualTo("birthdayMonthDay", today).limit(50).get().await()
+            birthdayToday = snap.documents.filter { it.id != me.uid }.map {
+                Logic.safePublicName(
+                    it.getString("displayName") ?: "",
+                    it.getString("username") ?: ""
+                )
+            }
+        } catch (e: Exception) {
+            // Only opted-in birthdays exist publicly; none = no banner.
+        }
+    }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     DisposableEffect(Unit) {
         val reg = FirebaseFirestore.getInstance().collection("users").limit(200)
             .addSnapshotListener { s, e ->
                 if (e != null) error = e.message
-                else contacts = s?.documents?.filter { it.id != me.uid }?.map {
+                else contacts = s?.documents
+                    ?.filter { it.id != me.uid && it.getBoolean("deactivated") != true }
+                    ?.map {
                     Contact(UserProfile.from(it))
                 } ?: emptyList()
             }
@@ -86,6 +106,22 @@ fun ContactsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { AppHeader("Contacts", "ആളെ tap ചെയ്താൽ profile കാണാം · 💬 = message") }
+        if (birthdayToday.isNotEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = RockCard),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "🎂 ഇന്ന് birthday: ${birthdayToday.joinToString(", ")} — " +
+                            "ആശംസ അയക്കൂ!",
+                        Modifier.padding(14.dp), color = RockAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
         item {
             // Find friends, privacy-first: this app never reads, uploads or
             // stores the phone address book, and there is no phone-number
@@ -117,32 +153,39 @@ fun ContactsScreen(
             )
         }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+        // Online people first, then alphabetical.
         val shown = contacts.filter {
             it.name.contains(query, true) || it.username.contains(query, true)
-        }
+        }.sortedWith(
+            compareByDescending<Contact> { it.online }
+                .thenBy { it.name.lowercase() }
+        )
         if (shown.isEmpty()) {
             item { Text("ആളുകളെ കണ്ടില്ല. Username ശരിയാണോ എന്ന് നോക്കൂ, അല്ലെങ്കിൽ invite അയക്കൂ.", color = RockMuted) }
         }
         items(shown, key = { it.uid }) { c ->
             Card(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = RockCard),
                 modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(c.uid) }
             ) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
                     PrivacyAvatar(
                         me.uid, c.profile,
-                        Logic.safePublicName(c.name, c.username)
+                        Logic.safePublicName(c.name, c.username), 40
                     )
-                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                        Text(Logic.safePublicName(c.name, c.username), fontWeight = FontWeight.Bold)
+                    Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                        Text(Logic.safePublicName(c.name, c.username),
+                            fontWeight = FontWeight.Bold, maxLines = 1)
                         val handle = Logic.safePublicUsername(c.username)
-                        if (handle.isNotBlank()) Text("@$handle", color = RockAccent)
                         Text(
-                            (if (c.online) "Online" else "Offline") +
+                            (if (handle.isNotBlank()) "@$handle · " else "") +
+                                (if (c.online) "🟢 Online" else "Offline") +
                                 if (c.profile.accountPrivacy == "private")
                                     " · 🔒 Private" else "",
-                            color = RockMuted
+                            color = if (c.online) RockAccent else RockMuted,
+                            style = MaterialTheme.typography.bodySmall, maxLines = 1
                         )
                     }
                     Button(
@@ -183,6 +226,26 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     var editing by remember { mutableStateOf<FeedPost?>(null) }
     var deleting by remember { mutableStateOf<FeedPost?>(null) }
     var commentsFor by remember { mutableStateOf<String?>(null) }
+    var savedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var likePending by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var shareFor by remember { mutableStateOf<FeedPost?>(null) }
+    var feedNote by remember { mutableStateOf<String?>(null) }
+    var hiddenAuthors by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    // My private lists: saved posts + muted/blocked authors (hidden here).
+    LaunchedEffect(me.uid) {
+        try {
+            val priv = FirebaseFirestore.getInstance().collection("users")
+                .document(me.uid).collection("private").document("profile")
+                .get().await()
+            fun list(field: String) = (priv.get(field) as? List<*>)
+                ?.filterIsInstance<String>() ?: emptyList()
+            savedIds = list("savedPosts").toSet()
+            hiddenAuthors = (list("muted") + list("blocked")).toSet()
+        } catch (e: Exception) {
+            // Lists start empty; feed still works.
+        }
+    }
 
     DisposableEffect(Unit) {
         val reg = FirebaseFirestore.getInstance().collection("posts")
@@ -305,10 +368,13 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             }
         }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-        if (posts.isEmpty()) {
+        val visiblePosts = posts.filter {
+            it.uid == me.uid || it.uid !in hiddenAuthors
+        }
+        if (visiblePosts.isEmpty()) {
             item { Text("Posts ഇല്ല. ആദ്യത്തേത് post ചെയ്യൂ.", color = RockMuted) }
         }
-        items(posts, key = { it.id }) { p ->
+        items(visiblePosts, key = { it.id }) { p ->
             Card(
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = RockCard),
@@ -343,17 +409,85 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                         )
                     }
                     Row {
-                        TextButton(onClick = {
-                            val ref = FirebaseFirestore.getInstance()
-                                .collection("posts").document(p.id)
-                            val op = if (me.uid in p.likes)
-                                ref.update("likes", FieldValue.arrayRemove(me.uid))
-                            else ref.update("likes", FieldValue.arrayUnion(me.uid))
-                            op.addOnFailureListener { error = it.message }
-                        }) { Text("♥ ${p.likes.size}") }
+                        // Like audit/fix: filled heart when I liked it, and a
+                        // pending guard so double-taps cannot toggle twice.
+                        val liked = me.uid in p.likes
+                        TextButton(
+                            onClick = {
+                                if (p.id in likePending) return@TextButton
+                                likePending = likePending + p.id
+                                val ref = FirebaseFirestore.getInstance()
+                                    .collection("posts").document(p.id)
+                                val op = if (liked)
+                                    ref.update("likes", FieldValue.arrayRemove(me.uid))
+                                else ref.update("likes", FieldValue.arrayUnion(me.uid))
+                                op.addOnSuccessListener {
+                                    likePending = likePending - p.id
+                                }.addOnFailureListener {
+                                    likePending = likePending - p.id
+                                    error = it.message
+                                }
+                            },
+                            enabled = p.id !in likePending
+                        ) {
+                            Text(
+                                (if (liked) "❤️ " else "🤍 ") + "${p.likes.size}",
+                                color = if (liked) MaterialTheme.colorScheme.error
+                                else RockMuted
+                            )
+                        }
                         TextButton(onClick = {
                             commentsFor = if (commentsFor == p.id) null else p.id
                         }) { Text("💬 Comments") }
+                        TextButton(onClick = {
+                            val next = p.id !in savedIds
+                            savedIds = if (next) savedIds + p.id else savedIds - p.id
+                            FirebaseFirestore.getInstance().collection("users")
+                                .document(me.uid).collection("private")
+                                .document("profile")
+                                .set(
+                                    mapOf(
+                                        "savedPosts" to if (next)
+                                            FieldValue.arrayUnion(p.id)
+                                        else FieldValue.arrayRemove(p.id)
+                                    ), SetOptions.merge()
+                                )
+                                .addOnFailureListener {
+                                    savedIds = if (next) savedIds - p.id
+                                    else savedIds + p.id
+                                    error = it.message
+                                }
+                        }) { Text(if (p.id in savedIds) "🔖 Saved" else "🔖 Save") }
+                        TextButton(onClick = { shareFor = p }) {
+                            Text("↗️ Share")
+                        }
+                        if (p.uid == me.uid) {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        val data = mutableMapOf<String, Any>(
+                                            "uid" to me.uid,
+                                            "title" to p.text.take(80)
+                                                .ifBlank { "Highlight" },
+                                            "text" to p.text.take(300),
+                                            "closeOnly" to false,
+                                            "audience" to emptyList<String>(),
+                                            "createdAt" to FieldValue.serverTimestamp()
+                                        )
+                                        if (p.imageUrl.isNotBlank()) {
+                                            data["mediaUrl"] = p.imageUrl
+                                        }
+                                        FirebaseFirestore.getInstance()
+                                            .collection("highlights").add(data).await()
+                                    }.onSuccess {
+                                        feedNote = "Post highlight ആയി ⭐ Profile-ൽ കാണാം."
+                                    }.onFailure {
+                                        error = "Highlight save ആയില്ല: " +
+                                            (it.message ?: "")
+                                    }
+                                }
+                            }) { Text("⭐ Highlight") }
+                        }
                     }
                     if (commentsFor == p.id) {
                         PostComments(me, p.id, onOpenProfile) { error = it }
@@ -361,6 +495,24 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                 }
             }
         }
+    }
+
+    shareFor?.let { p ->
+        SharePostDialog(
+            me = me, postText = p.text, authorName = p.name,
+            onClose = { shareFor = null },
+            onDone = { feedNote = it }
+        )
+    }
+    feedNote?.let {
+        AlertDialog(
+            onDismissRequest = { feedNote = null },
+            title = { Text("ROCK CHAT") },
+            text = { Text(it) },
+            confirmButton = {
+                TextButton(onClick = { feedNote = null }) { Text("ശരി") }
+            }
+        )
     }
 
     optionsFor?.let { p ->
@@ -504,27 +656,49 @@ private fun PostComments(
 fun CallsScreen(me: UserProfile) {
     var calls by remember { mutableStateOf<List<String>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
-    DisposableEffect(Unit) {
-        val reg = FirebaseFirestore.getInstance().collection("calls")
-            .whereArrayContains("members", me.uid).limit(50)
-            .addSnapshotListener { s, e ->
-                if (e != null) error = e.message
-                else calls = s?.documents?.map {
-                    "${it.getString("type") ?: "Call"} • ${it.getString("status") ?: ""}"
-                } ?: emptyList()
+    DisposableEffect(me.uid) {
+        val db = FirebaseFirestore.getInstance().collection("calls")
+        val byId = mutableMapOf<String, String>()
+        fun publish() { calls = byId.values.toList() }
+        fun listen(query: com.google.firebase.firestore.Query) =
+            query.limit(50).addSnapshotListener { snap, e ->
+                if (e != null) {
+                    error = e.message
+                    return@addSnapshotListener
+                }
+                snap?.documents?.forEach { d ->
+                    val other = if (d.getString("caller") == me.uid)
+                        d.getString("calleeName") ?: d.getString("callee") ?: ""
+                    else d.getString("callerName") ?: d.getString("caller") ?: ""
+                    byId[d.id] = "📞 ${Logic.safePublicName(other)} • " +
+                        (d.getString("status") ?: "")
+                }
+                publish()
             }
-        onDispose { reg.remove() }
+        // Real call schema is caller/callee (the old members query found none).
+        val regs = listOf(
+            listen(db.whereEqualTo("caller", me.uid)),
+            listen(db.whereEqualTo("callee", me.uid))
+        )
+        onDispose { regs.forEach { it.remove() } }
     }
-    Column(
+    LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        AppHeader("Calls", "Call history")
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        item { AppHeader("Calls", "Call history + call privacy") }
+        item { CallPrivacyCard(me) }
+        error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         if (calls.isEmpty()) {
-            Text("No calls yet. Open a chat to start a call when native calling is enabled.", color = RockMuted)
+            item {
+                Text(
+                    "Calls ഇല്ല. Native call ഇതുവരെ history മാത്രമാണ്; " +
+                        "call privacy settings മുകളിൽ save ആകും.",
+                    color = RockMuted
+                )
+            }
         }
-        LazyColumn { items(calls) { Text(it, Modifier.padding(8.dp)) } }
+        items(calls) { Text(it, Modifier.padding(8.dp)) }
     }
 }
 
@@ -532,17 +706,36 @@ fun CallsScreen(me: UserProfile) {
 fun AdminScreen(me: UserProfile) {
     var info by remember { mutableStateOf("Checking admin access…") }
     var reports by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(Unit) {
+    var users by remember {
+        mutableStateOf<List<Triple<String, String, Boolean>>>(emptyList())
+    }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(reload) {
         val db = FirebaseFirestore.getInstance()
-        db.collection("users").limit(200).get()
-            .addOnSuccessListener {
-                info = "Users loaded: ${it.size()}. Private profiles and E2EE DM text are not shown."
+        try {
+            val snap = db.collection("users").limit(200).get().await()
+            info = "Users loaded: ${snap.size()}. Private profiles and E2EE DM text are not shown."
+            users = snap.documents.map {
+                Triple(
+                    it.id,
+                    Logic.safePublicName(
+                        it.getString("displayName") ?: "",
+                        it.getString("username") ?: ""
+                    ),
+                    it.getBoolean("verified") ?: false
+                )
             }
-            .addOnFailureListener { info = it.message ?: "Admin access denied" }
-        db.collection("reports").limit(50).get()
-            .addOnSuccessListener { s ->
-                reports = s.documents.map { it.getString("reason") ?: "Report" }
-            }
+        } catch (e: Exception) {
+            info = e.message ?: "Admin access denied"
+        }
+        try {
+            val snap = db.collection("reports").limit(50).get().await()
+            reports = snap.documents.map { it.getString("reason") ?: "Report" }
+        } catch (e: Exception) {
+            // Non-admins simply see no reports (rules deny the read).
+        }
     }
     Column(
         Modifier.fillMaxSize().padding(16.dp),
@@ -550,8 +743,48 @@ fun AdminScreen(me: UserProfile) {
     ) {
         AppHeader("Admin", "Admin only · enforced by Firestore rules")
         Text(info)
-        Text("Reports", fontWeight = FontWeight.Bold)
-        if (reports.isEmpty()) Text("No reports loaded.", color = RockMuted)
-        LazyColumn { items(reports) { Text(it, Modifier.padding(8.dp)) } }
+        Text(
+            "Verified badge ✓ admin മാത്രമേ കൊടുക്കൂ. User-ന് സ്വയം " +
+                "verify ചെയ്യാൻ പറ്റില്ല (rules തടയും).",
+            color = RockMuted, style = MaterialTheme.typography.bodySmall
+        )
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Text("Users · verified", fontWeight = FontWeight.Bold)
+        LazyColumn(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(users, key = { it.first }) { (uid, name, verified) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, Modifier.weight(1f))
+                    if (verified) VerifiedBadge()
+                    TextButton(onClick = {
+                        scope.launch {
+                            runCatching {
+                                FirebaseFirestore.getInstance().collection("users")
+                                    .document(uid)
+                                    .set(
+                                        mapOf(
+                                            "verified" to !verified,
+                                            "updatedAt" to FieldValue.serverTimestamp()
+                                        ), SetOptions.merge()
+                                    ).await()
+                            }.onSuccess { reload++ }
+                                .onFailure {
+                                    error = "Verified മാറ്റാൻ പറ്റിയില്ല — admin " +
+                                        "അല്ലെങ്കിൽ rules publish ആയിട്ടില്ല. " +
+                                        (it.message ?: "")
+                                }
+                        }
+                    }) { Text(if (verified) "Remove ✓" else "Give ✓") }
+                }
+            }
+            item {
+                Spacer(Modifier.height(8.dp))
+                Text("Reports", fontWeight = FontWeight.Bold)
+                if (reports.isEmpty()) Text("No reports loaded.", color = RockMuted)
+            }
+            items(reports) { Text(it, Modifier.padding(8.dp)) }
+        }
     }
 }

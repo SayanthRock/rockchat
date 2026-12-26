@@ -380,16 +380,18 @@ class NotificationsViewModel @Inject constructor(
     private val _items = MutableStateFlow<List<AppNotification>>(emptyList())
     val items: StateFlow<List<AppNotification>> = _items.asStateFlow()
     private var started = false
+    private var myUid: String = ""
 
     fun start(uid: String) {
         if (started) return
         started = true
+        myUid = uid
         viewModelScope.launch {
             repo.observeNotifications(uid).catch { }.collect { _items.value = it }
         }
     }
 
     fun markRead(id: String) {
-        viewModelScope.launch { repo.markRead(id) }
+        viewModelScope.launch { repo.markRead(myUid, id) }
     }
 }

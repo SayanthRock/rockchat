@@ -106,6 +106,22 @@ object Logic {
     fun redactEmails(text: String): String =
         emailPattern.replace(text, "").replace(Regex(" {2,}"), " ").trim()
 
+    /** Username handle: lowercase letters/digits/underscore, 3-30 chars.
+     *  Matches the usernames/{username} Firestore rule exactly. */
+    fun normalizeUsername(raw: String): String =
+        raw.trim().removePrefix("@").lowercase()
+
+    fun validateUsername(raw: String): String? {
+        val handle = normalizeUsername(raw)
+        if (handle.isEmpty()) return null // blank = no username, allowed
+        return if (handle.matches(Regex("[a-z0-9_]{3,30}"))) null
+        else "Username: 3-30 characters, only a-z, 0-9 and _."
+    }
+
+    /** Profile-view counting is deduped on-device per viewer per day, so no
+     *  viewer identity is ever written to Firestore (count only). */
+    fun shouldCountProfileView(lastCountedDay: Long, today: Long): Boolean =
+        lastCountedDay != today
     // ---- Account privacy (shared web/native model) ----
     /** followRequests document id for a target/requester pair. */
     fun followRequestId(targetUid: String, requesterUid: String): String =
