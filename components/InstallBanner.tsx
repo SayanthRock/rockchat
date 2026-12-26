@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Download, Share, X } from "lucide-react";
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -11,7 +12,7 @@ type InstallPromptEvent = Event & {
  * - PWA install-ന് വേണ്ട service worker register ചെയ്യുന്നു
  *   (push registration ഉണ്ടെങ്കിൽ അതിനെ തൊടില്ല).
  * - Chrome install prompt വന്നാൽ "App install ചെയ്യൂ" button കാണിക്കുന്നു.
- * - iPhone Safari-യിൽ Share → Add to Home Screen എന്ന് പറയുന്നു.
+ * - iPhone Safari-യിൽ Share -> Add to Home Screen എന്ന് പറയുന്നു.
  * - App-നുള്ളിൽ (APK / standalone) ഒന്നും കാണിക്കില്ല.
  */
 export default function InstallBanner() {
@@ -80,78 +81,26 @@ export default function InstallBanner() {
   };
 
   return (
- <div
-      role="region"
-      aria-label="ROCK CHAT install"
-      style={{
-        position: "fixed",
-        left: 12,
-        right: 12,
-        bottom: "calc(12px + env(safe-area-inset-bottom))",
-        zIndex: 9998,
-        maxWidth: 560,
-        margin: "0 auto",
-        maxHeight: "calc(100dvh - 24px)",
-        overflow: "hidden",
-        boxSizing: "border-box",
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        flexWrap: "wrap",
-        padding: "12px 14px",
-        borderRadius: 20,
-        background: "rgba(11,14,20,.92)",
-        color: "#fff",
-        boxShadow: "0 12px 40px rgba(0,0,0,.45)",
-        backdropFilter: "blur(14px)",
-      }}
-    >
+    <div role="region" aria-label="ROCK CHAT install" className="install-banner">
       {/* eslint-disable-next-line @next/next/no-img-element */}
- <img src="/icons/192" alt="" width={44} height={44} style={{ width: 44, height: 44, maxWidth: 44, maxHeight: 44, objectFit: "cover", display: "block", borderRadius: 12, flex: "0 0 44px" }} />
- <div style={{ flex: 1, minWidth: 0 }}>
- <strong style={{ display: "block", fontSize: 15 }}>ROCK CHAT</strong>
- <span style={{ fontSize: 13, opacity: 0.85 }}>
+      <img src="/icons/192" alt="" width={44} height={44} className="install-banner-icon" />
+      <div className="install-banner-copy">
+        <strong>ROCK CHAT</strong>
+        <span>
           {iosHint
-            ? "Safari Share () → Add to Home Screen → Add തൊടൂ"
+            ? <span className="inline-icon">Safari Share <Share size={13} aria-hidden="true" /> <span aria-hidden="true">&rarr;</span> Add to Home Screen <span aria-hidden="true">&rarr;</span> Add</span>
             : "Phone-ൽ app ആയി install ചെയ്യൂ, എളുപ്പത്തിൽ തുറക്കാം"}
- </span>
- </div>
+        </span>
+      </div>
       {promptEvent && (
- <button
-          type="button"
-          onClick={install}
-          style={{
-            flex: "0 0 auto",
-            minHeight: 48,
-            padding: "0 18px",
-            border: 0,
-            borderRadius: 14,
-            background: "linear-gradient(135deg,#00c853,#2979ff)",
-            color: "#fff",
-            fontWeight: 800,
-            fontSize: 15,
-          }}
-        >
-          Install ചെയ്യൂ
- </button>
+        <button type="button" className="install-banner-cta" onClick={install}>
+          <Download size={16} aria-hidden="true" />
+          <span>Install</span>
+        </button>
       )}
- <button
-        type="button"
-        aria-label="പിന്നീട്"
-        onClick={dismiss}
-        style={{
-          flex: "0 0 auto",
-          width: 44,
-          height: 48,
-          border: 0,
-          borderRadius: 14,
-          background: "rgba(255,255,255,.12)",
-          color: "#fff",
-          fontSize: 16,
-        }}
-      >
-        
- </button>
- </div>
+      <button type="button" className="install-banner-close" aria-label="പിന്നീട് / Dismiss" onClick={dismiss}>
+        <X size={18} aria-hidden="true" />
+      </button>
+    </div>
   );
 }

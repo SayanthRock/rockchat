@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { User } from "firebase/auth";
-import { Music, Pause, Play, Search, Volume2, VolumeX } from "lucide-react";
+import { Music, Pause, Play, Search, Upload, Volume2, VolumeX, X } from "lucide-react";
 
 export type StoryMusic = { title: string; artist: string; streamUrl: string; pageUrl: string };
 type Track = StoryMusic & { id: string; duration: number };
@@ -25,7 +25,7 @@ export function StoryMusicPicker({ user, selected, onSelect, onUploadAudio }: {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => () => { audioRef.current?.pause(); }, []);
+  useEffect(() => () => { audioRef.current?.pause(); audioRef.current = null; }, []);
 
   async function search(q: string) {
     setBusy(true); setMsg("");
@@ -45,53 +45,82 @@ export function StoryMusicPicker({ user, selected, onSelect, onUploadAudio }: {
   function preview(track: Track) {
     if (previewId === track.id) { audioRef.current?.pause(); setPreviewId(""); return; }
     if (!audioRef.current) audioRef.current = new Audio();
-    audioRef.current.src = track.streamUrl;
-    audioRef.current.play().then(() => setPreviewId(track.id)).catch(() => setMsg("Preview play ചെയ്യാൻ പറ്റിയില്ല / Preview could not play."));
+    const audio = audioRef.current;
+    audio.onended = () => setPreviewId("");
+    audio.onerror = () => { setPreviewId(""); setMsg("Preview play ചെയ്യാൻ പറ്റിയില്ല / Preview could not play."); };
+    audio.src = track.streamUrl;
+    audio.play().then(() => setPreviewId(track.id)).catch(() => { setPreviewId(""); setMsg("Preview play ചെയ്യാൻ പറ്റിയില്ല / Preview could not play."); });
   }
 
   if (selected) {
     return (
- <div className="story-music-selected" role="status">
- <span><Music size={15} /> <strong>{selected.title}</strong> · {selected.artist}</span>
- <button type="button" className="profile-btn" onClick={() => { audioRef.current?.pause(); onSelect(null); }}> Music മാറ്റൂ / Remove</button>
- </div>
+      <div className="story-music-selected" role="status">
+        <span className="inline-icon"><Music size={15} aria-hidden="true" /> <strong>{selected.title}</strong> · {selected.artist}</span>
+        <button type="button" className="profile-btn" onClick={() => { audioRef.current?.pause(); setPreviewId(""); onSelect(null); }}>
+          <X size={15} aria-hidden="true" /> Music മാറ്റൂ / Remove
+        </button>
+      </div>
     );
   }
   return (
- <div className="story-music-picker">
- <button type="button" className="profile-btn profile-btn-wide" aria-expanded={open}
-        onClick={() => { setOpen((v) => !v); if (!open && configured === null) void search(""); }}>
-         Story-ക്ക് music ചേർക്കൂ · Add music to story
- </button>
+    <div className="story-music-picker">
+      <button
+        type="button"
+        className="profile-btn profile-btn-wide"
+        aria-expanded={open}
+        onClick={() => { setOpen((v) => !v); if (!open && configured === null) void search(""); }}
+      >
+        <Music size={15} aria-hidden="true" />
+        <span>Story-ക്ക് music ചേർക്കൂ · Add music</span>
+      </button>
       {open && (
- <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+        <div className="story-music-drawer">
           {configured === false ? (
- <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>
-               Free music search setup ചെയ്തിട്ടില്ല. Owner: developer.jamendo.com-ൽ free client_id എടുത്ത് Vercel env-ൽ <b>JAMENDO_CLIENT_ID</b> ചേർക്കൂ.
+            <p style={{ color: "var(--muted)", lineHeight: 1.6, margin: 0 }}>
+              Free music search setup ചെയ്തിട്ടില്ല. Owner: developer.jamendo.com-ൽ free client_id എടുത്ത് Vercel env-ൽ <b>JAMENDO_CLIENT_ID</b> ചേർക്കൂ.
               അതുവരെ നിങ്ങളുടെ സ്വന്തം audio file upload ചെയ്യാം. / Music search is not set up yet — upload your own audio below.
- </p>
+            </p>
           ) : (
- <>
- <span style={{ display: "flex", gap: 8 }}>
- <input aria-label="Search story music" value={query} onChange={(e) => setQuery(e.target.value)}
+            <>
+              <span style={{ display: "flex", gap: 8 }}>
+                <input
+                  aria-label="Search story music"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") void search(query); }}
-                  placeholder="പാട്ട് search ചെയ്യൂ… / Search songs" style={{ flex: 1 }} />
- <button type="button" className="profile-btn" disabled={busy} onClick={() => void search(query)}>{busy ? "…" : <><Search size={15} /> Search</>}</button>
- </span>
- <div style={{ display: "grid", gap: 6, maxHeight: 260, overflowY: "auto" }}>
+                  placeholder="പാട്ട് search ചെയ്യൂ… / Search songs"
+                  style={{ flex: 1 }}
+                />
+                <button type="button" className="profile-btn" disabled={busy} onClick={() => void search(query)}>
+                  {busy ? "…" : <><Search size={15} aria-hidden="true" /> Search</>}
+                </button>
+              </span>
+              <div style={{ display: "grid", gap: 6, maxHeight: 260, overflowY: "auto" }}>
                 {tracks.map((t) => (
- <div key={t.id} className="story-music-row">
- <button type="button" className="profile-btn" aria-label={`Preview ${t.title}`} onClick={() => preview(t)}>{previewId === t.id ? <Pause size={16} /> : <Play size={16} />}</button>
- <span style={{ flex: 1, minWidth: 0 }}><strong>{t.title}</strong><br /><small style={{ color: "var(--muted)" }}>{t.artist}{t.duration ? ` · ${Math.floor(t.duration / 60)}:${String(t.duration % 60).padStart(2, "0")}` : ""}</small></span>
- <button type="button" className="profile-btn" onClick={() => { audioRef.current?.pause(); onSelect({ title: t.title, artist: t.artist, streamUrl: t.streamUrl, pageUrl: t.pageUrl }); }}>തിരഞ്ഞെടുക്കൂ / Use</button>
- </div>
+                  <div key={t.id} className="story-music-row">
+                    <button type="button" className="profile-btn" aria-label={previewId === t.id ? `Pause ${t.title}` : `Preview ${t.title}`} onClick={() => preview(t)}>
+                      {previewId === t.id ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+                    </button>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <strong>{t.title}</strong><br />
+                      <small style={{ color: "var(--muted)" }}>{t.artist}{t.duration ? ` · ${Math.floor(t.duration / 60)}:${String(t.duration % 60).padStart(2, "0")}` : ""}</small>
+                    </span>
+                    <button type="button" className="profile-btn" onClick={() => { audioRef.current?.pause(); setPreviewId(""); onSelect({ title: t.title, artist: t.artist, streamUrl: t.streamUrl, pageUrl: t.pageUrl }); }}>
+                      Use
+                    </button>
+                  </div>
                 ))}
- </div>
- <small style={{ color: "var(--muted)" }}>Free Creative Commons music via Jamendo — artist credit story-യിൽ കാണിക്കും.</small>
- </>
+              </div>
+              <small style={{ color: "var(--muted)" }}>Free Creative Commons music via Jamendo — artist credit story-യിൽ കാണിക്കും.</small>
+            </>
           )}
           {msg && <p role="status" style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>{msg}</p>}
- <input ref={fileRef} type="file" accept="audio/*" style={{ display: "none" }} aria-label="Upload your own story music"
+          <input
+            ref={fileRef}
+            type="file"
+            accept="audio/*"
+            style={{ display: "none" }}
+            aria-label="Upload your own story music"
             onChange={async (e) => {
               const f = e.target.files?.[0]; e.target.value = "";
               if (!f) return;
@@ -99,13 +128,15 @@ export function StoryMusicPicker({ user, selected, onSelect, onUploadAudio }: {
               try { const music = await onUploadAudio(f); if (music) onSelect(music); }
               catch (err) { setMsg(err instanceof Error ? err.message : "Audio upload failed."); }
               finally { setBusy(false); }
-            }} />
- <button type="button" className="profile-btn profile-btn-wide" disabled={busy} onClick={() => fileRef.current?.click()}>
-             എന്റെ audio upload ചെയ്യൂ · Upload my audio (free, 5 MB)
- </button>
- </div>
+            }}
+          />
+          <button type="button" className="profile-btn profile-btn-wide" disabled={busy} onClick={() => fileRef.current?.click()}>
+            <Upload size={15} aria-hidden="true" />
+            <span>എന്റെ audio upload ചെയ്യൂ · Upload my audio (free, 5 MB)</span>
+          </button>
+        </div>
       )}
- </div>
+    </div>
   );
 }
 
@@ -134,19 +165,23 @@ export function StoryMusicPlayer({ music, storyKey, resolveUrl }: {
   }, [storyKey, music.streamUrl]);
 
   return (
- <div className="story-music-bar">
- <button type="button" className="story-music-mute" aria-label={blocked ? "Play story music" : muted ? "Unmute story music" : "Mute story music"}
+    <div className="story-music-bar">
+      <button
+        type="button"
+        className="story-music-mute"
+        aria-label={blocked ? "Play story music" : muted ? "Unmute story music" : "Mute story music"}
         onClick={() => {
           const audio = audioRef.current; if (!audio) return;
           if (blocked || audio.paused) { audio.muted = false; setMuted(false); audio.play().then(() => setBlocked(false)).catch(() => setBlocked(true)); }
           else { audio.muted = !audio.muted; setMuted(audio.muted); }
-        }}>
-        {blocked ? <Play size={16} /> : muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
- </button>
- <span className="story-music-credit">
+        }}
+      >
+        {blocked ? <Play size={16} aria-hidden="true" /> : muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
+      </button>
+      <span className="story-music-credit">
         {blocked ? "Music കേൾക്കാൻ play തൊടൂ · " : ""}<strong>{music.title}</strong> · {music.artist}
         {music.pageUrl?.startsWith("https://") && <> · <a href={music.pageUrl} target="_blank" rel="noreferrer">Jamendo</a></>}
- </span>
- </div>
+      </span>
+    </div>
   );
 }

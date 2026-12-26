@@ -335,7 +335,7 @@ body{padding-bottom:0!important}
 .call-controls,.call-controls button,.call-controls label{pointer-events:auto}
 
 /* Admin/profile/settings mobile */
-.admin-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:14px;padding:16px 16px calc(110px + env(safe-area-inset-bottom));align-content:start}
+.admin-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:14px;padding:16px 16px calc(110px + env(safe-area-inset-bottom));align-content:flex-start}
 .admin-scroll>*{flex:none;min-width:0}
 .admin-scroll button{min-height:44px;padding:8px 12px;border-radius:12px}
 .profile-full{position:fixed;inset:0;height:100dvh;z-index:95;background:#000;color:#fff;padding:calc(16px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));overflow-y:auto;display:grid;align-content:start;justify-items:center;gap:14px}
@@ -460,14 +460,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .call-island{background:#000;border-radius:999px;box-shadow:0 18px 44px rgba(0,0,0,.55)}
 
 /* Smoothness: cheaper compositing, no layout thrash */
-*{scroll-behavior:smooth}
-.message-area,.chat-list,.profile-page{contain:layout style;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-.bubble,.chat-row{content-visibility:auto;contain-intrinsic-size:auto 72px}
-.call-controls .call-ctl{backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3);transition:transform .15s ease,background .15s ease;will-change:transform}
-button{transition:transform .12s ease,opacity .12s ease}
+.message-area,.chat-list,.profile-page,.home-scroll,.panel-scroll,.status-scroll,.admin-scroll{contain:layout style;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.chat-row{content-visibility:auto;contain-intrinsic-size:auto 64px}
+.call-controls .call-ctl{backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3);transition:transform .16s ease-out,background-color .16s ease-out}
+button{transition:transform .14s ease-out,opacity .14s ease-out}
 button:active{transform:scale(.97)}
-img,video{decoding:async}
-@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
 /* Instant touch: no tap delay, clear large targets */
 html{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -2855,7 +2852,8 @@ input,textarea,select{background:linear-gradient(160deg,var(--glass-hi),transpar
   *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 }
 @media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  html,body,.message-area,.home-scroll,.panel-scroll,.story-cards,.story-mini-scroll{scroll-behavior:auto!important}
+  button:active{transform:none!important}
 }
 
 /* v2.9.21 Chats list fix. Root causes: global input min-height:48px +
@@ -3088,4 +3086,311 @@ html[data-custom-bg="1"] .chat-list{background:var(--solid)!important}
   -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 @media (prefers-reduced-transparency:reduce){
   *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+}
+
+/* =====================================================================
+   v2.9.27 Liquid Glass Polish & Smooth UX Layer
+   - Subtle ambient aurora backdrop so frosted glass genuinely refracts
+     light & color (no flat black/grey wash underneath glass chrome)
+   - Single-layer backdrop-filter ONLY on floating/sticky chrome, menus,
+     popovers, modals, banners, toasts, and auth/status/lock cards
+   - Crisp solid/tinted cards inside scroll regions for 60fps scrolling
+   - Spring micro-interactions using linear() with ease-out fallback
+   - Fixes dead 92px preview padding, cramped story action clips,
+     spacious mobile composer, and polished Liquid Glass modals/auth
+   ===================================================================== */
+:root{
+  --canvas-bg:#070b12;
+  --aurora-a:rgba(16,185,129,.16);
+  --aurora-b:rgba(10,132,255,.19);
+  --aurora-c:rgba(56,189,248,.11);
+  --glass:rgba(20,26,38,.58);
+  --glass-strong:rgba(22,28,42,.80);
+  --glass-line:rgba(255,255,255,.16);
+  --glass-hi:rgba(255,255,255,.24);
+  --glass-lo:rgba(255,255,255,.04);
+  --glass-shadow:0 16px 42px rgba(0,0,0,.40),inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 var(--glass-lo);
+  --solid:rgba(22,28,40,.92);
+  --solid-2:rgba(34,42,58,.90);
+  --card-shadow:0 6px 20px rgba(0,0,0,.20),inset 0 1px 0 rgba(255,255,255,.09);
+  --ease-spring:linear(0,0.42 14%,1.06 38%,0.98 62%,1.01 82%,1);
+}
+html[data-theme="light"]{
+  --canvas-bg:#edf2f9;
+  --aurora-a:rgba(16,185,129,.14);
+  --aurora-b:rgba(10,132,255,.15);
+  --aurora-c:rgba(99,102,241,.09);
+  --glass:rgba(255,255,255,.64);
+  --glass-strong:rgba(255,255,255,.86);
+  --glass-line:rgba(20,40,80,.11);
+  --glass-hi:rgba(255,255,255,.96);
+  --glass-lo:rgba(20,40,80,.04);
+  --glass-shadow:0 14px 36px rgba(28,50,95,.13),inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 var(--glass-lo);
+  --solid:rgba(255,255,255,.94);
+  --solid-2:rgba(236,241,249,.94);
+  --card-shadow:0 4px 16px rgba(28,50,95,.07),inset 0 1px 0 rgba(255,255,255,.9);
+}
+
+/* Luminous ambient canvas so Liquid Glass bars visibly refract */
+body,
+html[data-theme="dark"] body,
+html[data-theme="light"] body{
+  background:var(--canvas-bg);
+}
+.app-shell,
+html[data-theme="dark"] .app-shell,
+html[data-theme="light"] .app-shell,
+.admin-shell,
+.share-shell{
+  background:
+    radial-gradient(920px 560px at 8% -8%,var(--aurora-a),transparent 60%),
+    radial-gradient(880px 520px at 102% 2%,var(--aurora-b),transparent 58%),
+    radial-gradient(760px 620px at 48% 112%,var(--aurora-c),transparent 62%),
+    var(--canvas-bg)!important;
+}
+.conversation-panel,
+html[data-theme="dark"] .conversation-panel,
+html[data-theme="light"] .conversation-panel,
+.message-area,
+html[data-theme="light"] .message-area{
+  background:transparent!important;
+}
+
+/* Single-layer Liquid Glass chrome with specular top edge */
+.conversation-header,
+.mobile-nav,
+.composer,
+.rail,
+.home-header,
+.story-header,
+.support-head,
+.ai-header,
+.support-composer,
+.dots-pop,
+.chat-row-menu-pop,
+.reaction-picker-pop,
+.msg-actions,
+.composer-more-body,
+.modal-card,
+.ios-more-sheet,
+.ios-call-dock,
+.call-island,
+.toast,
+.rock-lock-card,
+.rock-status-card,
+.rock-update-banner,
+.install-banner,
+.auth-glass-card,
+.share-card{
+  background:linear-gradient(155deg,var(--glass-hi),transparent 42%),var(--glass)!important;
+  border:1px solid var(--glass-line)!important;
+  box-shadow:var(--glass-shadow)!important;
+  -webkit-backdrop-filter:blur(24px) saturate(1.85)!important;
+  backdrop-filter:blur(24px) saturate(1.85)!important;
+}
+.dots-pop,.chat-row-menu-pop,.reaction-picker-pop,.composer-more-body,.modal-card,.install-banner,.toast,.auth-glass-card,.share-card{
+  background:linear-gradient(155deg,var(--glass-hi),transparent 40%),var(--glass-strong)!important;
+}
+.rail{border-radius:0!important;border-top:0!important;border-bottom:0!important;border-left:0!important}
+.support-head{border-top:0!important;border-left:0!important;border-right:0!important;border-radius:0!important}
+.support-composer{border-bottom:0!important;border-left:0!important;border-right:0!important;border-radius:0!important}
+
+/* Scrolled surfaces: crisp tinted cards, zero per-row blur for 60fps */
+.glass-card,.glass-row,.profile-section,.privacy-card,.shared-empty,
+.admin-card,.support-welcome,.story-audience,.profile-hero,
+.chat-row .conversation,.call-person,.contact-person-card,
+.support-msg,.story-mini-card,.bubble:not(.mine .bubble){
+  background:var(--solid)!important;
+  border:1px solid var(--glass-line)!important;
+  box-shadow:var(--card-shadow)!important;
+}
+.chat-row .conversation.active{
+  background:var(--nav-active-bg)!important;
+  border-color:color-mix(in srgb,var(--accent) 42%,transparent)!important;
+}
+.bubble:not(.mine .bubble){
+  background:var(--solid)!important;
+  color:var(--text)!important;
+}
+.mine .bubble,.message-row.mine .bubble,
+html[data-theme="dark"] .mine .bubble,
+html[data-theme="light"] .mine .bubble{
+  background:linear-gradient(145deg,#1d8eff,#0a76eb)!important;
+  color:#fff!important;
+  border:1px solid rgba(255,255,255,.18)!important;
+  box-shadow:0 6px 20px rgba(10,122,255,.28),inset 0 1px 0 rgba(255,255,255,.32)!important;
+}
+
+/* Smooth compositor-only reveals & spring press micro-interactions */
+@media(prefers-reduced-motion:no-preference){
+  .conversation-panel,.home-scroll,.profile-page,.status-scroll,.admin-scroll{
+    animation:rock-glass-in .26s ease-out both;
+  }
+  .dots-pop,.chat-row-menu-pop,.reaction-picker-pop,.msg-actions,.composer-more-body{
+    transform-origin:top right;
+    animation:rock-pop-in .22s ease-out both;
+    animation-timing-function:var(--ease-spring);
+  }
+  .reaction-picker-pop,.composer-more-body{transform-origin:bottom center}
+  .modal-card,.install-banner,.toast,.auth-glass-card,.share-card{
+    animation:rock-glass-in .28s ease-out both;
+    animation-timing-function:var(--ease-spring);
+  }
+  button{
+    transition:transform .16s ease-out,scale .16s ease-out,background-color .18s ease,color .18s ease,border-color .18s ease,box-shadow .18s ease,opacity .16s ease;
+  }
+  button:active:not(:disabled){transform:scale(.965)}
+  .rail-btn.selected,.mobile-nav button.selected{transition:background-color .22s ease,color .22s ease,transform .18s ease}
+}
+@keyframes rock-glass-in{
+  from{opacity:0;transform:translateY(10px) scale(.985)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+@keyframes rock-pop-in{
+  from{opacity:0;transform:scale(.92)}
+  to{opacity:1;transform:scale(1)}
+}
+
+/* Utility classes for crisp inline SVG alignment */
+.inline-icon{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+.inline-icon>svg{flex:none}
+.msg-badge{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;opacity:.82;margin-bottom:3px;margin-right:8px}
+.msg-badge svg{flex:none}
+.unread-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none;margin-right:5px;vertical-align:middle;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 22%,transparent)}
+.chat-row-bottom{display:flex!important;align-items:center;gap:8px;min-width:0;width:100%}
+.chat-row-preview{padding-right:0!important;flex:1 1 auto;min-width:0}
+.unread-pill{position:static!important;flex:none;margin-top:0!important;margin-left:auto;padding:2px 8px!important;border-radius:999px!important;background:var(--ios-blue)!important;color:#fff!important;font-size:10px!important;font-weight:750!important;line-height:1.3!important}
+.unread-pill.is-muted{background:var(--ios-fill)!important;color:var(--muted)!important}
+.empty-state-icon{width:52px;height:52px;margin:0 auto 10px;border-radius:18px;display:grid;place-items:center;background:var(--ios-fill);color:var(--accent)}
+.ai-empty{display:grid;justify-items:center;gap:6px;max-width:360px;margin:auto;border:1px solid var(--glass-line)!important;background:var(--solid)!important}
+.ai-busy-card{padding:12px 16px;border-radius:18px;background:var(--solid);border:1px solid var(--glass-line);color:var(--muted);display:grid;gap:6px;max-width:340px}
+.ai-error-note{padding:10px 14px;border-radius:14px;background:rgba(255,69,58,.14);border:1px solid rgba(255,69,58,.32);color:#ff6961;font-size:13px;line-height:1.5}
+html[data-theme="light"] .ai-error-note{color:#b42318}
+.poll-check{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--ios-blue);color:#fff;flex:none;margin-right:6px;vertical-align:-3px}
+.poll-option{display:flex!important;align-items:center;gap:4px}
+.note-check{width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;padding:0!important;border-radius:50%!important;border:1.5px solid var(--muted)!important;background:transparent!important;display:grid!important;place-items:center!important;color:#fff!important;flex:none}
+.note-check.checked{background:var(--ios-green)!important;border-color:var(--ios-green)!important;color:#06281a!important}
+
+/* Filter chips active state — consistent high contrast */
+.chats-filters .filter-chip{background:var(--solid-2)!important;color:var(--text)!important;border:1px solid var(--glass-line)!important}
+.chats-filters .filter-chip[aria-pressed="true"]{background:var(--ios-blue-grad)!important;color:#fff!important;border-color:transparent!important;box-shadow:0 4px 12px rgba(10,122,255,.28)!important}
+.group-create-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.group-steps svg,.story-pick-row i svg,.group-member-chip b svg{flex:none}
+.group-member-chip b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgba(127,127,127,.20)}
+.group-member-chip.selected b{background:var(--ios-blue);color:#fff}
+.group-sel-chip{display:inline-flex;align-items:center;gap:6px;min-height:36px!important;padding:4px 10px 4px 12px!important;border-radius:999px!important;background:var(--solid-2)!important;border:1px solid var(--glass-line)!important;font-size:13px}
+.story-pick-row i{display:grid;place-items:center}
+
+/* Story cards & mini-card action row fix (no more 3-column text clipping!) */
+.story-cards .story-card-add .story-card-avatar i{display:grid;place-items:center}
+.story-page-scroll .story-mini-card{flex-basis:172px!important;width:172px!important;height:212px!important}
+.story-page-scroll .story-mini-open{grid-template-rows:74px auto minmax(0,1fr) auto!important;gap:4px;padding:8px}
+.story-mini-actions{display:flex!important;flex-wrap:wrap!important;gap:4px!important;padding:0 6px 7px!important}
+.story-mini-actions button{flex:1 1 auto!important;min-width:46px!important;min-height:36px!important;padding:4px 7px!important;font-size:11px!important;gap:3px!important;border-radius:10px!important;background:var(--solid-2)!important;border:1px solid var(--glass-line)!important;white-space:nowrap}
+@media(max-width:480px){
+  .story-page-scroll .story-mini-card{flex-basis:164px!important;width:164px!important;height:210px!important}
+}
+.story-music-drawer{display:grid;gap:8px;margin-top:8px;padding:10px;border-radius:16px;background:var(--solid);border:1px solid var(--glass-line)}
+.story-audience-chips button,.story-highlight-chip{display:inline-flex;align-items:center;gap:5px}
+
+/* Spacious Liquid Glass chat composer (mobile-friendly!) */
+.composer-tools-btn{position:relative;display:grid!important;place-items:center;background:var(--ios-fill)!important;border:1px solid var(--glass-line)!important;border-radius:50%!important;width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important;color:var(--text)!important;padding:0!important;flex:none}
+.composer-tools-btn.is-open{background:var(--ios-blue-grad)!important;color:#fff!important;border-color:transparent!important}
+.composer-tools-btn .composer-active-dot{position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:var(--ios-green);border:1.5px solid var(--solid)}
+.composer-more-body{margin-bottom:6px;display:grid!important;grid-template-columns:repeat(auto-fit,minmax(128px,1fr))!important;gap:6px!important;padding:10px!important;border-radius:20px!important;max-height:42dvh;overflow-y:auto}
+.composer-more-body button,.composer-more-body label{min-height:40px!important;padding:6px 10px!important;border-radius:12px!important;font-size:12.5px!important;font-weight:600;display:flex!important;align-items:center;gap:6px;background:var(--ios-fill)!important;border:1px solid var(--glass-line)!important;color:var(--text)!important;cursor:pointer}
+.composer-more-body button[aria-pressed="true"]{background:var(--nav-active-bg)!important;color:var(--nav-active-fg)!important;border-color:color-mix(in srgb,var(--accent) 45%,transparent)!important}
+.composer-more-body .composer-search-row,.composer-more-body .composer-schedule-row{grid-column:1/-1}
+.composer{display:flex!important;flex-wrap:nowrap!important;align-items:flex-end!important;gap:4px!important;padding:5px 6px!important;border-radius:28px!important}
+.composer>button:not(.send-btn){width:36px!important;height:38px!important;min-width:36px!important;min-height:38px!important;flex:none}
+.composer textarea{flex:1 1 auto!important;min-width:0!important;padding:8px 6px!important;font-size:15.5px!important;line-height:1.4!important;max-height:120px}
+.composer .send-btn{width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important;flex:none}
+
+/* Auth / Status / Modal / Admin / Share / Install Liquid Glass cards */
+.auth-glass-card{width:min(100%,460px);padding:34px 26px 26px;border-radius:32px!important;text-align:center;display:grid;gap:14px;justify-items:center}
+.auth-glass-card h1{margin:0;font-size:28px;letter-spacing:-.025em}
+.auth-glass-card p{margin:0}
+.auth-logo-wrap{display:grid;place-items:center;filter:drop-shadow(0 14px 28px rgba(0,191,165,.30))}
+.auth-google-btn{width:100%;max-width:360px;min-height:54px!important;padding:0 24px!important;font-weight:800;font-size:16px;display:inline-flex!important;align-items:center;justify-content:center;gap:10px}
+.modal-backdrop{position:fixed;inset:0;z-index:85;background:rgba(5,8,14,.62);display:grid;place-items:center;padding:20px}
+.modal-card{border-radius:26px!important;padding:22px;max-width:390px;width:100%;display:grid;gap:12px;color:var(--text)}
+.modal-card h2{margin:0;font-size:19px;display:flex;align-items:center;gap:8px}
+.modal-card p{margin:0;line-height:1.6;color:var(--muted);font-size:14px}
+.modal-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+.modal-actions button{flex:1;min-height:46px}
+.btn-danger-solid{background:#e53935!important;color:#fff!important;border:0!important;box-shadow:0 8px 20px rgba(229,57,53,.35)!important}
+
+.install-banner{position:fixed;left:12px;right:12px;bottom:calc(var(--nav-clear,96px) + 6px);z-index:9998;max-width:540px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:24px!important;color:var(--text)}
+@media(min-width:701px){.install-banner{bottom:20px}}
+.install-banner-icon{width:42px;height:42px;border-radius:12px;object-fit:cover;flex:none}
+.install-banner-copy{flex:1;min-width:0;display:grid;gap:2px}
+.install-banner-copy strong{font-size:14.5px}
+.install-banner-copy span{font-size:12.5px;color:var(--muted);line-height:1.35}
+.install-banner-cta{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:0;border-radius:999px;background:var(--ios-blue-grad);color:#fff;font-weight:750;font-size:13.5px}
+.install-banner-close{flex:none;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border:1px solid var(--glass-line);border-radius:50%;background:var(--ios-fill);color:var(--text);display:grid;place-items:center}
+
+.download-app-box{display:grid;gap:8px;justify-items:center;width:100%}
+.download-app-btn{width:100%;max-width:360px;min-height:48px;text-decoration:none}
+.download-app-note{margin:0;color:var(--muted);font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.download-app-sub{margin:0;color:var(--muted);font-size:12.5px;line-height:1.55;max-width:360px;text-align:center}
+.download-app-steps{display:grid;gap:4px;color:var(--muted);font-size:13px;line-height:1.6;text-align:left;max-width:360px;width:100%;padding:12px 14px;border-radius:16px;background:var(--solid-2);border:1px solid var(--glass-line)}
+.download-app-steps strong{color:var(--text)}
+.download-app-steps svg{vertical-align:-2px}
+
+.admin-shell{min-height:100dvh;padding:24px 16px calc(32px + env(safe-area-inset-bottom));display:grid;place-items:start center;overflow-y:auto}
+.admin-shell-inner{width:min(740px,100%);display:grid;gap:14px}
+.admin-card{border-radius:24px!important;padding:18px;display:grid;gap:12px}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px}
+.stat-chip{display:grid;gap:2px;padding:11px 12px;border-radius:16px;background:var(--solid-2);border:1px solid var(--glass-line);font-variant-numeric:tabular-nums}
+.stat-chip span{font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px}
+.stat-chip strong{font-size:20px;line-height:1.2;color:var(--text)}
+.status-pill-ok{background:rgba(48,209,88,.12);border:1px solid rgba(48,209,88,.35)}
+.status-pill-warn{background:rgba(245,165,36,.14);border:1px solid rgba(245,165,36,.42)}
+.status-pill-crit{background:rgba(229,72,77,.14);border:1px solid rgba(229,72,77,.45)}
+
+.share-shell{min-height:100dvh;display:grid;place-items:center;padding:20px}
+.share-card{width:min(520px,100%);border-radius:28px!important;padding:24px;display:grid;gap:14px}
+.share-head{display:flex;align-items:center;gap:12px}
+.share-logo{border-radius:14px;flex:none}
+.share-head h1{margin:0;font-size:20px;display:flex;align-items:center;gap:8px}
+.share-sub{margin:2px 0 0;color:var(--muted);font-size:13px}
+.share-card textarea{width:100%;padding:12px 14px;font-size:15px}
+.share-actions{display:flex;gap:8px;flex-wrap:wrap}
+.share-actions>*{flex:1 1 135px}
+.share-link{text-decoration:none}
+
+/* Ensure home-grid icons inherit accent cleanly */
+.home-grid .glass-card svg{color:var(--accent)}
+.rock-help li{display:flex;align-items:center;gap:8px;list-style:none;margin:4px 0}
+.rock-help{padding-left:2px}
+.rock-extras h4{margin-top:16px!important}
+.rock-extras-msg{display:flex;align-items:center;gap:7px}
+.profile-btn{justify-content:center}
+.toast{gap:8px}
+.toast svg{flex:none}
+.dots-pop button,.story-menu button{display:flex;align-items:center;gap:10px}
+.reaction-chip{display:inline-flex;align-items:center;gap:4px}
+.home-grid .glass-card strong{font-size:14.5px}
+.open-source-link a{gap:6px;text-decoration:none}
+.open-source-link a:hover{text-decoration:underline}
+
+/* Safe light-mode contrast for glass header/buttons */
+html[data-theme="light"] .header-tools button,
+html[data-theme="light"] .dots-btn,
+html[data-theme="light"] .back-btn{
+  background:var(--ios-fill)!important;
+  color:var(--text)!important;
+  border:1px solid var(--glass-line)!important;
+}
+html[data-theme="light"] .header-tools button.call-btn{
+  background:rgba(52,199,89,.16)!important;
+  color:#0c7a35!important;
+  border-color:rgba(52,199,89,.3)!important;
+}
+@media (prefers-reduced-transparency:reduce){
+  .conversation-header,.mobile-nav,.composer,.rail,.home-header,.story-header,.support-head,.ai-header,.support-composer,.dots-pop,.chat-row-menu-pop,.reaction-picker-pop,.msg-actions,.composer-more-body,.modal-card,.ios-more-sheet,.ios-call-dock,.call-island,.toast,.rock-lock-card,.rock-status-card,.rock-update-banner,.install-banner,.auth-glass-card,.share-card{
+    -webkit-backdrop-filter:none!important;
+    backdrop-filter:none!important;
+    background:var(--solid)!important;
+  }
 }

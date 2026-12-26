@@ -72,7 +72,7 @@ export async function POST(req: Request) {
   } catch (e) {
     if (e instanceof AiError) return NextResponse.json({ error: e.message }, { status: e.status });
     return NextResponse.json(
-      { error: "🔊 Voice reply ഇപ്പോൾ work ചെയ്യുന്നില്ല — കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. / Voice reply is busy right now, please try again." },
+      { error: "Voice reply ഇപ്പോൾ work ചെയ്യുന്നില്ല — കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ. / Voice reply is busy right now, please try again." },
       { status: 502 },
     );
   }

@@ -559,7 +559,7 @@ export default function IosCallScreen({
                 className={`ios-dock-btn${camOff ? " is-active" : ""}`}
                 aria-pressed={camOff}
                 aria-label={camOff ? "Video on — switch to video call / Video ON ചെയ്യൂ" : labels.cameraOff}
-                title={camOff ? " Video ON ചെയ്യൂ" : " Voice ആക്കൂ"}
+                title={camOff ? "Video ON ചെയ്യൂ" : "Voice ആക്കൂ"}
                 onClick={() => {
                   onToggleCam();
                   bumpControls();
