@@ -4088,3 +4088,16 @@ html[data-theme="light"] .header-tools button.call-btn{
 .device-copy{display:grid;gap:3px;min-width:0;color:var(--text)}
 .device-copy small{color:var(--muted);font-size:12px}
 .device-this{font-style:normal;font-size:11px;font-weight:800;color:var(--green,#57d6a0)}
+
+/* v2.9.30 public profile: tap any user -> cover/avatar/name/@username/bio,
+   posts, photos, stories/likes counts, ROCK points, Message/Follow/call.
+   Public fields only; email/phone/private data are never rendered here. */
+.public-profile-stats{display:grid;grid-template-columns:repeat(4,minmax(64px,1fr));gap:8px;width:min(560px,100%)}
+.public-profile-stats span{display:grid;justify-items:center;gap:2px;padding:10px 6px;border-radius:14px;background:rgba(255,255,255,.09);color:#d7deee;font-size:12px}
+.public-profile-stats strong{color:#fff;font-size:18px}
+.public-profile-section{display:grid;gap:10px;width:min(640px,100%);text-align:left}
+.public-profile-section h3{margin:6px 0 0;font-size:16px;color:#fff}
+.public-profile-note{color:#aeb9d4;font-size:12.5px;line-height:1.6;text-align:center;max-width:520px;margin:0}
+.public-post-row{display:grid;gap:8px;padding:13px;border-radius:15px;background:rgba(255,255,255,.08);color:#fff;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.public-post-row small{color:#aeb9d4}
+.public-post-row img,.public-post-row video{max-width:100%;border-radius:12px}
