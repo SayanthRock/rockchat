@@ -8,15 +8,41 @@ import { Aperture, ArrowLeft, Download, Flag, Inbox, LifeBuoy, Mail, Phone, Send
 type SMsg = { id: string; senderId: string; senderName?: string; text: string; fromAdmin?: boolean; createdAt?: Timestamp | null };
 type Thread = { id: string; name?: string; username?: string; lastText?: string; lastAt?: Timestamp | null };
 
-const FAQ: { label: string; Icon: typeof UserIcon; answer: string }[] = [
-  { label: "Account", Icon: UserIcon, answer: "Account: Google ഉപയോഗിച്ച് login ചെയ്യൂ. പേര്/@username Settings → Edit profile-ൽ മാറ്റാം. / Login with Google; edit name/@username in Settings." },
-  { label: "Calls", Icon: Phone, answer: "Call: ആളുടെ chat തുറന്ന് മുകളിലെ Voice/Video button തൊടൂ. Camera/mic permission Allow ചെയ്യൂ. / Open a chat, tap Voice/Video, allow camera/mic." },
-  { label: "Story", Icon: Aperture, answer: "Story: Story page-ൽ photo/text post ചെയ്യൂ. നിങ്ങളുടെ story തുറന്നാൽ കണ്ടവർ button-ൽ ആര് കണ്ടു എന്ന് കാണാം. / Post in Story; open your story to see viewers." },
-  { label: "Report / Photo leak", Icon: Flag, answer: "തെറ്റായ message/photo: message-ന്റെ options menu → Report. Photo leak ആണെങ്കിൽ ആ reason തിരഞ്ഞെടുക്കൂ, Admin എല്ലായിടത്തും delete ചെയ്യും. / Use options menu → Report; choose Photo leak and admin deletes it everywhere in the app." },
-  { label: "Download app", Icon: Download, answer: "App: Settings-ൽ Download app button ഉണ്ട്, അല്ലെങ്കിൽ /rockchat.apk. Install ചെയ്യുമ്പോൾ phone 'Allow' ചോദിക്കും. / Download from Settings; allow install on your phone." },
+const FAQ: { label: string; Icon: typeof UserIcon; answerMl: string; answerEn: string }[] = [
+  {
+    label: "Account",
+    Icon: UserIcon,
+    answerMl: "Account: Google ഉപയോഗിച്ച് login ചെയ്യൂ. പേര്/@username Settings → Edit profile-ൽ മാറ്റാം.",
+    answerEn: "Login with Google, then edit your name and @username in Settings → Edit profile.",
+  },
+  {
+    label: "Calls",
+    Icon: Phone,
+    answerMl: "Call: ആളുടെ chat തുറന്ന് മുകളിലെ Voice/Video button തൊടൂ. Camera/mic permission Allow ചെയ്യൂ.",
+    answerEn: "Open a chat, tap Voice or Video at the top, and allow camera/mic permissions.",
+  },
+  {
+    label: "Story",
+    Icon: Aperture,
+    answerMl: "Story: Story page-ൽ photo/text post ചെയ്യൂ. നിങ്ങളുടെ story തുറന്നാൽ കണ്ടവർ button-ൽ ആര് കണ്ടു എന്ന് കാണാം.",
+    answerEn: "Post a photo or text on the Story page. Open your story to see who viewed it.",
+  },
+  {
+    label: "Report / Photo leak",
+    Icon: Flag,
+    answerMl: "തെറ്റായ message/photo: message-ന്റെ options menu → Report. Photo leak ആണെങ്കിൽ ആ reason തിരഞ്ഞെടുക്കൂ, Admin എല്ലായിടത്തും delete ചെയ്യും.",
+    answerEn: "Open the message options menu → Report. Choose Photo leak and admin will delete it everywhere in the app.",
+  },
+  {
+    label: "Download app",
+    Icon: Download,
+    answerMl: "App: Settings-ൽ Download app button ഉണ്ട്, അല്ലെങ്കിൽ /rockchat.apk. Install ചെയ്യുമ്പോൾ phone 'Allow' ചോദിക്കും.",
+    answerEn: "Use Download app in Settings, or get /rockchat.apk. Allow installation when prompted on your phone.",
+  },
 ];
 
-export default function TeamSupport({ user, myName, admin = false }: { user: User; myName: string; admin?: boolean }) {
+export default function TeamSupport({ user, myName, admin = false, lang = "en" }: { user: User; myName: string; admin?: boolean; lang?: string }) {
+  const isMl = lang === "ml";
   const [msgs, setMsgs] = useState<SMsg[]>([]);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [openUid, setOpenUid] = useState<string>("");
@@ -36,8 +62,8 @@ export default function TeamSupport({ user, myName, admin = false }: { user: Use
     if (!db || !threadUid) { setMsgs([]); return; }
     return onSnapshot(query(collection(db, "supportThreads", threadUid, "messages"), orderBy("createdAt", "asc"), limitToLast(100)),
       s => setMsgs(s.docs.map(d => ({ id: d.id, ...(d.data() as object) } as SMsg))),
-      () => setErr("Support load ആയില്ല, വീണ്ടും ശ്രമിക്കൂ / Could not load, try again"));
-  }, [threadUid]);
+      () => setErr(isMl ? "Support load ആയില്ല, വീണ്ടും ശ്രമിക്കൂ" : "Could not load support, try again."));
+  }, [threadUid, isMl]);
 
   async function send() {
     const t = text.trim().slice(0, 1000);
@@ -47,13 +73,13 @@ export default function TeamSupport({ user, myName, admin = false }: { user: Use
       await setDoc(doc(db, "supportThreads", threadUid), { uid: threadUid, name: admin ? (threads.find(x => x.id === threadUid)?.name || "User") : myName, lastText: t.slice(0, 120), lastAt: serverTimestamp() }, { merge: true });
       await addDoc(collection(db, "supportThreads", threadUid, "messages"), { senderId: user.uid, senderName: admin ? "Team Support" : myName, text: t, fromAdmin: admin, createdAt: serverTimestamp() });
       setText(""); setErr("");
-    } catch { setErr("അയയ്ക്കാൻ പറ്റിയില്ല, വീണ്ടും ശ്രമിക്കൂ / Could not send, try again"); } finally { setSending(false); }
+    } catch { setErr(isMl ? "അയയ്ക്കാൻ പറ്റിയില്ല, വീണ്ടും ശ്രമിക്കൂ" : "Could not send, try again."); } finally { setSending(false); }
   }
 
   if (admin && !openUid) return (
     <div style={{ display: "grid", gap: 6 }}>
       <strong className="inline-icon"><Inbox size={16} aria-hidden="true" /> Team Support inbox ({threads.length})</strong>
-      {threads.length === 0 && <span style={{ color: "var(--muted)", fontSize: 13 }}>ഇതുവരെ support message ഇല്ല. / No support messages yet.</span>}
+      {threads.length === 0 && <span style={{ color: "var(--muted)", fontSize: 13 }}>{isMl ? "ഇതുവരെ support message ഇല്ല." : "No support messages yet."}</span>}
       {threads.map(th => (
         <button key={th.id} type="button" className="profile-btn" style={{ minHeight: 44, textAlign: "left", justifyContent: "flex-start" }} onClick={() => setOpenUid(th.id)}>
           <UserIcon size={15} aria-hidden="true" />
@@ -69,7 +95,7 @@ export default function TeamSupport({ user, myName, admin = false }: { user: Use
         <span className="support-head-icon" aria-hidden="true"><LifeBuoy size={19} /></span>
         <div className="contact-heading">
           <strong>Team Support</strong>
-          <span>Admin reply ചെയ്യും / Admin will reply</span>
+          <span>{isMl ? "Admin reply ചെയ്യും" : "Admin will reply"}</span>
         </div>
         {admin && (
           <button type="button" className="profile-btn support-inbox-btn" onClick={() => setOpenUid("")}>
@@ -80,14 +106,14 @@ export default function TeamSupport({ user, myName, admin = false }: { user: Use
       <div className="support-scroll">
         {!admin && (
           <div className="support-welcome">
-            <strong className="inline-icon"><ShieldCheck size={15} aria-hidden="true" /> സ്വാഗതം / Welcome!</strong>
-            <span>Chat, call, story, ROCK AI — എല്ലാം free ആണ് / everything is free. തെറ്റായ message/photo കണ്ടാൽ Report ചെയ്യൂ / Report bad messages or photos. താഴെ Admin-ന് message അയക്കൂ / Message the admin below.</span>
+            <strong className="inline-icon"><ShieldCheck size={15} aria-hidden="true" /> {isMl ? "സ്വാഗതം!" : "Welcome!"}</strong>
+            <span>{isMl ? "Chat, call, story, ROCK AI — എല്ലാം free ആണ്. തെറ്റായ message/photo കണ്ടാൽ Report ചെയ്യൂ. താഴെ Admin-ന് message അയക്കൂ." : "Chat, calls, stories, and ROCK AI are all free. Report bad messages or photos. Message the admin below."}</span>
           </div>
         )}
         {!admin && (
           <div className="support-faq">
-            {FAQ.map(({ label, Icon, answer }) => (
-              <button key={label} type="button" className="support-chip" onClick={() => setFaq(answer)}>
+            {FAQ.map(({ label, Icon, answerMl, answerEn }) => (
+              <button key={label} type="button" className="support-chip" onClick={() => setFaq(isMl ? answerMl : answerEn)}>
                 <Icon size={14} aria-hidden="true" />
                 <span>{label}</span>
               </button>
@@ -109,13 +135,13 @@ export default function TeamSupport({ user, myName, admin = false }: { user: Use
       <div className="support-composer">
         <label className="support-composer-label inline-icon" htmlFor="support-admin-input">
           <Mail size={14} aria-hidden="true" />
-          <span>Admin-ന് message അയക്കൂ / Message admin</span>
+          <span>{isMl ? "Admin-ന് message അയക്കൂ" : "Message admin"}</span>
         </label>
         <div className="support-composer-row">
-          <input id="support-admin-input" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void send(); }} placeholder="Admin-ന് എഴുതൂ… / Write to admin…" aria-label="Message admin / Admin-ന് message അയക്കൂ" maxLength={1000} />
+          <input id="support-admin-input" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void send(); }} placeholder={isMl ? "Admin-ന് എഴുതൂ…" : "Write to admin…"} aria-label={isMl ? "Admin-ന് message അയക്കൂ" : "Message admin"} maxLength={1000} />
           <button type="button" className="profile-btn profile-btn-primary support-send" disabled={!text.trim() || sending} onClick={() => void send()}>
             <Send size={15} aria-hidden="true" />
-            <span>അയയ്ക്കൂ / Send</span>
+            <span>{isMl ? "അയയ്ക്കൂ" : "Send"}</span>
           </button>
         </div>
       </div>

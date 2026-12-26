@@ -3723,3 +3723,268 @@ html[data-theme="light"] .header-tools button.call-btn{
   border:1px solid var(--glass-line)!important;
   padding:10px 13px!important;
 }
+
+/* =====================================================================
+   v2.9.29 Mobile Screenshot Polish Layer (Chat Room & Team Support)
+   - Keep chat header avatar strictly circular (defeat coarse min-height:48px)
+   - Free room for contact name + last seen on narrow phones (hide duplicate search)
+   - Align chat composer single-line placeholder with icon buttons (defeat min-height:--tap & 350px order:-1)
+   - Fix Team Support Send button width:100% bleed, bottom-nav overlap, FAQ chip icon gap/size, and floating glass header/composer
+   ===================================================================== */
+
+/* 1. Chat Room header circular avatar & mobile breathing room */
+.conversation-header .chat-avatar-btn{
+  flex:0 0 38px!important;
+  width:38px!important;
+  height:38px!important;
+  min-width:38px!important;
+  min-height:38px!important;
+  aspect-ratio:1/1;
+  padding:0!important;
+  border-radius:50%!important;
+  overflow:hidden!important;
+  display:grid!important;
+  place-items:center!important;
+}
+.conversation-header .chat-avatar-btn .avatar{
+  width:36px!important;
+  height:36px!important;
+  min-width:36px!important;
+  min-height:36px!important;
+  flex:0 0 36px!important;
+  aspect-ratio:1/1!important;
+  border-radius:50%!important;
+}
+@media(max-width:600px){
+  .header-tools button.hide-mobile-search{
+    display:none!important;
+  }
+  .conversation-header{
+    gap:6px!important;
+    padding:6px 8px!important;
+  }
+  .conversation-header .back-btn,
+  .header-tools button,
+  .header-tools .dots-btn,
+  .header-tools button.call-btn,
+  .header-tools button.call-btn-labelled{
+    width:38px!important;
+    height:38px!important;
+    min-width:38px!important;
+    min-height:38px!important;
+  }
+}
+@media(max-width:380px){
+  .conversation-header .back-btn,
+  .header-tools button,
+  .header-tools .dots-btn,
+  .header-tools button.call-btn,
+  .header-tools button.call-btn-labelled{
+    width:36px!important;
+    height:36px!important;
+    min-width:36px!important;
+    min-height:36px!important;
+  }
+  .conversation-header .chat-avatar-btn{
+    flex:0 0 36px!important;
+    width:36px!important;
+    height:36px!important;
+    min-width:36px!important;
+    min-height:36px!important;
+  }
+  .conversation-header .chat-avatar-btn .avatar{
+    width:34px!important;
+    height:34px!important;
+    min-width:34px!important;
+    min-height:34px!important;
+    flex:0 0 34px!important;
+  }
+  .header-tools{
+    gap:3px!important;
+  }
+}
+
+/* 2. Chat Room composer single-line vertical centering */
+.composer{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  align-items:flex-end!important;
+  min-height:54px!important;
+  padding:5px 6px!important;
+  gap:4px!important;
+  border-radius:28px!important;
+  box-sizing:border-box!important;
+}
+.composer>button:not(.send-btn){
+  width:38px!important;
+  height:38px!important;
+  min-width:38px!important;
+  min-height:38px!important;
+  flex:0 0 38px!important;
+  margin-bottom:2px!important;
+}
+.composer .send-btn{
+  width:42px!important;
+  height:42px!important;
+  min-width:42px!important;
+  min-height:42px!important;
+  flex:0 0 42px!important;
+}
+.composer textarea,
+.composer textarea:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]){
+  flex:1 1 auto!important;
+  flex-basis:auto!important;
+  order:0!important;
+  min-width:0!important;
+  min-height:38px!important;
+  height:auto!important;
+  max-height:120px!important;
+  padding:8px 6px!important;
+  line-height:22px!important;
+  font-size:16px!important;
+  margin:0 0 2px!important;
+  box-sizing:border-box!important;
+}
+.ai-panel .composer{
+  align-items:center!important;
+  min-height:50px!important;
+  padding:5px 6px 5px 12px!important;
+}
+.ai-panel .composer textarea,
+.ai-panel .composer textarea:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]){
+  margin-bottom:0!important;
+}
+.ai-panel .composer>button:not(.send-btn){
+  margin-bottom:0!important;
+}
+
+/* 3. Team Support floating Liquid Glass layout, FAQ chips & composer */
+.conversation-panel,
+.support-panel{
+  scrollbar-gutter:auto!important;
+}
+.support-panel{
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  width:100%!important;
+  height:100dvh;
+  max-height:100dvh;
+  box-sizing:border-box;
+  overflow:hidden;
+}
+@media(max-width:700px){
+  .support-panel{
+    padding-bottom:calc(var(--nav-clear, 96px) + 2px)!important;
+  }
+  html[data-keyboard="1"] .support-panel{
+    padding-bottom:0!important;
+  }
+}
+.support-head{
+  margin:calc(8px + env(safe-area-inset-top)) 10px 0!important;
+  border-radius:22px!important;
+  border:1px solid var(--glass-line)!important;
+  padding:9px 14px!important;
+  min-height:58px!important;
+  gap:10px!important;
+  box-sizing:border-box!important;
+}
+.support-scroll{
+  padding:12px 12px 10px!important;
+  gap:10px!important;
+  align-content:start!important;
+  scrollbar-gutter:auto!important;
+}
+.support-welcome{
+  padding:11px 13px!important;
+  border-radius:18px!important;
+  gap:4px!important;
+  line-height:1.5!important;
+}
+.support-faq{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  gap:8px!important;
+}
+.support-chip{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:6px!important;
+  width:auto!important;
+  flex:0 0 auto!important;
+  min-height:36px!important;
+  height:36px!important;
+  padding:0 13px!important;
+  border-radius:999px!important;
+  font-size:13px!important;
+  font-weight:650!important;
+  line-height:1!important;
+  white-space:nowrap!important;
+}
+.support-chip svg{
+  flex:none!important;
+  width:14px!important;
+  height:14px!important;
+}
+.support-composer{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  margin:0 10px 6px!important;
+  padding:10px 12px!important;
+  border-radius:22px!important;
+  border:1px solid var(--glass-line)!important;
+  gap:8px!important;
+  box-sizing:border-box!important;
+  max-width:100%!important;
+  overflow:hidden!important;
+}
+@media(min-width:701px){
+  .support-composer{
+    margin:0 12px 12px!important;
+  }
+}
+.support-composer-row{
+  display:flex!important;
+  align-items:center!important;
+  gap:8px!important;
+  width:100%!important;
+  min-width:0!important;
+}
+.support-composer-row input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]){
+  flex:1 1 0%!important;
+  width:0!important;
+  min-width:0!important;
+  height:44px!important;
+  min-height:44px!important;
+  padding:0 14px!important;
+  border-radius:999px!important;
+  font-size:15px!important;
+  line-height:1.25!important;
+  border:1px solid var(--glass-line)!important;
+  background:var(--ios-fill)!important;
+  color:var(--text)!important;
+  margin:0!important;
+  box-sizing:border-box!important;
+}
+.support-composer-row .support-send{
+  width:auto!important;
+  flex:0 0 auto!important;
+  height:44px!important;
+  min-height:44px!important;
+  padding:0 16px!important;
+  border-radius:999px!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:6px!important;
+  font-size:14px!important;
+  font-weight:750!important;
+  white-space:nowrap!important;
+  box-sizing:border-box!important;
+}
+.support-composer-row .support-send:disabled{
+  opacity:.55;
+}
