@@ -25,6 +25,7 @@ import {
   ChevronRight,
   ChevronUp,
   Clock,
+  Copy,
   CornerUpRight,
   Dices,
   Download,
@@ -61,18 +62,22 @@ import {
   PictureInPicture2,
   Pin,
   Plus,
+  QrCode,
   RefreshCw,
   Reply,
   Search,
   Send,
   Settings,
   ShieldAlert,
+  Share2,
   ShieldCheck,
+  Smartphone,
   Smile,
   Square,
   Star,
   Timer,
   Trash2,
+  Type,
   User as UserIcon,
   Users,
   Video,
@@ -358,11 +363,11 @@ async function importE2eeBackup(uid: string, passphrase: string, code: string): 
 }
 type ReplyRef = { id: string; text: string; senderName: string };
 type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string | string[]>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; viewOnce?: boolean; viewedBy?: string[]; expiresAtMs?: number; pinned?: boolean; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
-type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
+type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; coverURL?: string; bio?: string; blocked?: string[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; description?: string; photoURL?: string; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string };
 type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; music?: StoryMusic; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
-type Post = { id: string; uid: string; name: string; text: string; imageUrl?: string; likes?: string[]; createdAt?: Timestamp | null };
+type Post = { id: string; uid: string; name: string; username?: string; text: string; imageUrl?: string; likes?: string[]; editedAt?: Timestamp | null; createdAt?: Timestamp | null };
 type Comment = { id: string; uid: string; name: string; text: string; createdAt?: Timestamp | null };
 // Wallpapers are theme-aware: a dark wallpaper (e.g. sunset maroon) must
 // not sit between a white light-theme header and composer. Each wallpaper
@@ -428,10 +433,10 @@ export default function Home() {
   const [bgKind, setBgKind] = useState<"default"|"colour"|"gradient"|"image">("default");
   const [bgColor1, setBgColor1] = useState("#241047"); const [bgColor2, setBgColor2] = useState("#0b3b4d"); const [bgImageUrl, setBgImageUrl] = useState("");
   const [dotsOpen, setDotsOpen] = useState(""); const [composerMoreOpen, setComposerMoreOpen] = useState(false); const [panel, setPanel] = useState<"home" | "chats" | "contacts" | "calls" | "settings" | "ai" | "status" | "feed" | "admin" | "support">("home");
-  useEffect(() => { const q = new URLSearchParams(window.location.search).get("panel"); if (q && ["home","chats","contacts","calls","settings","ai","status","feed","admin","support"].includes(q)) setPanel(q as typeof panel); }, []);
+  useEffect(() => { const params = new URLSearchParams(window.location.search); const q = params.get("panel"); if (q && ["home","chats","contacts","calls","settings","ai","status","feed","admin","support"].includes(q)) setPanel(q as typeof panel); const invite = (params.get("invite") || params.get("user") || "").replace(/^@/, "").trim(); if (invite) { setSearch(invite); setPanel("contacts"); setNotice(`@${invite} — Contacts-ൽ തിരയുന്നു / Find @${invite} in Contacts below.`); } }, []);
   useEffect(() => { document.querySelectorAll(".home-scroll,.profile-page,.status-scroll,.admin-scroll,.panel-scroll").forEach(el => { (el as HTMLElement).scrollTop = 0; }); }, [panel]);
   const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showMsgSearch, setShowMsgSearch] = useState(false); const [showArchived, setShowArchived] = useState(false);
-  const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); 
+  const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); const [formCover, setFormCover] = useState(""); const coverRef = useRef<HTMLInputElement>(null); 
   const [activeMsgId, setActiveMsgId] = useState(""); const msgPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
   const [typingNames, setTypingNames] = useState<string[]>([]);
@@ -448,7 +453,7 @@ export default function Home() {
   const [seenStories, setSeenStories] = useState<Set<string>>(new Set()); const [storyMenuOpen, setStoryMenuOpen] = useState(false);
   const [storyViewers, setStoryViewers] = useState<{ uid: string; name: string; seenAt?: Timestamp | null }[] | null>(null); const [storyViewersFor, setStoryViewersFor] = useState(""); const [storyViewersError, setStoryViewersError] = useState(""); const [storyViewersOpen, setStoryViewersOpen] = useState(false);
   useEffect(() => { try { const raw = localStorage.getItem("rockchat-seen-stories"); if (raw) setSeenStories(new Set(JSON.parse(raw) as string[])); const aud = JSON.parse(localStorage.getItem("rockchat-story-audience") || "null") as { mode?: string; selected?: string[] } | null; if (aud && (aud.mode === "close" || aud.mode === "selected" || aud.mode === "everyone")) { setStoryAudienceMode(aud.mode); setStorySelected(new Set(aud.selected || [])); } } catch {} }, []);
-  useEffect(() => { try { localStorage.setItem("rockchat-story-audience", JSON.stringify({ mode: storyAudienceMode, selected: [...storySelected] })); } catch {} }, [storyAudienceMode, storySelected]); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { try { localStorage.setItem("rockchat-story-audience", JSON.stringify({ mode: storyAudienceMode, selected: [...storySelected] })); } catch {} }, [storyAudienceMode, storySelected]); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null); const storyCameraRef = useRef<HTMLInputElement>(null); const storyMultiRef = useRef<HTMLInputElement>(null); const [uploadStage, setUploadStage] = useState(""); const [postMenuId, setPostMenuId] = useState(""); const [editingPostId, setEditingPostId] = useState(""); const [editPostText, setEditPostText] = useState(""); const [profileTab, setProfileTab] = useState<"posts" | "photos">("posts"); const [devices, setDevices] = useState<{ id: string; label?: string; platform?: string; lastActiveAt?: Timestamp | null; createdAt?: Timestamp | null }[]>([]); const [myDeviceId, setMyDeviceId] = useState("");
   const [isAdmin, setIsAdmin] = useState(false); const [adminChecked, setAdminChecked] = useState(false); const [banned, setBanned] = useState(false);
   const [adminReports, setAdminReports] = useState<{ id: string; reporterId: string; reportedUid: string; reason?: string; kind?: string; note?: string; snapshotText?: string; mediaUrl?: string; roomId?: string; messageId?: string; storyId?: string; reportedName?: string }[]>([]); const [adminDetailUid, setAdminDetailUid] = useState(""); const [stickerSearch, setStickerSearch] = useState("");
   const [adminBans, setAdminBans] = useState<Set<string>>(new Set());
@@ -655,7 +660,7 @@ export default function Home() {
       for (const k of ["email", "blocked", "fcmTokens", "following", "closeFriends", "wallpaper", "notifPrefs"]) if (k in d) priv[k] = d[k];
       if (user.email && !priv.email) priv.email = user.email;
       if (Object.keys(priv).length) await setDoc(pref, priv, { merge: true });
-      const publicKeys = ["displayName", "photoURL", "bio", "online", "lastSeen", "username", "createdAt", "updatedAt", "e2eePublicKey"];
+      const publicKeys = ["displayName", "photoURL", "coverURL", "bio", "online", "lastSeen", "username", "createdAt", "updatedAt", "e2eePublicKey"];
       const legacy = Object.keys(d).filter(k => !publicKeys.includes(k));
       if (legacy.length) await updateDoc(uref, Object.fromEntries([...legacy.map(k => [k, deleteField()]), ["updatedAt", serverTimestamp()]]));
       try { const own = await ownE2eeKeys(user.uid); const pub = own.pub; const existing = (snap.data() || {}).e2eePublicKey as JsonWebKey | undefined; if (own.persisted && (!existing || existing.x !== pub.x || existing.y !== pub.y)) await updateDoc(uref, { e2eePublicKey: pub, updatedAt: serverTimestamp() }); } catch {}
@@ -664,7 +669,7 @@ export default function Home() {
     beat(); const iv = setInterval(beat, 30000);
     const onVis = () => beat(); document.addEventListener("visibilitychange", onVis);
     let pub: Profile = { uid: user.uid }; let priv: Partial<Profile> = {}; let formInit = false;
-    const merge = () => { const p = { ...pub, ...priv, uid: user.uid } as Profile; setMyProfile(p); if (!formInit && (p.displayName || p.username || p.bio)) { formInit = true; setFormName(p.displayName || ""); setFormPhoto(p.photoURL || ""); setFormBio(p.bio || ""); setFormUsername(p.username || ""); } };
+    const merge = () => { const p = { ...pub, ...priv, uid: user.uid } as Profile; setMyProfile(p); if (!formInit && (p.displayName || p.username || p.bio || p.coverURL)) { formInit = true; setFormName(p.displayName || ""); setFormPhoto(p.photoURL || ""); setFormBio(p.bio || ""); setFormUsername(p.username || ""); setFormCover(p.coverURL || ""); } };
     const unsub = onSnapshot(uref, s => { pub = { uid: user.uid, ...(s.data() || {}) } as Profile; merge(); }, () => {});
     const unsubPriv = onSnapshot(pref, s => { priv = (s.data() || {}) as Partial<Profile>; merge(); }, () => {});
     return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onVis); updateDoc(uref, { online: false, lastSeen: serverTimestamp() }).catch(() => {}); unsub(); unsubPriv(); };
@@ -672,6 +677,22 @@ export default function Home() {
   useEffect(() => {
     if (!db || !user) { setProfiles([]); return; }
     return onSnapshot(query(collection(db, "users"), limit(100)), s => { const list = s.docs.map(d => ({ uid: d.id, ...d.data() } as Profile)); list.forEach(p => { if (p.uid !== user.uid && p.e2eePublicKey) peerPubHistory(user.uid, p.uid, p.e2eePublicKey); }); setProfiles(list.filter(p => p.uid !== user.uid)); }, () => {});
+  }, [user]);
+  // Linked devices registry (owner-only users/{uid}/devices). Coarse
+  // browser/platform label from the user agent only — no fingerprinting,
+  // no email stored or shown. Until the new Firestore rules are published
+  // these writes are denied and the list stays empty (handled silently).
+  useEffect(() => {
+    if (!db || !user) return;
+    let deviceId = "";
+    try { deviceId = localStorage.getItem("rockchat-device-id") || ""; if (!deviceId) { deviceId = (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`); localStorage.setItem("rockchat-device-id", deviceId); } } catch { deviceId = "web-device"; }
+    setMyDeviceId(deviceId);
+    const ua = navigator.userAgent || "";
+    const platform = /Android/i.test(ua) ? "Android" : /iPhone/i.test(ua) ? "iPhone" : /iPad/i.test(ua) ? "iPad" : /Windows/i.test(ua) ? "Windows" : /Macintosh|Mac OS/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "Web";
+    const browser = /Edg\//i.test(ua) ? "Edge" : /SamsungBrowser/i.test(ua) ? "Samsung Internet" : /Firefox\//i.test(ua) ? "Firefox" : /Chrome\//i.test(ua) ? "Chrome" : /Safari\//i.test(ua) ? "Safari" : "Browser";
+    const deviceRef = doc(db, "users", user.uid, "devices", deviceId);
+    getDoc(deviceRef).then(snap => setDoc(deviceRef, { label: `${browser} on ${platform}`, platform, lastActiveAt: serverTimestamp(), createdAt: snap.exists() && snap.data().createdAt ? snap.data().createdAt : serverTimestamp() }, { merge: true })).catch(() => {});
+    return onSnapshot(collection(db, "users", user.uid, "devices"), snap => setDevices(snap.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as { id: string; label?: string; platform?: string; lastActiveAt?: Timestamp | null; createdAt?: Timestamp | null })).sort((a, b) => (b.lastActiveAt?.toMillis() || 0) - (a.lastActiveAt?.toMillis() || 0))), () => setDevices([]));
   }, [user]);
   // My chats (DMs + groups), prefs, starred, status
   useEffect(() => {
@@ -1150,7 +1171,7 @@ export default function Home() {
     if (!db || !user || !auth?.currentUser) return; setError("");
     try {
       await updateProfile(auth.currentUser, { displayName: formName.trim() || null, ...(/^https?:\/\//.test(formPhoto.trim()) || !formPhoto.trim() ? { photoURL: formPhoto.trim() || null } : {}) });
-      await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
+      await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), coverURL: formCover.trim() ? formCover.trim().slice(0, 500) : (myProfile?.coverURL || ""), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { ...(user.email ? { email: user.email } : {}), uiLanguage: uiLang, bgKind, bgColor1, bgColor2, bgImageUrl: /^https:\/\//.test(bgImageUrl.trim()) ? bgImageUrl.trim().slice(0, 500) : "", updatedAt: serverTimestamp() }, { merge: true });
       setNotice("സെറ്റിംഗ്സ് സേവ് ആയി / Settings saved.");
     } catch (e) { fail(e, "Save failed"); }
@@ -1162,6 +1183,15 @@ export default function Home() {
     try { const oldPhoto = myProfile?.photoURL; const prepared = await compressImage(file, 1024, true); const a = await uploadToStorage(prepared, "profile-photo.jpg", prepared.type || "image/jpeg", { kind: "profile" }); setFormPhoto(a.url); await updateDoc(doc(db, "users", user.uid), { photoURL: a.url, updatedAt: serverTimestamp() }); if (oldPhoto && oldPhoto !== a.url) await deleteFirestoreUpload(oldPhoto); setNotice("Profile photo updated — free upload, no Blaze needed."); }
     catch (e) { setError(friendlyStorageError(e) + " Photo URL paste ചെയ്തും profile photo set ചെയ്യാം."); }
     finally { if (photoRef.current) photoRef.current.value = ""; }
+  }
+  async function uploadCover(file: File) {
+    if (!db || !user) return;
+    const coverType = fileTypeOf(file);
+    if (!coverType.startsWith("image/") || coverType === "image/svg+xml") { setError("Cover photo must be an image (not SVG)."); return; }
+    setUploadStage("Checking your photo — file type and size only");
+    try { const oldCover = myProfile?.coverURL; const prepared = await compressImage(file, 1600, true); if (prepared.size > FREE_UPLOAD_MAX) { setError(`Cover photo is too large even after compression (${formatMb(prepared.size)}, free limit 5 MB). Try a smaller photo.`); return; } const a = await uploadToStorage(prepared, "cover-photo.jpg", prepared.type || "image/jpeg", { kind: "profile" }); setFormCover(a.url); await updateDoc(doc(db, "users", user.uid), { coverURL: a.url, updatedAt: serverTimestamp() }); if (oldCover && oldCover !== a.url) await deleteFirestoreUpload(oldCover); setNotice("Cover photo updated — free upload, no Blaze needed."); }
+    catch (e) { setError(friendlyStorageError(e) + " Cover URL paste ചെയ്തും set ചെയ്യാം."); }
+    finally { setUploadStage(""); if (coverRef.current) coverRef.current.value = ""; }
   }
   async function reportContent(kind: string, reportedUid: string, reportedName: string, extra: { roomId?: string; messageId?: string; storyId?: string; snapshotText?: string; mediaUrl?: string }) {
     if (!db || !user) return;
@@ -1216,7 +1246,7 @@ export default function Home() {
     if (!db || !isAdmin) return;
     try {
       if (u.username) await deleteDoc(doc(db, "usernames", u.username));
-      await updateDoc(doc(db, "users", u.uid), { username: "", photoURL: "", bio: "", updatedAt: serverTimestamp() });
+      await updateDoc(doc(db, "users", u.uid), { username: "", photoURL: "", coverURL: "", bio: "", updatedAt: serverTimestamp() });
       setNotice("Profile reset (username/photo/bio cleared). Account still exists — ban to block access.");
     } catch (e) { fail(e, "Profile reset failed"); }
   }
@@ -1364,13 +1394,27 @@ export default function Home() {
     if (!db || !user) return;
     if (!postText.trim() && !imageFile) { setError("Write something or add a photo."); return; }
     if (!claimAction("post")) return;
+    if (imageFile) setUploadStage("Checking your photo — file type and size only");
     try {
       let imageUrl = "";
       if (imageFile) { const ft = fileTypeOf(imageFile); if (!ft.startsWith("image/") || ft === "image/svg+xml") { setError("Feed photo must be an image (not SVG)."); return; } const prepared: Blob = await preparePhoto(imageFile); if (prepared.size > FREE_UPLOAD_MAX) { setError(`Photo is too large even after compression (${formatMb(prepared.size)}, free limit 5 MB). Try a smaller photo.`); return; } const a = await uploadToStorage(prepared, imageFile.name, prepared.type || ft, { kind: "feed" }); imageUrl = a.url; }
       await addDoc(collection(db, "posts"), { uid: user.uid, name: myName(), username: myProfile?.username || "", text: postText.trim().slice(0, 1000), ...(imageUrl ? { imageUrl } : {}), likes: [], createdAt: serverTimestamp() });
       setPostText(""); setNotice("Posted to feed.");
     } catch (e) { setError(imageFile ? friendlyStorageError(e) + " Text post work ചെയ്യും." : "Post failed — try again."); }
-    finally { releaseAction("post"); if (postPhotoRef.current) postPhotoRef.current.value = ""; }
+    finally { releaseAction("post"); setUploadStage(""); if (postPhotoRef.current) postPhotoRef.current.value = ""; }
+  }
+  async function savePostEdit(post: Post) {
+    if (!db || !user || post.uid !== user.uid) return;
+    const nextText = editPostText.trim().slice(0, 1000);
+    if (!nextText && !post.imageUrl) { setError("Post text empty ആക്കാൻ പറ്റില്ല / Post text cannot be empty."); return; }
+    try { await updateDoc(doc(db, "posts", post.id), { text: nextText, editedAt: serverTimestamp() }); setEditingPostId(""); setPostMenuId(""); setNotice("Post edited. / പോസ്റ്റ് മാറ്റി."); }
+    catch (e) { fail(e, "Edit post failed — new Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
+  }
+  async function deleteMyPost(post: Post) {
+    if (!db || !user || post.uid !== user.uid) return;
+    if (!window.confirm("Delete my post? / എന്റെ പോസ്റ്റ് delete ചെയ്യണോ?")) return;
+    try { await deleteDoc(doc(db, "posts", post.id)); await deleteFirestoreUpload(post.imageUrl); setPostMenuId(""); setNotice("Post deleted. / പോസ്റ്റ് delete ചെയ്തു."); }
+    catch (e) { fail(e, "Delete failed"); }
   }
   async function likePost(post: Post) {
     if (!db || !user) return;
@@ -1389,20 +1433,37 @@ export default function Home() {
     try { await addDoc(collection(db, "posts", postId, "comments"), { uid: user.uid, name: myName(), text: commentText[postId].trim().slice(0, 500), createdAt: serverTimestamp() }); setCommentText(prev => ({ ...prev, [postId]: "" })); }
     catch (e) { fail(e, "Comment failed"); } finally { releaseAction(`comment:${postId}`); }
   }
-  async function storyPhoto(file: File) {
-    if (!db || !user || !storyAudienceReady()) return;
+  async function storyPhoto(file: File, opts?: { caption?: string; label?: string }): Promise<boolean> {
+    if (!db || !user || !storyAudienceReady()) return false;
+    const prefix = opts?.label ? `${opts.label} — ` : "";
+    setUploadStage(`${prefix}Checking your file — file type and size only`);
     const storyType = fileTypeOf(file);
-    if (!/^(image\/|video\/)/.test(storyType) || storyType === "image/svg+xml") { setError("Story must be an image or video."); return; }
-    if (storyType.startsWith("video/") && file.size > FREE_UPLOAD_MAX) { setError("Story video is over 5 MB — free upload limit is 5 MB. Try a shorter video."); return; }
+    if (!/^(image\/|video\/)/.test(storyType) || storyType === "image/svg+xml") { setError("Story must be an image or video."); setUploadStage(""); return false; }
+    if (storyType.startsWith("video/") && file.size > FREE_UPLOAD_MAX) { setError("Story video is over 5 MB — free upload limit is 5 MB each. Try a shorter video."); setUploadStage(""); return false; }
     try { const prepared: Blob = storyType.startsWith("image/") ? await preparePhoto(file) : file;
-      if (prepared.size > FREE_UPLOAD_MAX) { setError(`Story photo is too large even after compression (${formatMb(prepared.size)}, free limit 5 MB). Try a smaller photo.`); return; }
-      if (!storyAudienceReady()) return;
+      if (prepared.size > FREE_UPLOAD_MAX) { setError(`Story photo is too large even after compression (${formatMb(prepared.size)}, free limit 5 MB each). Try a smaller photo.`); return false; }
+      if (!storyAudienceReady()) return false;
       const aud = storyAudience();
       const a = await uploadToStorage(prepared, file.name, prepared.type || storyType, { kind: "story", closeOnly: aud.closeOnly, audience: aud.audience });
-      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "Story", mediaUrl: a.url, closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
-      setStatusText(""); setStoryMusic(null); setNotice("Story posted for 24 hours — free upload, no Blaze needed."); }
-    catch (e) { setError(friendlyStorageError(e) + " Text status work ചെയ്യും."); }
-    finally { if (storyPhotoRef.current) storyPhotoRef.current.value = ""; }
+      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: (opts?.caption ?? statusText).trim().slice(0, 300) || "Story", mediaUrl: a.url, closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
+      if (!opts?.label) { setStatusText(""); setStoryMusic(null); setNotice("Story posted for 24 hours — free upload, no Blaze needed."); }
+      return true; }
+    catch (e) { setError(friendlyStorageError(e) + " Text status work ചെയ്യും."); return false; }
+    finally { setUploadStage(""); if (storyPhotoRef.current) storyPhotoRef.current.value = ""; if (storyCameraRef.current) storyCameraRef.current.value = ""; if (storyMultiRef.current) storyMultiRef.current.value = ""; }
+  }
+  async function storyPhotos(files: File[]) {
+    const picked = files.slice(0, 10);
+    if (!picked.length) return;
+    if (files.length > 10) setNotice("ആദ്യത്തെ 10 എണ്ണം മാത്രം / Only the first 10 were taken.");
+    if (!claimAction("story-multi")) return;
+    let done = 0;
+    try {
+      for (let i = 0; i < picked.length; i++) {
+        const ok = await storyPhoto(picked[i], { caption: i === 0 ? statusText : "Story", label: `Story ${i + 1} of ${picked.length}` });
+        if (ok) done++;
+      }
+      if (done > 0) { setStatusText(""); setStoryMusic(null); setNotice(`${done} ${done === 1 ? "story" : "stories"} posted for 24 hours — free upload, 5 MB each.`); }
+    } finally { releaseAction("story-multi"); setUploadStage(""); }
   }
   async function saveHighlight(s: StatusPost) {
     if (!db || !user || !claimAction(`highlight:${s.id}`)) return;
@@ -1886,7 +1947,28 @@ export default function Home() {
   const profileChecks = [myProfile?.displayName, myProfile?.username, myProfile?.photoURL || user.photoURL, myProfile?.bio, myProfile?.wallpaper];
   const profilePct = Math.round((profileChecks.filter(Boolean).length / profileChecks.length) * 100);
   const myStories = statuses.filter(x => x.uid === user.uid).length;
-  const myPosts = posts.filter(x => x.uid === user.uid).length;
+  const myPostList = posts.filter(x => x.uid === user.uid);
+  const myPosts = myPostList.length;
+  const myPhotoPosts = myPostList.filter(x => !!x.imageUrl);
+  const likesReceived = myPostList.reduce((n, x) => n + (x.likes || []).length, 0);
+  const rockPoints = myPosts * 10 + likesReceived * 2 + myStories * 5;
+  const inviteLink = myProfile?.username ? `https://rockchat-app.vercel.app/?invite=@${myProfile.username}` : "https://rockchat-app.vercel.app/";
+  const inviteText = myProfile?.username ? `ROCK CHAT-ൽ എന്നെ കണ്ടെത്തൂ @${myProfile.username} — chat, call, story, ROCK AI. സൗജന്യം! ${inviteLink}` : `ROCK CHAT — chat, call, story, ROCK AI. സൗജന്യം! ${inviteLink}`;
+  const copyInvite = async () => { try { await navigator.clipboard.writeText(inviteLink); setNotice("Invite link copy ചെയ്തു / Invite link copied."); } catch { setNotice(inviteLink); } };
+  const shareInvite = async () => { try { if (navigator.share) { await navigator.share({ title: "ROCK CHAT", text: inviteText, url: inviteLink }); return; } throw new Error("no-share"); } catch { await copyInvite(); } };
+  const uploadProgress = uploadStage ? <div className="upload-progress" role="status" aria-live="polite"><span>{uploadPct !== null ? `Uploading ${uploadPct}%` : uploadStage}</span><div className="upload-bar"><i style={{ width: `${uploadPct ?? 8}%` }} /></div><small>Checking = file type and size only. No content scan. / ഫയൽ type-ഉം size-ഉം മാത്രം നോക്കുന്നു.</small></div> : null;
+  const inviteCard = <section className="invite-card" aria-label="Invite a friend">
+    <h3 className="inline-icon"><Share2 size={16} aria-hidden="true" /> Invite a friend · സുഹൃത്തിനെ ക്ഷണിക്കൂ</h3>
+    {myProfile?.username ? <p>സുഹൃത്ത് ഈ link തുറന്നാൽ Contacts-ൽ <strong>@{myProfile.username}</strong> തിരഞ്ഞ് കാണിക്കും. അല്ലെങ്കിൽ അവർ Contacts search-ൽ <strong>@{myProfile.username}</strong> എന്ന് തിരഞ്ഞാലും മതി.</p> : <p>ആദ്യം Settings-ൽ @username set ചെയ്യൂ — അപ്പോൾ നിങ്ങളുടെ സ്വന്തം invite link ഇവിടെ വരും. ഇപ്പോൾ app link share ചെയ്യാം.</p>}
+    <div className="invite-link-row"><input readOnly value={inviteLink} aria-label="Invite link" onFocus={e => e.target.select()} /><button type="button" className="profile-btn inline-icon" onClick={copyInvite}><Copy size={14} aria-hidden="true" /> Copy</button><button type="button" className="profile-btn profile-btn-primary inline-icon" onClick={shareInvite}><Share2 size={14} aria-hidden="true" /> Share</button></div>
+    <div className="invite-share-row">
+      <a className="profile-btn" href={`https://wa.me/?text=${encodeURIComponent(inviteText)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+      <a className="profile-btn" href={`https://t.me/share/url?url=${encodeURIComponent(inviteLink)}&text=${encodeURIComponent(inviteText)}`} target="_blank" rel="noreferrer">Telegram</a>
+      <a className="profile-btn" href={`sms:?body=${encodeURIComponent(inviteText)}`}>SMS</a>
+      <a className="profile-btn" href={`mailto:?subject=${encodeURIComponent("ROCK CHAT")}&body=${encodeURIComponent(inviteText)}`}>Email</a>
+    </div>
+    <div className="invite-qr"><img alt="Invite QR code" width={150} height={150} loading="lazy" src={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent(inviteLink)}`} /><small className="inline-icon"><QrCode size={13} aria-hidden="true" /> QR scan ചെയ്താൽ invite link തുറക്കും</small></div>
+  </section>;
   const personalRooms = myRooms.filter(r => r.type === "dm");
   const onlineCount = profiles.filter(x => x.online).length + 1;
   const storyAllSeen = (uid: string) => { const mine = statuses.filter(x => x.uid === uid && (!x.closeOnly || (x.audience || []).includes(user.uid))); return mine.length > 0 && mine.every(x => seenStories.has(x.id)); };
@@ -1988,22 +2070,26 @@ export default function Home() {
     {panel === "feed" && (appConfig.feedEnabled !== false || isAdmin) && <section className="conversation-panel">
  <header className="conversation-header"><div className="contact-heading"><strong>{t.feed}</strong><span>{t.feedSub}</span></div></header>
  <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 14, maxWidth: 620, width: "100%", margin: "0 auto", overflowY: "auto" }}>
- <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
- <input value={postText} maxLength={1000} onChange={e => setPostText(e.target.value)} id="feed-post-input" placeholder={t.writePost} aria-label={t.writePost} style={{ flex: 1, minWidth: 200 }} />
- <button className="send-btn" style={{ width: "auto", padding: "0 16px", fontWeight: 800 }} onClick={() => createPost()}>{t.postBtn}</button>
- <input ref={postPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Post photo or reel" onChange={e => { const f = e.target.files?.[0]; if (f) createPost(f); }} />
- <button className="inline-icon" onClick={() => postPhotoRef.current?.click()}><Camera size={16} aria-hidden="true" /> Photo / Reel (free, 5 MB)</button>
+ <div className="feed-composer">
+ <Avatar name={myName()} photo={myProfile?.photoURL || user.photoURL || undefined} className="avatar blue" />
+ <input value={postText} maxLength={1000} onChange={e => setPostText(e.target.value)} id="feed-post-input" placeholder="What's new? · എന്താ പുതിയത്?" aria-label={t.writePost} onKeyDown={e => { if (e.key === "Enter") createPost(); }} />
+ <input ref={postPhotoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Post photo" onChange={e => { const f = e.target.files?.[0]; if (f) createPost(f); }} />
+ <button type="button" className="feed-photo-btn inline-icon" onClick={() => postPhotoRef.current?.click()} aria-label="Add photo (free, 5 MB)"><Camera size={17} aria-hidden="true" /> Photo</button>
+ <button className="send-btn feed-post-btn" onClick={() => createPost()}>{t.postBtn}</button>
  </div>
+ <p className="profile-note">Photo free upload — 5 MB വരെ. Checking = file type and size only.</p>
+ {uploadProgress}
+ {inviteCard}
         {posts.length === 0 && <div className="empty-search"><p>{t.noPosts}</p><button className="profile-btn" onClick={() => document.getElementById("feed-post-input")?.focus()}>{t.writePost}</button></div>}
         {posts.filter(post => !blocked.has(post.uid)).map(post => <article key={post.id} className="bubble" style={{ maxWidth: 560 }}>
  <button onClick={() => openDmByUid(post.uid, post.name)} title="Open DM" style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center" }}><Avatar name={post.name} photo={profiles.find(p => p.uid === post.uid)?.photoURL || (post.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined)} className="avatar tiny blue" />{post.name}{(post as Post & { username?: string }).username && <span style={{ color: "var(--muted)", fontWeight: 400 }}> @{(post as Post & { username?: string }).username}</span>}</button>
- <div style={{ margin: "8px 0" }}>{post.text}</div>
+ {editingPostId === post.id ? <div className="post-edit"><input value={editPostText} maxLength={1000} onChange={e => setEditPostText(e.target.value)} aria-label="Edit post text" autoFocus onKeyDown={e => { if (e.key === "Enter") savePostEdit(post); }} /><div className="invite-share-row"><button type="button" className="profile-btn profile-btn-primary" onClick={() => savePostEdit(post)}>Save · സേവ് ചെയ്യൂ</button><button type="button" className="profile-btn" onClick={() => setEditingPostId("")}>Cancel</button></div></div> : <div style={{ margin: "8px 0" }}>{post.text}{post.editedAt && <span className="message-meta"> · edited</span>}</div>}
           {post.imageUrl && <ResolvedMedia url={post.imageUrl} alt="Post" />}
  <div style={{ display: "flex", gap: 12, marginTop: 8, alignItems: "center" }}>
  <button aria-label="Like post" onClick={() => likePost(post)}><Heart size={15} fill={(post.likes || []).includes(user.uid) ? "currentColor" : "none"} /> {(post.likes || []).length}</button>
  <button className="inline-icon" onClick={() => loadComments(post.id)}><MessageSquare size={15} aria-hidden="true" /> Comments</button>
  <span className="message-meta">{fmtTime(post.createdAt)}</span>
-            {post.uid === user.uid && db && <button aria-label="Delete post" onClick={() => deleteDoc(doc(db!, "posts", post.id)).then(() => deleteFirestoreUpload(post.imageUrl)).catch(e => fail(e, "Delete failed"))}><Trash2 size={13} /></button>}
+            {post.uid === user.uid && <span className="post-menu-wrap"><button type="button" aria-label="Post options" aria-haspopup="menu" aria-expanded={postMenuId === post.id} onClick={() => setPostMenuId(postMenuId === post.id ? "" : post.id)}><MoreHorizontal size={18} aria-hidden="true" /></button>{postMenuId === post.id && <span className="post-menu" role="menu"><button type="button" role="menuitem" className="inline-icon" onClick={() => { setEditingPostId(post.id); setEditPostText(post.text || ""); setPostMenuId(""); }}><Pencil size={14} aria-hidden="true" /> Edit post</button><button type="button" role="menuitem" className="inline-icon post-menu-danger" onClick={() => deleteMyPost(post)}><Trash2 size={14} aria-hidden="true" /> Delete my post</button><button type="button" role="menuitem" onClick={() => setPostMenuId("")}>Cancel</button></span>}</span>}
  </div>
           {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><button onClick={() => openDmByUid(c.uid, c.name)} title="Open DM" style={{ fontWeight: 700, padding: 0 }}>{c.name}</button> {c.text} <span className="message-meta">{fmtTime(c.createdAt)}</span></div>)}
  <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
@@ -2019,6 +2105,15 @@ export default function Home() {
  <div className="status-scroll story-page-scroll" style={{ padding: 10, display: "grid", gap: 8, maxWidth: 720, width: "100%", alignContent: "start" }}>
  <div style={{ display: "flex", gap: 8 }}><input value={statusText} maxLength={300} onChange={e => setStatusText(e.target.value)} id="status-input" placeholder={t.writeStatus} aria-label={t.writeStatus} style={{ flex: 1, minHeight: 40, fontSize: 14, padding: "8px 12px" }} />
  <button className="send-btn" style={{ width: "auto", minHeight: 40, padding: "0 14px", fontSize: 14, fontWeight: 800 }} onClick={postStatus}>{t.postStatus}</button></div>
+ <div className="story-chooser" aria-label="Create story">
+ <input ref={storyCameraRef} type="file" accept="image/*,video/*" capture="environment" style={{ display: "none" }} aria-label="Camera story" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
+ <input ref={storyMultiRef} type="file" accept="image/*,video/*" multiple style={{ display: "none" }} aria-label="Photos and videos story" onChange={e => { const fs = Array.from(e.target.files || []); if (fs.length) storyPhotos(fs); }} />
+ <button type="button" className="story-chooser-card" onClick={() => storyCameraRef.current?.click()}><Camera size={22} aria-hidden="true" /><strong>Camera</strong><small>Photo / video എടുക്കൂ</small></button>
+ <button type="button" className="story-chooser-card" onClick={() => storyMultiRef.current?.click()}><ImageIcon size={22} aria-hidden="true" /><strong>Photos and videos</strong><small>ഒരുമിച്ച് 10 വരെ തിരഞ്ഞെടുക്കൂ</small></button>
+ <button type="button" className="story-chooser-card" onClick={() => document.getElementById("status-input")?.focus()}><Type size={22} aria-hidden="true" /><strong>Text</strong><small>മുകളിൽ എഴുതൂ</small></button>
+ </div>
+ <p className="profile-note">Free upload — ഓരോന്നും 5 MB വരെ (5 MB each). Checking = file type and size only, no content scan.</p>
+ {uploadProgress}
  <div className="story-audience" aria-label="Who can see this story">
  <strong>{uiLang === "ml" ? "ആർക്കൊക്കെ കാണാം" : "Who can see"}</strong>
  <div className="story-audience-chips" role="radiogroup" aria-label="Story audience">
@@ -2097,6 +2192,12 @@ export default function Home() {
  <header className="conversation-header"><div className="contact-heading"><strong>{t.contacts}</strong><span>{visibleProfiles.length} ആളുകൾ · {profiles.filter(p=>p.online).length} online · ഒരാളെ തൊടൂ = chat</span></div></header>
  <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
  <div className="contacts-quick"><button type="button" className="contacts-quick-btn primary" onClick={() => document.getElementById("create-group")?.scrollIntoView({behavior:"smooth",block:"start"})}><Users size={18} aria-hidden="true" /><span>ഗ്രൂപ്പ് ഉണ്ടാക്കൂ</span><small>New group</small></button><button type="button" className="contacts-quick-btn" onClick={() => document.getElementById("create-channel")?.scrollIntoView({behavior:"smooth",block:"start"})}><Megaphone size={18} aria-hidden="true" /><span>ചാനൽ</span><small>Channel</small></button><button type="button" className="contacts-quick-btn" onClick={() => setPanel("ai")}><Bot size={18} aria-hidden="true" /><span>ROCK AI</span><small>Chat · Image</small></button></div>
+ <section className="invite-card" aria-label="Find friends privacy">
+ <h3 className="inline-icon"><Lock size={16} aria-hidden="true" /> Find friends · സുഹൃത്തുക്കളെ കണ്ടെത്തൂ</h3>
+ <p>ROCK CHAT നിങ്ങളുടെ phone contacts upload ചെയ്യുകയോ സൂക്ഷിക്കുകയോ ഇല്ല. Phone number വെച്ച് ആളെ കണ്ടെത്തുന്ന സംവിധാനവും ഇല്ല — profile-ൽ phone number ഇല്ല. സുഹൃത്തിനെ കണ്ടെത്താൻ അവരുടെ <strong>@username</strong> താഴെ search ചെയ്യൂ, അല്ലെങ്കിൽ invite link അയക്കൂ.</p>
+ <p>ROCK CHAT does not upload or store your phone contacts, and there is no phone-number matching. Find people by @username or invite link.</p>
+ </section>
+ {inviteCard}
  <div className="search-box contacts-search"><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="പേര് / @username തിരയൂ · Search" aria-label="Search contacts" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</div>
  <button className="conversation" onClick={() => setPanel("ai")}><RockAiAvatar size={44} /><span className="conversation-copy"><strong>ROCK AI</strong><span>ചാറ്റ് · ചിത്രം / Chat · Image — എന്തും ചോദിക്കൂ</span></span></button>
  <button className="conversation" onClick={() => { setRoom(lobby); setPanel("chats"); }}><Avatar name="ROCK CHAT Lobby" photo="/lobby.svg" className="avatar blue" online /><span className="conversation-copy"><strong>ROCK CHAT Lobby</strong><span>{t.everyoneSignedIn}</span></span></button>
@@ -2143,18 +2244,24 @@ export default function Home() {
  <header className="conversation-header"><div className="contact-heading"><strong>{t.settings}</strong><span className="settings-sub"><span>{uiLang === "ml" ? "പ്രൊഫൈൽ ഇവിടെ മാറ്റാം" : "Your profile is inside Settings"}</span><span className="settings-chip">{t.privateAccount.trim()}</span></span></div></header>
  <div className="profile-page">
  <button type="button" className="profile-btn" style={{ minHeight: 44, margin: "0 0 10px" }} onClick={() => setPanel("support")}><LifeBuoy size={16} /> Team Support — {uiLang === "ml" ? "സഹായം ചോദിക്കൂ" : "Ask for help"}</button>
+ <div className="profile-cover" aria-label="Cover photo">{(formCover || myProfile?.coverURL) ? <ResolvedMedia url={formCover || myProfile?.coverURL || ""} alt="Cover" /> : <span className="profile-cover-empty">Cover photo ഇല്ല — താഴെ My profile-ൽ ചേർക്കാം</span>}</div>
  <div className="profile-hero">
  <Avatar name={myName()} photo={formPhoto || user.photoURL || undefined} className="story-ring profile-ring" />
  <strong className="profile-name">{myName()}</strong><span className="profile-handle">{myProfile?.username ? `@${myProfile.username}` : "Google account · Gmail മറച്ചിരിക്കുന്നു / hidden"}</span>{myProfile?.bio && <span className="profile-bio">{myProfile.bio}</span>}
  <div className="profile-progress" role="progressbar" aria-valuenow={profilePct} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completeness"><i style={{ width: `${profilePct}%` }} /></div>
  <span>{t.profile} {profilePct}% {t.complete}</span>
- <div className="profile-stats"><span><strong>{personalRooms.length}</strong>{t.personalChats}</span><span><strong>{myStories}</strong>{t.stories}</span><span><strong>{myPosts}</strong>{t.posts}</span></div>
+ <div className="profile-stats" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(88px,1fr))" }}><span><strong>{personalRooms.length}</strong>{t.personalChats}</span><span><strong>{myStories}</strong>{t.stories}</span><span><strong>{myPosts}</strong>{t.posts}</span><span><strong>{(myProfile?.following || []).length}</strong>Following · സുഹൃത്തുക്കൾ</span><span><strong>{(myProfile?.closeFriends || []).length}</strong>Close friends</span></div>
+ <div className="rock-points"><strong className="inline-icon"><Star size={16} aria-hidden="true" /> {rockPoints} ROCK points</strong><small>Posts {myPosts} × 10 + likes received {likesReceived} × 2 + stories {myStories} × 5. Points മാത്രം — redeem/reward ഇല്ല.</small></div>
  </div>
  <section className="profile-section" id="settings-profile"><h3 className="inline-icon"><UserIcon size={16} aria-hidden="true" /> {uiLang === "ml" ? "എന്റെ പ്രൊഫൈൽ" : "My profile"}</h3><p className="profile-note">{uiLang === "ml" ? "ഫോട്ടോ, പേര്, @username, bio/status എല്ലാം ഇവിടെ മാറ്റാം." : "Change your photo, name, @username and bio here."}</p><label>{t.displayName}<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
  <label>{t.username}<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button className="profile-btn" onClick={saveUsername}>{t.setUsername}</button></span></label>
  <label>{t.photoUrl}<input aria-label="Photo URL" value={formPhoto} onChange={e => setFormPhoto(e.target.value)} placeholder="https://…" /></label>
  <input ref={photoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload profile photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(f); }} />
  <button className="profile-btn profile-btn-wide inline-icon" onClick={() => photoRef.current?.click()}><Camera size={16} aria-hidden="true" /> പ്രൊഫൈൽ ഫോട്ടോ upload / മാറ്റൂ · Upload profile photo (free)</button>
+ <label>Cover photo URL<input aria-label="Cover photo URL" value={formCover} onChange={e => setFormCover(e.target.value)} placeholder="https://…" /></label>
+ <input ref={coverRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Upload cover photo" onChange={e => { const f = e.target.files?.[0]; if (f) uploadCover(f); }} />
+ <span className="invite-share-row"><button type="button" className="profile-btn inline-icon" onClick={() => coverRef.current?.click()}><Camera size={15} aria-hidden="true" /> Cover photo upload / മാറ്റൂ (free, 5 MB)</button>{(formCover || myProfile?.coverURL) && <button type="button" className="profile-btn" onClick={async () => { if (!db) return; const old = myProfile?.coverURL; try { await updateDoc(doc(db, "users", user.uid), { coverURL: "", updatedAt: serverTimestamp() }); setFormCover(""); if (old) await deleteFirestoreUpload(old); setNotice("Cover photo നീക്കി / Cover removed."); } catch (e) { fail(e, "Remove cover failed"); } }}>Cover നീക്കൂ · Remove cover</button>}</span>
+ {uploadProgress}
  <label>{t.bio}<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
  <p className="profile-note">{t.emailPrivate}</p></section>
  <section className="profile-section"><h3 className="inline-icon"><Palette size={16} aria-hidden="true" /> {t.appearance}</h3>
@@ -2179,6 +2286,17 @@ export default function Home() {
  <h3 className="inline-icon"><Globe size={16} aria-hidden="true" /> {t.language}</h3>
         {langPicker}
  <button className="profile-btn profile-btn-primary" onClick={saveSettings}>{t.saveSettings}</button></section>
+ <section className="profile-section" aria-label="My posts and photos"><h3 className="inline-icon"><LayoutGrid size={16} aria-hidden="true" /> എന്റെ പോസ്റ്റുകൾ · My profile</h3>
+ <div className="profile-tabs" role="tablist" aria-label="Posts or photos"><button type="button" role="tab" aria-selected={profileTab === "posts"} className={profileTab === "posts" ? "selected" : ""} onClick={() => setProfileTab("posts")}>Posts ({myPosts})</button><button type="button" role="tab" aria-selected={profileTab === "photos"} className={profileTab === "photos" ? "selected" : ""} onClick={() => setProfileTab("photos")}>Photos ({myPhotoPosts.length})</button></div>
+ {profileTab === "posts" && (myPostList.length === 0 ? <p className="profile-note">പോസ്റ്റുകൾ ഇല്ല — Feed-ൽ ആദ്യ പോസ്റ്റ് ഇടൂ. No posts yet.</p> : myPostList.map(post => <article key={post.id} className="my-post-row"><div>{post.text || "Photo post"}{post.editedAt && <span className="message-meta"> · edited</span>}</div>{post.imageUrl && <ResolvedMedia url={post.imageUrl} alt="My post" />}<small className="inline-icon"><Heart size={13} aria-hidden="true" /> {(post.likes || []).length} · {fmtTime(post.createdAt)}</small></article>))}
+ {profileTab === "photos" && (myPhotoPosts.length === 0 ? <p className="profile-note">Photo പോസ്റ്റുകൾ ഇല്ല. No photo posts yet.</p> : <div className="my-photo-grid">{myPhotoPosts.map(post => <span key={post.id} className="my-photo-cell">{post.imageUrl && <ResolvedMedia url={post.imageUrl} alt="My photo" thumb />}</span>)}</div>)}
+ </section>
+ <section className="profile-section" aria-label="Linked devices"><h3 className="inline-icon"><Smartphone size={16} aria-hidden="true" /> Linked devices · ബന്ധിപ്പിച്ച devices</h3>
+ <p className="profile-note">Login ചെയ്ത web browser/device ഇവിടെ list ചെയ്യും. Unlink ചെയ്താൽ ആ record മാത്രം പോകും — ആ device അടുത്ത login-ൽ വീണ്ടും ചേരും. ഇത് force sign-out അല്ല.</p>
+ {devices.length === 0 && <p className="profile-note">Devices ഒന്നും list-ൽ ഇല്ല. പുതിയ Firestore rules publish ചെയ്ത ശേഷം login ചെയ്താൽ ഈ device ഇവിടെ വരും.</p>}
+ {devices.map(d => <div key={d.id} className="device-row"><span className="device-copy"><strong className="inline-icon"><Smartphone size={15} aria-hidden="true" /> {d.label || d.platform || "Web device"}{d.id === myDeviceId && <em className="device-this">This device · ഈ device</em>}</strong><small>Last active: {d.lastActiveAt ? `${storyAgo(d.lastActiveAt)} · ${fmtTime(d.lastActiveAt)} IST` : "—"}</small></span><button type="button" className="profile-btn" onClick={async () => { if (!db || !window.confirm("Unlink this device record? / ഈ device record നീക്കണോ?")) return; try { await deleteDoc(doc(db, "users", user.uid, "devices", d.id)); setNotice("Device record നീക്കി / Device unlinked. അടുത്ത login-ൽ വീണ്ടും ചേരും."); } catch (e) { fail(e, "Unlink failed"); } }}>Unlink</button></div>)}
+ <div className="invite-qr"><img alt="Link a browser QR code" width={150} height={150} loading="lazy" src={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent("https://rockchat-app.vercel.app/")}`} /><small>മറ്റൊരു browser/phone-ൽ QR scan ചെയ്ത് Google ഉപയോഗിച്ച് login ചെയ്യൂ — ആ device ഇവിടെ list ആകും.</small></div>
+ </section>
  <section className="profile-section"><h3 className="inline-icon"><Download size={16} aria-hidden="true" /> Download App · App download ചെയ്യൂ</h3><DownloadApp /></section>
  <RockExtras username={myProfile?.username} />
  <section className="profile-section"><h3 className="inline-icon"><Bell size={16} aria-hidden="true" /> {t.notifications}</h3>
@@ -2619,7 +2737,7 @@ export default function Home() {
  </div>; })}
  </div>
  </div>}
-    {profileView && (() => { const pp = profiles.find(x => x.uid === profileView) || (profileView === user.uid ? myProfile : otherProfile); const pname = pp?.displayName || room.title || "User"; return <div role="dialog" aria-label="Profile" className="profile-full"><button aria-label="Close profile" onClick={() => setProfileView(null)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>{pp?.photoURL ? <ResolvedMedia url={pp.photoURL} alt={pname} /> : <Avatar name={pname} className="avatar blue" />}<h2 style={{margin:0,fontSize:32,textAlign:"center"}}>{pname}</h2>{pp?.username && <div>@{pp.username}</div>}<div className="inline-icon">{pp?.online ? <><span style={{ width: 8, height: 8, borderRadius: "50%", background: "#30d158", display: "inline-block" }} aria-hidden="true" /> Online</> : lastSeenText(pp || undefined)}</div>{pp?.bio && <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6}}>{pp.bio}</p>}<div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center"}}>{profileView !== user.uid && <button className="profile-btn profile-btn-primary inline-icon" onClick={() => { setProfileView(null); openDmByUid(profileView, pname); }}><MessageCircle size={15} aria-hidden="true" /> {t.messageDm}</button>}{room.type === "dm" && otherUid === profileView && <><button className="profile-btn inline-icon" onClick={() => {setProfileView(null); startCall(false);}}><Phone size={15} aria-hidden="true" /> {t.voiceCall}</button><button className="profile-btn inline-icon" onClick={() => {setProfileView(null); startCall(true);}}><Video size={15} aria-hidden="true" /> {t.videoCall}</button></>}</div></div>; })()}
+    {profileView && (() => { const pp = profiles.find(x => x.uid === profileView) || (profileView === user.uid ? myProfile : otherProfile); const pname = pp?.displayName || room.title || "User"; return <div role="dialog" aria-label="Profile" className="profile-full">{pp?.coverURL && <div className="profile-cover profile-cover-view"><ResolvedMedia url={pp.coverURL} alt="Cover" /></div>}<button aria-label="Close profile" onClick={() => setProfileView(null)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>{pp?.photoURL ? <ResolvedMedia url={pp.photoURL} alt={pname} /> : <Avatar name={pname} className="avatar blue" />}<h2 style={{margin:0,fontSize:32,textAlign:"center"}}>{pname}</h2>{pp?.username && <div>@{pp.username}</div>}<div className="inline-icon">{pp?.online ? <><span style={{ width: 8, height: 8, borderRadius: "50%", background: "#30d158", display: "inline-block" }} aria-hidden="true" /> Online</> : lastSeenText(pp || undefined)}</div>{pp?.bio && <p style={{maxWidth:520,textAlign:"center",lineHeight:1.6}}>{pp.bio}</p>}<div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center"}}>{profileView !== user.uid && <button className="profile-btn profile-btn-primary inline-icon" onClick={() => { setProfileView(null); openDmByUid(profileView, pname); }}><MessageCircle size={15} aria-hidden="true" /> {t.messageDm}</button>}{room.type === "dm" && otherUid === profileView && <><button className="profile-btn inline-icon" onClick={() => {setProfileView(null); startCall(false);}}><Phone size={15} aria-hidden="true" /> {t.voiceCall}</button><button className="profile-btn inline-icon" onClick={() => {setProfileView(null); startCall(true);}}><Video size={15} aria-hidden="true" /> {t.videoCall}</button></>}</div></div>; })()}
     {storyView !== null && viewableStories.length > 0 && (() => { const idx = Math.min(storyView, viewableStories.length - 1); const s = viewableStories[idx]; return <div role="dialog" aria-label={`Story by ${s.name}`} style={{ position: "fixed", inset: 0, zIndex: 60, background: "#000", display: "grid", placeItems: "stretch", padding: 0 }} onClick={() => setStoryView(null)}>
  <div className="story-viewer" onPointerDown={() => setStoryHeld(true)} onPointerUp={() => setStoryHeld(false)} onPointerLeave={() => setStoryHeld(false)} onPointerCancel={() => setStoryHeld(false)} onContextMenu={e => e.preventDefault()} style={{ width: "100%", height: "100dvh", maxHeight: "100dvh", overflow: "hidden", background: "#000", color: "#fff", borderRadius: 0, padding: "16px 16px calc(16px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }} onClick={e => e.stopPropagation()}>
  <div aria-label={`Story ${idx + 1} of ${viewableStories.length}`} style={{ display: "flex", gap: 4 }}>{viewableStories.map((x, i) => <span key={x.id} style={{ flex: 1, height: 3, borderRadius: 99, background: "rgba(255,255,255,.3)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${i < idx ? 100 : i === idx ? Math.round(storyProgress * 100) : 0}%`, background: "#fff", transition: "width 50ms linear" }} /></span>)}</div>
