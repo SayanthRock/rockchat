@@ -1839,7 +1839,7 @@ export default function Home() {
       // published rules are older so Highlights never break on deploy order.
       const ref = await addDoc(collection(db, "highlights"), { ...hlData, sourceStoryId: s.id }).catch(async (e) => {
         if (!String((e as { code?: string })?.code || "").includes("permission-denied")) throw e;
-        return addDoc(collection(db, "highlights"), hlData);
+        return addDoc(collection(db!, "highlights"), hlData);
       });
       setHighlightView({ id: ref.id, uid: user.uid, title, text: (s.text || "").slice(0, 300), mediaUrl: s.mediaUrl, sourceStoryId: s.id, closeOnly: !!s.closeOnly, audience: s.audience || [] });
       setNotice("Highlight save ആയി / Saved to Highlights — profile-ലും Story page-ലും കാണാം.");
