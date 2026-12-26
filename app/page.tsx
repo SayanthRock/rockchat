@@ -94,7 +94,7 @@ import StoryZoom from "../components/StoryZoom";
 import { StoryMusicPicker, StoryMusicPlayer, type StoryMusic } from "../components/StoryMusic";
 import { SettingsVersion } from "../components/UpdateBanner";
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
-import { addDoc, arrayRemove, arrayUnion, collection, count, deleteDoc, deleteField, doc, getAggregateFromServer, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, sum, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
+import { addDoc, arrayRemove, arrayUnion, collection, count, deleteDoc, deleteField, doc, getAggregateFromServer, increment, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, sum, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
 import { applyBitrateCaps, fetchIceServers, preferVideoCodecs, startRelayStats, startAdaptiveQuality, tuneReceiver, holdWakeLock, tunedDescription, getMediaWithFallback, audioConstraints as cqAudioConstraints } from "../lib/ice";
@@ -116,6 +116,7 @@ const uploadCache = new Map<string, Promise<{ url: string; type: string; name: s
 // to the room/story, so the same file in another room still uploads fresh.
 const inFlightUploads = new Map<string, Promise<Attachment>>();
 function firestoreUploadId(url?: string) { return url?.startsWith("firestore-upload:") ? url.slice("firestore-upload:".length) : ""; }
+function uploadDayKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 async function resolveUpload(url: string): Promise<{ url: string; type: string; name: string }> {
   const id = firestoreUploadId(url);
   if (!id) return { url, type: /\.(mp4|webm|mov)(\?|$)/i.test(url) ? "video/mp4" : "image/jpeg", name: "file" };
@@ -620,8 +621,22 @@ export default function Home() {
     // (count + sums), fetched once. Reading every upload doc or keeping a
     // live listener would spend the very quota this is meant to protect.
     const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
-    getAggregateFromServer(query(collection(db, "uploads"), where("createdAt", ">=", Timestamp.fromMillis(dayStart.getTime()))), { uploadsToday: count(), chunksToday: sum("chunkCount"), bytesToday: sum("size") })
-      .then(s2 => { const v = s2.data(); setAdminUploads({ uploadsToday: v.uploadsToday, chunksToday: v.chunksToday, bytesToday: v.bytesToday }); setAdminUploadsError(false); })
+    // Read the daily counter doc first: an aggregate over `uploads` cannot be
+    // proven against the per-doc read rules (private room/story uploads), so
+    // Firestore denies the whole query. The counter holds totals only — no
+    // file or user details — so admin never reads private upload docs.
+    getDoc(doc(db, "uploadDaily", uploadDayKey()))
+      .then(async snap => {
+        if (snap.exists()) { const v = snap.data() as { uploads?: number; chunks?: number; bytes?: number }; setAdminUploads({ uploadsToday: Number(v.uploads || 0), chunksToday: Number(v.chunks || 0), bytesToday: Number(v.bytes || 0) }); setAdminUploadsError(false); return; }
+        // No counter yet today (e.g. rules just published): fall back to the
+        // aggregate, and if rules deny it, show zero instead of an error —
+        // counting starts with the next upload.
+        try {
+          const s2 = await getAggregateFromServer(query(collection(db!, "uploads"), where("createdAt", ">=", Timestamp.fromMillis(dayStart.getTime()))), { uploadsToday: count(), chunksToday: sum("chunkCount"), bytesToday: sum("size") });
+          const v = s2.data(); setAdminUploads({ uploadsToday: v.uploadsToday, chunksToday: v.chunksToday, bytesToday: v.bytesToday });
+        } catch { setAdminUploads({ uploadsToday: 0, chunksToday: 0, bytesToday: 0 }); }
+        setAdminUploadsError(false);
+      })
       .catch(() => { setAdminUploads(null); setAdminUploadsError(true); });
     return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
   }, [user, isAdmin]);
@@ -872,6 +887,10 @@ export default function Home() {
         await setDoc(doc(db, "uploads", uploadId, "chunks", String(i).padStart(2, "0")), { index: i, data: chunks[i] });
         setUploadPct(Math.round(((i + 1) / chunks.length) * 100));
       }
+      // Daily totals counter for the admin quota estimate (totals only, no
+      // file/user details). Best-effort: until the new rules are published
+      // this write is denied and must not fail the upload itself.
+      try { await setDoc(doc(db, "uploadDaily", uploadDayKey()), { uploads: increment(1), chunks: increment(chunks.length), bytes: increment(file.size), updatedAt: serverTimestamp() }, { merge: true }); } catch {}
       return { name: fileName.slice(0, 200), url: `firestore-upload:${uploadId}`, type: contentType, size: file.size, path: `uploads/${user.uid}/firestore/${uploadId}` };
     } catch (e) {
       if (uploadId) { for (let i = 0; i < chunks.length; i++) deleteDoc(doc(db, "uploads", uploadId, "chunks", String(i).padStart(2, "0"))).catch(() => {}); deleteDoc(doc(db, "uploads", uploadId)).catch(() => {}); }

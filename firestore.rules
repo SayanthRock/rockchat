@@ -484,6 +484,32 @@ service cloud.firestore {
         allow delete: if signedIn() && (get(/databases/$(database)/documents/uploads/$(uploadId)).data.uid == request.auth.uid || isAdmin());
       }
     }
+    // Daily upload totals for the admin quota estimate. Totals only — no
+    // file/user details — so admin never needs to read private upload docs
+    // (an aggregate over uploads is denied by the per-doc read rules).
+    // Signed-in users may only add one upload's worth at a time.
+    match /uploadDaily/{day} {
+      allow read: if isAdmin();
+      allow create: if signedIn()
+        && day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.keys().hasOnly(['uploads','chunks','bytes','updatedAt'])
+        && request.resource.data.uploads == 1
+        && request.resource.data.chunks is int
+        && request.resource.data.chunks >= 1 && request.resource.data.chunks <= 10
+        && request.resource.data.bytes is number
+        && request.resource.data.bytes > 0 && request.resource.data.bytes <= 5242880;
+      allow update: if signedIn()
+        && day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.keys().hasOnly(['uploads','chunks','bytes','updatedAt'])
+        && request.resource.data.uploads == resource.data.get('uploads', 0) + 1
+        && request.resource.data.chunks is int
+        && request.resource.data.chunks - resource.data.get('chunks', 0) >= 1
+        && request.resource.data.chunks - resource.data.get('chunks', 0) <= 10
+        && request.resource.data.bytes is number
+        && request.resource.data.bytes - resource.data.get('bytes', 0) > 0
+        && request.resource.data.bytes - resource.data.get('bytes', 0) <= 5242880;
+      allow delete: if isAdmin();
+    }
     // Owner Admin Control Center: public app config (announcement,
     // maintenance, feature flags, update notice) + admin audit log.
     // Publish this rules file in Firebase Console for these to work.
