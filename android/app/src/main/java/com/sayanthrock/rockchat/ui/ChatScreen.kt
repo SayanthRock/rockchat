@@ -117,7 +117,11 @@ fun ChatScreen(
                 } else Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AvatarCircle(headerTitle, 42)
+                if (headerOther != null) {
+                    PrivacyAvatarByUid(me.uid, headerOther, headerTitle, 42)
+                } else {
+                    AvatarCircle(headerTitle, 42)
+                }
                 Column(Modifier.padding(start = 10.dp)) {
                     Text(headerTitle, style = MaterialTheme.typography.titleLarge)
                     when {
@@ -230,7 +234,7 @@ fun ChatScreen(
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AvatarCircle(label, 40)
+                            PrivacyAvatarByUid(me.uid, memberUid, label, 40)
                             Spacer(Modifier.padding(horizontal = 6.dp))
                             Text(label, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         }

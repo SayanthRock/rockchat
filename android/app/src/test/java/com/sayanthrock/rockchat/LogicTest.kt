@@ -3,6 +3,7 @@ package com.sayanthrock.rockchat
 import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.Message
 import com.sayanthrock.rockchat.data.Room
+import com.sayanthrock.rockchat.data.UserProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -78,6 +79,32 @@ class LogicTest {
         assertEquals("sayanth", Logic.safePublicUsername("@sayanth"))
         assertEquals("Hello there", Logic.redactEmails("Hello someone@gmail.com there"))
         assertTrue(Logic.looksLikeEmail(" someone@gmail.com "))
+    }
+
+    @Test
+    fun accountPrivacyAndProfilePicRules() {
+        val publicOwner = UserProfile(uid = "owner")
+        assertEquals("public", publicOwner.accountPrivacy)
+        assertEquals("everyone", publicOwner.profilePicVisibility)
+        assertTrue(Logic.canSeeProfilePic("stranger", publicOwner))
+        assertTrue(!Logic.isPrivateLocked("stranger", publicOwner))
+
+        val friendsPic = publicOwner.copy(
+            profilePicVisibility = "friends", followers = listOf("friend")
+        )
+        assertTrue(Logic.canSeeProfilePic("owner", friendsPic))
+        assertTrue(Logic.canSeeProfilePic("friend", friendsPic))
+        assertTrue(!Logic.canSeeProfilePic("stranger", friendsPic))
+
+        val privateOwner = publicOwner.copy(
+            accountPrivacy = "private", followers = listOf("friend")
+        )
+        assertTrue(Logic.isPrivateLocked("stranger", privateOwner))
+        assertTrue(!Logic.isPrivateLocked("friend", privateOwner))
+        assertTrue(!Logic.isPrivateLocked("owner", privateOwner))
+        assertEquals(
+            "owner_stranger", Logic.followRequestId("owner", "stranger")
+        )
     }
 
     @Test

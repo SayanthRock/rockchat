@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +42,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.sayanthrock.rockchat.data.Logic
+import com.sayanthrock.rockchat.data.PrivacyRepository
 import com.sayanthrock.rockchat.data.UserProfile
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 private data class PublicPost(
@@ -54,11 +57,11 @@ private data class PublicPost(
  * Privacy contract: this screen reads ONLY the public users/{uid} document
  * through the UserProfile allowlist (displayName, username, photoURL,
  * coverURL, bio, online, lastSeen) plus that user's public feed posts.
- * It never reads users/{uid}/private/profile, so email/Gmail, phone,
- * blocked/following/closeFriends lists, FCM tokens, DM/E2EE content,
- * ROCK AI history and admin data can never appear here. Friends/following
- * are private in the shared schema, so a count is shown only when a public
- * numeric count field exists on the public document itself.
+ * It never reads the OTHER user's private profile, so their email/Gmail,
+ * phone, blocked/closeFriends lists, FCM tokens, DM/E2EE content, ROCK AI
+ * history and admin data can never appear here. (It reads only MY OWN
+ * private following list to know whether I already follow them.)
+ * Private accounts show a locked limited profile to non-approved viewers.
  */
 @Composable
 fun PublicProfileScreen(
@@ -74,6 +77,14 @@ fun PublicProfileScreen(
     var error by remember(uid) { mutableStateOf<String?>(null) }
     var tab by remember(uid) { mutableStateOf("posts") }
     var openingDm by remember(uid) { mutableStateOf(false) }
+    var following by remember(uid) { mutableStateOf(false) }
+    var requested by remember(uid) { mutableStateOf(false) }
+    var followBusy by remember(uid) { mutableStateOf(false) }
+    var followNote by remember(uid) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val privacyRepo = remember {
+        PrivacyRepository(FirebaseFirestore.getInstance())
+    }
 
     LaunchedEffect(uid) {
         val db = FirebaseFirestore.getInstance()
@@ -82,7 +93,16 @@ fun PublicProfileScreen(
             if (!doc.exists()) {
                 error = "ഈ profile കണ്ടില്ല."
             } else {
-                profile = UserProfile.from(doc)
+                val loaded = UserProfile.from(doc)
+                profile = loaded
+                // Approved follower (public followers array) or legacy
+                // private following list both count as following.
+                val approved = Logic.isApprovedFollower(me.uid, loaded)
+                following = approved ||
+                    uid in privacyRepo.myFollowing(me.uid)
+                if (approved) privacyRepo.syncMyFollowing(me.uid, uid)
+                requested = !following &&
+                    privacyRepo.hasPendingRequest(uid, me.uid)
                 // Only counts stored publicly on the public doc are shown;
                 // the private following/closeFriends lists are never read.
                 publicCounts = listOf(
@@ -94,7 +114,10 @@ fun PublicProfileScreen(
         } catch (e: Exception) {
             error = e.message ?: "Profile load ആയില്ല. വീണ്ടും ശ്രമിക്കൂ."
         }
-        try {
+        val loadedProfile = profile
+        val lockedNow = loadedProfile != null &&
+            Logic.isPrivateLocked(me.uid, loadedProfile) && !following
+        if (!lockedNow) try {
             val snap = try {
                 db.collection("posts").whereEqualTo("uid", uid)
                     .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
@@ -138,6 +161,7 @@ fun PublicProfileScreen(
         }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         profile?.let { p ->
+            val locked = Logic.isPrivateLocked(me.uid, p) && !following
             val safeName = Logic.safePublicName(p.displayName, p.username)
             val safeUsername = Logic.safePublicUsername(p.username)
             item {
@@ -153,7 +177,7 @@ fun PublicProfileScreen(
                                     Brush.linearGradient(listOf(RockAccent, RockViolet))
                                 )
                         ) {
-                            if (p.coverURL.isNotBlank()) {
+                            if (!locked && p.coverURL.isNotBlank()) {
                                 RemoteImage(p.coverURL, Modifier.fillMaxSize())
                             }
                         }
@@ -161,14 +185,7 @@ fun PublicProfileScreen(
                             Modifier.fillMaxWidth().padding(22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            if (p.photoURL.isNotBlank()) {
-                                RemoteImage(
-                                    p.photoURL,
-                                    Modifier.size(92.dp).clip(CircleShape)
-                                )
-                            } else {
-                                AvatarCircle(safeName, 92)
-                            }
+                            PrivacyAvatar(me.uid, p, safeName, 92)
                             Spacer(Modifier.height(12.dp))
                             Text(
                                 safeName,
@@ -187,34 +204,137 @@ fun PublicProfileScreen(
                                 style = MaterialTheme.typography.bodySmall
                             )
                             val safeBio = Logic.redactEmails(p.bio)
-                            if (safeBio.isNotBlank()) {
+                            if (!locked && safeBio.isNotBlank()) {
                                 Spacer(Modifier.height(6.dp))
                                 Text(safeBio, color = RockMuted)
                             }
-                            Spacer(Modifier.height(16.dp))
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                publicCounts.forEach { (label, value) ->
-                                    PublicProfileStat("$value", label)
-                                }
-                                PublicProfileStat("${posts.size}", "Posts")
-                                PublicProfileStat(
-                                    "${posts.count { it.imageUrl.isNotBlank() }}", "Photos"
+                            if (locked) {
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    "🔒 Private account. Posts, photos, bio " +
+                                        "എന്നിവ approved followers-ന് മാത്രം. " +
+                                        "Follow request അയക്കൂ.",
+                                    color = RockMuted
                                 )
-                                PublicProfileStat("$rockPoints", "ROCK points")
+                            } else {
+                                Spacer(Modifier.height(16.dp))
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                ) {
+                                    PublicProfileStat(
+                                        "${p.followers.size}", "Followers"
+                                    )
+                                    publicCounts
+                                        .filter { it.first != "Followers" }
+                                        .forEach { (label, value) ->
+                                            PublicProfileStat("$value", label)
+                                        }
+                                    PublicProfileStat("${posts.size}", "Posts")
+                                    PublicProfileStat(
+                                        "${posts.count { it.imageUrl.isNotBlank() }}",
+                                        "Photos"
+                                    )
+                                    PublicProfileStat("$rockPoints", "ROCK points")
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "ROCK points = posts × 10 + likes × 2. " +
+                                        "Redeem option ഇല്ല.",
+                                    color = RockMuted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "ROCK points = posts × 10 + likes × 2. Redeem option ഇല്ല.",
-                                color = RockMuted,
-                                style = MaterialTheme.typography.bodySmall
-                            )
                             Spacer(Modifier.height(16.dp))
                             if (uid == me.uid) {
                                 Text("ഇത് നിങ്ങളുടെ profile ആണ്.", color = RockMuted)
                             } else {
+                                Button(
+                                    onClick = {
+                                        if (followBusy) return@Button
+                                        followBusy = true
+                                        followNote = null
+                                        scope.launch {
+                                            when {
+                                                following ->
+                                                    privacyRepo.unfollow(me.uid, uid)
+                                                        .fold(
+                                                            onSuccess = {
+                                                                following = false
+                                                            },
+                                                            onFailure = {
+                                                                followNote =
+                                                                    "Unfollow ആയില്ല. " +
+                                                                    "Rules publish " +
+                                                                    "ആയോ എന്ന് നോക്കൂ."
+                                                            }
+                                                        )
+                                                requested ->
+                                                    privacyRepo.deleteRequest(
+                                                        uid, me.uid
+                                                    ).fold(
+                                                        onSuccess = {
+                                                            requested = false
+                                                        },
+                                                        onFailure = {
+                                                            followNote =
+                                                                "Request cancel " +
+                                                                "ആയില്ല."
+                                                        }
+                                                    )
+                                                else ->
+                                                    privacyRepo.follow(me.uid, p)
+                                                        .fold(
+                                                            onSuccess = { isRequest ->
+                                                                if (isRequest) {
+                                                                    requested = true
+                                                                    followNote =
+                                                                        "Follow request " +
+                                                                        "അയച്ചു. Accept " +
+                                                                        "ചെയ്താൽ profile " +
+                                                                        "കാണാം."
+                                                                } else {
+                                                                    following = true
+                                                                    profile = p.copy(
+                                                                        followers =
+                                                                            p.followers +
+                                                                                me.uid
+                                                                    )
+                                                                }
+                                                            },
+                                                            onFailure = {
+                                                                followNote =
+                                                                    "Follow ആയില്ല. " +
+                                                                    "പുതിയ Firestore " +
+                                                                    "rules publish " +
+                                                                    "ആയാൽ work ആകും."
+                                                            }
+                                                        )
+                                            }
+                                            followBusy = false
+                                        }
+                                    },
+                                    enabled = !followBusy,
+                                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                                    shape = RoundedCornerShape(18.dp)
+                                ) {
+                                    Text(
+                                        when {
+                                            followBusy -> "കാത്തിരിക്കൂ…"
+                                            following -> "Following ✓ (tap = unfollow)"
+                                            requested -> "Requested (tap = cancel)"
+                                            p.accountPrivacy == "private" ->
+                                                "🔒 Follow request അയക്കൂ"
+                                            else -> "＋ Follow"
+                                        },
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                followNote?.let {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(it, color = RockMuted)
+                                }
+                                Spacer(Modifier.height(10.dp))
                                 Button(
                                     onClick = {
                                         if (openingDm) return@Button
@@ -260,7 +380,7 @@ fun PublicProfileScreen(
                     }
                 }
             }
-            item {
+            if (!locked) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (tab == "posts") {
                         Button(onClick = { tab = "posts" }, shape = RoundedCornerShape(14.dp)) {
@@ -282,7 +402,7 @@ fun PublicProfileScreen(
                     }
                 }
             }
-            if (!loading && shown.isEmpty()) {
+            if (!locked && !loading && shown.isEmpty()) {
                 item {
                     Text(
                         if (tab == "photos") "Photo posts ഇല്ല." else "Posts ഇല്ല.",
@@ -290,7 +410,7 @@ fun PublicProfileScreen(
                     )
                 }
             }
-            items(shown, key = { it.id }) { post ->
+            items(if (locked) emptyList() else shown, key = { it.id }) { post ->
                 Card(
                     shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = RockCard),
@@ -332,6 +452,8 @@ fun UserTapRow(
     modifier: Modifier = Modifier,
     avatarSize: Int = 42,
     enabled: Boolean = true,
+    viewerUid: String = "",
+    ownerUid: String = "",
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
@@ -339,7 +461,13 @@ fun UserTapRow(
         if (enabled) modifier.clickable { onClick() } else modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AvatarCircle(Logic.safePublicName(name), avatarSize)
+        if (ownerUid.isNotBlank()) {
+            PrivacyAvatarByUid(
+                viewerUid, ownerUid, Logic.safePublicName(name), avatarSize
+            )
+        } else {
+            AvatarCircle(Logic.safePublicName(name), avatarSize)
+        }
         Column(Modifier.padding(start = 10.dp)) { content() }
     }
 }
