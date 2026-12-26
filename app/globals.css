@@ -4101,3 +4101,16 @@ html[data-theme="light"] .header-tools button.call-btn{
 .public-post-row{display:grid;gap:8px;padding:13px;border-radius:15px;background:rgba(255,255,255,.08);color:#fff;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
 .public-post-row small{color:#aeb9d4}
 .public-post-row img,.public-post-row video{max-width:100%;border-radius:12px}
+
+/* v2.9.31 presence: clear Online now list + labelled green dots */
+.online-now-card{border:1px solid var(--line,#2a3240);border-radius:16px;padding:12px 14px;display:grid;gap:8px;background:var(--panel,transparent)}
+.online-now-title{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}
+.online-now-dot{width:10px;height:10px;border-radius:50%;background:#30d158;flex:none;box-shadow:0 0 0 3px #30d15833}
+.online-now-empty{margin:0;color:var(--muted);font-size:13px;line-height:1.55}
+.online-now-list{display:grid;gap:4px}
+.online-now-row{display:flex;align-items:center;gap:8px}
+.online-now-person{flex:1;min-width:0;display:flex;align-items:center;gap:12px;background:transparent;border:0;text-align:left;padding:6px 4px;border-radius:12px;min-height:48px}
+.avatar.tiny i{width:8px;height:8px;border-width:1.5px}
+.story-card-avatar i{position:absolute;width:14px;height:14px;border-radius:50%;background:#30d158;border:2.5px solid #101a17;right:0;bottom:2px;z-index:2}
+.profile-photo-wrap{position:relative;display:inline-grid}
+.profile-photo-wrap i{position:absolute;width:20px;height:20px;border-radius:50%;background:#30d158;border:3px solid var(--bg,#0b0e14);right:10px;bottom:10px}
