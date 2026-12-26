@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { CheckCircle2, Download, MoreVertical, Share, Smartphone } from "lucide-react";
+import { APP_VERSION } from "@/lib/version";
 
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
@@ -42,7 +43,7 @@ export default function DownloadApp({ compact = false }: { compact?: boolean }) 
       {apkUrl && (
         <a href={apkUrl} download="rockchat.apk" className="profile-btn profile-btn-primary download-app-btn">
           <Download size={18} aria-hidden="true" />
-          <span>Download App · APK download ചെയ്യൂ</span>
+          <span>Download App v{APP_VERSION} · APK download ചെയ്യൂ</span>
         </a>
       )}
       {!standalone && (
@@ -63,7 +64,7 @@ export default function DownloadApp({ compact = false }: { compact?: boolean }) 
       )}
       {apkUrl && (
         <p className="download-app-sub">
-          APK download ചെയ്ത് open ചെയ്യൂ. Phone ചോദിച്ചാൽ “Install anyway / Allow” തൊടൂ. / Download the APK, open it, and allow install if your phone asks.
+          APK v{APP_VERSION} download ചെയ്ത് open ചെയ്യൂ. Phone ചോദിച്ചാൽ “Install anyway / Allow” തൊടൂ. പഴയ app update ആകുന്നില്ലെങ്കിൽ അത് uninstall ചെയ്ത് പുതിയത് install ചെയ്യൂ, വീണ്ടും Google login ചെയ്യണം. / Download APK v{APP_VERSION}, open it, and allow install if your phone asks. If the old app will not update, uninstall it first, then install this one and sign in with Google again.
         </p>
       )}
       {showSteps && (
