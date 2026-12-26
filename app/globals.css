@@ -4026,3 +4026,13 @@ html[data-theme="light"] .header-tools button.call-btn{
   .mobile-nav{left:max(6px,var(--safe-l))!important;right:max(6px,var(--safe-r))!important;padding:4px!important;gap:1px!important}
   .mobile-nav button span{font-size:9px!important}
 }
+
+/* v2.9.27 website/app parity: phone nav carries every desktop rail
+   option (Contacts, Feed, Admin) in a sideways-scrollable bar, and
+   in-chat message search stays available on small phones. */
+@media(max-width:700px){
+  .mobile-nav{overflow-x:auto!important;overflow-y:hidden!important;justify-content:flex-start!important;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .mobile-nav::-webkit-scrollbar{display:none}
+  .mobile-nav button{flex:1 0 52px!important;min-width:52px!important}
+  .header-tools button.hide-mobile-search{display:grid!important}
+}
