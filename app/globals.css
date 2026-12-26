@@ -3988,3 +3988,41 @@ html[data-theme="light"] .header-tools button.call-btn{
 .support-composer-row .support-send:disabled{
   opacity:.55;
 }
+
+/* v2.9.30 navigation-bar fix (real-device screenshot: last chat row
+   cut off behind the floating pill).
+   Root causes:
+   1. Chat list: nav clearance was padding on .wa-list, but its inner
+      scroll div had no min-height:0, so as a flex item it overflowed
+      the padded box and rows ran under the nav with the final row
+      unreachable. Clearance now lives inside the scroll area itself:
+      rows slide under the glass while scrolling and the last row can
+      always scroll fully clear of the bar.
+   2. Landscape phones (<=700px wide, short height): an early rule hid
+      the nav entirely while later rules sized a slim 56px bar that
+      never rendered — no navigation at all. Show the slim bar.
+      (chat-open / keyboard-open hide rules are more specific and
+      still win.)
+   3. Toast / update banner used fixed 84-96px bottom offsets that
+      overlap the taller Easy-Mode nav; anchor both to --nav-clear.
+   4. Focus ring was clipped by the pill's overflow:hidden. */
+@media(max-width:700px){
+  .wa-list.mobile-open{padding-bottom:0!important}
+  .chats-scroll{
+    min-height:0!important;
+    padding-bottom:calc(var(--nav-clear) + 2px);
+    -webkit-overflow-scrolling:touch;
+    overscroll-behavior:contain;
+    scrollbar-gutter:auto;
+  }
+  .toast{bottom:calc(var(--nav-clear) + 6px)!important}
+  .rock-update-banner{bottom:calc(var(--nav-clear) + 6px)!important}
+}
+@media(max-width:700px) and (max-height:500px) and (orientation:landscape){
+  .mobile-nav{display:flex!important}
+}
+.mobile-nav button:focus-visible{outline-offset:-3px!important}
+@media(max-width:340px){
+  .mobile-nav{left:max(6px,var(--safe-l))!important;right:max(6px,var(--safe-r))!important;padding:4px!important;gap:1px!important}
+  .mobile-nav button span{font-size:9px!important}
+}
