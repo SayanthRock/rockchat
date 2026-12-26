@@ -25,6 +25,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.google.firebase.firestore.SetOptions
 import com.sayanthrock.rockchat.data.FirestoreChunkUpload
 import kotlinx.coroutines.launch
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.MediaPlayer
+import android.net.Uri
+import android.util.Base64
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -145,12 +161,34 @@ fun ChatScreen(
     }
     val listState = rememberLazyListState()
 
+    var editPhoto by remember(roomId) { mutableStateOf<Bitmap?>(null) }
+    var editSending by remember { mutableStateOf(false) }
+
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            vm.sendAttachment(roomId, me, uri, draft.trim())
-            draft = ""
+            val mime = context.contentResolver.getType(uri) ?: ""
+            if (mime.startsWith("image/")) {
+                // Photo edit before send: rotate / flip / square crop.
+                scope.launch {
+                    val bitmap = withContext(Dispatchers.IO) {
+                        runCatching {
+                            context.contentResolver.openInputStream(uri)?.use {
+                                BitmapFactory.decodeStream(it)
+                            }
+                        }.getOrNull()
+                    }
+                    if (bitmap != null) {
+                        editPhoto = downscaleBitmap(bitmap, 1600)
+                    } else {
+                        themeNote = "Photo തുറക്കാൻ പറ്റിയില്ല."
+                    }
+                }
+            } else {
+                vm.sendAttachment(roomId, me, uri, draft.trim())
+                draft = ""
+            }
         }
     }
 
@@ -329,6 +367,67 @@ fun ChatScreen(
     }
 
     }
+    }
+
+    editPhoto?.let { bitmap ->
+        PhotoEditDialog(
+            bitmap = bitmap,
+            sending = editSending,
+            onClose = { if (!editSending) editPhoto = null },
+            onSend = { edited ->
+                if (editSending) return@PhotoEditDialog
+                editSending = true
+                scope.launch {
+                    try {
+                        val bytes = withContext(Dispatchers.IO) {
+                            ByteArrayOutputStream().also {
+                                edited.compress(Bitmap.CompressFormat.JPEG, 88, it)
+                            }.toByteArray()
+                        }
+                        val stamp = System.currentTimeMillis()
+                        val result = FirestoreChunkUpload.uploadBytes(
+                            me.uid, bytes, "photo-$stamp.jpg", "image/jpeg",
+                            "profile"
+                        ) { }
+                        FirebaseFirestore.getInstance().collection("rooms")
+                            .document(roomId).collection("messages")
+                            .document(Logic.newClientMessageId())
+                            .set(mapOf(
+                                "text" to draft.trim(),
+                                "senderId" to me.uid,
+                                "senderName" to Logic.safePublicName(
+                                    me.displayName, me.username
+                                ),
+                                "senderPhoto" to me.photoURL,
+                                "replyTo" to (replyTo?.id ?: ""),
+                                "reactions" to emptyMap<String, List<String>>(),
+                                "readBy" to listOf(me.uid),
+                                "deliveredBy" to listOf(me.uid),
+                                "deletedFor" to emptyList<String>(),
+                                "deletedEveryone" to false,
+                                "forwarded" to false,
+                                "silent" to false,
+                                "attachment" to mapOf(
+                                    "name" to result.name,
+                                    "url" to result.url,
+                                    "type" to "image/jpeg",
+                                    "size" to bytes.size,
+                                    "path" to "uploads/${me.uid}/photo-$stamp.jpg"
+                                ),
+                                "createdAt" to com.google.firebase.firestore
+                                    .FieldValue.serverTimestamp()
+                            )).await()
+                        draft = ""
+                        replyTo = null
+                        editPhoto = null
+                    } catch (e: Exception) {
+                        themeNote = e.message ?: "Photo അയക്കാൻ പറ്റിയില്ല."
+                    } finally {
+                        editSending = false
+                    }
+                }
+            }
+        )
     }
 
     if (showTheme) {
@@ -581,10 +680,30 @@ private fun MessageBubble(
                         PollView(poll, myUid, roomId, message.id)
                     }
                     message.attachment?.let { att ->
-                        Text("📎 ${att.name}", style = MaterialTheme.typography.bodyMedium)
-                        if (att.url.isNotBlank()) {
-                            Text(att.url, style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary)
+                        when {
+                            att.type.startsWith("audio/") ||
+                                att.name.contains("voice", ignoreCase = true) ->
+                                VoiceBubble(
+                                    message = message, mine = mine,
+                                    onSenderClick = onSenderClick
+                                )
+                            att.type.startsWith("image/") && att.url.isNotBlank() ->
+                                RemoteImage(
+                                    att.url,
+                                    Modifier.widthIn(max = 260.dp).height(200.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                )
+                            else -> {
+                                Text("📎 ${att.name}",
+                                    style = MaterialTheme.typography.bodyMedium)
+                                if (att.url.isNotBlank() &&
+                                    !att.url.startsWith("firestore-upload:")
+                                ) {
+                                    Text(att.url,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
                         }
                     }
                 }
@@ -745,6 +864,260 @@ private fun CreatePollDialog(
         },
         dismissButton = {
             TextButton(onClick = onClose) { Text("Cancel") }
+        }
+    )
+}
+
+
+/** Sender profile pic for a voice bubble: own pic on the right side,
+ *  other person's on the left. Only the public photoURL already stored on
+ *  the message is used; no email/private data, letter avatar if no photo. */
+@Composable
+private fun VoiceSenderPic(message: Message, onSenderClick: (() -> Unit)?) {
+    val modifier = Modifier
+        .then(if (onSenderClick != null) Modifier.clickable { onSenderClick() }
+        else Modifier)
+    if (message.senderPhoto.isNotBlank()) {
+        RemoteImage(
+            message.senderPhoto,
+            modifier.then(Modifier.widthIn(min = 38.dp, max = 38.dp)
+                .height(38.dp).clip(CircleShape))
+        )
+    } else {
+        Box(modifier) {
+            AvatarCircle(
+                Logic.safePublicName(message.senderName).ifBlank { "R" }, 38
+            )
+        }
+    }
+}
+
+/** Voice message player with 1x / 1.5x / 2x playback speed. */
+@Composable
+private fun VoiceBubble(
+    message: Message, mine: Boolean, onSenderClick: (() -> Unit)?
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var player by remember(message.id) { mutableStateOf<MediaPlayer?>(null) }
+    var playing by remember(message.id) { mutableStateOf(false) }
+    var preparing by remember(message.id) { mutableStateOf(false) }
+    var speed by remember(message.id) { mutableStateOf(1f) }
+    var error by remember(message.id) { mutableStateOf<String?>(null) }
+    val url = message.attachment?.url ?: ""
+
+    DisposableEffect(message.id) {
+        onDispose {
+            runCatching { player?.release() }
+            player = null
+        }
+    }
+
+    fun applySpeed(mp: MediaPlayer, value: Float) {
+        runCatching {
+            mp.playbackParams = mp.playbackParams.setSpeed(value)
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = LayoutArrangement.spacedBy(8.dp)
+    ) {
+        if (!mine) VoiceSenderPic(message, onSenderClick)
+        Button(
+            onClick = {
+                val existing = player
+                when {
+                    preparing -> Unit
+                    existing != null && playing -> {
+                        existing.pause()
+                        playing = false
+                    }
+                    existing != null -> {
+                        applySpeed(existing, speed)
+                        existing.start()
+                        playing = true
+                    }
+                    url.isBlank() -> error = "Voice file ഇല്ല."
+                    else -> {
+                        preparing = true
+                        error = null
+                        scope.launch {
+                            try {
+                                val source = prepareAudioSource(context, url)
+                                val mp = MediaPlayer()
+                                if (source.startsWith("/")) {
+                                    mp.setDataSource(source)
+                                } else {
+                                    mp.setDataSource(source)
+                                }
+                                mp.setOnCompletionListener {
+                                    playing = false
+                                    runCatching { it.seekTo(0) }
+                                }
+                                withContext(Dispatchers.IO) { mp.prepare() }
+                                applySpeed(mp, speed)
+                                player = mp
+                                mp.start()
+                                playing = true
+                            } catch (e: Exception) {
+                                error = e.message ?: "Voice play ആയില്ല."
+                            } finally {
+                                preparing = false
+                            }
+                        }
+                    }
+                }
+            },
+            shape = CircleShape
+        ) {
+            Text(if (preparing) "…" else if (playing) "⏸" else "▶")
+        }
+        Column {
+            Text("🎤 Voice", style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = {
+                speed = when (speed) {
+                    1f -> 1.5f
+                    1.5f -> 2f
+                    else -> 1f
+                }
+                player?.let { applySpeed(it, speed) }
+            }) {
+                Text(
+                    when (speed) {
+                        1.5f -> "1.5x"
+                        2f -> "2x"
+                        else -> "1x"
+                    }
+                )
+            }
+        }
+        if (mine) VoiceSenderPic(message, null)
+    }
+    error?.let {
+        Text(it, color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** https URL plays directly; firestore-upload audio is decoded from chunks
+ *  into a private cache file first. */
+private suspend fun prepareAudioSource(
+    context: android.content.Context, url: String
+): String {
+    if (!url.startsWith("firestore-upload:")) return url
+    val id = url.removePrefix("firestore-upload:")
+    val db = FirebaseFirestore.getInstance()
+    val meta = db.collection("uploads").document(id).get().await()
+    val count = (meta.getLong("chunkCount") ?: 0L).toInt()
+    require(count > 0) { "Voice file കണ്ടില്ല." }
+    val snap = db.collection("uploads").document(id).collection("chunks")
+        .orderBy("index").get().await()
+    require(snap.size() == count) { "Voice file incomplete ആണ്." }
+    val joined = snap.documents.joinToString("") { it.getString("data") ?: "" }
+    val bytes = Base64.decode(joined, Base64.DEFAULT)
+    return withContext(Dispatchers.IO) {
+        val file = File(context.cacheDir, "voice-$id.audio")
+        file.writeBytes(bytes)
+        file.absolutePath
+    }
+}
+
+private fun downscaleBitmap(bitmap: Bitmap, maxSide: Int): Bitmap {
+    val longest = maxOf(bitmap.width, bitmap.height)
+    if (longest <= maxSide) return bitmap
+    val scale = maxSide.toFloat() / longest
+    return Bitmap.createScaledBitmap(
+        bitmap,
+        (bitmap.width * scale).toInt().coerceAtLeast(1),
+        (bitmap.height * scale).toInt().coerceAtLeast(1),
+        true
+    )
+}
+
+/** Edit a photo before sending: rotate, flip, square crop, then send. */
+@Composable
+private fun PhotoEditDialog(
+    bitmap: Bitmap,
+    sending: Boolean,
+    onClose: () -> Unit,
+    onSend: (Bitmap) -> Unit
+) {
+    var rotation by remember(bitmap) { mutableStateOf(0f) }
+    var flipped by remember(bitmap) { mutableStateOf(false) }
+    var squareCrop by remember(bitmap) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("🖼️ Photo edit ചെയ്ത് അയക്കൂ") },
+        text = {
+            Column(verticalArrangement = LayoutArrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().height(300.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        bitmap.asImageBitmap(),
+                        contentDescription = "Photo preview",
+                        modifier = Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                rotationZ = rotation
+                                scaleX = if (flipped) -1f else 1f
+                            },
+                        contentScale = if (squareCrop) ContentScale.Crop
+                        else ContentScale.Fit
+                    )
+                }
+                Row(horizontalArrangement = LayoutArrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        rotation = (rotation + 90f) % 360f
+                    }) { Text("↻ Rotate") }
+                    OutlinedButton(onClick = { flipped = !flipped }) {
+                        Text("⇋ Flip")
+                    }
+                    if (squareCrop) {
+                        Button(onClick = { squareCrop = false }) {
+                            Text("⬜ Square")
+                        }
+                    } else {
+                        OutlinedButton(onClick = { squareCrop = true }) {
+                            Text("⬜ Square")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val matrix = Matrix()
+                    if (flipped) matrix.postScale(-1f, 1f)
+                    if (rotation != 0f) matrix.postRotate(rotation)
+                    var edited = if (flipped || rotation != 0f) {
+                        Bitmap.createBitmap(
+                            bitmap, 0, 0, bitmap.width, bitmap.height,
+                            matrix, true
+                        )
+                    } else bitmap
+                    if (squareCrop) {
+                        val side = minOf(edited.width, edited.height)
+                        edited = Bitmap.createBitmap(
+                            edited,
+                            (edited.width - side) / 2,
+                            (edited.height - side) / 2,
+                            side, side
+                        )
+                    }
+                    onSend(edited)
+                },
+                enabled = !sending
+            ) { Text(if (sending) "അയക്കുന്നു…" else "അയക്കൂ ➤") }
+        },
+        dismissButton = {
+            TextButton(onClick = onClose, enabled = !sending) {
+                Text("Cancel")
+            }
         }
     )
 }
