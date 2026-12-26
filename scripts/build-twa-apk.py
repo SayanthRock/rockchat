@@ -11,6 +11,8 @@ Actions secrets and re-embeds it as base64. The signing key itself is never
 in the repo.
 """
 import base64
+import io
+import os
 import re
 import struct
 import sys
@@ -62,7 +64,46 @@ def patch_manifest(data: bytes, version: str, code: int) -> bytes:
     return data[:i] + struct.pack("<i", code) + data[i + 4:]
 
 
+REQUIRED_PERMISSIONS = {
+    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.ACCESS_COARSE_LOCATION",
+}
+# Camera/microphone in a TWA are delegated to Chrome site permissions;
+# they are not APK manifest permissions. DelegationService must be present
+# so notifications/location delegation and site permissions keep working.
+
+def check() -> int:
+    version = website_version()
+    apk = embedded_apk()
+    with zipfile.ZipFile(io.BytesIO(apk)) as z:
+        manifest = z.read("AndroidManifest.xml").decode("utf-16-le", errors="ignore")
+        dex = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
+    found = sorted(set(re.findall(r"[0-9]+\.[0-9]+\.[0-9]+", manifest)))
+    perms = set(re.findall(r"android\.permission\.[A-Z_]+", manifest))
+    missing = REQUIRED_PERMISSIONS - perms
+    print(f"website version: {version}")
+    print(f"APK version(s) in manifest: {found}")
+    print(f"APK permissions: {sorted(perms)}")
+    if missing:
+        print(f"::error::missing APK permissions: {sorted(missing)}")
+        return 1
+    if b"DelegationService" not in dex:
+        print("::error::TWA DelegationService missing (camera/mic/notification delegation)")
+        return 1
+    match = version in found
+    print("camera/mic: Chrome site permission via TWA delegation (present)")
+    print(f"match: {str(match).lower()}")
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a") as f:
+            f.write(f"match={str(match).lower()}\n")
+    return 0
+
+
 def main() -> None:
+    if "--check" in sys.argv:
+        sys.exit(check())
     version = website_version()
     major, minor, patch = (int(x) for x in version.split("."))
     code = major * 1000 + minor * 100 + patch

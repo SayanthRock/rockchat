@@ -1,0 +1,72 @@
+name: Auto TWA APK update
+
+# Every website version bump on main rebuilds the downloadable APK to the
+# same version, signs it with the permanent release key from GitHub Actions
+# secrets, checks its permissions, and commits it back. That commit does not
+# touch lib/version.ts, so it cannot retrigger this workflow.
+on:
+  push:
+    branches: [main]
+    paths: ["lib/version.ts", "scripts/build-twa-apk.py", ".github/workflows/twa-apk-auto.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: twa-apk-auto
+  cancel-in-progress: false
+
+jobs:
+  rebuild-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check APK version and permissions
+        id: check
+        run: python3 scripts/build-twa-apk.py --check
+      - name: Stop if APK already matches website
+        if: steps.check.outputs.match == 'true'
+        run: echo "APK already matches website version; nothing to do."
+      - name: Require signing secrets
+        if: steps.check.outputs.match != 'true'
+        env:
+          KS_B64: ${{ secrets.TWA_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.TWA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TWA_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.TWA_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Add TWA_KEYSTORE_BASE64, TWA_KEYSTORE_PASSWORD, TWA_KEY_ALIAS, TWA_KEY_PASSWORD in repo Settings > Secrets and variables > Actions. See docs/AUTO-APK-MALAYALAM.md"
+            exit 1
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/twa-release.jks"
+      - name: Build unsigned APK at website version
+        if: steps.check.outputs.match != 'true'
+        run: python3 scripts/build-twa-apk.py
+      - name: Zipalign and sign
+        if: steps.check.outputs.match != 'true'
+        env:
+          KS_PASS: ${{ secrets.TWA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TWA_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.TWA_KEY_PASSWORD }}
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -f 4 .twa-unsigned.apk .twa-aligned.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/twa-release.jks" \
+            --ks-pass "pass:$KS_PASS" --ks-key-alias "$KEY_ALIAS" \
+            --key-pass "pass:$KEY_PASS" --out .twa-signed.apk .twa-aligned.apk
+          "$BT/apksigner" verify --print-certs .twa-signed.apk
+      - name: Embed signed APK and re-check permissions
+        if: steps.check.outputs.match != 'true'
+        run: |
+          python3 scripts/embed-apk.py .twa-signed.apk
+          python3 scripts/build-twa-apk.py --check
+      - name: Commit updated APK
+        if: steps.check.outputs.match != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lib/apk-base64.ts
+          git commit -m "chore(apk): auto-update downloadable APK to website version"
+          git push
