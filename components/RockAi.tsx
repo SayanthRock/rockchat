@@ -529,16 +529,17 @@ export default function RockAi({ user }: { user: User }) {
                 <div className="message-meta">
                   <RockAiAvatar size={18} /> ROCK AI
                   <button
+                    type="button"
+                    className="ai-speak-btn"
                     aria-label={speakingId === m.id ? "Stop speaking" : "Listen to this reply"}
                     title="Listen / കേൾക്കൂ"
                     onClick={() => void speak(cleanAiText(m.text), m.id)}
-                    style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", padding: 2, verticalAlign: "middle" }}
                   >
-                    {speakingId === m.id ? <Square size={13} aria-hidden="true" /> : <Volume2 size={13} aria-hidden="true" />}
+                    {speakingId === m.id ? <Square size={13} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
                   </button>
-                  <button className="ai-copy-btn" aria-label="Copy this reply / മറുപടി copy ചെയ്യൂ" title="Copy / Copy ചെയ്യൂ" onClick={() => copyReply(m)}>
-                    {copiedId === m.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                    {copiedId === m.id ? " Copied" : " Copy"}
+                  <button type="button" className="ai-copy-btn" aria-label="Copy this reply / മറുപടി copy ചെയ്യൂ" title="Copy / Copy ചെയ്യൂ" onClick={() => copyReply(m)}>
+                    {copiedId === m.id ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                    <span>{copiedId === m.id ? "Copied" : "Copy"}</span>
                   </button>
                 </div>
               )}
