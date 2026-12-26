@@ -1,8 +1,15 @@
-[{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "com.sayanthrock.rockchat",
-        "sha256_cert_fingerprints": ["88:F6:E9:6C:4A:BF:A1:C7:38:5A:BF:85:3B:23:64:DC:42:D2:6C:F2:51:7B:F1:E3:08:76:2F:69:5A:59:E0:1D"]
-      }
-    }]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.sayanthrock.rockchat",
+      "sha256_cert_fingerprints": [
+        "88:F6:E9:6C:4A:BF:A1:C7:38:5A:BF:85:3B:23:64:DC:42:D2:6C:F2:51:7B:F1:E3:08:76:2F:69:5A:59:E0:1D",
+        "E3:3A:53:F1:0A:5B:62:5E:51:AC:4A:9C:64:DB:A9:0E:7F:1D:75:1C:58:DF:F6:67:2A:4A:1F:0A:6B:C0:D2:B2"
+      ]
+    }
+  }
+]
