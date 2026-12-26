@@ -1584,6 +1584,7 @@ export default function Home() {
     try { await updateDoc(doc(db, "rooms", room.id, "messages", m.id), { [`poll.votes.${user.uid}`]: idx }); } catch (e) { fail(e, "Vote failed"); }
   }
   async function toggleFollow(uid: string) {
+    if (!db || !user || uid === user.uid) return;
     const state = followStateOf(uid);
     try {
       if (state === "requested") {
