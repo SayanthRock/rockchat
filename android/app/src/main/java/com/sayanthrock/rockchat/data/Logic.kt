@@ -106,6 +106,26 @@ object Logic {
     fun redactEmails(text: String): String =
         emailPattern.replace(text, "").replace(Regex(" {2,}"), " ").trim()
 
+    // ---- Account privacy (shared web/native model) ----
+    /** followRequests document id for a target/requester pair. */
+    fun followRequestId(targetUid: String, requesterUid: String): String =
+        "${targetUid}_$requesterUid"
+
+    /** Approved follower = uid in the owner's public followers array. */
+    fun isApprovedFollower(viewerUid: String, owner: UserProfile): Boolean =
+        viewerUid.isNotBlank() && viewerUid in owner.followers
+
+    /** Profile photo: everyone, or friends-only (approved followers + self). */
+    fun canSeeProfilePic(viewerUid: String, owner: UserProfile): Boolean =
+        viewerUid == owner.uid ||
+            owner.profilePicVisibility != "friends" ||
+            isApprovedFollower(viewerUid, owner)
+
+    /** Private account locked for a viewer who is not an approved follower. */
+    fun isPrivateLocked(viewerUid: String, owner: UserProfile): Boolean =
+        owner.accountPrivacy == "private" && viewerUid != owner.uid &&
+            !isApprovedFollower(viewerUid, owner)
+
     /** Deterministic DM room id (same pair always maps to one room). */
     fun dmRoomId(a: String, b: String): String =
         listOf(a, b).sorted().joinToString("_")

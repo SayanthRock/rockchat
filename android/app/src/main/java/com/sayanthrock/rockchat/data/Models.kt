@@ -20,6 +20,10 @@ data class UserProfile(
     val photoURL: String = "",
     val coverURL: String = "",
     val bio: String = "",
+    // Shared privacy model (web + native): defaults keep old docs public.
+    val accountPrivacy: String = "public", // public | private
+    val profilePicVisibility: String = "everyone", // everyone | friends
+    val followers: List<String> = emptyList(),
     val online: Boolean = false,
     val lastSeenMillis: Long = 0L
 ) {
@@ -31,6 +35,13 @@ data class UserProfile(
             photoURL = doc.getString("photoURL") ?: "",
             coverURL = doc.getString("coverURL") ?: "",
             bio = doc.getString("bio") ?: "",
+            accountPrivacy = if (doc.getString("accountPrivacy") == "private")
+                "private" else "public",
+            profilePicVisibility =
+                if (doc.getString("profilePicVisibility") == "friends")
+                    "friends" else "everyone",
+            followers = (doc.get("followers") as? List<*>)
+                ?.filterIsInstance<String>() ?: emptyList(),
             online = doc.getBoolean("online") ?: false,
             lastSeenMillis = doc.getTimestamp("lastSeen")?.toDate()?.time ?: 0L
         )
@@ -223,6 +234,25 @@ data class AppNotification(
             body = doc.getString("body") ?: "",
             roomId = doc.getString("roomId") ?: "",
             read = doc.getBoolean("read") ?: false,
+            createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+        )
+    }
+}
+
+/** followRequests/{targetUid}_{requesterUid} — shared web/native model. */
+data class FollowRequest(
+    val id: String = "",
+    val targetUid: String = "",
+    val requesterUid: String = "",
+    val status: String = "pending",
+    val createdAtMillis: Long = 0L
+) {
+    companion object {
+        fun from(doc: DocumentSnapshot): FollowRequest = FollowRequest(
+            id = doc.id,
+            targetUid = doc.getString("targetUid") ?: "",
+            requesterUid = doc.getString("requesterUid") ?: "",
+            status = doc.getString("status") ?: "pending",
             createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
         )
     }

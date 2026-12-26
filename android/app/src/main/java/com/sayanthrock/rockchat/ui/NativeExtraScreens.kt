@@ -54,7 +54,12 @@ private data class FeedPost(
     val id: String, val uid: String, val name: String, val text: String,
     val imageUrl: String, val likes: List<String>, val edited: Boolean
 )
-private data class Contact(val uid: String, val name: String, val username: String, val online: Boolean)
+private data class Contact(val profile: UserProfile) {
+    val uid get() = profile.uid
+    val name get() = profile.displayName.ifBlank { "ROCK CHAT" }
+    val username get() = profile.username
+    val online get() = profile.online
+}
 private data class PostComment(val id: String, val uid: String, val name: String, val text: String)
 
 @Composable
@@ -71,10 +76,7 @@ fun ContactsScreen(
             .addSnapshotListener { s, e ->
                 if (e != null) error = e.message
                 else contacts = s?.documents?.filter { it.id != me.uid }?.map {
-                    Contact(
-                        it.id, it.getString("displayName") ?: "ROCK CHAT",
-                        it.getString("username") ?: "", it.getBoolean("online") ?: false
-                    )
+                    Contact(UserProfile.from(it))
                 } ?: emptyList()
             }
         onDispose { reg.remove() }
@@ -128,12 +130,20 @@ fun ContactsScreen(
                 modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(c.uid) }
             ) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AvatarCircle(Logic.safePublicName(c.name, c.username))
+                    PrivacyAvatar(
+                        me.uid, c.profile,
+                        Logic.safePublicName(c.name, c.username)
+                    )
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
                         Text(Logic.safePublicName(c.name, c.username), fontWeight = FontWeight.Bold)
                         val handle = Logic.safePublicUsername(c.username)
                         if (handle.isNotBlank()) Text("@$handle", color = RockAccent)
-                        Text(if (c.online) "Online" else "Offline", color = RockMuted)
+                        Text(
+                            (if (c.online) "Online" else "Offline") +
+                                if (c.profile.accountPrivacy == "private")
+                                    " · 🔒 Private" else "",
+                            color = RockMuted
+                        )
                     }
                     Button(
                         onClick = {
@@ -310,6 +320,8 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                             name = p.name,
                             modifier = Modifier.weight(1f),
                             enabled = p.uid.isNotBlank(),
+                            viewerUid = me.uid,
+                            ownerUid = p.uid,
                             onClick = { onOpenProfile(p.uid) }
                         ) {
                             Text(Logic.safePublicName(p.name), fontWeight = FontWeight.Bold)

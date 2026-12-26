@@ -230,7 +230,9 @@ fun HomeScreen(
                     room.lastMessage.ifBlank { "സന്ദേശം അയക്കൂ" },
                     room.lastAtMillis,
                     onAvatarClick = dmOtherUid(room, profile.uid)
-                        ?.let { other -> { onOpenProfile(other) } }
+                        ?.let { other -> { onOpenProfile(other) } },
+                    viewerUid = profile.uid,
+                    ownerUid = dmOtherUid(room, profile.uid) ?: ""
                 ) { onOpenRoom(room.id) }
                 Spacer(Modifier.height(10.dp))
             }
@@ -266,6 +268,8 @@ fun dmOtherUid(room: com.sayanthrock.rockchat.data.Room, myUid: String): String?
 fun ChatRow(
     title: String, last: String, atMillis: Long,
     onAvatarClick: (() -> Unit)? = null,
+    viewerUid: String = "",
+    ownerUid: String = "",
     onClick: () -> Unit
 ) {
     Card(
@@ -279,7 +283,15 @@ fun ChatRow(
             Box(
                 if (onAvatarClick != null) Modifier.clickable { onAvatarClick() }
                 else Modifier
-            ) { AvatarCircle(Logic.safePublicName(title)) }
+            ) {
+                if (ownerUid.isNotBlank()) {
+                    PrivacyAvatarByUid(
+                        viewerUid, ownerUid, Logic.safePublicName(title)
+                    )
+                } else {
+                    AvatarCircle(Logic.safePublicName(title))
+                }
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(Logic.safePublicName(title), fontWeight = FontWeight.Bold, maxLines = 1,
@@ -384,7 +396,9 @@ fun RoomsScreen(
                         },
                         room.lastAtMillis,
                         onAvatarClick = dmOtherUid(room, uid)
-                            ?.let { other -> { onOpenProfile(other) } }
+                            ?.let { other -> { onOpenProfile(other) } },
+                        viewerUid = uid,
+                        ownerUid = dmOtherUid(room, uid) ?: ""
                     ) { onOpenRoom(room.id) }
                 }
             }
@@ -643,7 +657,9 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                         s.text.ifBlank { "📷 Story" },
                         s.atMillis,
                         onAvatarClick = s.uid.takeIf { it.isNotBlank() }
-                            ?.let { author -> { onOpenProfile(author) } }
+                            ?.let { author -> { onOpenProfile(author) } },
+                        viewerUid = profile.uid,
+                        ownerUid = s.uid
                     ) { viewing = s }
                 }
             }
@@ -871,7 +887,13 @@ fun ProfileScreen(
                         Modifier.fillMaxWidth().padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        AvatarCircle(name.ifBlank { "R" }, 92)
+                        if (photo.isNotBlank()) {
+                            RemoteImage(
+                                photo, Modifier.size(92.dp).clip(CircleShape)
+                            )
+                        } else {
+                            AvatarCircle(name.ifBlank { "R" }, 92)
+                        }
                         Spacer(Modifier.height(12.dp))
                         Text(name.ifBlank { "ROCK CHAT" },
                             style = MaterialTheme.typography.headlineSmall,
@@ -950,6 +972,7 @@ fun ProfileScreen(
                 }
             }
         }
+        item { PrivacySettingsSection(profile) }
         item { InviteCard(profile) }
         item { LinkedDevicesSection(profile) }
         item {
