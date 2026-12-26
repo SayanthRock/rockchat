@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.sayanthrock.rockchat.data.UserProfile
 import com.sayanthrock.rockchat.ui.AiScreen
 import com.sayanthrock.rockchat.ui.AuthScreen
@@ -105,6 +109,20 @@ class MainActivity : ComponentActivity() {
 private fun RockChatRoot(startRoomId: String?) {
     val authVm: AuthViewModel = hiltViewModel()
     val authState by authVm.state.collectAsState()
+    // Presence: online while the app is in the foreground, offline +
+    // last-seen as soon as it goes to the background (same as web).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, authVm) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> authVm.onForeground()
+                Lifecycle.Event.ON_STOP -> authVm.onBackground()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var destination by remember {
         mutableStateOf<Destination>(
             if (startRoomId != null) Destination.Chat(startRoomId) else Destination.Home

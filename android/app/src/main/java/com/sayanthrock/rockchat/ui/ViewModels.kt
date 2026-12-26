@@ -51,6 +51,24 @@ class AuthViewModel @Inject constructor(
     private val _state = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
     private var profileJob: Job? = null
+    // Presence follows the app lifecycle (web: visible = online). The
+    // heartbeat must not keep running in the background, or this user
+    // would look online to everyone while the app is not in use.
+    private var foreground = true
+
+    fun onForeground() {
+        foreground = true
+        _state.value.user?.uid?.let { presence.startHeartbeat(viewModelScope, it) }
+    }
+
+    fun onBackground() {
+        foreground = false
+        val uid = _state.value.user?.uid
+        presence.stopHeartbeat()
+        if (uid != null) {
+            viewModelScope.launch { presence.setOnline(uid, false) }
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -67,7 +85,7 @@ class AuthViewModel @Inject constructor(
                         )
                         notifications.registerFcmToken(user.uid)
                     }
-                    presence.startHeartbeat(viewModelScope, user.uid)
+                    if (foreground) presence.startHeartbeat(viewModelScope, user.uid)
                     profileJob = viewModelScope.launch {
                         users.observeProfile(user.uid)
                             .catch { e -> _state.update { it.copy(error = e.message) } }
@@ -109,7 +127,9 @@ class AuthViewModel @Inject constructor(
     fun signOut() {
         val uid = _state.value.user?.uid
         viewModelScope.launch {
-            if (uid != null) presence.setOnline(uid, false)
+            // goOffline stops the heartbeat first; otherwise a beat landing
+            // after this write would flip the user back to online.
+            if (uid != null) presence.goOffline(uid)
             auth.signOut()
         }
     }
