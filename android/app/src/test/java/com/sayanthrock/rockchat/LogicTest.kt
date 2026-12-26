@@ -5,6 +5,7 @@ import com.sayanthrock.rockchat.data.Message
 import com.sayanthrock.rockchat.data.Room
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,6 +79,45 @@ class LogicTest {
         assertEquals("sayanth", Logic.safePublicUsername("@sayanth"))
         assertEquals("Hello there", Logic.redactEmails("Hello someone@gmail.com there"))
         assertTrue(Logic.looksLikeEmail(" someone@gmail.com "))
+    }
+
+    @Test
+    fun presenceOnlineNowAndStaleThreshold() {
+        val now = 1_000_000_000L
+        // Fresh heartbeat (web/native beat every 30s) = online now.
+        assertTrue(Logic.isOnlineNow(true, now - 30_000, now))
+        assertTrue(Logic.isOnlineNow(true, now - Logic.PRESENCE_STALE_MS, now))
+        // Crashed/killed client: boolean still true but heartbeat stale.
+        assertFalse(Logic.isOnlineNow(true, now - Logic.PRESENCE_STALE_MS - 1, now))
+        assertFalse(Logic.isOnlineNow(false, now, now))
+        // Legacy doc without lastSeen: trust the boolean, like web.
+        assertTrue(Logic.isOnlineNow(true, 0L, now))
+        assertFalse(Logic.isOnlineNow(false, 0L, now))
+        // Clock skew (lastSeen slightly in the future) stays online.
+        assertTrue(Logic.isOnlineNow(true, now + 5_000, now))
+    }
+
+    @Test
+    fun presenceLabels() {
+        val now = 1_000_000_000L
+        assertEquals("Online now", Logic.presenceLabel(true, now - 10_000, now))
+        assertEquals(
+            "Last seen just now",
+            Logic.presenceLabel(false, now - 20_000, now)
+        )
+        assertEquals(
+            "Last seen 5m ago",
+            Logic.presenceLabel(true, now - 5 * 60_000, now)
+        )
+        assertEquals(
+            "Last seen 3h ago",
+            Logic.presenceLabel(false, now - 3 * 60 * 60_000, now)
+        )
+        assertEquals(
+            "Last seen 2d ago",
+            Logic.presenceLabel(false, now - 2 * 24 * 60 * 60_000, now)
+        )
+        assertEquals("Offline", Logic.presenceLabel(false, 0L, now))
     }
 
     @Test

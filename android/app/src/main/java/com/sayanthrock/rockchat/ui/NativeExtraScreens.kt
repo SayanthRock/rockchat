@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.SetOptions
 import com.sayanthrock.rockchat.data.FirestoreChunkUpload
 import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.UserProfile
@@ -54,7 +53,6 @@ private data class FeedPost(
     val id: String, val uid: String, val name: String, val text: String,
     val imageUrl: String, val likes: List<String>, val edited: Boolean
 )
-private data class Contact(val uid: String, val name: String, val username: String, val online: Boolean)
 private data class PostComment(val id: String, val uid: String, val name: String, val text: String)
 
 @Composable
@@ -63,27 +61,34 @@ fun ContactsScreen(
     onOpenRoom: (String) -> Unit,
     onOpenProfile: (String) -> Unit = {}
 ) {
-    var contacts by remember { mutableStateOf<List<Contact>>(emptyList()) }
+    // Live public profiles (allowlist only), online first. Presence is
+    // stale-checked: a heartbeat older than 90s no longer shows online.
+    val presence = rememberPresenceUsers(me.uid)
+    val now = rememberNowMillis()
+    val contacts = presence.users
+    val onlineCount = contacts.count { it.isOnlineNow(now) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    DisposableEffect(Unit) {
-        val reg = FirebaseFirestore.getInstance().collection("users").limit(200)
-            .addSnapshotListener { s, e ->
-                if (e != null) error = e.message
-                else contacts = s?.documents?.filter { it.id != me.uid }?.map {
-                    Contact(
-                        it.id, it.getString("displayName") ?: "ROCK CHAT",
-                        it.getString("username") ?: "", it.getBoolean("online") ?: false
-                    )
-                } ?: emptyList()
-            }
-        onDispose { reg.remove() }
-    }
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { AppHeader("Contacts", "ആളെ tap ചെയ്താൽ profile കാണാം · 💬 = message") }
+        item {
+            AppHeader(
+                "Contacts",
+                "🟢 $onlineCount online now · ആളെ tap ചെയ്താൽ profile · 💬 = message"
+            )
+        }
+        item {
+            OnlineNowSection(
+                presence = presence,
+                nowMillis = now,
+                onOpenProfile = onOpenProfile,
+                onMessage = { user ->
+                    openDmWith(me.uid, user, onOpenRoom) { error = it }
+                }
+            )
+        }
         item {
             // Find friends, privacy-first: this app never reads, uploads or
             // stores the phone address book, and there is no phone-number
@@ -115,10 +120,22 @@ fun ContactsScreen(
             )
         }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-        val shown = contacts.filter {
-            it.name.contains(query, true) || it.username.contains(query, true)
+        presence.error?.let {
+            item { Text("Contacts load ആയില്ല: $it", color = MaterialTheme.colorScheme.error) }
         }
-        if (shown.isEmpty()) {
+        item {
+            Text(
+                "എല്ലാവരും (${contacts.size}) · online ആദ്യം",
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+        // Search only sanitized public name/handle, never a stored email.
+        val shown = contacts.filter {
+            Logic.safePublicName(it.displayName, it.username).contains(query, true) ||
+                Logic.safePublicUsername(it.username).contains(query, true)
+        }
+        if (shown.isEmpty() && !presence.loading) {
             item { Text("ആളുകളെ കണ്ടില്ല. Username ശരിയാണോ എന്ന് നോക്കൂ, അല്ലെങ്കിൽ invite അയക്കൂ.", color = RockMuted) }
         }
         items(shown, key = { it.uid }) { c ->
@@ -128,28 +145,22 @@ fun ContactsScreen(
                 modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(c.uid) }
             ) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AvatarCircle(Logic.safePublicName(c.name, c.username))
+                    AvatarWithPresence(
+                        Logic.safePublicName(c.displayName, c.username),
+                        online = c.isOnlineNow(now)
+                    )
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                        Text(Logic.safePublicName(c.name, c.username), fontWeight = FontWeight.Bold)
+                        Text(
+                            Logic.safePublicName(c.displayName, c.username),
+                            fontWeight = FontWeight.Bold
+                        )
                         val handle = Logic.safePublicUsername(c.username)
                         if (handle.isNotBlank()) Text("@$handle", color = RockAccent)
-                        Text(if (c.online) "Online" else "Offline", color = RockMuted)
+                        PresenceLabel(c, now)
                     }
                     Button(
                         onClick = {
-                            val roomId = Logic.dmRoomId(me.uid, c.uid)
-                            FirebaseFirestore.getInstance().collection("rooms")
-                                .document(roomId)
-                                .set(
-                                    mapOf(
-                                        "title" to Logic.safePublicName(c.name, c.username),
-                                        "type" to "dm",
-                                        "members" to listOf(me.uid, c.uid),
-                                        "lastAt" to FieldValue.serverTimestamp()
-                                    ), SetOptions.merge()
-                                )
-                                .addOnSuccessListener { onOpenRoom(roomId) }
-                                .addOnFailureListener { error = it.message }
+                            openDmWith(me.uid, c, onOpenRoom) { error = it }
                         },
                         shape = RoundedCornerShape(14.dp)
                     ) { Text("💬") }
@@ -173,6 +184,8 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     var editing by remember { mutableStateOf<FeedPost?>(null) }
     var deleting by remember { mutableStateOf<FeedPost?>(null) }
     var commentsFor by remember { mutableStateOf<String?>(null) }
+    val presence = rememberPresenceUsers(me.uid)
+    val now = rememberNowMillis()
 
     DisposableEffect(Unit) {
         val reg = FirebaseFirestore.getInstance().collection("posts")
@@ -306,13 +319,23 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        val author = presence.users.firstOrNull { it.uid == p.uid }
                         UserTapRow(
                             name = p.name,
                             modifier = Modifier.weight(1f),
                             enabled = p.uid.isNotBlank(),
+                            online = when {
+                                p.uid == me.uid -> true
+                                author != null -> author.isOnlineNow(now)
+                                else -> null
+                            },
                             onClick = { onOpenProfile(p.uid) }
                         ) {
                             Text(Logic.safePublicName(p.name), fontWeight = FontWeight.Bold)
+                            when {
+                                p.uid == me.uid -> PresenceLabel(true, now, now)
+                                author != null -> PresenceLabel(author, now)
+                            }
                             if (p.edited) {
                                 Text("edited", color = RockMuted,
                                     style = MaterialTheme.typography.bodySmall)
@@ -344,7 +367,9 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                         }) { Text("💬 Comments") }
                     }
                     if (commentsFor == p.id) {
-                        PostComments(me, p.id, onOpenProfile) { error = it }
+                        PostComments(
+                            me, p.id, presence.users, now, onOpenProfile
+                        ) { error = it }
                     }
                 }
             }
@@ -424,6 +449,8 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
 @Composable
 private fun PostComments(
     me: UserProfile, postId: String,
+    presenceUsers: List<UserProfile> = emptyList(),
+    nowMillis: Long = System.currentTimeMillis(),
     onOpenProfile: (String) -> Unit = {},
     onError: (String) -> Unit
 ) {
@@ -448,7 +475,17 @@ private fun PostComments(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (comments.isEmpty()) Text("Comments ഇല്ല.", color = RockMuted)
         comments.forEach { c ->
+            val author = presenceUsers.firstOrNull { it.uid == c.uid }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                AvatarWithPresence(
+                    Logic.safePublicName(c.name), 30,
+                    online = when {
+                        c.uid == me.uid -> true
+                        author != null -> author.isOnlineNow(nowMillis)
+                        else -> null
+                    }
+                )
+                Spacer(Modifier.padding(horizontal = 4.dp))
                 Text(
                     Logic.safePublicName(c.name),
                     fontWeight = FontWeight.Bold,

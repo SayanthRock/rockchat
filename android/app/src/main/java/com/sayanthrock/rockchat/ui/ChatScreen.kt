@@ -61,6 +61,10 @@ fun ChatScreen(
     var showMembers by remember { mutableStateOf(false) }
     // Public display names of room members (users/{uid} public doc only).
     var memberNames by remember(roomId) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    // Live presence of everyone else (public allowlist only) for the DM
+    // header dot/last-seen and the group member list.
+    val presence = rememberPresenceUsers(me.uid)
+    val now = rememberNowMillis()
     LaunchedEffect(state.room?.members) {
         val members = state.room?.members ?: return@LaunchedEffect
         val db = FirebaseFirestore.getInstance()
@@ -117,7 +121,12 @@ fun ChatScreen(
                 } else Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AvatarCircle(headerTitle, 42)
+                val headerOtherProfile = headerOther
+                    ?.let { uid -> presence.users.firstOrNull { it.uid == uid } }
+                AvatarWithPresence(
+                    headerTitle, 42,
+                    online = headerOtherProfile?.isOnlineNow(now)
+                )
                 Column(Modifier.padding(start = 10.dp)) {
                     Text(headerTitle, style = MaterialTheme.typography.titleLarge)
                     when {
@@ -125,14 +134,26 @@ fun ChatScreen(
                             "typing…", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        room != null && room.type == "dm" &&
+                            headerOtherProfile != null ->
+                            PresenceLabel(headerOtherProfile, now)
                         room != null && room.type == "dm" -> Text(
                             "Profile കാണാൻ tap ചെയ്യൂ",
                             style = MaterialTheme.typography.bodySmall, color = RockMuted
                         )
-                        room != null && room.members.size > 1 -> Text(
-                            "${room.members.size} members · tap ചെയ്താൽ കാണാം",
-                            style = MaterialTheme.typography.bodySmall, color = RockMuted
-                        )
+                        room != null && room.members.size > 1 -> {
+                            val onlineMembers = room.members.count { memberUid ->
+                                memberUid == me.uid ||
+                                    presence.users.firstOrNull { it.uid == memberUid }
+                                        ?.isOnlineNow(now) == true
+                            }
+                            Text(
+                                "🟢 $onlineMembers online · " +
+                                    "${room.members.size} members · tap ചെയ്താൽ കാണാം",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (onlineMembers > 1) RockOnline else RockMuted
+                            )
+                        }
                     }
                 }
             }
@@ -218,9 +239,17 @@ fun ChatScreen(
             title = { Text("Members (${members.size})") },
             text = {
                 Column {
-                    members.forEach { memberUid ->
+                    // Online members first, each with dot + last-seen.
+                    val sortedMembers = members.sortedByDescending { memberUid ->
+                        memberUid == me.uid ||
+                            presence.users.firstOrNull { it.uid == memberUid }
+                                ?.isOnlineNow(now) == true
+                    }
+                    sortedMembers.forEach { memberUid ->
                         val label = (memberNames[memberUid] ?: "ROCK CHAT") +
                             if (memberUid == me.uid) " (നിങ്ങൾ)" else ""
+                        val memberProfile = presence.users
+                            .firstOrNull { it.uid == memberUid }
                         Row(
                             Modifier.fillMaxWidth()
                                 .clickable {
@@ -230,9 +259,29 @@ fun ChatScreen(
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AvatarCircle(label, 40)
+                            AvatarWithPresence(
+                                label, 40,
+                                online = when {
+                                    memberUid == me.uid -> true
+                                    memberProfile != null ->
+                                        memberProfile.isOnlineNow(now)
+                                    else -> null
+                                }
+                            )
                             Spacer(Modifier.padding(horizontal = 6.dp))
-                            Text(label, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            Column {
+                                Text(
+                                    label,
+                                    fontWeight =
+                                        androidx.compose.ui.text.font.FontWeight.Bold
+                                )
+                                when {
+                                    memberUid == me.uid ->
+                                        PresenceLabel(true, now, now)
+                                    memberProfile != null ->
+                                        PresenceLabel(memberProfile, now)
+                                }
+                            }
                         }
                     }
                 }

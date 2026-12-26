@@ -172,11 +172,29 @@ fun HomeScreen(
 ) {
     val state by vm.state.collectAsState()
     LaunchedEffect(profile.uid) { vm.start(profile.uid) }
-    val name = profile.displayName.ifBlank { "സുഹൃത്തേ" }
+    val presence = rememberPresenceUsers(profile.uid)
+    val now = rememberNowMillis()
+    var homeError by remember { mutableStateOf<String?>(null) }
+    val name = Logic.safePublicName(profile.displayName, profile.username)
+        .takeIf { profile.displayName.isNotBlank() } ?: "സുഹൃത്തേ"
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)
     ) {
         AppHeader("ROCK CHAT", "ഹലോ, $name 👋")
+        Spacer(Modifier.height(16.dp))
+        OnlineNowSection(
+            presence = presence,
+            nowMillis = now,
+            maxRows = 5,
+            onOpenProfile = onOpenProfile,
+            onMessage = { user ->
+                openDmWith(profile.uid, user, onOpenRoom) { homeError = it }
+            }
+        )
+        homeError?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, color = MaterialTheme.colorScheme.error)
+        }
         Spacer(Modifier.height(20.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -194,10 +212,15 @@ fun HomeScreen(
             }
             state.rooms.take(8).forEach { room ->
                 val title = Logic.roomTitle(room, profile.uid, state.memberNames)
+                val other = dmOtherUid(room, profile.uid)
+                    ?.let { uid -> presence.users.firstOrNull { it.uid == uid } }
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.clickable { onOpenRoom(room.id) }) {
                     Box(Modifier.border(3.dp, RockViolet, CircleShape).padding(2.dp)) {
-                        AvatarCircle(title, 58)
+                        AvatarWithPresence(
+                            Logic.safePublicName(title), 58,
+                            online = other?.isOnlineNow(now)
+                        )
                     }
                     Text(title.take(9), style = MaterialTheme.typography.bodySmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -225,12 +248,19 @@ fun HomeScreen(
             Text("ചാറ്റുകൾ ഇല്ല. ചാറ്റുകൾ tab-ൽ പുതിയത് തുടങ്ങൂ.", color = RockMuted)
         } else {
             state.rooms.take(6).forEach { room ->
+                val otherUid = dmOtherUid(room, profile.uid)
+                val other = otherUid
+                    ?.let { uid -> presence.users.firstOrNull { it.uid == uid } }
                 ChatRow(
                     Logic.roomTitle(room, profile.uid, state.memberNames),
                     room.lastMessage.ifBlank { "സന്ദേശം അയക്കൂ" },
                     room.lastAtMillis,
-                    onAvatarClick = dmOtherUid(room, profile.uid)
-                        ?.let { other -> { onOpenProfile(other) } }
+                    onAvatarClick = otherUid
+                        ?.let { other -> { onOpenProfile(other) } },
+                    online = other?.isOnlineNow(now),
+                    presenceText = other?.let {
+                        Logic.presenceLabel(it.online, it.lastSeenMillis, now)
+                    }
                 ) { onOpenRoom(room.id) }
                 Spacer(Modifier.height(10.dp))
             }
@@ -266,6 +296,10 @@ fun dmOtherUid(room: com.sayanthrock.rockchat.data.Room, myUid: String): String?
 fun ChatRow(
     title: String, last: String, atMillis: Long,
     onAvatarClick: (() -> Unit)? = null,
+    // Presence of the other person (DM/story author); null = not a person
+    // row (group/channel), so no dot is shown.
+    online: Boolean? = null,
+    presenceText: String? = null,
     onClick: () -> Unit
 ) {
     Card(
@@ -279,7 +313,7 @@ fun ChatRow(
             Box(
                 if (onAvatarClick != null) Modifier.clickable { onAvatarClick() }
                 else Modifier
-            ) { AvatarCircle(Logic.safePublicName(title)) }
+            ) { AvatarWithPresence(Logic.safePublicName(title), online = online) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(Logic.safePublicName(title), fontWeight = FontWeight.Bold, maxLines = 1,
@@ -287,6 +321,16 @@ fun ChatRow(
                 Text(last, color = RockMuted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium)
+                if (presenceText != null) {
+                    Text(
+                        if (online == true) "🟢 $presenceText" else presenceText,
+                        color = if (online == true) RockOnline else RockMuted,
+                        fontWeight = if (online == true) FontWeight.Bold
+                        else FontWeight.Normal,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
             if (atMillis > 0) {
                 Text(formatTime(atMillis), color = RockMuted,
@@ -309,6 +353,9 @@ fun RoomsScreen(
     var dialog by remember { mutableStateOf<String?>(null) }
     var dialogError by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    val presence = rememberPresenceUsers(uid)
+    val now = rememberNowMillis()
+    val onlineCount = presence.users.count { it.isOnlineNow(now) }
     LaunchedEffect(uid) { vm.start(uid) }
     val rooms = state.rooms.filter {
         query.isBlank() ||
@@ -321,8 +368,11 @@ fun RoomsScreen(
             Column(Modifier.weight(1f)) {
                 Text("ചാറ്റുകൾ", style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold)
-                Text("${state.rooms.size} ചാറ്റ്", color = RockMuted,
-                    style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "${state.rooms.size} ചാറ്റ് · 🟢 $onlineCount online now",
+                    color = if (onlineCount > 0) RockOnline else RockMuted,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
             TextButton(onClick = onNotifications) { Text("🔔") }
             TextButton(onClick = onProfile) { Text("👤") }
@@ -371,6 +421,9 @@ fun RoomsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(rooms, key = { it.id }) { room ->
+                    val otherUid = dmOtherUid(room, uid)
+                    val other = otherUid
+                        ?.let { id -> presence.users.firstOrNull { it.uid == id } }
                     ChatRow(
                         Logic.roomTitle(room, uid, state.memberNames),
                         room.lastMessage.ifBlank {
@@ -383,8 +436,12 @@ fun RoomsScreen(
                             }
                         },
                         room.lastAtMillis,
-                        onAvatarClick = dmOtherUid(room, uid)
-                            ?.let { other -> { onOpenProfile(other) } }
+                        onAvatarClick = otherUid
+                            ?.let { other -> { onOpenProfile(other) } },
+                        online = other?.isOnlineNow(now),
+                        presenceText = other?.let {
+                            Logic.presenceLabel(it.online, it.lastSeenMillis, now)
+                        }
                     ) { onOpenRoom(room.id) }
                 }
             }
@@ -450,6 +507,8 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     var uploadLabel by remember { mutableStateOf<String?>(null) }
     var uploadPct by remember { mutableStateOf<Int?>(null) }
     var viewing by remember { mutableStateOf<StoryItem?>(null) }
+    val presence = rememberPresenceUsers(profile.uid)
+    val now = rememberNowMillis()
     val textFocus = remember { FocusRequester() }
 
     DisposableEffect(profile.uid) {
@@ -638,12 +697,25 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
         else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(stories, key = { it.id }) { s ->
+                    val author = presence.users.firstOrNull { it.uid == s.uid }
                     ChatRow(
                         s.name,
                         s.text.ifBlank { "📷 Story" },
                         s.atMillis,
                         onAvatarClick = s.uid.takeIf { it.isNotBlank() }
-                            ?.let { author -> { onOpenProfile(author) } }
+                            ?.let { authorUid -> { onOpenProfile(authorUid) } },
+                        online = when {
+                            s.uid == profile.uid -> true
+                            author != null -> author.isOnlineNow(now)
+                            else -> null
+                        },
+                        presenceText = when {
+                            s.uid == profile.uid -> "Online now (നിങ്ങൾ)"
+                            author != null -> Logic.presenceLabel(
+                                author.online, author.lastSeenMillis, now
+                            )
+                            else -> null
+                        }
                     ) { viewing = s }
                 }
             }
@@ -871,7 +943,7 @@ fun ProfileScreen(
                         Modifier.fillMaxWidth().padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        AvatarCircle(name.ifBlank { "R" }, 92)
+                        AvatarWithPresence(name.ifBlank { "R" }, 92, online = true)
                         Spacer(Modifier.height(12.dp))
                         Text(name.ifBlank { "ROCK CHAT" },
                             style = MaterialTheme.typography.headlineSmall,
@@ -879,6 +951,11 @@ fun ProfileScreen(
                         if (username.isNotBlank()) {
                             Text("@$username", color = RockAccent)
                         }
+                        Text(
+                            "🟢 Online now (നിങ്ങൾ) · മറ്റുള്ളവർക്ക് ഇങ്ങനെ കാണാം",
+                            color = RockOnline, fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         if (bio.isNotBlank()) {
                             Spacer(Modifier.height(6.dp))
                             Text(bio, color = RockMuted)

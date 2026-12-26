@@ -106,6 +106,40 @@ object Logic {
     fun redactEmails(text: String): String =
         emailPattern.replace(text, "").replace(Regex(" {2,}"), " ").trim()
 
+    // ---- Presence (online / last seen) ----
+    // Web heartbeat writes users/{uid}.online + lastSeen every 30s while the
+    // page is visible and sets online=false on hide/logout, but web trusts
+    // the boolean alone: a crashed/killed client stays "online" forever.
+    // Native keeps the same fields/heartbeat and additionally treats a
+    // heartbeat older than 90s (3 missed web beats) as offline, so the
+    // green dot never lies. There is no hide-online setting in the shared
+    // schema; if one is added it must gate these fields at write time.
+    const val PRESENCE_HEARTBEAT_MS = 30_000L
+    const val PRESENCE_STALE_MS = 90_000L
+
+    fun isOnlineNow(online: Boolean, lastSeenMillis: Long, nowMillis: Long): Boolean {
+        if (!online) return false
+        // Legacy docs may have online=true with no lastSeen yet; match web
+        // and trust the boolean until a heartbeat timestamp exists.
+        if (lastSeenMillis <= 0L) return true
+        return nowMillis - lastSeenMillis <= PRESENCE_STALE_MS
+    }
+
+    /** "Online now", "Last seen 5m ago" or "Offline" (never an email). */
+    fun presenceLabel(online: Boolean, lastSeenMillis: Long, nowMillis: Long): String {
+        if (isOnlineNow(online, lastSeenMillis, nowMillis)) return "Online now"
+        if (lastSeenMillis <= 0L) return "Offline"
+        val diff = (nowMillis - lastSeenMillis).coerceAtLeast(0L)
+        val mins = diff / 60_000L
+        val ago = when {
+            mins < 1L -> "just now"
+            mins < 60L -> "${mins}m ago"
+            mins < 60L * 24L -> "${mins / 60L}h ago"
+            else -> "${mins / (60L * 24L)}d ago"
+        }
+        return "Last seen $ago"
+    }
+
     /** Deterministic DM room id (same pair always maps to one room). */
     fun dmRoomId(a: String, b: String): String =
         listOf(a, b).sorted().joinToString("_")

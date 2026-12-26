@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,26 +75,34 @@ fun PublicProfileScreen(
     var error by remember(uid) { mutableStateOf<String?>(null) }
     var tab by remember(uid) { mutableStateOf("posts") }
     var openingDm by remember(uid) { mutableStateOf(false) }
+    val now = rememberNowMillis()
+
+    // Live public doc, so online/last-seen updates while the profile is
+    // open instead of freezing at the first load.
+    DisposableEffect(uid) {
+        val reg = FirebaseFirestore.getInstance().collection("users").document(uid)
+            .addSnapshotListener { doc, e ->
+                loading = false
+                if (e != null) {
+                    error = e.message ?: "Profile load ആയില്ല. വീണ്ടും ശ്രമിക്കൂ."
+                } else if (doc == null || !doc.exists()) {
+                    error = "ഈ profile കണ്ടില്ല."
+                } else {
+                    profile = UserProfile.from(doc)
+                    // Only counts stored publicly on the public doc are
+                    // shown; private following/closeFriends never read.
+                    publicCounts = listOf(
+                        "Friends" to doc.getLong("friendsCount"),
+                        "Followers" to doc.getLong("followersCount"),
+                        "Following" to doc.getLong("followingCount")
+                    ).mapNotNull { (label, value) -> value?.let { label to it } }
+                }
+            }
+        onDispose { reg.remove() }
+    }
 
     LaunchedEffect(uid) {
         val db = FirebaseFirestore.getInstance()
-        try {
-            val doc = db.collection("users").document(uid).get().await()
-            if (!doc.exists()) {
-                error = "ഈ profile കണ്ടില്ല."
-            } else {
-                profile = UserProfile.from(doc)
-                // Only counts stored publicly on the public doc are shown;
-                // the private following/closeFriends lists are never read.
-                publicCounts = listOf(
-                    "Friends" to doc.getLong("friendsCount"),
-                    "Followers" to doc.getLong("followersCount"),
-                    "Following" to doc.getLong("followingCount")
-                ).mapNotNull { (label, value) -> value?.let { label to it } }
-            }
-        } catch (e: Exception) {
-            error = e.message ?: "Profile load ആയില്ല. വീണ്ടും ശ്രമിക്കൂ."
-        }
         try {
             val snap = try {
                 db.collection("posts").whereEqualTo("uid", uid)
@@ -161,13 +170,24 @@ fun PublicProfileScreen(
                             Modifier.fillMaxWidth().padding(22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            if (p.photoURL.isNotBlank()) {
-                                RemoteImage(
-                                    p.photoURL,
-                                    Modifier.size(92.dp).clip(CircleShape)
+                            Box {
+                                if (p.photoURL.isNotBlank()) {
+                                    RemoteImage(
+                                        p.photoURL,
+                                        Modifier.size(92.dp).clip(CircleShape)
+                                    )
+                                } else {
+                                    AvatarCircle(safeName, 92)
+                                }
+                                Box(
+                                    Modifier.align(Alignment.BottomEnd)
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (p.isOnlineNow(now)) RockOnline
+                                            else RockOfflineDot
+                                        )
                                 )
-                            } else {
-                                AvatarCircle(safeName, 92)
                             }
                             Spacer(Modifier.height(12.dp))
                             Text(
@@ -178,14 +198,14 @@ fun PublicProfileScreen(
                             if (safeUsername.isNotBlank()) {
                                 Text("@$safeUsername", color = RockAccent)
                             }
-                            Text(
-                                if (p.online) "🟢 Online"
-                                else if (p.lastSeenMillis > 0)
-                                    "Last seen ${formatTime(p.lastSeenMillis)}"
-                                else "Offline",
-                                color = RockMuted,
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                            PresenceLabel(p, now)
+                            if (!p.isOnlineNow(now) && p.lastSeenMillis > 0) {
+                                Text(
+                                    formatTime(p.lastSeenMillis),
+                                    color = RockMuted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                             val safeBio = Logic.redactEmails(p.bio)
                             if (safeBio.isNotBlank()) {
                                 Spacer(Modifier.height(6.dp))
@@ -332,6 +352,7 @@ fun UserTapRow(
     modifier: Modifier = Modifier,
     avatarSize: Int = 42,
     enabled: Boolean = true,
+    online: Boolean? = null,
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
@@ -339,7 +360,7 @@ fun UserTapRow(
         if (enabled) modifier.clickable { onClick() } else modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AvatarCircle(Logic.safePublicName(name), avatarSize)
+        AvatarWithPresence(Logic.safePublicName(name), avatarSize, online = online)
         Column(Modifier.padding(start = 10.dp)) { content() }
     }
 }

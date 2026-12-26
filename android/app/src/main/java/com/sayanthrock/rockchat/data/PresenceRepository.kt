@@ -17,6 +17,7 @@ import javax.inject.Singleton
 @Singleton
 class PresenceRepository @Inject constructor(private val db: FirebaseFirestore) {
     private var heartbeat: Job? = null
+    private var heartbeatUid: String? = null
 
     suspend fun setOnline(uid: String, online: Boolean) {
         runCatching {
@@ -36,13 +37,19 @@ class PresenceRepository @Inject constructor(private val db: FirebaseFirestore) 
         }
     }
 
-    /** Refreshes lastSeen every 45s while the app is in use. */
+    /**
+     * Refreshes online/lastSeen every 30s (same cadence as web) while the
+     * app is foregrounded. Idempotent for the same uid so lifecycle
+     * start/stop cycles never stack duplicate heartbeats.
+     */
     fun startHeartbeat(scope: CoroutineScope, uid: String) {
+        if (heartbeat?.isActive == true && heartbeatUid == uid) return
         stopHeartbeat()
+        heartbeatUid = uid
         heartbeat = scope.launch(Dispatchers.IO) {
             while (isActive) {
                 setOnline(uid, true)
-                delay(45_000)
+                delay(Logic.PRESENCE_HEARTBEAT_MS)
             }
         }
     }
@@ -50,5 +57,12 @@ class PresenceRepository @Inject constructor(private val db: FirebaseFirestore) 
     fun stopHeartbeat() {
         heartbeat?.cancel()
         heartbeat = null
+        heartbeatUid = null
+    }
+
+    /** Stop first (so no beat can flip it back), then mark offline. */
+    suspend fun goOffline(uid: String) {
+        stopHeartbeat()
+        setOnline(uid, false)
     }
 }
