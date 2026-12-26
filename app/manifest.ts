@@ -33,6 +33,9 @@ export default function manifest(): MetadataRoute.Manifest {
       { name: "Chats", short_name: "Chats", description: "Open your chats", url: "/?panel=chats", icons: [{ src: "/icons/192", sizes: "192x192", type: "image/png" }] },
       { name: "ROCK AI", short_name: "AI", description: "Ask ROCK AI", url: "/?panel=ai", icons: [{ src: "/rock-ai.svg", sizes: "512x512", type: "image/svg+xml" }] },
       { name: "Calls", short_name: "Calls", description: "Voice and video calls", url: "/?panel=calls", icons: [{ src: "/icons/192", sizes: "192x192", type: "image/png" }] },
+      { name: "Contacts", short_name: "Contacts", description: "People, groups and channels", url: "/?panel=contacts", icons: [{ src: "/icons/192", sizes: "192x192", type: "image/png" }] },
+      { name: "Feed", short_name: "Feed", description: "Posts and reels", url: "/?panel=feed", icons: [{ src: "/icons/192", sizes: "192x192", type: "image/png" }] },
+      { name: "Settings", short_name: "Settings", description: "Profile, theme and privacy", url: "/?panel=settings", icons: [{ src: "/icons/192", sizes: "192x192", type: "image/png" }] },
     ],
     share_target: {
       action: "/share",
