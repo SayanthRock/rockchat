@@ -56,6 +56,7 @@ import com.sayanthrock.rockchat.ui.FeedScreen
 import com.sayanthrock.rockchat.ui.CallsScreen
 import com.sayanthrock.rockchat.ui.AdminScreen
 import com.sayanthrock.rockchat.ui.PublicProfileScreen
+import com.sayanthrock.rockchat.ui.ReactivateScreen
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import dagger.hilt.android.AndroidEntryPoint
@@ -123,6 +124,11 @@ private fun RockChatRoot(startRoomId: String?) {
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
         authState.user == null -> AuthScreen(authVm)
+        // Deactivated account: only reactivate / log out until reactivated.
+        authState.profile?.deactivated == true -> ReactivateScreen(
+            me = authState.profile!!,
+            onSignOut = { authVm.signOut() }
+        )
         else -> {
             val user = authState.user!!
             // Profile doc may still be loading/creating; fall back to Auth data
@@ -167,7 +173,7 @@ private fun RockChatRoot(startRoomId: String?) {
                         Destination.Calls -> CallsScreen(me)
                         Destination.Admin -> AdminScreen(me)
                         Destination.Stories -> StoriesScreen(me) { openProfile(it) }
-                        Destination.Ai -> AiScreen()
+                        Destination.Ai -> AiScreen(me)
                         is Destination.Chat -> {
                             val chatVm: ChatViewModel = hiltViewModel()
                             ChatScreen(
@@ -181,20 +187,23 @@ private fun RockChatRoot(startRoomId: String?) {
                             ProfileScreen(
                                 profile = me, vm = profileVm,
                                 onBack = { destination = Destination.Home },
-                                onSignOut = { authVm.signOut() }
+                                onSignOut = { authVm.signOut() },
+                                onOpenProfile = { openProfile(it) }
                             )
                         }
                         is Destination.PublicProfile -> PublicProfileScreen(
                             me = me, uid = dest.uid,
                             onBack = { destination = profileReturn },
-                            onOpenRoom = { destination = Destination.Chat(it) }
+                            onOpenRoom = { destination = Destination.Chat(it) },
+                            onOpenProfile = { openProfile(it) }
                         )
                         Destination.Notifications -> {
                             val notificationsVm: NotificationsViewModel = hiltViewModel()
                             NotificationsScreen(
                                 uid = user.uid, vm = notificationsVm,
                                 onBack = { destination = Destination.Rooms },
-                                onOpenRoom = { destination = Destination.Chat(it) }
+                                onOpenRoom = { destination = Destination.Chat(it) },
+                                onOpenProfile = { openProfile(it) }
                             )
                         }
                     }

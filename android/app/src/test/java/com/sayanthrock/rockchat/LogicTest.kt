@@ -82,6 +82,23 @@ class LogicTest {
     }
 
     @Test
+    fun usernameValidationMatchesRules() {
+        assertNull(Logic.validateUsername(""))
+        assertNull(Logic.validateUsername("@sayanth_rock1"))
+        assertEquals("sayanth", Logic.normalizeUsername(" @Sayanth "))
+        assertTrue(Logic.validateUsername("ab") != null)
+        assertTrue(Logic.validateUsername("bad-name") != null)
+        assertTrue(Logic.validateUsername("a".repeat(31)) != null)
+    }
+
+    @Test
+    fun profileViewCountsOncePerDay() {
+        assertTrue(Logic.shouldCountProfileView(-1L, 100L))
+        assertTrue(!Logic.shouldCountProfileView(100L, 100L))
+        assertTrue(Logic.shouldCountProfileView(99L, 100L))
+    }
+
+    @Test
     fun accountPrivacyAndProfilePicRules() {
         val publicOwner = UserProfile(uid = "owner")
         assertEquals("public", publicOwner.accountPrivacy)

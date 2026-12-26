@@ -20,6 +20,18 @@ data class UserProfile(
     val photoURL: String = "",
     val coverURL: String = "",
     val bio: String = "",
+    // Admin-granted only (rules: owner can never write this).
+    val verified: Boolean = false,
+    val deactivated: Boolean = false,
+    // Count only; viewer identity is never stored (privacy-safe).
+    val profileViewsCount: Long = 0L,
+    val profileFrame: String = "",
+    val frameAnimated: Boolean = false,
+    // Call privacy (public so a caller can gate before calling).
+    val callWho: String = "everyone",
+    val doNotDisturb: Boolean = false,
+    // Birthday month-day only ("MM-DD"), present only if user opted to share.
+    val birthdayMonthDay: String = "",
     // Shared privacy model (web + native): defaults keep old docs public.
     val accountPrivacy: String = "public", // public | private
     val profilePicVisibility: String = "everyone", // everyone | friends
@@ -35,6 +47,14 @@ data class UserProfile(
             photoURL = doc.getString("photoURL") ?: "",
             coverURL = doc.getString("coverURL") ?: "",
             bio = doc.getString("bio") ?: "",
+            verified = doc.getBoolean("verified") ?: false,
+            deactivated = doc.getBoolean("deactivated") ?: false,
+            profileViewsCount = doc.getLong("profileViewsCount") ?: 0L,
+            profileFrame = doc.getString("profileFrame") ?: "",
+            frameAnimated = doc.getBoolean("frameAnimated") ?: false,
+            callWho = doc.getString("callWho") ?: "everyone",
+            doNotDisturb = doc.getBoolean("doNotDisturb") ?: false,
+            birthdayMonthDay = doc.getString("birthdayMonthDay") ?: "",
             accountPrivacy = if (doc.getString("accountPrivacy") == "private")
                 "private" else "public",
             profilePicVisibility =
@@ -51,6 +71,8 @@ data class UserProfile(
 data class PrivateProfile(
     val email: String = "",
     val blocked: List<String> = emptyList(),
+    val muted: List<String> = emptyList(),
+    val savedPosts: List<String> = emptyList(),
     val following: List<String> = emptyList(),
     val closeFriends: List<String> = emptyList(),
     val fcmTokens: List<String> = emptyList()
@@ -63,6 +85,8 @@ data class PrivateProfile(
             return PrivateProfile(
                 email = doc?.getString("email") ?: legacy?.getString("email") ?: "",
                 blocked = list(doc, "blocked"),
+                muted = list(doc, "muted"),
+                savedPosts = list(doc, "savedPosts"),
                 following = list(doc, "following"),
                 closeFriends = list(doc, "closeFriends"),
                 fcmTokens = list(doc, "fcmTokens").ifEmpty { list(legacy, "fcmTokens") }
@@ -160,6 +184,7 @@ data class Message(
     val forwarded: Boolean = false,
     val silent: Boolean = false,
     val poll: Map<String, Any?>? = null,
+    val pinned: Boolean = false,
     val createdAtMillis: Long = 0L,
     val pending: Boolean = false
 ) {
@@ -207,6 +232,7 @@ data class Message(
                 forwarded = doc.getBoolean("forwarded") ?: false,
                 silent = doc.getBoolean("silent") ?: false,
                 poll = poll,
+                pinned = doc.getBoolean("pinned") ?: false,
                 // Server timestamp is null until acked; treat as "now" + pending.
                 createdAtMillis = created?.toDate()?.time ?: System.currentTimeMillis(),
                 pending = created == null || doc.metadata.hasPendingWrites()
@@ -222,6 +248,7 @@ data class AppNotification(
     val title: String = "",
     val body: String = "",
     val roomId: String = "",
+    val senderId: String = "",
     val read: Boolean = false,
     val createdAtMillis: Long = 0L
 ) {
@@ -232,7 +259,11 @@ data class AppNotification(
             type = doc.getString("type") ?: "",
             title = doc.getString("title") ?: "",
             body = doc.getString("body") ?: "",
-            roomId = doc.getString("roomId") ?: "",
+            // Server items nest roomId under data; client follow items are flat.
+            roomId = doc.getString("roomId")
+                ?: (doc.get("data") as? Map<*, *>)?.get("roomId") as? String ?: "",
+            senderId = doc.getString("senderId")
+                ?: (doc.get("data") as? Map<*, *>)?.get("senderId") as? String ?: "",
             read = doc.getBoolean("read") ?: false,
             createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
         )

@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +69,8 @@ fun PublicProfileScreen(
     me: UserProfile,
     uid: String,
     onBack: () -> Unit,
-    onOpenRoom: (String) -> Unit
+    onOpenRoom: (String) -> Unit,
+    onOpenProfile: (String) -> Unit = {}
 ) {
     var profile by remember(uid) { mutableStateOf<UserProfile?>(null) }
     var publicCounts by remember(uid) { mutableStateOf<List<Pair<String, Long>>>(emptyList()) }
@@ -77,13 +79,58 @@ fun PublicProfileScreen(
     var error by remember(uid) { mutableStateOf<String?>(null) }
     var tab by remember(uid) { mutableStateOf("posts") }
     var openingDm by remember(uid) { mutableStateOf(false) }
+    var largePhoto by remember(uid) { mutableStateOf<String?>(null) }
     var following by remember(uid) { mutableStateOf(false) }
     var requested by remember(uid) { mutableStateOf(false) }
     var followBusy by remember(uid) { mutableStateOf(false) }
     var followNote by remember(uid) { mutableStateOf<String?>(null) }
+    var muted by remember(uid) { mutableStateOf(false) }
+    var blocked by remember(uid) { mutableStateOf(false) }
+    var actionNote by remember(uid) { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val privacyRepo = remember {
         PrivacyRepository(FirebaseFirestore.getInstance())
+    }
+
+    // Privacy-safe view count (count only, no viewer identity stored).
+    LaunchedEffect(uid) { recordProfileView(context, me.uid, uid) }
+
+    // My own private lists decide the Mute/Block button states (and legacy
+    // following). The other user's private doc is never read. OR-merge so
+    // this cannot clear an approved-follower state set by the loader below.
+    LaunchedEffect(uid) {
+        if (uid == me.uid) return@LaunchedEffect
+        try {
+            val priv = FirebaseFirestore.getInstance().collection("users")
+                .document(me.uid).collection("private").document("profile")
+                .get().await()
+            fun has(field: String) =
+                ((priv.get(field) as? List<*>)?.filterIsInstance<String>()
+                    ?: emptyList()).contains(uid)
+            following = following || has("following")
+            muted = has("muted")
+            blocked = has("blocked")
+        } catch (e: Exception) {
+            // Buttons still work; state just starts as off.
+        }
+    }
+
+    fun togglePrivate(field: String, on: Boolean, after: () -> Unit) {
+        scope.launch {
+            try {
+                FirebaseFirestore.getInstance().collection("users")
+                    .document(me.uid).collection("private").document("profile")
+                    .set(
+                        mapOf(field to if (on) FieldValue.arrayUnion(uid)
+                        else FieldValue.arrayRemove(uid)),
+                        SetOptions.merge()
+                    ).await()
+                after()
+            } catch (e: Exception) {
+                actionNote = e.message ?: "Save ആയില്ല. വീണ്ടും ശ്രമിക്കൂ."
+            }
+        }
     }
 
     LaunchedEffect(uid) {
@@ -163,6 +210,28 @@ fun PublicProfileScreen(
         profile?.let { p ->
             val locked = Logic.isPrivateLocked(me.uid, p) && !following
             val safeName = Logic.safePublicName(p.displayName, p.username)
+            if (p.deactivated && uid != me.uid) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(28.dp),
+                        colors = CardDefaults.cardColors(containerColor = RockCard),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("⏸️", style = MaterialTheme.typography.headlineMedium)
+                            Spacer(Modifier.height(8.dp))
+                            Text(safeName, fontWeight = FontWeight.Bold)
+                            Text(
+                                "ഈ account deactivated ആണ്. Profile ഇപ്പോൾ കാണില്ല.",
+                                color = RockMuted
+                            )
+                        }
+                    }
+                }
+            } else {
             val safeUsername = Logic.safePublicUsername(p.username)
             item {
                 Card(
@@ -178,20 +247,32 @@ fun PublicProfileScreen(
                                 )
                         ) {
                             if (!locked && p.coverURL.isNotBlank()) {
-                                RemoteImage(p.coverURL, Modifier.fillMaxSize())
+                                // Cover photo is the profile background;
+                                // tap it for the large photo.
+                                RemoteImage(
+                                    p.coverURL,
+                                    Modifier.fillMaxSize()
+                                        .clickable { largePhoto = p.coverURL }
+                                )
                             }
                         }
                         Column(
                             Modifier.fillMaxWidth().padding(22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            PrivacyAvatar(me.uid, p, safeName, 92)
+                            if (Logic.canSeeProfilePic(me.uid, p)) {
+                                FramedAvatar(
+                                    p.photoURL, safeName, p.profileFrame,
+                                    p.frameAnimated, 92
+                                ) {
+                                    if (p.photoURL.isNotBlank())
+                                        largePhoto = p.photoURL
+                                }
+                            } else {
+                                PrivacyAvatar(me.uid, p, safeName, 92)
+                            }
                             Spacer(Modifier.height(12.dp))
-                            Text(
-                                safeName,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold
-                            )
+                            NameWithBadge(safeName, p.verified)
                             if (safeUsername.isNotBlank()) {
                                 Text("@$safeUsername", color = RockAccent)
                             }
@@ -203,6 +284,21 @@ fun PublicProfileScreen(
                                 color = RockMuted,
                                 style = MaterialTheme.typography.bodySmall
                             )
+                            if (uid != me.uid) {
+                                Text(
+                                    when {
+                                        p.doNotDisturb ->
+                                            "🔕 Do not disturb — ഇപ്പോൾ call ചെയ്യരുത്"
+                                        p.callWho == "nobody" ->
+                                            "📞 Calls off ആണ്"
+                                        p.callWho == "following" ->
+                                            "📞 അവർ follow ചെയ്യുന്നവർക്ക് മാത്രം call"
+                                        else -> "📞 Call ചെയ്യാം"
+                                    },
+                                    color = RockMuted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                             val safeBio = Logic.redactEmails(p.bio)
                             if (!locked && safeBio.isNotBlank()) {
                                 Spacer(Modifier.height(6.dp))
@@ -261,6 +357,21 @@ fun PublicProfileScreen(
                                                         .fold(
                                                             onSuccess = {
                                                                 following = false
+                                                                profile = p.copy(
+                                                                    followers =
+                                                                        p.followers -
+                                                                            me.uid
+                                                                )
+                                                                scope.launch {
+                                                                    runCatching {
+                                                                        FirebaseFirestore
+                                                                            .getInstance()
+                                                                            .collection("follows")
+                                                                            .document(
+                                                                                "${me.uid}_$uid"
+                                                                            ).delete().await()
+                                                                    }
+                                                                }
                                                             },
                                                             onFailure = {
                                                                 followNote =
@@ -300,6 +411,45 @@ fun PublicProfileScreen(
                                                                             p.followers +
                                                                                 me.uid
                                                                     )
+                                                                    scope.launch {
+                                                                        runCatching {
+                                                                            FirebaseFirestore
+                                                                                .getInstance()
+                                                                                .collection("follows")
+                                                                                .document(
+                                                                                    "${me.uid}_$uid"
+                                                                                ).set(mapOf(
+                                                                                    "followerId" to me.uid,
+                                                                                    "targetId" to uid,
+                                                                                    "createdAt" to FieldValue
+                                                                                        .serverTimestamp()
+                                                                                )).await()
+                                                                        }
+                                                                        try {
+                                                                            val name =
+                                                                                Logic.safePublicName(
+                                                                                    me.displayName,
+                                                                                    me.username
+                                                                                )
+                                                                            FirebaseFirestore
+                                                                                .getInstance()
+                                                                                .collection("notifications")
+                                                                                .document(uid)
+                                                                                .collection("items")
+                                                                                .add(mapOf(
+                                                                                    "type" to "follow",
+                                                                                    "senderId" to me.uid,
+                                                                                    "title" to name,
+                                                                                    "body" to "$name നിങ്ങളെ follow ചെയ്തു",
+                                                                                    "read" to false,
+                                                                                    "createdAt" to
+                                                                                        FieldValue.serverTimestamp()
+                                                                                )).await()
+                                                                        } catch (e: Exception) {
+                                                                            actionNote =
+                                                                                "Follow ആയി, പക്ഷേ notification പോയില്ല."
+                                                                        }
+                                                                    }
                                                                 }
                                                             },
                                                             onFailure = {
@@ -375,10 +525,38 @@ fun PublicProfileScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
+                                Spacer(Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    // Follow is the privacy-aware button above;
+                                    // this row is Mute/Block only.
+                                    OutlinedButton(
+                                        onClick = {
+                                            val next = !muted
+                                            togglePrivate("muted", next) { muted = next }
+                                        },
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) { Text(if (muted) "Unmute" else "🔇 Mute") }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val next = !blocked
+                                            togglePrivate("blocked", next) { blocked = next }
+                                        },
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) { Text(if (blocked) "Unblock" else "🚫 Block") }
+                                }
+                                actionNote?.let {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(it, color = RockMuted,
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
                 }
+            }
+            if (!locked) item { FollowListsSection(me, uid, onOpenProfile) }
+            if (!locked) item {
+                HighlightsSection(me, uid, isOwn = uid == me.uid)
             }
             if (!locked) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -433,7 +611,11 @@ fun PublicProfileScreen(
                 }
             }
             item { Spacer(Modifier.height(40.dp)) }
+            }
         }
+    }
+    largePhoto?.let { url ->
+        LargePhotoDialog(url, profile?.displayName ?: "ROCK CHAT") { largePhoto = null }
     }
 }
 
