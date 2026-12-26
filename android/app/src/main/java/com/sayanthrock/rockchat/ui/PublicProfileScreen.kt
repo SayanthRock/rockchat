@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -78,6 +79,8 @@ fun PublicProfileScreen(
     var loading by remember(uid) { mutableStateOf(true) }
     var error by remember(uid) { mutableStateOf<String?>(null) }
     var tab by remember(uid) { mutableStateOf("posts") }
+    var profileList by remember(uid) { mutableStateOf<String?>(null) }
+    var followingCount by remember(uid) { mutableStateOf<Long?>(null) }
     var openingDm by remember(uid) { mutableStateOf(false) }
     var largePhoto by remember(uid) { mutableStateOf<String?>(null) }
     var following by remember(uid) { mutableStateOf(false) }
@@ -183,6 +186,13 @@ fun PublicProfileScreen(
         } catch (e: Exception) {
             posts = emptyList()
         }
+        if (!lockedNow) try {
+            followingCount = db.collection("follows")
+                .whereEqualTo("followerId", uid).limit(500).get().await()
+                .size().toLong()
+        } catch (e: Exception) {
+            // Keep the public followingCount fallback below.
+        }
         loading = false
     }
 
@@ -263,13 +273,13 @@ fun PublicProfileScreen(
                             if (Logic.canSeeProfilePic(me.uid, p)) {
                                 FramedAvatar(
                                     p.photoURL, safeName, p.profileFrame,
-                                    p.frameAnimated, 92
+                                    p.frameAnimated, 140
                                 ) {
                                     if (p.photoURL.isNotBlank())
                                         largePhoto = p.photoURL
                                 }
                             } else {
-                                PrivacyAvatar(me.uid, p, safeName, 92)
+                                PrivacyAvatar(me.uid, p, safeName, 140)
                             }
                             Spacer(Modifier.height(12.dp))
                             NameWithBadge(safeName, p.verified)
@@ -314,19 +324,32 @@ fun PublicProfileScreen(
                                 )
                             } else {
                                 Spacer(Modifier.height(16.dp))
+                                // Clear tappable counts: tap opens the list.
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    PublicProfileStat(
+                                        "${posts.size}", "Posts",
+                                        Modifier.weight(1f)
+                                    ) { profileList = "posts" }
+                                    PublicProfileStat(
+                                        "${p.followers.size}", "Followers",
+                                        Modifier.weight(1f)
+                                    ) { profileList = "followers" }
+                                    PublicProfileStat(
+                                        (followingCount ?: publicCounts.firstOrNull {
+                                            it.first == "Following"
+                                        }?.second)?.toString() ?: "—",
+                                        "Following",
+                                        Modifier.weight(1f)
+                                    ) { profileList = "following" }
+                                }
+                                Spacer(Modifier.height(10.dp))
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceEvenly
                                 ) {
-                                    PublicProfileStat(
-                                        "${p.followers.size}", "Followers"
-                                    )
-                                    publicCounts
-                                        .filter { it.first != "Followers" }
-                                        .forEach { (label, value) ->
-                                            PublicProfileStat("$value", label)
-                                        }
-                                    PublicProfileStat("${posts.size}", "Posts")
                                     PublicProfileStat(
                                         "${posts.count { it.imageUrl.isNotBlank() }}",
                                         "Photos"
@@ -588,25 +611,47 @@ fun PublicProfileScreen(
                     )
                 }
             }
-            items(if (locked) emptyList() else shown, key = { it.id }) { post ->
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = RockCard),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (post.text.isNotBlank()) Text(post.text)
-                        if (post.imageUrl.isNotBlank()) {
-                            RemoteImage(
-                                post.imageUrl,
-                                Modifier.fillMaxWidth().height(220.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                            )
+            if (!locked && shown.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        shown.chunked(3).forEach { rowPosts ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                rowPosts.forEach { post ->
+                                    Box(
+                                        Modifier.weight(1f).height(120.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(RockCard)
+                                            .clickable { profileList = "posts" }
+                                    ) {
+                                        if (post.imageUrl.isNotBlank()) {
+                                            RemoteImage(
+                                                post.imageUrl,
+                                                Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Text(
+                                                post.text,
+                                                Modifier.padding(8.dp),
+                                                maxLines = 5
+                                            )
+                                        }
+                                        Text(
+                                            "♥ ${post.likes}",
+                                            color = RockMuted,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(6.dp)
+                                        )
+                                    }
+                                }
+                                repeat(3 - rowPosts.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
                         }
-                        Text("♥ ${post.likes}", color = RockMuted)
                     }
                 }
             }
@@ -614,16 +659,80 @@ fun PublicProfileScreen(
             }
         }
     }
+    profileList?.let { list ->
+        AlertDialog(
+            onDismissRequest = { profileList = null },
+            title = {
+                Text(
+                    when (list) {
+                        "posts" -> "Posts (${posts.size})"
+                        "followers" -> "Followers"
+                        else -> "Following"
+                    }
+                )
+            },
+            text = {
+                if (list == "posts") {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (posts.isEmpty()) {
+                            item { Text("Posts ഇല്ല.") }
+                        }
+                        items(posts, key = { it.id }) { post ->
+                            Column {
+                                if (post.text.isNotBlank()) Text(post.text)
+                                if (post.imageUrl.isNotBlank()) {
+                                    RemoteImage(
+                                        post.imageUrl,
+                                        Modifier.fillMaxWidth().height(180.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                    )
+                                }
+                                Text("♥ ${post.likes}", color = RockMuted)
+                            }
+                        }
+                    }
+                } else {
+                    FollowListsSection(me, uid, { target ->
+                        profileList = null
+                        onOpenProfile(target)
+                    }, initialTab = list)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { profileList = null }) {
+                    Text("Close · അടയ്ക്കൂ")
+                }
+            }
+        )
+    }
     largePhoto?.let { url ->
         LargePhotoDialog(url, profile?.displayName ?: "ROCK CHAT") { largePhoto = null }
     }
 }
 
 @Composable
-private fun PublicProfileStat(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontWeight = FontWeight.Bold, fontSize = MaterialTheme.typography.titleLarge.fontSize)
-        Text(label, color = RockMuted, style = MaterialTheme.typography.bodySmall)
+private fun PublicProfileStat(
+    value: String, label: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .then(
+                if (onClick != null) Modifier.clickable { onClick() }
+                else Modifier
+            )
+            .padding(vertical = 10.dp, horizontal = 4.dp)
+    ) {
+        Text(
+            value, fontWeight = FontWeight.Bold,
+            fontSize = MaterialTheme.typography.headlineMedium.fontSize
+        )
+        Text(label, color = RockMuted, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
