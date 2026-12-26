@@ -51,20 +51,24 @@ service cloud.firestore {
       // Admin moderation: reset public username/photo/bio/displayName only.
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['displayName','photoURL','coverURL','bio','username','updatedAt']);
+             .hasOnly(['displayName','photoURL','coverURL','bio','username','verified','updatedAt'])
+        && (!('verified' in request.resource.data) || request.resource.data.verified is bool);
       allow update: if signedIn() && request.auth.uid == uid
         && (request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey'])
+              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated'])
             || request.resource.data.keys()
-              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']));
+              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','verified','deactivated']))
+        && (!('deactivated' in request.resource.data) || request.resource.data.deactivated is bool)
+        // Verified is admin-granted only: an owner update must never change it.
+        && request.resource.data.get('verified', false) == resource.data.get('verified', false);
       allow delete: if isAdmin() && request.auth.uid != uid;
       match /private/{docId} {
         allow read, delete: if signedIn() && request.auth.uid == uid && docId == 'profile';
         allow create: if signedIn() && request.auth.uid == uid && docId == 'profile'
-          && request.resource.data.keys().hasOnly(['email','blocked','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
+          && request.resource.data.keys().hasOnly(['email','blocked','mutedUsers','savedPosts','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
         allow update: if signedIn() && request.auth.uid == uid && docId == 'profile'
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['email','blocked','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
+               .hasOnly(['email','blocked','mutedUsers','savedPosts','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
       }
       // Per-user chat options + starred messages: owner only.
       match /chatPrefs/{roomId} {
@@ -92,6 +96,16 @@ service cloud.firestore {
       }
       // Linked devices registry: owner only. Label/platform are coarse
       // browser/platform names; no email or fingerprint is stored.
+      // Profile views: one doc per viewer. Only the profile owner (count
+      // in UI, never a viewer list) and the viewer can read; a viewer can
+      // only write their own view doc and never on their own profile.
+      match /profileViews/{viewerUid} {
+        allow read: if signedIn() && (request.auth.uid == uid || request.auth.uid == viewerUid);
+        allow create, update: if signedIn() && request.auth.uid == viewerUid && viewerUid != uid
+          && request.resource.data.keys().hasOnly(['viewerId','seenAt'])
+          && request.resource.data.viewerId == request.auth.uid;
+        allow delete: if signedIn() && (request.auth.uid == uid || request.auth.uid == viewerUid);
+      }
       match /devices/{deviceId} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
         allow create, update: if signedIn() && request.auth.uid == uid
@@ -129,7 +143,26 @@ service cloud.firestore {
       allow read, delete: if signedIn() && request.auth.uid == uid;
       allow update: if signedIn() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
-      allow create: if false; // server (Cloud Functions / Admin SDK) only
+      // Follow notification: the follower writes exactly one doc about
+      // themself (follow_{actorUid}); no other type/sender is possible.
+      // Unfollow re-writes it read=true. Owner delete stays owner-only.
+      allow create: if signedIn() && request.auth.uid != uid
+        && itemId == 'follow_' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['type','actorId','actorName','actorUsername','read','createdAt'])
+        && request.resource.data.type == 'follow'
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.actorName is string && request.resource.data.actorName.size() <= 80
+        && request.resource.data.actorUsername is string && request.resource.data.actorUsername.size() <= 30
+        && request.resource.data.read is bool;
+      allow update: if signedIn() && request.auth.uid != uid
+        && itemId == 'follow_' + request.auth.uid
+        && resource.data.actorId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['type','actorId','actorName','actorUsername','read','createdAt'])
+        && request.resource.data.type == 'follow'
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.actorName is string && request.resource.data.actorName.size() <= 80
+        && request.resource.data.actorUsername is string && request.resource.data.actorUsername.size() <= 30
+        && request.resource.data.read is bool;
     }
     match /reports/{reportId} {
       allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid
@@ -440,6 +473,8 @@ service cloud.firestore {
       allow read: if signedIn() && (isAdmin() || canSeeAudience(resource.data));
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid','title','text','mediaUrl','closeOnly','audience','createdAt'])
+        && request.resource.data.get('title', '') is string && request.resource.data.get('title', '').size() <= 60
+        && request.resource.data.get('text', '') is string && request.resource.data.get('text', '').size() <= 300
         && request.resource.data.get('audience', []).size() <= 500;
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       allow update: if false;

@@ -120,3 +120,46 @@ test("free Firestore uploads: room/story/profile read scope + create limits", as
   await assertFails(addDoc(collection(alice, "uploads"), { uid: "alice", name: "x.svg", type: "image/svg+xml", size: 10, chunkCount: 1, context: "feed", createdAt: serverTimestamp() }));
   await assertFails(setDoc(doc(bob, "uploads/upRoom/chunks/01"), { index: 1, data: "aGk=" }));
 });
+
+test("verified badge is admin-only; owner can deactivate but not self-verify", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  await assertFails(updateDoc(doc(alice, "users/alice"), { verified: true }));
+  await assertSucceeds(updateDoc(doc(root, "users/alice"), { verified: true }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { verified: false }));
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"), { online: true }));
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"), { deactivated: true, online: false }));
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"), { deactivated: false }));
+});
+
+test("follow notification: actor writes only own follow doc", async () => {
+  const bob = env.authenticatedContext("bob").firestore();
+  const alice = env.authenticatedContext("alice").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  await assertSucceeds(setDoc(doc(bob, "notifications/alice/items/follow_bob"), { type: "follow", actorId: "bob", actorName: "Bob", actorUsername: "bob", read: false, createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(mallory, "notifications/alice/items/follow_bob"), { type: "follow", actorId: "bob", actorName: "Bob", actorUsername: "", read: false, createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(bob, "notifications/alice/items/spam1"), { type: "follow", actorId: "bob", actorName: "Bob", actorUsername: "", read: false, createdAt: serverTimestamp() }));
+  await assertSucceeds(getDoc(doc(alice, "notifications/alice/items/follow_bob")));
+  await assertFails(getDoc(doc(mallory, "notifications/alice/items/follow_bob")));
+  await assertSucceeds(updateDoc(doc(alice, "notifications/alice/items/follow_bob"), { read: true }));
+});
+
+test("profile views: viewer writes own, only owner reads count collection", async () => {
+  const bob = env.authenticatedContext("bob").firestore();
+  const alice = env.authenticatedContext("alice").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  await assertSucceeds(setDoc(doc(bob, "users/alice/profileViews/bob"), { viewerId: "bob", seenAt: serverTimestamp() }, { merge: true }));
+  await assertFails(setDoc(doc(bob, "users/alice/profileViews/mallory"), { viewerId: "mallory", seenAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(alice, "users/alice/profileViews/alice"), { viewerId: "alice", seenAt: serverTimestamp() }));
+  await assertSucceeds(getDocs(collection(alice, "users/alice/profileViews")));
+  await assertFails(getDocs(collection(mallory, "users/alice/profileViews")));
+});
+
+test("username registry is unique; muted/saved private fields owner-only", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  await assertSucceeds(setDoc(doc(alice, "usernames/alice_rock"), { uid: "alice", createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(bob, "usernames/alice_rock"), { uid: "bob", createdAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(alice, "users/alice/private/profile"), { mutedUsers: ["bob"], savedPosts: [{ id: "p1" }] }, { merge: true }));
+  await assertFails(getDoc(doc(bob, "users/alice/private/profile")));
+});
