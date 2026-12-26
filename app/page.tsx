@@ -213,15 +213,35 @@ function ResolvedMedia({ url, alt, thumb = false }: { url: string; alt: string; 
   if (!resolved) return <span style={{ color: "var(--muted)", fontSize: 12 }}>Loading media…</span>;
   return resolved.type.startsWith("video/") ? <video src={resolved.url} controls={!thumb} muted={thumb} playsInline preload="metadata" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={resolved.url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} />;
 }
-function AttachmentView({ attachment, viewOnce = false }: { attachment: Attachment; viewOnce?: boolean }) {
+function VoiceBubble({ attachment, senderName, senderPhoto, senderFrame, mine }: { attachment: Attachment; senderName: string; senderPhoto?: string; senderFrame?: string; mine: boolean }) {
+  const resolvedRaw = useResolvedUpload(attachment.url);
+  const resolved = resolvedRaw === "error" ? null : resolvedRaw;
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [speed, setSpeed] = useState(() => { try { const v = Number(localStorage.getItem("rockchat-voice-speed") || 1); return [0.5, 1, 1.5, 2].includes(v) ? v : 1; } catch { return 1; } });
+  const [playing, setPlaying] = useState(false);
+  const cycleSpeed = () => { const speeds = [0.5, 1, 1.5, 2]; const next = speeds[(speeds.indexOf(speed) + 1) % speeds.length]; setSpeed(next); try { localStorage.setItem("rockchat-voice-speed", String(next)); } catch {} if (audioRef.current) audioRef.current.playbackRate = next; };
+  if (resolvedRaw === "error") return <span className="inline-icon" style={{ color: "var(--muted)", fontSize: 12 }}><AlertCircle size={13} aria-hidden="true" /> Voice note unavailable / ലഭ്യമല്ല</span>;
+  return <div className={`voice-bubble ${mine ? "voice-mine" : "voice-other"}`}>
+    {!mine && <Avatar name={senderName} photo={senderPhoto} className="avatar tiny blue voice-avatar" frame={senderFrame} />}
+    <span className="voice-controls">
+      <button type="button" className="voice-play" aria-label={playing ? "Pause voice note" : "Play voice note"} disabled={!resolved} onClick={() => { const a = audioRef.current; if (!a) return; a.playbackRate = speed; if (a.paused) void a.play().catch(() => {}); else a.pause(); }}>{playing ? "❚❚" : "▶"}</button>
+      <span className="voice-wave" aria-hidden="true">{[8, 14, 20, 12, 18, 10, 16, 22, 13, 9, 15, 11].map((h, i) => <i key={i} style={{ height: h }} />)}</span>
+      <button type="button" className="voice-speed" aria-label={`Voice playback speed ${speed}x, tap to change`} title="Playback speed / വേഗത" onClick={cycleSpeed}>{speed}×</button>
+      {resolved && <audio ref={audioRef} src={resolved.url} preload="metadata" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onLoadedMetadata={e => { e.currentTarget.playbackRate = speed; }} style={{ display: "none" }} />}
+      {!resolved && <span style={{ fontSize: 12 }}>Loading voice…</span>}
+    </span>
+    {mine && <Avatar name={senderName} photo={senderPhoto} className="avatar tiny blue voice-avatar" frame={senderFrame} />}
+  </div>;
+}
+function AttachmentView({ attachment, viewOnce = false, senderName = "User", senderPhoto, senderFrame, mine = false }: { attachment: Attachment; viewOnce?: boolean; senderName?: string; senderPhoto?: string; senderFrame?: string; mine?: boolean }) {
   const resolvedRaw = useResolvedUpload(attachment.url);
   const resolved = resolvedRaw === "error" ? null : resolvedRaw;
   if (resolvedRaw === "error") return <span className="inline-icon" style={{ color: "var(--muted)", fontSize: 12 }}><AlertCircle size={13} aria-hidden="true" /> {attachment.name} — unavailable / ലഭ്യമല്ല</span>;
   return <div style={{ display: "grid", gap: 6 }}>
     {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={attachment.sticker ? { width: 180, maxWidth: "70vw", height: "auto", borderRadius: 18, display: "block" } : { maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
     {attachment.type.startsWith("video/") && (resolved ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading video…</span>)}
-    {attachment.type.startsWith("audio/") && (resolved ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}><audio src={resolved.url} controls style={{ maxWidth: "100%" }} /><button type="button" aria-label="Voice note speed" onClick={e => { const a = e.currentTarget.parentElement?.querySelector("audio"); if (a) { a.playbackRate = a.playbackRate >= 2 ? 1 : a.playbackRate + 0.5; e.currentTarget.textContent = `${a.playbackRate}×`; } }}>1×</button></span> : <span>Loading audio…</span>)}
-    {!attachment.sticker && !viewOnce && (resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>)}
+    {attachment.type.startsWith("audio/") && <VoiceBubble attachment={attachment} senderName={senderName} senderPhoto={senderPhoto} senderFrame={senderFrame} mine={mine} />}
+    {!attachment.sticker && !viewOnce && !attachment.type.startsWith("audio/") && (resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>)}
  </div>;
 }
 // Some Android pickers return an empty MIME type; infer from extension.
@@ -376,7 +396,7 @@ type Msg = { id: string; text: string; senderId: string; senderName?: string; se
 type SavedPost = { id: string; uid: string; name: string; username?: string; text: string; imageUrl?: string; savedAtMs: number };
 type Highlight = { id: string; uid: string; title: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; createdAt?: Timestamp | null };
 type AppNotification = { id: string; type?: string; actorId?: string; actorName?: string; actorUsername?: string; read?: boolean; createdAt?: Timestamp | null };
-type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; coverURL?: string; bio?: string; verified?: boolean; deactivated?: boolean; frame?: string; callPrivacy?: string; dnd?: boolean; birthday?: string; birthdayPublic?: string; showBirthday?: boolean; blocked?: string[]; mutedUsers?: string[]; savedPosts?: SavedPost[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
+type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; coverURL?: string; bio?: string; verified?: boolean; deactivated?: boolean; frame?: string; callPrivacy?: string; dnd?: boolean; birthday?: string; birthdayPublic?: string; showBirthday?: boolean; photoPrivacy?: string; profilePhotoPrivacy?: string; photoVisibility?: string; blocked?: string[]; mutedUsers?: string[]; savedPosts?: SavedPost[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; description?: string; photoURL?: string; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string; bgImage?: string; bgColor?: string };
 type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; music?: StoryMusic; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
@@ -464,6 +484,7 @@ export default function Home() {
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]); const [profileViewsCount, setProfileViewsCount] = useState<number | null>(null);
   const [myFollowers, setMyFollowers] = useState<string[]>([]); const [profileFollows, setProfileFollows] = useState<{ followers: string[]; following: string[] }>({ followers: [], following: [] });
+  const [photoEdit, setPhotoEdit] = useState<{ file: File; url: string; rotate: number; crop: string; filter: string; brightness: number } | null>(null);
   const [sharePost, setSharePost] = useState<Post | null>(null); const [chatThemeOpen, setChatThemeOpen] = useState(false); const chatThemeFileRef = useRef<HTMLInputElement>(null);
   const [photoView, setPhotoView] = useState<{ url: string; name: string } | null>(null); const [highlightView, setHighlightView] = useState<Highlight | null>(null); const [exportBusy, setExportBusy] = useState(false);
   const [storyAudienceMode, setStoryAudienceMode] = useState<"everyone" | "close" | "selected">("everyone"); const [storySelected, setStorySelected] = useState<Set<string>>(new Set()); const [storyPickSearch, setStoryPickSearch] = useState("");
@@ -695,7 +716,7 @@ export default function Home() {
   }, [user]);
   useEffect(() => {
     if (!db || !user) { setProfiles([]); return; }
-    return onSnapshot(query(collection(db, "users"), limit(100)), s => { const list = s.docs.map(d => { const x = d.data() as Profile; return { uid: d.id, displayName: x.displayName, username: x.username, photoURL: x.photoURL, coverURL: x.coverURL, bio: x.bio, verified: x.verified, deactivated: x.deactivated, frame: x.frame, callPrivacy: x.callPrivacy, dnd: x.dnd, birthdayPublic: x.birthdayPublic, showBirthday: x.showBirthday, online: x.online, lastSeen: x.lastSeen, e2eePublicKey: x.e2eePublicKey } as Profile; }); list.forEach(p => { if (p.uid !== user.uid && p.e2eePublicKey) peerPubHistory(user.uid, p.uid, p.e2eePublicKey); }); setProfiles(list.filter(p => p.uid !== user.uid)); }, () => {});
+    return onSnapshot(query(collection(db, "users"), limit(100)), s => { const list = s.docs.map(d => { const x = d.data() as Profile; return { uid: d.id, displayName: x.displayName, username: x.username, photoURL: x.photoURL, coverURL: x.coverURL, bio: x.bio, verified: x.verified, deactivated: x.deactivated, frame: x.frame, callPrivacy: x.callPrivacy, dnd: x.dnd, birthdayPublic: x.birthdayPublic, showBirthday: x.showBirthday, photoPrivacy: x.photoPrivacy, profilePhotoPrivacy: x.profilePhotoPrivacy, photoVisibility: x.photoVisibility, online: x.online, lastSeen: x.lastSeen, e2eePublicKey: x.e2eePublicKey } as Profile; }); list.forEach(p => { if (p.uid !== user.uid && p.e2eePublicKey) peerPubHistory(user.uid, p.uid, p.e2eePublicKey); }); setProfiles(list.filter(p => p.uid !== user.uid)); }, () => {});
   }, [user]);
 
   // In-app notifications (follow) + own profile-view count. Both are
@@ -1011,6 +1032,36 @@ export default function Home() {
     } catch (e) { fail(e, "Sticker failed"); } finally { releaseAction("custom-sticker"); }
   }
   function removeCustomSticker(dataUrl: string) { setCustomStickers(prev => { const next = prev.filter(x => x !== dataUrl); try { localStorage.setItem("rockchat-custom-stickers", JSON.stringify(next)); } catch {} return next; }); }
+  function openPhotoEditor(file: File) {
+    setPhotoEdit({ file, url: URL.createObjectURL(file), rotate: 0, crop: "original", filter: "none", brightness: 100 });
+  }
+  async function sendEditedPhoto() {
+    if (!db || !user || !photoEdit || !claimAction("photo-edit-send")) return;
+    try {
+      const bitmap = await createImageBitmap(photoEdit.file);
+      const filters: Record<string, string> = { none: "", bw: "grayscale(1)", sepia: "sepia(.7)", vivid: "saturate(1.6) contrast(1.1)", warm: "sepia(.35) saturate(1.3)", cool: "hue-rotate(18deg) saturate(1.2)" };
+      let sw = bitmap.width, sh = bitmap.height, sx = 0, sy = 0;
+      const ratios: Record<string, number> = { square: 1, "4:3": 4 / 3, "16:9": 16 / 9, "3:4": 3 / 4 };
+      const ratio = ratios[photoEdit.crop];
+      if (ratio) { if (sw / sh > ratio) { const w = Math.round(sh * ratio); sx = Math.round((sw - w) / 2); sw = w; } else { const h = Math.round(sw / ratio); sy = Math.round((sh - h) / 2); sh = h; } }
+      const scale = Math.min(1, 1920 / Math.max(sw, sh));
+      const dw = Math.max(1, Math.round(sw * scale)), dh = Math.max(1, Math.round(sh * scale));
+      const rotated = photoEdit.rotate % 180 !== 0;
+      const canvas = document.createElement("canvas"); canvas.width = rotated ? dh : dw; canvas.height = rotated ? dw : dh;
+      const ctx = canvas.getContext("2d"); if (!ctx) throw new Error("Photo edit failed");
+      ctx.filter = `${filters[photoEdit.filter] || ""} brightness(${photoEdit.brightness}%)`.trim();
+      ctx.translate(canvas.width / 2, canvas.height / 2); ctx.rotate((photoEdit.rotate * Math.PI) / 180);
+      ctx.drawImage(bitmap, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+      bitmap.close();
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error("Photo edit failed")), "image/jpeg", 0.92));
+      if (blob.size > FREE_UPLOAD_MAX) { setError(`Edited photo വലുതാണ് (${formatMb(blob.size)}, free limit 5 MB).`); return; }
+      const attachment = await uploadToStorage(blob, "photo.jpg", "image/jpeg", { kind: "room", roomId: room.id });
+      await sendToRoom(room.id, { text: text.trim().slice(0, 2000), attachment, ...(viewOnceNext ? { viewOnce: true, viewedBy: [] } : {}), ...(replyTo ? { replyTo: { id: replyTo.id, text: (replyTo.text || "").slice(0, 200), senderName: replyTo.senderName || "User" } } : {}) });
+      URL.revokeObjectURL(photoEdit.url); setPhotoEdit(null); setText(""); setReplyTo(null); setViewOnceNext(false);
+      setNotice("Edited photo അയച്ചു / Edited photo sent.");
+    } catch (e) { fail(e, "Photo edit send failed"); }
+    finally { releaseAction("photo-edit-send"); }
+  }
   async function uploadFile(file: File) {
     if (!db || !user) return;
     const fileType = fileTypeOf(file);
@@ -2805,7 +2856,7 @@ export default function Home() {
                   {m.pinned && <span className="msg-badge"><Pin size={10} aria-hidden="true" /> Pinned</span>}{m.expiresAtMs && <span className="msg-badge"><Timer size={10} aria-hidden="true" /> Disappearing</span>}{m.forwarded && <span className="msg-badge"><CornerUpRight size={10} aria-hidden="true" /> Forwarded</span>}{m.silent && <span className="msg-badge"><VolumeX size={10} aria-hidden="true" /> Silent</span>}
                   {m.replyTo && ((m.replyTo.text || "").startsWith("Story:") || m.replyTo.text === "Story photo/video" ? <button onClick={() => { const si = viewableStories.findIndex(x => x.id === m.replyTo!.id); if (si >= 0) setStoryView(si); else setNotice("ആ story ഇപ്പോൾ ലഭ്യമല്ല (expired/deleted). / That story is no longer available."); }} title="Open story / Story തുറക്കൂ" aria-label="Open the story this reply is about" style={{ display: "block", width: "100%", textAlign: "left", background: "rgba(255,255,255,.14)", border: 0, borderLeft: "3px solid var(--accent)", borderRadius: 8, padding: "6px 8px", marginBottom: 6, opacity: .95, fontSize: 11, color: "inherit", cursor: "pointer" }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div><div className="inline-icon" style={{ marginTop: 2, fontWeight: 700 }}><Aperture size={12} aria-hidden="true" /> Story തുറക്കൂ / Open story</div></button> : <div style={{ borderLeft: "3px solid var(--accent)", padding: "4px 8px", marginBottom: 6, opacity: .85, fontSize: 11 }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>)}
                   {m.deletedEveryone ? <em className="inline-icon" style={{ opacity: .72 }}><Ban size={13} aria-hidden="true" /> This message was deleted</em> : /^Encrypted message\b/.test(m.text) ? <span className="inline-icon" style={{ opacity: .85 }}><Lock size={13} aria-hidden="true" /> {m.text}</span> : m.text}
-{m.attachment && !m.deletedEveryone && (m.viewOnce && !mine && (m.viewedBy || []).includes(user.uid) && !openedOnce.has(m.id) ? <div className="inline-icon" style={{ marginTop: 8, opacity: .75 }}><Eye size={14} aria-hidden="true" /> View-once photo — opened, ഇനി കാണില്ല</div> : m.viewOnce && !mine && !openedOnce.has(m.id) ? <button className="profile-btn inline-icon" style={{ marginTop: 8 }} onClick={() => { setOpenedOnce(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); setTimeout(() => setOpenedOnce(prev => { const n = new Set(prev); n.delete(m.id); return n; }), 10000); }}><Eye size={14} aria-hidden="true" /> ഒരിക്കൽ കാണൂ · View once (10 sec)</button> : <div style={{ marginTop: m.text ? 8 : 0 }} onContextMenu={m.viewOnce ? e => e.preventDefault() : undefined} draggable={!m.viewOnce}><AttachmentView attachment={m.attachment} viewOnce={!!m.viewOnce} />{m.viewOnce && <div className="inline-icon" style={{ fontSize: 11, opacity: .75 }}><Eye size={11} aria-hidden="true" /> View once{mine ? " — receiver ഒരിക്കൽ മാത്രം കാണും" : " — 10 sec-ൽ മറയും"} · screenshot തടയാൻ പറ്റില്ല</div>}</div>)}
+{m.attachment && !m.deletedEveryone && (m.viewOnce && !mine && (m.viewedBy || []).includes(user.uid) && !openedOnce.has(m.id) ? <div className="inline-icon" style={{ marginTop: 8, opacity: .75 }}><Eye size={14} aria-hidden="true" /> View-once photo — opened, ഇനി കാണില്ല</div> : m.viewOnce && !mine && !openedOnce.has(m.id) ? <button className="profile-btn inline-icon" style={{ marginTop: 8 }} onClick={() => { setOpenedOnce(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); setTimeout(() => setOpenedOnce(prev => { const n = new Set(prev); n.delete(m.id); return n; }), 10000); }}><Eye size={14} aria-hidden="true" /> ഒരിക്കൽ കാണൂ · View once (10 sec)</button> : <div style={{ marginTop: m.text ? 8 : 0 }} onContextMenu={m.viewOnce ? e => e.preventDefault() : undefined} draggable={!m.viewOnce}><AttachmentView attachment={m.attachment} viewOnce={!!m.viewOnce} mine={mine} senderName={mine ? myName() : (profiles.find(pr => pr.uid === m.senderId)?.displayName || m.senderName || "User")} senderFrame={mine ? myProfile?.frame : profiles.find(pr => pr.uid === m.senderId)?.frame} senderPhoto={(() => { if (mine) return myProfile?.photoURL || user.photoURL || undefined; const sp = profiles.find(pr => pr.uid === m.senderId); const priv = sp?.photoPrivacy || sp?.profilePhotoPrivacy || sp?.photoVisibility || ""; const friendsOnly = ["friends", "friends-only", "following", "private"].includes(priv); const isFriend = (myProfile?.following || []).includes(m.senderId) || myFollowers.includes(m.senderId) || (myProfile?.closeFriends || []).includes(m.senderId); return friendsOnly && !isFriend ? undefined : sp?.photoURL || m.senderPhoto; })()} />{m.viewOnce && <div className="inline-icon" style={{ fontSize: 11, opacity: .75 }}><Eye size={11} aria-hidden="true" /> View once{mine ? " — receiver ഒരിക്കൽ മാത്രം കാണും" : " — 10 sec-ൽ മറയും"} · screenshot തടയാൻ പറ്റില്ല</div>}</div>)}
                   {m.poll && <div className="poll-options" style={{ display: "grid", gap: 6, marginTop: 8, minWidth: 200, width: "100%" }}>
                     {m.poll.options.map((opt, i) => { const votes = Object.values(m.poll?.votes || {}); const n = votes.filter(v => v === i).length; const pct = votes.length ? Math.round((n / votes.length) * 100) : 0;
                       return <button key={i} className="poll-option" aria-pressed={m.poll?.votes?.[user.uid] === i} onClick={() => vote(m, i)} style={{ width: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left", border: "1px solid var(--line)", borderRadius: 10, padding: "7px 10px", background: `linear-gradient(90deg, rgba(139,167,255,.35) ${pct}%, transparent ${pct}%)` }}>
@@ -2868,7 +2919,7 @@ export default function Home() {
           {room.type === "channel" && room.createdBy !== user.uid
             ? <div className="inline-icon" style={{ padding: "12px 16px", color: "var(--muted)", flexWrap: "wrap" }}><Megaphone size={15} aria-hidden="true" /> Channel — only the admin can post.{!room.members.includes(user.uid) && <button onClick={() => joinRoom(room)} style={{ marginLeft: 8 }}>Join channel</button>}</div>
             : <div className="composer">
- <input ref={fileRef} type="file" accept="image/*,video/*,audio/*,application/pdf,text/plain,application/zip" style={{ display: "none" }} aria-label="Attach image, video or file" onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); }} />
+ <input ref={fileRef} type="file" accept="image/*,video/*,audio/*,application/pdf,text/plain,application/zip" style={{ display: "none" }} aria-label="Attach image, video or file" onChange={e => { const f = e.target.files?.[0]; if (f) { const ft = fileTypeOf(f); if (ft.startsWith("image/") && ft !== "image/gif" && ft !== "image/svg+xml") openPhotoEditor(f); else uploadFile(f); } e.target.value = ""; }} />
  <button type="button" className={`composer-tools-btn${composerMoreOpen ? " is-open" : ""}`} aria-label="കൂടുതൽ ഓപ്ഷനുകൾ / More options" aria-expanded={composerMoreOpen} title="Tools: Poll, Location, Dice, View once, Schedule" onClick={() => setComposerMoreOpen(v => !v)}>{composerMoreOpen ? <X size={17} aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}{(disappear || silent || scheduleAt || showPoll || viewOnceNext) && <span className="composer-active-dot" aria-hidden="true" />}</button>
  <button type="button" aria-label="Attach image, video or file (free up to 5 MB)" title="Attach — free up to 5 MB, up to 25 MB needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} aria-hidden="true" /></button>
  <button type="button" aria-label="Stickers" title="Stickers / സ്റ്റിക്കറുകൾ" onClick={() => setStickers(!stickers)}><Smile size={19} aria-hidden="true" /></button>
@@ -3074,6 +3125,20 @@ export default function Home() {
  <button type="button" className="profile-btn inline-icon" disabled={idx >= viewableStories.length - 1} onClick={() => setStoryView(idx + 1)}>{t.next} <ChevronRight size={16} aria-hidden="true" /></button>
  </div>
  </div></div>; })()}
+    {photoEdit && <div role="dialog" aria-label="Edit photo before sending" className="photo-lightbox">
+ <div className="share-sheet photo-editor">
+ <strong className="inline-icon"><Camera size={16} aria-hidden="true" /> Photo edit · അയക്കും മുമ്പ്</strong>
+ <div className="photo-editor-preview"><img src={photoEdit.url} alt="Photo to edit" style={{ transform: `rotate(${photoEdit.rotate}deg)`, filter: `${{ none: "", bw: "grayscale(1)", sepia: "sepia(.7)", vivid: "saturate(1.6) contrast(1.1)", warm: "sepia(.35) saturate(1.3)", cool: "hue-rotate(18deg) saturate(1.2)" }[photoEdit.filter] || ""} brightness(${photoEdit.brightness}%)`, aspectRatio: photoEdit.crop === "square" ? "1" : photoEdit.crop === "4:3" ? "4/3" : photoEdit.crop === "16:9" ? "16/9" : photoEdit.crop === "3:4" ? "3/4" : undefined, objectFit: photoEdit.crop === "original" ? "contain" : "cover" }} /></div>
+ <span className="invite-share-row"><button type="button" className="profile-btn" onClick={() => setPhotoEdit({ ...photoEdit, rotate: (photoEdit.rotate + 90) % 360 })}>Rotate 90° · തിരിക്കൂ</button>
+ <button type="button" className="profile-btn" onClick={() => setPhotoEdit({ ...photoEdit, rotate: 0, crop: "original", filter: "none", brightness: 100 })}>Reset</button></span>
+ <strong>Crop · വെട്ടൂ</strong>
+ <span className="theme-mode-row">{([["original", "Original"], ["square", "Square 1:1"], ["4:3", "4:3"], ["16:9", "16:9"], ["3:4", "3:4"]] as const).map(([k, label]) => <button key={k} type="button" aria-pressed={photoEdit.crop === k} className={`ai-mode-btn ${photoEdit.crop === k ? "active" : ""}`} onClick={() => setPhotoEdit({ ...photoEdit, crop: k })}>{label}</button>)}</span>
+ <strong>Filter · നിറം</strong>
+ <span className="theme-mode-row">{([["none", "None"], ["vivid", "Vivid"], ["warm", "Warm"], ["cool", "Cool"], ["sepia", "Sepia"], ["bw", "B/W"]] as const).map(([k, label]) => <button key={k} type="button" aria-pressed={photoEdit.filter === k} className={`ai-mode-btn ${photoEdit.filter === k ? "active" : ""}`} onClick={() => setPhotoEdit({ ...photoEdit, filter: k })}>{label}</button>)}</span>
+ <label>Brightness · വെളിച്ചം ({photoEdit.brightness}%)<input type="range" min={50} max={150} value={photoEdit.brightness} aria-label="Photo brightness" onChange={e => setPhotoEdit({ ...photoEdit, brightness: Number(e.target.value) })} style={{ width: "100%" }} /></label>
+ <span className="invite-share-row"><button type="button" className="profile-btn profile-btn-primary inline-icon" onClick={sendEditedPhoto}><Send size={15} aria-hidden="true" /> Send photo · അയക്കൂ</button>
+ <button type="button" className="profile-btn" onClick={() => { URL.revokeObjectURL(photoEdit.url); setPhotoEdit(null); }}>Cancel · വേണ്ട</button></span>
+ </div></div>}
     {sharePost && <div role="dialog" aria-label="Share post to chat" className="photo-lightbox" onClick={() => setSharePost(null)}>
  <div className="share-sheet" onClick={e => e.stopPropagation()}>
  <strong className="inline-icon"><Share2 size={16} aria-hidden="true" /> Post share ചെയ്യൂ · Share to chat</strong>
