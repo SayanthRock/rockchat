@@ -2020,7 +2020,7 @@ export default function Home() {
  </div>
  <div className="story-media-row">
  <input ref={storyPhotoRef} type="file" accept="image/*,video/*" style={{ display: "none" }} aria-label="Story photo" onChange={e => { const f = e.target.files?.[0]; if (f) storyPhoto(f); }} />
- <button className="story-photo-btn inline-icon" onClick={() => storyPhotoRef.current?.click()}><Camera size={16} aria-hidden="true" /> സ്റ്റോറി ഫോട്ടോ/വീഡിയോ · Story photo/video (free, 5 MB)</button>
+ <button className="story-photo-btn inline-icon" onClick={() => storyPhotoRef.current?.click()}><Camera size={16} aria-hidden="true" /> {uiLang === "ml" ? "ഫോട്ടോ / വീഡിയോ" : "Photo / Video"}</button>
  <StoryMusicPicker user={user} selected={storyMusic} onSelect={setStoryMusic} onUploadAudio={async (file) => {
           if (!/^audio\//.test(fileTypeOf(file))) throw new Error("Audio file തിരഞ്ഞെടുക്കൂ / Choose an audio file.");
           if (file.size > FREE_UPLOAD_MAX) throw new Error("Audio 5 MB-ൽ താഴെ വേണം (free limit) / Audio must be under 5 MB.");
@@ -2031,7 +2031,7 @@ export default function Home() {
         }} /></div>
         {storyCards(() => myStories > 0 ? openStory(user.uid) : document.getElementById("status-input")?.focus())}
         {highlights.length > 0 && <div className="story-highlights"><strong className="inline-icon"><Star size={14} aria-hidden="true" /> Highlights</strong><div className="story-highlight-scroll">
-          {highlights.map(h => <span key={h.id} className="story-highlight-chip"><Star size={12} aria-hidden="true" /> {(h.text || "").slice(0, 60)}</span>)}
+          {highlights.map(h => <span key={h.id} className="story-highlight-chip"><Star size={12} aria-hidden="true" /> {(h.text || "").replace(/^\s*(?:\u{1F4F7}|\u{1F3B5}|\u{1F3A5}|\u{1F3AC})\s*/u, "").slice(0, 60) || "Story"}</span>)}
  </div></div>}
         {statuses.length === 0 && <div className="empty-search"><p>{t.noStatus}</p><button className="profile-btn" onClick={() => document.getElementById("status-input")?.focus()}>{t.writeStatus}</button></div>}
         {viewableStories.length > 0 && <div className="story-mini-head"><strong>Stories</strong><span>Swipe sideways · tap a card to open</span></div>}
