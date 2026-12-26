@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import type { User } from "firebase/auth";
-import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, writeBatch, type Timestamp } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import RockAiAvatar from "./RockAiAvatar";
 
@@ -40,7 +40,7 @@ export function cleanAiText(text: string): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
-type AiMsg = { id: string; text: string; senderId: string; imageUrl?: string; mode?: Mode; createdAt?: Timestamp | null };
+type AiMsg = { id: string; text: string; senderId: string; imageUrl?: string; mode?: Mode; reactions?: string; createdAt?: Timestamp | null };
 type Mode = "chat" | "image";
 
 const LANGUAGES = ["Auto (detect language)","English","മലയാളം (Malayalam)","हिन्दी (Hindi)","தமிழ் (Tamil)","తెలుగు (Telugu)","ಕನ್ನಡ (Kannada)","বাংলা (Bengali)","मराठी (Marathi)","ਪੰਜਾਬੀ (Punjabi)","ગુજરાતી (Gujarati)","ଓଡ଼ିଆ (Odia)","অসমীয়া (Assamese)","اردو (Urdu)","العربية (Arabic)","Español (Spanish)","Français (French)","Deutsch (German)","Português (Portuguese)","Русский (Russian)","中文 (Chinese)","日本語 (Japanese)","한국어 (Korean)","Italiano (Italian)","Türkçe (Turkish)","Bahasa Indonesia","Tiếng Việt (Vietnamese)","ไทย (Thai)","فارسی (Persian)","Kiswahili (Swahili)","සිංහල (Sinhala)","नेपाली (Nepali)","پښتو (Pashto)","سنڌي (Sindhi)","कोंकणी (Konkani)","മലയാളം Manglish","Hinglish","Nederlands (Dutch)","Polski (Polish)","Українська (Ukrainian)","Ελληνικά (Greek)","Čeština (Czech)","Svenska (Swedish)","Dansk (Danish)","Suomi (Finnish)","Magyar (Hungarian)","Română (Romanian)","Български (Bulgarian)","Hrvatski (Croatian)","Српски (Serbian)","Bahasa Melayu (Malay)","Filipino (Tagalog)","isiZulu (Zulu)","አማርኛ (Amharic)","မြန်မာ (Burmese)","ខ្មែរ (Khmer)","ລາວ (Lao)","ქართული (Georgian)","Հայերեն (Armenian)","עברית (Hebrew)"];
@@ -130,6 +130,7 @@ export default function RockAi({ user }: { user: User }) {
   const [voiceReply, setVoiceReply] = useState(() => { try { return localStorage.getItem("rock-ai-voice-reply") === "1"; } catch { return false; } });
   const [speakingId, setSpeakingId] = useState("");
   const [copiedId, setCopiedId] = useState("");
+  const [aiReactions, setAiReactions] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem("rock-ai-reactions") || "{}") as Record<string, string>; } catch { return {}; } });
   const [clearing, setClearing] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const recRef = useRef<SpeechRec | null>(null);
@@ -386,6 +387,13 @@ export default function RockAi({ user }: { user: User }) {
     finally { setClearing(false); }
   }
 
+  async function reactAi(m: AiMsg, emoji: string) {
+    const next = (aiReactions[m.id] || m.reactions || "") === emoji ? "" : emoji;
+    setAiReactions(prev => { const out = { ...prev, [m.id]: next }; try { localStorage.setItem("rock-ai-reactions", JSON.stringify(out)); } catch {} return out; });
+    setMsgs(prev => prev.map(x => x.id === m.id ? { ...x, reactions: next } : x));
+    if (db && !m.id.startsWith("local-")) { try { await updateDoc(doc(db, "aiRooms", user.uid, "messages", m.id), { reactions: next }); } catch { /* local copy kept; rules publish needed for sync */ } }
+  }
+
   async function send() {
     const prompt = text.trim();
     if (!prompt || busy) return;
@@ -552,11 +560,19 @@ export default function RockAi({ user }: { user: User }) {
                 )}
                 {m.imageUrl && <img src={m.imageUrl} alt={m.text} style={{ display: "block", width: "100%", height: "auto", objectFit: "contain", borderRadius: 12, marginTop: 8 }} />}
               </div>
+              {m.senderId === "rock-ai" && (
+                <div className="ai-react-row" role="group" aria-label="React to this ROCK AI reply">
+                  {["❤️", "👍", "😂", "🔥", "👎"].map(emoji => (
+                    <button key={emoji} type="button" aria-label={`React ${emoji}`} aria-pressed={(aiReactions[m.id] || m.reactions || "") === emoji} className={(aiReactions[m.id] || m.reactions || "") === emoji ? "selected" : ""} onClick={() => void reactAi(m, emoji)}>{emoji}</button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ))}
         {busy && (
           <div role="status" aria-live="polite" className="ai-busy-card">
+            <span className="ai-typing-row"><RockAiAvatar size={22} /><span className="ai-typing" aria-hidden="true"><i /><i /><i /></span><span>{mode === "image" ? "ROCK AI ചിത്രം ഉണ്ടാക്കുന്നു…" : "ROCK AI typing… മറുപടി എഴുതുന്നു"}</span></span>
             <span className="inline-icon"><Sparkles size={16} aria-hidden="true" /> {busy}</span>
             {countdown > 0 && (
               <>
