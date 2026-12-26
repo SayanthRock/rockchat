@@ -200,7 +200,7 @@ function Avatar({ name, photo, className = "avatar blue", online, badge, frame }
 }
 function VerifiedBadge({ verified }: { verified?: boolean }) {
   if (!verified) return null;
-  return <span className="verified-badge" title="Verified by ROCK CHAT Admin / Admin സ്ഥിരീകരിച്ച അക്കൗണ്ട്" aria-label="Verified account"><BadgeCheck size={15} aria-hidden="true" /></span>;
+  return <span className="verified-badge" title="Verified by ROCK CHAT Admin / Admin സ്ഥിരീകരിച്ച അക്കൗണ്ട്" aria-label="Verified account"><BadgeCheck size={19} fill="currentColor" stroke="#fff" aria-hidden="true" /></span>;
 }
 function PreviewText({ text }: { text: string }) {
   const clean = (text || "").replace(/^\s*🔒\s*/, "");
@@ -1646,9 +1646,22 @@ export default function Home() {
     } catch (e) { fail(e, "Save post failed"); }
   }
   async function adminSetVerified(uid: string, verified: boolean) {
-    if (!db || !user || !isAdmin) return; void logAdmin(verified ? "verify" : "unverify", uid);
-    try { await updateDoc(doc(db, "users", uid), { verified, updatedAt: serverTimestamp() }); setNotice(verified ? "Verified badge കൊടുത്തു / Verified badge granted." : "Verified badge നീക്കി / Verified badge removed."); }
-    catch (e) { fail(e, "Verified change failed — new Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
+    if (!db || !user) return;
+    if (!isAdmin) { setError("Admin-ന് മാത്രമേ Verified badge കൊടുക്കാൻ പറ്റൂ / Only Admin can grant the verified badge."); return; }
+    void logAdmin(verified ? "verify" : "unverify", uid);
+    const prevProfiles = profiles; const prevMine = myProfile;
+    // Show the tick immediately, then confirm from Firestore read-back.
+    setProfiles(list => list.map(x => x.uid === uid ? { ...x, verified } : x));
+    if (uid === user.uid) setMyProfile(prev => prev ? { ...prev, verified } : prev);
+    try {
+      await updateDoc(doc(db, "users", uid), { verified, updatedAt: serverTimestamp() });
+      const back = await getDoc(doc(db, "users", uid));
+      if ((back.data()?.verified === true) !== verified) throw new Error("Verified badge save ആയില്ല — വീണ്ടും ശ്രമിക്കൂ / Badge did not save, please retry.");
+      setNotice(verified ? "Verified tick കൊടുത്തു ✓ / Verified badge granted." : "Verified tick നീക്കി / Verified badge removed.");
+    } catch (e) {
+      setProfiles(prevProfiles); setMyProfile(prevMine);
+      fail(e, "Verified tick മാറ്റാൻ പറ്റിയില്ല — Admin ആണോ, Firestore rules publish ആയോ എന്ന് നോക്കൂ / Could not change the verified tick.");
+    }
   }
   async function setDeactivated(deactivated: boolean) {
     if (!db || !user) return;
