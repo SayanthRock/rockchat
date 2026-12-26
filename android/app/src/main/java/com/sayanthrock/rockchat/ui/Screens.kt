@@ -726,17 +726,6 @@ fun ProfileScreen(
             }
             Spacer(Modifier.height(16.dp))
             OutlinedButton(
-                onClick = {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://rockchat-app.vercel.app"))
-                    )
-                },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(18.dp)
-            ) { Text("🌐 Website app തുറക്കൂ") }
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
                 onClick = onSignOut,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(18.dp)
