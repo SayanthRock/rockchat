@@ -18,6 +18,14 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: APP_THEME_COLOR,
     categories: ["social", "communication"],
     prefer_related_applications: false,
+    related_applications: [
+      { platform: "play", id: "com.sayanthrock.rockchat" },
+    ],
+    scope_extensions: [
+      { type: "origin", origin: "https://rockchat-app.vercel.app" },
+      { type: "origin", origin: "https://rockchat-sigma.vercel.app" },
+      { type: "origin", origin: "https://rockchatapp.vercel.app" },
+    ],
     icons: [
       { src: "/icons/192", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/512", sizes: "512x512", type: "image/png", purpose: "any" },
