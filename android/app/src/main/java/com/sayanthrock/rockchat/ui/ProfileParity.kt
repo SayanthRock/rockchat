@@ -346,20 +346,6 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
                 }
             }
             if (isOwn) {
-                        TextButton(onClick = {
-                            scope.launch {
-                                runCatching {
-                                    FirebaseFirestore.getInstance()
-                                        .collection("highlights").document(h.id)
-                                        .delete().await()
-                                }.onSuccess { reload++ }
-                                    .onFailure { error = it.message }
-                            }
-                        }) { Text("Delete") }
-                    }
-                }
-            }
-            if (isOwn) {
                 Text(
                     "Saved/archived story-യിൽ നിന്ന് Highlight തിരഞ്ഞെടുക്കൂ ⭐",
                     fontWeight = FontWeight.Bold

@@ -356,13 +356,6 @@ fun PublicProfileScreen(
                                     )
                                     PublicProfileStat("$rockPoints", "ROCK points")
                                 }
-                                    PublicProfileStat("${posts.size}", "Posts")
-                                    PublicProfileStat(
-                                        "${posts.count { it.imageUrl.isNotBlank() }}",
-                                        "Photos"
-                                    )
-                                    PublicProfileStat("$rockPoints", "ROCK points")
-                                }
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     "ROCK points = posts × 10 + likes × 2. " +
