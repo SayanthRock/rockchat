@@ -125,6 +125,63 @@ class LogicTest {
     }
 
     @Test
+    fun presenceNeedsFreshHeartbeatAndActiveAccount() {
+        val now = 1_000_000L
+        val online = UserProfile(
+            uid = "u", online = true, lastSeenMillis = now - 30_000
+        )
+        assertTrue(Logic.isOnlineNow(online, now))
+        // Killed app: boolean stays true, heartbeat goes stale -> offline.
+        assertTrue(!Logic.isOnlineNow(
+            online.copy(lastSeenMillis = now - Logic.PRESENCE_STALE_MS - 1), now
+        ))
+        // Deactivated is never online, however fresh the heartbeat.
+        assertTrue(!Logic.isOnlineNow(online.copy(deactivated = true), now))
+        assertTrue(!Logic.isOnlineNow(online.copy(online = false), now))
+        assertTrue(!Logic.isOnlineNow(online.copy(lastSeenMillis = 0L), now))
+        assertTrue(!Logic.isOnlineNow(null, now))
+    }
+
+    @Test
+    fun authorContentGatePrivateAndDeactivated() {
+        val private = UserProfile(
+            uid = "author", accountPrivacy = "private",
+            followers = listOf("friend")
+        )
+        assertTrue(Logic.canSeeAuthorContent("author", "author", private))
+        assertTrue(Logic.canSeeAuthorContent("friend", "author", private))
+        assertTrue(!Logic.canSeeAuthorContent("stranger", "author", private))
+        val deactivated = UserProfile(uid = "author", deactivated = true)
+        assertTrue(!Logic.canSeeAuthorContent("stranger", "author", deactivated))
+        assertTrue(Logic.canSeeAuthorContent("author", "author", deactivated))
+        // Not loaded / deleted author doc: hidden, own content still shown.
+        assertTrue(!Logic.canSeeAuthorContent("stranger", "author", null))
+        assertTrue(Logic.canSeeAuthorContent("author", "author", null))
+        assertTrue(!Logic.canSeeAuthorContent("stranger", "", null))
+        val public = UserProfile(uid = "author")
+        assertTrue(Logic.canSeeAuthorContent("stranger", "author", public))
+    }
+
+    @Test
+    fun storyExpiryExplicitLegacyAndMissing() {
+        val day = 24L * 3600 * 1000
+        assertTrue(Logic.isStoryLive(1000L, 2000L, 1500L))
+        assertTrue(!Logic.isStoryLive(1000L, 2000L, 2000L))
+        // Legacy doc without expiresAt: createdAt + 24h.
+        assertTrue(Logic.isStoryLive(1000L, 0L, 1000L + day - 1))
+        assertTrue(!Logic.isStoryLive(1000L, 0L, 1000L + day))
+        assertTrue(!Logic.isStoryLive(0L, 0L, 1000L))
+    }
+
+    @Test
+    fun followUnionDedupesAllSources() {
+        assertEquals(
+            listOf("a", "b", "c"),
+            Logic.unionFollowIds(listOf("a", "b"), listOf("b", "c"), listOf("", " a "))
+        )
+    }
+
+    @Test
     fun unreadCountIgnoresOwnReadAndDeleted() {
         val messages = listOf(
             Message(id = "1", senderId = "you", readBy = listOf("you")),

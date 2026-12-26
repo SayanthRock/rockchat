@@ -36,7 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.sayanthrock.rockchat.data.PresenceRepository
 import com.sayanthrock.rockchat.data.UserProfile
+import javax.inject.Inject
 import com.sayanthrock.rockchat.ui.AiScreen
 import com.sayanthrock.rockchat.ui.AuthScreen
 import com.sayanthrock.rockchat.ui.HomeScreen
@@ -79,6 +81,8 @@ sealed interface Destination {
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    @Inject lateinit var presence: PresenceRepository
+
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -99,6 +103,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Foreground only: background/kill must not look online.
+        if (::presence.isInitialized) presence.setForeground(true)
+    }
+
+    override fun onStop() {
+        if (::presence.isInitialized) presence.setForeground(false)
+        super.onStop()
     }
 }
 
@@ -186,6 +201,7 @@ private fun RockChatRoot(startRoomId: String?) {
                             val profileVm: ProfileViewModel = hiltViewModel()
                             ProfileScreen(
                                 profile = me, vm = profileVm,
+                                profileLoaded = authState.profile != null,
                                 onBack = { destination = Destination.Home },
                                 onSignOut = { authVm.signOut() },
                                 onOpenProfile = { openProfile(it) }

@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -81,6 +84,9 @@ fun PublicProfileScreen(
     var tab by remember(uid) { mutableStateOf("posts") }
     var profileList by remember(uid) { mutableStateOf<String?>(null) }
     var followingCount by remember(uid) { mutableStateOf<Long?>(null) }
+    // Header counts from the same union the lists use (no count/list drift).
+    var listFollowersCount by remember(uid) { mutableStateOf<Int?>(null) }
+    var listFollowingCount by remember(uid) { mutableStateOf<Int?>(null) }
     var openingDm by remember(uid) { mutableStateOf(false) }
     var largePhoto by remember(uid) { mutableStateOf<String?>(null) }
     var following by remember(uid) { mutableStateOf(false) }
@@ -187,9 +193,17 @@ fun PublicProfileScreen(
             posts = emptyList()
         }
         if (!lockedNow) try {
-            followingCount = db.collection("follows")
+            val edges = db.collection("follows")
                 .whereEqualTo("followerId", uid).limit(500).get().await()
-                .size().toLong()
+                .documents.mapNotNull {
+                    it.getString("followingId") ?: it.getString("targetId")
+                }
+            val accepted = runCatching {
+                db.collection("users").whereArrayContains("followers", uid)
+                    .limit(200).get().await().documents.map { it.id }
+            }.getOrDefault(emptyList())
+            followingCount = Logic.unionFollowIds(edges, accepted)
+                .filter { it != uid }.size.toLong()
         } catch (e: Exception) {
             // Keep the public followingCount fallback below.
         }
@@ -287,7 +301,7 @@ fun PublicProfileScreen(
                                 Text("@$safeUsername", color = RockAccent)
                             }
                             Text(
-                                if (p.online) "🟢 Online"
+                                if (Logic.isOnlineNow(p)) "🟢 Online"
                                 else if (p.lastSeenMillis > 0)
                                     "Last seen ${formatTime(p.lastSeenMillis)}"
                                 else "Offline",
@@ -334,13 +348,16 @@ fun PublicProfileScreen(
                                         Modifier.weight(1f)
                                     ) { profileList = "posts" }
                                     PublicProfileStat(
-                                        "${p.followers.size}", "Followers",
+                                        "${listFollowersCount ?: p.followers.distinct().size}",
+                                        "Followers",
                                         Modifier.weight(1f)
                                     ) { profileList = "followers" }
                                     PublicProfileStat(
-                                        (followingCount ?: publicCounts.firstOrNull {
-                                            it.first == "Following"
-                                        }?.second)?.toString() ?: "—",
+                                        (listFollowingCount?.toLong()
+                                            ?: followingCount
+                                            ?: publicCounts.firstOrNull {
+                                                it.first == "Following"
+                                            }?.second)?.toString() ?: "—",
                                         "Following",
                                         Modifier.weight(1f)
                                     ) { profileList = "following" }
@@ -443,7 +460,7 @@ fun PublicProfileScreen(
                                                                                     "${me.uid}_$uid"
                                                                                 ).set(mapOf(
                                                                                     "followerId" to me.uid,
-                                                                                    "targetId" to uid,
+                                                                                    "followingId" to uid,
                                                                                     "createdAt" to FieldValue
                                                                                         .serverTimestamp()
                                                                                 )).await()
@@ -577,7 +594,15 @@ fun PublicProfileScreen(
                     }
                 }
             }
-            if (!locked) item { FollowListsSection(me, uid, onOpenProfile) }
+            if (!locked) item {
+                FollowListsSection(
+                    me, uid, onOpenProfile,
+                    onCounts = { f, g ->
+                        listFollowersCount = f
+                        listFollowingCount = g
+                    }
+                )
+            }
             if (!locked) item {
                 HighlightsSection(me, uid, isOwn = uid == me.uid)
             }
@@ -666,8 +691,10 @@ fun PublicProfileScreen(
                 Text(
                     when (list) {
                         "posts" -> "Posts (${posts.size})"
-                        "followers" -> "Followers"
-                        else -> "Following"
+                        "followers" -> "Followers" +
+                            (listFollowersCount?.let { " ($it)" } ?: "")
+                        else -> "Following" +
+                            (listFollowingCount?.let { " ($it)" } ?: "")
                     }
                 )
             },
@@ -694,10 +721,18 @@ fun PublicProfileScreen(
                         }
                     }
                 } else {
+                  Column(
+                      Modifier.heightIn(max = 520.dp)
+                          .verticalScroll(rememberScrollState())
+                  ) {
                     FollowListsSection(me, uid, { target ->
                         profileList = null
                         onOpenProfile(target)
-                    }, initialTab = list)
+                    }, initialTab = list, onCounts = { f, g ->
+                        listFollowersCount = f
+                        listFollowingCount = g
+                    })
+                  }
                 }
             },
             confirmButton = {

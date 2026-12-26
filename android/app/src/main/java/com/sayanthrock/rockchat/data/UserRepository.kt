@@ -44,11 +44,15 @@ class UserRepository @Inject constructor(private val db: FirebaseFirestore) {
         val public = mutableMapOf<String, Any>(
             "displayName" to displayName.ifBlank { existing.getString("displayName") ?: "" },
             "photoURL" to photoURL.ifBlank { existing.getString("photoURL") ?: "" },
-            // A deactivated account stays offline until reactivated.
-            "online" to (existing.getBoolean("deactivated") != true),
+            // PresenceRepository owns online/lastSeen (foreground +
+            // not-deactivated gated). Only force offline for a deactivated
+            // account here; never force online from profile creation.
             "lastSeen" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
+        if (existing.getBoolean("deactivated") == true) {
+            public["online"] = false
+        }
         if (!existing.exists()) {
             public["username"] = ""
             public["bio"] = ""
@@ -133,13 +137,14 @@ class UserRepository @Inject constructor(private val db: FirebaseFirestore) {
     /** Deactivate/reactivate own account (public flag, owner-writable). */
     suspend fun setDeactivated(uid: String, deactivated: Boolean): Result<Unit> =
         runCatching {
-            userDoc(uid).set(
-                mapOf(
-                    "deactivated" to deactivated,
-                    "online" to !deactivated,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ), SetOptions.merge()
-            ).await()
+            val data = mutableMapOf<String, Any>(
+                "deactivated" to deactivated,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            // Deactivating goes offline at once. Reactivating does not force
+            // online: the gated heartbeat does it while foregrounded.
+            if (deactivated) data["online"] = false
+            userDoc(uid).set(data, SetOptions.merge()).await()
         }
 
     fun observeSettings(uid: String): Flow<UserSettings> = callbackFlow {

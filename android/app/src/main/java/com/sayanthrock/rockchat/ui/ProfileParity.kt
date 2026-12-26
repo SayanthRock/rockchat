@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -88,11 +91,19 @@ fun VerifiedBadge() {
 }
 
 @Composable
-fun NameWithBadge(name: String, verified: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+fun NameWithBadge(
+    name: String, verified: Boolean,
+    style: androidx.compose.ui.text.TextStyle? = null,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
-            name, style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
+            name,
+            style = style ?: MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
         )
         if (verified) {
             Spacer(Modifier.size(6.dp))
@@ -310,7 +321,9 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
                 items.forEach { h ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.clickable { viewing = h }
+                        // Fixed width: a long title must ellipsize inside its
+                        // own column, not stretch the row / push others out.
+                        modifier = Modifier.width(80.dp).clickable { viewing = h }
                     ) {
                         Box(
                             Modifier.size(68.dp).clip(CircleShape)
@@ -328,7 +341,12 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
                         Spacer(Modifier.height(4.dp))
                         Text(
                             h.title, fontWeight = FontWeight.Bold,
-                            maxLines = 1, fontSize = 12.sp
+                            maxLines = 1, fontSize = 12.sp,
+                            overflow = androidx.compose.ui.text.style
+                                .TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style
+                                .TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
                         )
                         if (isOwn) {
                             TextButton(onClick = {
@@ -529,9 +547,17 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
     viewing?.let { h ->
         AlertDialog(
             onDismissRequest = { viewing = null },
-            title = { Text(h.title) },
+            title = {
+                Text(
+                    h.title, maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            },
             text = {
-                Column {
+                Column(
+                    Modifier.heightIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
                     if (h.mediaUrl.isNotBlank()) {
                         RemoteImage(
                             h.mediaUrl,
@@ -1164,17 +1190,27 @@ fun PremiumSection() {
     }
 }
 
-private data class FollowUser(val uid: String, val name: String, val username: String)
+private data class FollowUser(
+    val uid: String, val name: String, val username: String,
+    val verified: Boolean = false
+)
 
 /**
- * Real followers/following lists from the public follows collection
- * (followerId -> targetId). Legacy private following entries are merged in
- * for the owner and backfilled into follows so both lists stay real.
+ * Real followers/following lists. Ids are the UNION of every place a follow
+ * can live, because no single source is complete:
+ *  - users/{uid}.followers (approved private requests land here first; the
+ *    acceptor cannot create the requester's follows edge)
+ *  - follows edges, web shape (followingId) and legacy native shape (targetId)
+ *  - users whose followers array contains uid (accepted, edge not yet synced)
+ *  - own private following list (owner only, backfilled into follows)
+ * Counts reported via [onCounts] come from these same lists, so a profile
+ * header count can never disagree with the list it opens.
  */
 @Composable
 fun FollowListsSection(
     me: UserProfile, uid: String, onOpenProfile: (String) -> Unit = {},
-    initialTab: String = "followers"
+    initialTab: String = "followers",
+    onCounts: ((followers: Int, following: Int) -> Unit)? = null
 ) {
     var followers by remember(uid) { mutableStateOf<List<FollowUser>>(emptyList()) }
     var following by remember(uid) { mutableStateOf<List<FollowUser>>(emptyList()) }
@@ -1185,7 +1221,7 @@ fun FollowListsSection(
         try {
             val db = FirebaseFirestore.getInstance()
             suspend fun users(ids: List<String>): List<FollowUser> =
-                ids.distinct().take(200).map { id ->
+                ids.distinct().filter { it != uid }.take(200).map { id ->
                     val doc = db.collection("users").document(id).get().await()
                     FollowUser(
                         id,
@@ -1193,41 +1229,71 @@ fun FollowListsSection(
                             doc.getString("displayName") ?: "",
                             doc.getString("username") ?: ""
                         ),
-                        Logic.safePublicUsername(doc.getString("username") ?: "")
+                        Logic.safePublicUsername(doc.getString("username") ?: ""),
+                        doc.getBoolean("verified") ?: false
                     )
                 }
-            val followerDocs = db.collection("follows")
-                .whereEqualTo("targetId", uid).limit(200).get().await()
-            followers = users(
-                followerDocs.documents.mapNotNull { it.getString("followerId") }
-            )
-            val followingDocs = db.collection("follows")
-                .whereEqualTo("followerId", uid).limit(200).get().await()
-            val followingIds = followingDocs.documents
-                .mapNotNull { it.getString("targetId") }.toMutableList()
-            if (uid == me.uid) {
-                // Legacy follows lived only in the private list: merge them
-                // in and backfill follows docs so followers lists see them.
-                val priv = db.collection("users").document(me.uid)
-                    .collection("private").document("profile").get().await()
-                val legacy = (priv.get("following") as? List<*>)
+            suspend fun edgeIds(field: String, value: String, pick: String): List<String> =
+                runCatching {
+                    db.collection("follows").whereEqualTo(field, value)
+                        .limit(500).get().await().documents
+                        .mapNotNull { it.getString(pick) }
+                }.getOrDefault(emptyList())
+
+            val ownerDoc = runCatching {
+                db.collection("users").document(uid).get().await()
+            }.getOrNull()
+            val approvedFollowers =
+                (ownerDoc?.get("followers") as? List<*>)
                     ?.filterIsInstance<String>() ?: emptyList()
-                for (target in legacy) {
-                    if (target !in followingIds) {
-                        followingIds.add(target)
+            val followerIds = Logic.unionFollowIds(
+                approvedFollowers,
+                edgeIds("followingId", uid, "followerId"),
+                edgeIds("targetId", uid, "followerId")
+            )
+            followers = users(followerIds)
+
+            val edgeFollowing = runCatching {
+                db.collection("follows").whereEqualTo("followerId", uid)
+                    .limit(500).get().await().documents.mapNotNull {
+                        it.getString("followingId") ?: it.getString("targetId")
+                    }
+            }.getOrDefault(emptyList())
+            // Accepted private follows: I am in their followers array even
+            // before my follows edge exists.
+            val acceptedFollowing = runCatching {
+                db.collection("users").whereArrayContains("followers", uid)
+                    .limit(200).get().await().documents.map { it.id }
+            }.getOrDefault(emptyList())
+            var privateFollowing: List<String> = emptyList()
+            if (uid == me.uid) {
+                val priv = runCatching {
+                    db.collection("users").document(me.uid)
+                        .collection("private").document("profile").get().await()
+                }.getOrNull()
+                privateFollowing = (priv?.get("following") as? List<*>)
+                    ?.filterIsInstance<String>() ?: emptyList()
+                // Backfill my edges (web shape) so other lists see them.
+                for (target in privateFollowing) {
+                    if (target !in edgeFollowing) {
                         runCatching {
-                            db.collection("follows")
+                            val edge = db.collection("follows")
                                 .document("${me.uid}_$target")
-                                .set(mapOf(
+                            if (!edge.get().await().exists()) {
+                                edge.set(mapOf(
                                     "followerId" to me.uid,
-                                    "targetId" to target,
+                                    "followingId" to target,
                                     "createdAt" to FieldValue.serverTimestamp()
                                 )).await()
+                            }
                         }
                     }
                 }
             }
-            following = users(followingIds)
+            following = users(
+                Logic.unionFollowIds(edgeFollowing, acceptedFollowing, privateFollowing)
+            )
+            onCounts?.invoke(followers.size, following.size)
         } catch (e: Exception) {
             error = e.message
         }
@@ -1278,8 +1344,11 @@ fun FollowListsSection(
                 ) {
                     AvatarCircle(user.name, 40)
                     Spacer(Modifier.size(10.dp))
-                    Column {
-                        Text(user.name, fontWeight = FontWeight.Bold)
+                    Column(Modifier.weight(1f)) {
+                        NameWithBadge(
+                            user.name, user.verified,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
                         if (user.username.isNotBlank()) {
                             Text("@${user.username}", color = RockAccent,
                                 style = MaterialTheme.typography.bodySmall)

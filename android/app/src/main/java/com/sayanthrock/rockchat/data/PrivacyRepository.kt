@@ -20,8 +20,11 @@ import javax.inject.Singleton
  *  - existing model kept: users/{me}/private/profile.following
  *
  * Accept adds the requester to the target's followers array and deletes the
- * request (the acceptor cannot write the requester's private doc; the
- * requester self-syncs their private following list when they next load).
+ * request (the acceptor cannot write the requester's private doc or their
+ * follows edge — rules allow only the follower to create that edge; the
+ * requester self-syncs private following + edge when they next load, and
+ * native lists/counts union the followers array with edges so an accepted
+ * requester is visible immediately).
  * Every call is runCatching: if Firestore rules are not published yet the
  * UI shows a note instead of crashing.
  */
@@ -77,6 +80,14 @@ class PrivacyRepository @Inject constructor(private val db: FirebaseFirestore) {
                     mapOf("following" to FieldValue.arrayUnion(target.uid)),
                     SetOptions.merge()
                 )
+                batch.set(
+                    db.collection("follows").document("${meUid}_${target.uid}"),
+                    mapOf(
+                        "followerId" to meUid,
+                        "followingId" to target.uid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
                 batch.commit().await()
                 false
             }
@@ -94,6 +105,9 @@ class PrivacyRepository @Inject constructor(private val db: FirebaseFirestore) {
                 privateDoc(meUid),
                 mapOf("following" to FieldValue.arrayRemove(targetUid)),
                 SetOptions.merge()
+            )
+            batch.delete(
+                db.collection("follows").document("${meUid}_$targetUid")
             )
             batch.commit().await()
         }
@@ -125,13 +139,26 @@ class PrivacyRepository @Inject constructor(private val db: FirebaseFirestore) {
         (doc.get("following") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
     }.getOrDefault(emptyList())
 
-    /** Keep my private following in sync after an accepted request. */
+    /** Keep my private following + follows edge in sync after an accepted
+     *  request (only I, the follower, may create my edge). */
     suspend fun syncMyFollowing(meUid: String, targetUid: String) {
         runCatching {
             privateDoc(meUid).set(
                 mapOf("following" to FieldValue.arrayUnion(targetUid)),
                 SetOptions.merge()
             ).await()
+        }
+        runCatching {
+            val edge = db.collection("follows").document("${meUid}_$targetUid")
+            if (!edge.get().await().exists()) {
+                edge.set(
+                    mapOf(
+                        "followerId" to meUid,
+                        "followingId" to targetUid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
         }
     }
 
