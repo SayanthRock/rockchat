@@ -18,6 +18,18 @@ service cloud.firestore {
         || data.uid == request.auth.uid
         || request.auth.uid in data.get('audience', []);
     }
+    // Account privacy fields on the public user doc (shared web/native):
+    // accountPrivacy 'public'|'private', profilePicVisibility
+    // 'everyone'|'friends', followers = approved follower uids.
+    function privacyFieldsOk() {
+      return (!('accountPrivacy' in request.resource.data)
+            || request.resource.data.accountPrivacy in ['public', 'private'])
+        && (!('profilePicVisibility' in request.resource.data)
+            || request.resource.data.profilePicVisibility in ['everyone', 'friends'])
+        && (!('followers' in request.resource.data)
+            || (request.resource.data.followers is list
+                && request.resource.data.followers.size() <= 10000));
+    }
     function isChannel(roomId) {
       return roomId != 'lobby' && exists(/databases/$(database)/documents/rooms/$(roomId))
         && get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') == 'channel';
@@ -42,7 +54,8 @@ service cloud.firestore {
       allow read: if signedIn();
       // Public profile only. Private fields live in users/{uid}/private/profile.
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']);
+        && request.resource.data.keys().hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','accountPrivacy','profilePicVisibility','followers'])
+        && privacyFieldsOk();
       // Update by affected keys, not resulting keys: presence/settings must
       // still work on a legacy doc that still holds private fields, and the
       // migration update (deleting every non-public key) must be allowed.
@@ -52,11 +65,23 @@ service cloud.firestore {
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['displayName','photoURL','coverURL','bio','username','updatedAt']);
-      allow update: if signedIn() && request.auth.uid == uid
+      allow update: if signedIn() && request.auth.uid == uid && privacyFieldsOk()
         && (request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey'])
+              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','accountPrivacy','profilePicVisibility','followers'])
             || request.resource.data.keys()
-              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']));
+              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','accountPrivacy','profilePicVisibility','followers']));
+      // Follow/unfollow a public account: a signed-in user may only add or
+      // remove their OWN uid in another user's followers list. Adding
+      // themself to a PRIVATE account is denied here — that needs the
+      // owner's accept of a followRequests doc (owner update above).
+      allow update: if signedIn() && request.auth.uid != uid && privacyFieldsOk()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['followers','updatedAt'])
+        && ownListToggle(resource.data.get('followers', []),
+                         request.resource.data.get('followers', []))
+        && (!(request.auth.uid in request.resource.data.get('followers', []))
+            || request.auth.uid in resource.data.get('followers', [])
+            || resource.data.get('accountPrivacy', 'public') != 'private');
       allow delete: if isAdmin() && request.auth.uid != uid;
       match /private/{docId} {
         allow read, delete: if signedIn() && request.auth.uid == uid && docId == 'profile';
@@ -119,6 +144,27 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid','createdAt']);
       allow update: if false;
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+    // Follow requests for private accounts. Doc id is
+    // {targetUid}_{requesterUid}; accept = owner adds requesterUid to their
+    // own followers (users update above) and deletes this doc; reject or
+    // cancel = delete this doc. No updates.
+    match /followRequests/{requestId} {
+      allow read: if signedIn()
+        && (resource.data.targetUid == request.auth.uid
+            || resource.data.requesterUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.requesterUid == request.auth.uid
+        && request.resource.data.targetUid != request.auth.uid
+        && requestId == request.resource.data.targetUid + '_' + request.resource.data.requesterUid
+        && request.resource.data.keys().hasOnly(['targetUid','requesterUid','status','createdAt'])
+        && request.resource.data.status == 'pending'
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.targetUid))
+        && get(/databases/$(database)/documents/users/$(request.resource.data.targetUid)).data.get('accountPrivacy', 'public') == 'private';
+      allow update: if false;
+      allow delete: if signedIn()
+        && (resource.data.targetUid == request.auth.uid
+            || resource.data.requesterUid == request.auth.uid);
     }
     match /user_settings/{uid} {
       allow read, delete: if signedIn() && request.auth.uid == uid;
