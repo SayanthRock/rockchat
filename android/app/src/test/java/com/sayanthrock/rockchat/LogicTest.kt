@@ -67,6 +67,20 @@ class LogicTest {
     }
 
     @Test
+    fun publicProfileNeverShowsEmail() {
+        assertEquals("Sayanth", Logic.safePublicName("Sayanth", "sayanth"))
+        // Legacy doc with the Gmail stored as the display name: fall back to
+        // the username, never the email itself.
+        assertEquals("sayanth", Logic.safePublicName("someone@gmail.com", "sayanth"))
+        assertEquals("ROCK CHAT", Logic.safePublicName("someone@gmail.com", ""))
+        assertEquals("ROCK CHAT", Logic.safePublicName("", "someone@gmail.com"))
+        assertEquals("", Logic.safePublicUsername("someone@gmail.com"))
+        assertEquals("sayanth", Logic.safePublicUsername("@sayanth"))
+        assertEquals("Hello there", Logic.redactEmails("Hello someone@gmail.com there"))
+        assertTrue(Logic.looksLikeEmail(" someone@gmail.com "))
+    }
+
+    @Test
     fun unreadCountIgnoresOwnReadAndDeleted() {
         val messages = listOf(
             Message(id = "1", senderId = "you", readBy = listOf("you")),
