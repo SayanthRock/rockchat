@@ -450,37 +450,73 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     var uploadLabel by remember { mutableStateOf<String?>(null) }
     var uploadPct by remember { mutableStateOf<Int?>(null) }
     var viewing by remember { mutableStateOf<StoryItem?>(null) }
+    var closeOnly by remember { mutableStateOf(false) }
+    var closeFriends by remember { mutableStateOf<List<String>>(emptyList()) }
+    var hiddenAuthors by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showClosePicker by remember { mutableStateOf(false) }
+    var highlightNote by remember { mutableStateOf<String?>(null) }
     val textFocus = remember { FocusRequester() }
 
-    DisposableEffect(profile.uid) {
-        val reg = FirebaseFirestore.getInstance().collection("statuses")
-            .whereEqualTo("closeOnly", false)
-            .orderBy("createdAt", Query.Direction.DESCENDING)
-            .limit(50)
-            .addSnapshotListener { snap, e ->
+    // My private lists: close friends (story audience) + muted/blocked
+    // authors whose stories stay hidden.
+    LaunchedEffect(profile.uid) {
+        try {
+            val priv = FirebaseFirestore.getInstance().collection("users")
+                .document(profile.uid).collection("private").document("profile")
+                .get().await()
+            fun list(field: String) = (priv.get(field) as? List<*>)
+                ?.filterIsInstance<String>() ?: emptyList()
+            closeFriends = list("closeFriends")
+            hiddenAuthors = (list("muted") + list("blocked")).toSet()
+        } catch (e: Exception) {
+            // Lists just start empty; posting still works for everyone.
+        }
+    }
+
+    DisposableEffect(profile.uid, hiddenAuthors) {
+        val db = FirebaseFirestore.getInstance().collection("statuses")
+        val byId = mutableMapOf<String, StoryItem>()
+        fun publish() {
+            stories.clear()
+            stories.addAll(
+                byId.values
+                    .filter { it.uid == profile.uid || it.uid !in hiddenAuthors }
+                    .sortedByDescending { it.atMillis }
+            )
+        }
+        fun listen(query: com.google.firebase.firestore.Query) =
+            query.limit(50).addSnapshotListener { snap, e ->
                 loading = false
                 if (e != null) {
                     error = e.message
                     return@addSnapshotListener
                 }
-                stories.clear()
                 snap?.documents?.forEach { d ->
                     val expires = d.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                     if (expires == 0L || expires > System.currentTimeMillis()) {
-                        stories.add(
-                            StoryItem(
-                                d.id,
-                                d.getString("uid") ?: "",
-                                d.getString("name") ?: "ROCK CHAT",
-                                d.getString("text") ?: "",
-                                d.getString("mediaUrl") ?: "",
-                                d.getTimestamp("createdAt")?.toDate()?.time ?: 0L
-                            )
+                        byId[d.id] = StoryItem(
+                            d.id,
+                            d.getString("uid") ?: "",
+                            d.getString("name") ?: "ROCK CHAT",
+                            d.getString("text") ?: "",
+                            d.getString("mediaUrl") ?: "",
+                            d.getTimestamp("createdAt")?.toDate()?.time ?: 0L
                         )
+                    } else {
+                        byId.remove(d.id)
                     }
                 }
+                publish()
             }
-        onDispose { reg.remove() }
+        // Public stories, close-friends stories shared with me, and my own
+        // (rules enforce the audience; a story I am not in never arrives).
+        val regs = listOf(
+            listen(db.whereEqualTo("closeOnly", false)
+                .orderBy("createdAt", Query.Direction.DESCENDING)),
+            listen(db.whereArrayContains("audience", profile.uid)),
+            listen(db.whereEqualTo("uid", profile.uid))
+        )
+        onDispose { regs.forEach { it.remove() } }
     }
 
     fun postStory(text: String, mediaUrl: String?) {
@@ -488,8 +524,10 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             "uid" to profile.uid,
             "name" to profile.displayName.ifBlank { "ROCK CHAT" },
             "text" to text.trim().take(300).ifBlank { "Story" },
-            "closeOnly" to false,
-            "audience" to emptyList<String>(),
+            // Close-friends story: audience is a snapshot of my close
+            // friends list; rules let only them (and me) read it.
+            "closeOnly" to closeOnly,
+            "audience" to if (closeOnly) closeFriends else emptyList<String>(),
             "createdAt" to Timestamp.now(),
             "expiresAt" to Timestamp(Date(System.currentTimeMillis() + 24 * 3600 * 1000))
         )
@@ -568,6 +606,38 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
         Spacer(Modifier.height(16.dp))
         Text("Create story", style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!closeOnly) {
+                Button(onClick = { closeOnly = false },
+                    shape = RoundedCornerShape(14.dp)) { Text("🌍 എല്ലാവർക്കും") }
+            } else {
+                OutlinedButton(onClick = { closeOnly = false },
+                    shape = RoundedCornerShape(14.dp)) { Text("🌍 എല്ലാവർക്കും") }
+            }
+            if (closeOnly) {
+                Button(onClick = { closeOnly = true },
+                    shape = RoundedCornerShape(14.dp)) {
+                    Text("💚 Close friends (${closeFriends.size})")
+                }
+            } else {
+                OutlinedButton(onClick = { closeOnly = true },
+                    shape = RoundedCornerShape(14.dp)) {
+                    Text("💚 Close friends (${closeFriends.size})")
+                }
+            }
+            TextButton(onClick = { showClosePicker = true }) {
+                Text("തിരഞ്ഞെടുക്കൂ")
+            }
+        }
+        if (closeOnly && closeFriends.isEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Close friends ആരും ഇല്ല. ആദ്യം തിരഞ്ഞെടുക്കൂ, അല്ലെങ്കിൽ story " +
+                    "നിങ്ങൾക്ക് മാത്രമേ കാണൂ.",
+                color = RockMuted, style = MaterialTheme.typography.bodySmall
+            )
+        }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StoryChooserCard("📷", "Camera", Modifier.weight(1f)) {
@@ -650,6 +720,28 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
         }
     }
 
+    if (showClosePicker) {
+        CloseFriendsPicker(
+            me = profile,
+            selected = closeFriends,
+            onToggle = { uid, on ->
+                closeFriends = if (on) (closeFriends + uid).distinct()
+                else closeFriends - uid
+            },
+            onClose = { showClosePicker = false }
+        )
+    }
+    highlightNote?.let {
+        AlertDialog(
+            onDismissRequest = { highlightNote = null },
+            title = { Text("Highlights ⭐") },
+            text = { Text(it) },
+            confirmButton = {
+                TextButton(onClick = { highlightNote = null }) { Text("ശരി") }
+            }
+        )
+    }
+
     viewing?.let { s ->
         AlertDialog(
             onDismissRequest = { viewing = null },
@@ -673,6 +765,35 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             },
             confirmButton = {
                 Row {
+                    if (s.uid == profile.uid) {
+                        TextButton(onClick = {
+                            val story = s
+                            viewing = null
+                            scope.launch {
+                                try {
+                                    val data = mutableMapOf<String, Any>(
+                                        "uid" to profile.uid,
+                                        "title" to story.text.take(80)
+                                            .ifBlank { "Highlight" },
+                                        "text" to story.text.take(300),
+                                        "closeOnly" to false,
+                                        "audience" to emptyList<String>(),
+                                        "createdAt" to
+                                            com.google.firebase.firestore.FieldValue
+                                                .serverTimestamp()
+                                    )
+                                    if (story.mediaUrl.isNotBlank()) {
+                                        data["mediaUrl"] = story.mediaUrl
+                                    }
+                                    FirebaseFirestore.getInstance()
+                                        .collection("highlights").add(data).await()
+                                    highlightNote = "Story highlight ആയി ⭐ Profile-ൽ കാണാം."
+                                } catch (e: Exception) {
+                                    highlightNote = e.message ?: "Highlight ആയില്ല."
+                                }
+                            }
+                        }) { Text("⭐ Highlight") }
+                    }
                     if (s.uid.isNotBlank()) {
                         TextButton(onClick = {
                             viewing = null
@@ -705,6 +826,87 @@ private fun StoryChooserCard(
             Text(title, fontWeight = FontWeight.Bold)
         }
     }
+}
+
+/** Pick close friends from signed-in users; saved to my private profile. */
+@Composable
+private fun CloseFriendsPicker(
+    me: UserProfile,
+    selected: List<String>,
+    onToggle: (String, Boolean) -> Unit,
+    onClose: () -> Unit
+) {
+    var people by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(me.uid) {
+        try {
+            val snap = FirebaseFirestore.getInstance().collection("users")
+                .limit(200).get().await()
+            people = snap.documents
+                .filter { it.id != me.uid && it.getBoolean("deactivated") != true }
+                .map {
+                    it.id to Logic.safePublicName(
+                        it.getString("displayName") ?: "",
+                        it.getString("username") ?: ""
+                    )
+                }
+        } catch (e: Exception) {
+            error = e.message
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("💚 Close friends തിരഞ്ഞെടുക്കൂ") },
+        text = {
+            Column {
+                Text(
+                    "ഇവർക്ക് മാത്രമേ close-friends story കാണൂ.",
+                    color = RockMuted, style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(Modifier.height(8.dp))
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (people.isEmpty()) Text("ആളുകളെ കണ്ടില്ല.", color = RockMuted)
+                LazyColumn(Modifier.height(320.dp)) {
+                    items(people, key = { it.first }) { (uid, name) ->
+                        val on = uid in selected
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                onToggle(uid, !on)
+                                scope.launch {
+                                    runCatching {
+                                        FirebaseFirestore.getInstance()
+                                            .collection("users").document(me.uid)
+                                            .collection("private").document("profile")
+                                            .set(
+                                                mapOf(
+                                                    "closeFriends" to if (!on)
+                                                        com.google.firebase.firestore
+                                                            .FieldValue.arrayUnion(uid)
+                                                    else com.google.firebase.firestore
+                                                        .FieldValue.arrayRemove(uid)
+                                                ),
+                                                com.google.firebase.firestore
+                                                    .SetOptions.merge()
+                                            ).await()
+                                    }.onFailure { error = it.message }
+                                }
+                            }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(if (on) "💚" else "🤍")
+                            Spacer(Modifier.width(10.dp))
+                            Text(name, Modifier.weight(1f))
+                            if (on) Text("Close friend", color = RockAccent)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) { Text("കഴിഞ്ഞു") }
+        }
+    )
 }
 
 @Composable
@@ -797,6 +999,7 @@ fun ProfileScreen(
     var myLikes by remember { mutableStateOf(0) }
     var friendsCount by remember { mutableStateOf<Int?>(null) }
     var friendsLabel by remember { mutableStateOf("Friends") }
+    var largePhoto by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(profile.uid) { vm.start(profile.uid) }
 
     LaunchedEffect(profile.uid) {
@@ -864,18 +1067,29 @@ fun ProfileScreen(
                             )
                     ) {
                         if (cover.isNotBlank()) {
-                            RemoteImage(cover, Modifier.fillMaxSize())
+                            // Cover photo = profile background; tap = large.
+                            RemoteImage(
+                                cover,
+                                Modifier.fillMaxSize()
+                                    .clickable { largePhoto = cover }
+                            )
                         }
                     }
                     Column(
                         Modifier.fillMaxWidth().padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        AvatarCircle(name.ifBlank { "R" }, 92)
+                        if (photo.isNotBlank()) {
+                            RemoteImage(
+                                photo,
+                                Modifier.size(92.dp).clip(CircleShape)
+                                    .clickable { largePhoto = photo }
+                            )
+                        } else {
+                            AvatarCircle(name.ifBlank { "R" }, 92)
+                        }
                         Spacer(Modifier.height(12.dp))
-                        Text(name.ifBlank { "ROCK CHAT" },
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold)
+                        NameWithBadge(name.ifBlank { "ROCK CHAT" }, profile.verified)
                         if (username.isNotBlank()) {
                             Text("@$username", color = RockAccent)
                         }
@@ -891,10 +1105,13 @@ fun ProfileScreen(
                             ProfileStat("${friendsCount ?: "—"}", friendsLabel)
                             ProfileStat("${myPosts.size}", "Posts")
                             ProfileStat("$rockPoints", "ROCK points")
+                            ProfileStat("${profile.profileViewsCount}", "Profile views")
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "ROCK points = posts × 10 + likes × 2. Redeem option ഇല്ല.",
+                            "ROCK points = posts × 10 + likes × 2. Redeem option ഇല്ല. " +
+                                "Profile views count മാത്രമാണ്; ആരാണ് കണ്ടതെന്ന് " +
+                                "സൂക്ഷിക്കില്ല.",
                             color = RockMuted, style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -951,6 +1168,12 @@ fun ProfileScreen(
             }
         }
         item { InviteCard(profile) }
+        item { UsernameQrCard(profile) }
+        item { HighlightsSection(profile, profile.uid, isOwn = true) }
+        item { SavedPostsSection(profile) }
+        item { MuteBlockListSection(profile) }
+        item { DataExportCard(profile) }
+        item { DeactivateCard(profile) }
         item { LinkedDevicesSection(profile) }
         item {
             OutlinedTextField(name, { name = it }, label = { Text("പേര്") },
@@ -961,6 +1184,11 @@ fun ProfileScreen(
                 label = { Text("Username") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 shape = RoundedCornerShape(18.dp))
+            Text(
+                "Username ഒരാൾക്ക് മാത്രം. വേറൊരാൾ ഉപയോഗിക്കുന്നതാണെങ്കിൽ " +
+                    "save ആകില്ല, കാരണം കാണിക്കും. a-z, 0-9, _ മാത്രം (3-30).",
+                color = RockMuted, style = MaterialTheme.typography.bodySmall
+            )
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(bio, { bio = it }, label = { Text("Bio") },
                 modifier = Modifier.fillMaxWidth(),
@@ -1039,6 +1267,9 @@ fun ProfileScreen(
             Spacer(Modifier.height(90.dp))
         }
     }
+    largePhoto?.let { url ->
+        LargePhotoDialog(url, name.ifBlank { "ROCK CHAT" }) { largePhoto = null }
+    }
 }
 
 @Composable
@@ -1054,7 +1285,8 @@ fun NotificationsScreen(
     uid: String,
     vm: NotificationsViewModel,
     onBack: () -> Unit,
-    onOpenRoom: (String) -> Unit
+    onOpenRoom: (String) -> Unit,
+    onOpenProfile: (String) -> Unit = {}
 ) {
     val items by vm.items.collectAsState()
     LaunchedEffect(uid) { vm.start(uid) }
@@ -1076,7 +1308,9 @@ fun NotificationsScreen(
                     n.createdAtMillis
                 ) {
                     vm.markRead(n.id)
-                    if (n.roomId.isNotBlank()) onOpenRoom(n.roomId)
+                    if (n.type == "follow" && n.senderId.isNotBlank()) {
+                        onOpenProfile(n.senderId)
+                    } else if (n.roomId.isNotBlank()) onOpenRoom(n.roomId)
                 }
             }
         }

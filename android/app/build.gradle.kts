@@ -26,8 +26,8 @@ android {
         applicationId = "com.sayanthrock.rockchat"
         minSdk = 26 // adaptive-icon only (mipmap-anydpi-v26); drops Android 5-7 (2014-17)
         targetSdk = 35
-        versionCode = 320
-        versionName = "3.2.0-native"
+        versionCode = 330
+        versionName = "3.3.0-native"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -112,6 +112,8 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
+    // Free QR generation for the username card (Apache-2.0).
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

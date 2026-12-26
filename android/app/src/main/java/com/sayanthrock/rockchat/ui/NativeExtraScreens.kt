@@ -49,6 +49,7 @@ import com.sayanthrock.rockchat.data.FirestoreChunkUpload
 import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.UserProfile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 private data class FeedPost(
     val id: String, val uid: String, val name: String, val text: String,
@@ -70,7 +71,9 @@ fun ContactsScreen(
         val reg = FirebaseFirestore.getInstance().collection("users").limit(200)
             .addSnapshotListener { s, e ->
                 if (e != null) error = e.message
-                else contacts = s?.documents?.filter { it.id != me.uid }?.map {
+                else contacts = s?.documents
+                    ?.filter { it.id != me.uid && it.getBoolean("deactivated") != true }
+                    ?.map {
                     Contact(
                         it.id, it.getString("displayName") ?: "ROCK CHAT",
                         it.getString("username") ?: "", it.getBoolean("online") ?: false
@@ -173,6 +176,23 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     var editing by remember { mutableStateOf<FeedPost?>(null) }
     var deleting by remember { mutableStateOf<FeedPost?>(null) }
     var commentsFor by remember { mutableStateOf<String?>(null) }
+    var savedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var hiddenAuthors by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    // My private lists: saved posts + muted/blocked authors (hidden here).
+    LaunchedEffect(me.uid) {
+        try {
+            val priv = FirebaseFirestore.getInstance().collection("users")
+                .document(me.uid).collection("private").document("profile")
+                .get().await()
+            fun list(field: String) = (priv.get(field) as? List<*>)
+                ?.filterIsInstance<String>() ?: emptyList()
+            savedIds = list("savedPosts").toSet()
+            hiddenAuthors = (list("muted") + list("blocked")).toSet()
+        } catch (e: Exception) {
+            // Lists start empty; feed still works.
+        }
+    }
 
     DisposableEffect(Unit) {
         val reg = FirebaseFirestore.getInstance().collection("posts")
@@ -295,10 +315,13 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             }
         }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-        if (posts.isEmpty()) {
+        val visiblePosts = posts.filter {
+            it.uid == me.uid || it.uid !in hiddenAuthors
+        }
+        if (visiblePosts.isEmpty()) {
             item { Text("Posts ഇല്ല. ആദ്യത്തേത് post ചെയ്യൂ.", color = RockMuted) }
         }
-        items(posts, key = { it.id }) { p ->
+        items(visiblePosts, key = { it.id }) { p ->
             Card(
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = RockCard),
@@ -342,6 +365,25 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                         TextButton(onClick = {
                             commentsFor = if (commentsFor == p.id) null else p.id
                         }) { Text("💬 Comments") }
+                        TextButton(onClick = {
+                            val next = p.id !in savedIds
+                            savedIds = if (next) savedIds + p.id else savedIds - p.id
+                            FirebaseFirestore.getInstance().collection("users")
+                                .document(me.uid).collection("private")
+                                .document("profile")
+                                .set(
+                                    mapOf(
+                                        "savedPosts" to if (next)
+                                            FieldValue.arrayUnion(p.id)
+                                        else FieldValue.arrayRemove(p.id)
+                                    ), SetOptions.merge()
+                                )
+                                .addOnFailureListener {
+                                    savedIds = if (next) savedIds - p.id
+                                    else savedIds + p.id
+                                    error = it.message
+                                }
+                        }) { Text(if (p.id in savedIds) "🔖 Saved" else "🔖 Save") }
                     }
                     if (commentsFor == p.id) {
                         PostComments(me, p.id, onOpenProfile) { error = it }
@@ -520,17 +562,36 @@ fun CallsScreen(me: UserProfile) {
 fun AdminScreen(me: UserProfile) {
     var info by remember { mutableStateOf("Checking admin access…") }
     var reports by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(Unit) {
+    var users by remember {
+        mutableStateOf<List<Triple<String, String, Boolean>>>(emptyList())
+    }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(reload) {
         val db = FirebaseFirestore.getInstance()
-        db.collection("users").limit(200).get()
-            .addOnSuccessListener {
-                info = "Users loaded: ${it.size()}. Private profiles and E2EE DM text are not shown."
+        try {
+            val snap = db.collection("users").limit(200).get().await()
+            info = "Users loaded: ${snap.size()}. Private profiles and E2EE DM text are not shown."
+            users = snap.documents.map {
+                Triple(
+                    it.id,
+                    Logic.safePublicName(
+                        it.getString("displayName") ?: "",
+                        it.getString("username") ?: ""
+                    ),
+                    it.getBoolean("verified") ?: false
+                )
             }
-            .addOnFailureListener { info = it.message ?: "Admin access denied" }
-        db.collection("reports").limit(50).get()
-            .addOnSuccessListener { s ->
-                reports = s.documents.map { it.getString("reason") ?: "Report" }
-            }
+        } catch (e: Exception) {
+            info = e.message ?: "Admin access denied"
+        }
+        try {
+            val snap = db.collection("reports").limit(50).get().await()
+            reports = snap.documents.map { it.getString("reason") ?: "Report" }
+        } catch (e: Exception) {
+            // Non-admins simply see no reports (rules deny the read).
+        }
     }
     Column(
         Modifier.fillMaxSize().padding(16.dp),
@@ -538,8 +599,48 @@ fun AdminScreen(me: UserProfile) {
     ) {
         AppHeader("Admin", "Admin only · enforced by Firestore rules")
         Text(info)
-        Text("Reports", fontWeight = FontWeight.Bold)
-        if (reports.isEmpty()) Text("No reports loaded.", color = RockMuted)
-        LazyColumn { items(reports) { Text(it, Modifier.padding(8.dp)) } }
+        Text(
+            "Verified badge ✓ admin മാത്രമേ കൊടുക്കൂ. User-ന് സ്വയം " +
+                "verify ചെയ്യാൻ പറ്റില്ല (rules തടയും).",
+            color = RockMuted, style = MaterialTheme.typography.bodySmall
+        )
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Text("Users · verified", fontWeight = FontWeight.Bold)
+        LazyColumn(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(users, key = { it.first }) { (uid, name, verified) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, Modifier.weight(1f))
+                    if (verified) VerifiedBadge()
+                    TextButton(onClick = {
+                        scope.launch {
+                            runCatching {
+                                FirebaseFirestore.getInstance().collection("users")
+                                    .document(uid)
+                                    .set(
+                                        mapOf(
+                                            "verified" to !verified,
+                                            "updatedAt" to FieldValue.serverTimestamp()
+                                        ), SetOptions.merge()
+                                    ).await()
+                            }.onSuccess { reload++ }
+                                .onFailure {
+                                    error = "Verified മാറ്റാൻ പറ്റിയില്ല — admin " +
+                                        "അല്ലെങ്കിൽ rules publish ആയിട്ടില്ല. " +
+                                        (it.message ?: "")
+                                }
+                        }
+                    }) { Text(if (verified) "Remove ✓" else "Give ✓") }
+                }
+            }
+            item {
+                Spacer(Modifier.height(8.dp))
+                Text("Reports", fontWeight = FontWeight.Bold)
+                if (reports.isEmpty()) Text("No reports loaded.", color = RockMuted)
+            }
+            items(reports) { Text(it, Modifier.padding(8.dp)) }
+        }
     }
 }

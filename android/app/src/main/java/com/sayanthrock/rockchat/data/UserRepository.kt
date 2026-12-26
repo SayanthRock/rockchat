@@ -44,7 +44,8 @@ class UserRepository @Inject constructor(private val db: FirebaseFirestore) {
         val public = mutableMapOf<String, Any>(
             "displayName" to displayName.ifBlank { existing.getString("displayName") ?: "" },
             "photoURL" to photoURL.ifBlank { existing.getString("photoURL") ?: "" },
-            "online" to true,
+            // A deactivated account stays offline until reactivated.
+            "online" to (existing.getBoolean("deactivated") != true),
             "lastSeen" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -59,22 +60,87 @@ class UserRepository @Inject constructor(private val db: FirebaseFirestore) {
         }
     }
 
+    /**
+     * Saves the public profile. A username change claims
+     * usernames/{handle} in the same transaction (uniqueness enforced by
+     * that document existing), releases the old claim, and fails honestly
+     * when another user already owns the handle. Verified/deactivated/
+     * profileViewsCount are never written here.
+     */
     suspend fun updateProfile(
         uid: String, displayName: String, bio: String, photoURL: String, username: String,
         coverURL: String = ""
     ): Result<Unit> = runCatching {
         require(displayName.isNotBlank()) { "Name cannot be empty." }
-        userDoc(uid).set(
-            mapOf(
+        val handle = Logic.normalizeUsername(username)
+        Logic.validateUsername(handle)?.let { throw IllegalArgumentException(it) }
+        db.runTransaction { tx ->
+            val userRef = userDoc(uid)
+            val current = tx.get(userRef)
+            val oldHandle = Logic.normalizeUsername(current.getString("username") ?: "")
+            if (handle.isNotBlank() && handle != oldHandle) {
+                val claimRef = db.collection("usernames").document(handle)
+                val claim = tx.get(claimRef)
+                if (claim.exists() && claim.getString("uid") != uid) {
+                    throw IllegalStateException("ആ username വേറൊരാൾ ഉപയോഗിക്കുന്നു. വേറെ ഒന്ന് തിരഞ്ഞെടുക്കൂ.")
+                }
+                if (!claim.exists()) {
+                    tx.set(claimRef, mapOf(
+                        "uid" to uid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    ))
+                }
+            }
+            if (oldHandle.isNotBlank() && oldHandle != handle) {
+                val oldRef = db.collection("usernames").document(oldHandle)
+                val oldClaim = tx.get(oldRef)
+                if (oldClaim.exists() && oldClaim.getString("uid") == uid) {
+                    tx.delete(oldRef)
+                }
+            }
+            tx.set(userRef, mapOf(
                 "displayName" to displayName.trim(),
                 "bio" to bio.trim(),
                 "photoURL" to photoURL.trim(),
                 "coverURL" to coverURL.trim(),
-                "username" to username.trim().removePrefix("@").lowercase(),
+                "username" to handle,
                 "updatedAt" to FieldValue.serverTimestamp()
-            ), SetOptions.merge()
+            ), SetOptions.merge())
+            null
+        }.await()
+    }
+
+    private suspend fun togglePrivateList(uid: String, field: String, value: String, on: Boolean) {
+        privateDoc(uid).set(
+            mapOf(field to if (on) FieldValue.arrayUnion(value)
+            else FieldValue.arrayRemove(value)),
+            SetOptions.merge()
         ).await()
     }
+
+    suspend fun setMuted(uid: String, otherUid: String, muted: Boolean): Result<Unit> =
+        runCatching { togglePrivateList(uid, "muted", otherUid, muted) }
+
+    suspend fun setSavedPost(uid: String, postId: String, saved: Boolean): Result<Unit> =
+        runCatching { togglePrivateList(uid, "savedPosts", postId, saved) }
+
+    suspend fun setFollowing(uid: String, otherUid: String, following: Boolean): Result<Unit> =
+        runCatching { togglePrivateList(uid, "following", otherUid, following) }
+
+    suspend fun setCloseFriend(uid: String, otherUid: String, close: Boolean): Result<Unit> =
+        runCatching { togglePrivateList(uid, "closeFriends", otherUid, close) }
+
+    /** Deactivate/reactivate own account (public flag, owner-writable). */
+    suspend fun setDeactivated(uid: String, deactivated: Boolean): Result<Unit> =
+        runCatching {
+            userDoc(uid).set(
+                mapOf(
+                    "deactivated" to deactivated,
+                    "online" to !deactivated,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ), SetOptions.merge()
+            ).await()
+        }
 
     fun observeSettings(uid: String): Flow<UserSettings> = callbackFlow {
         val reg = settingsDoc(uid).addSnapshotListener { snap, err ->
@@ -99,12 +165,5 @@ class UserRepository @Inject constructor(private val db: FirebaseFirestore) {
         }
 
     suspend fun setBlocked(uid: String, otherUid: String, blocked: Boolean): Result<Unit> =
-        runCatching {
-            privateDoc(uid).set(
-                mapOf(
-                    "blocked" to if (blocked) FieldValue.arrayUnion(otherUid)
-                    else FieldValue.arrayRemove(otherUid)
-                ), SetOptions.merge()
-            ).await()
-        }
+        runCatching { togglePrivateList(uid, "blocked", otherUid, blocked) }
 }

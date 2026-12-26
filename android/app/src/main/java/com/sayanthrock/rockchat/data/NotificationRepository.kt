@@ -15,9 +15,10 @@ import javax.inject.Singleton
 @Singleton
 class NotificationRepository @Inject constructor(private val db: FirebaseFirestore) {
 
+    // Real shared path (server functions + rules): notifications/{uid}/items.
+    // The old top-level "notifications" query was denied by rules.
     fun observeNotifications(uid: String): Flow<List<AppNotification>> = callbackFlow {
-        val reg = db.collection("notifications")
-            .whereEqualTo("recipientId", uid)
+        val reg = db.collection("notifications").document(uid).collection("items")
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(100)
             .addSnapshotListener { snap, err ->
@@ -28,9 +29,27 @@ class NotificationRepository @Inject constructor(private val db: FirebaseFiresto
         awaitClose { reg.remove() }
     }
 
-    suspend fun markRead(notificationId: String): Result<Unit> = runCatching {
-        db.collection("notifications").document(notificationId)
-            .update("read", true).await()
+    suspend fun markRead(uid: String, notificationId: String): Result<Unit> = runCatching {
+        db.collection("notifications").document(uid).collection("items")
+            .document(notificationId).update("read", true).await()
+    }
+
+    /** In-app follow notification for the followed user. Client-created,
+     *  rules-restricted to type=follow with senderId == the signed-in user;
+     *  no email/Gmail is ever included. */
+    suspend fun notifyFollow(
+        targetUid: String, sender: UserProfile
+    ): Result<Unit> = runCatching {
+        val name = Logic.safePublicName(sender.displayName, sender.username)
+        db.collection("notifications").document(targetUid).collection("items")
+            .add(mapOf(
+                "type" to "follow",
+                "senderId" to sender.uid,
+                "title" to name,
+                "body" to "$name നിങ്ങളെ follow ചെയ്തു",
+                "read" to false,
+                "createdAt" to FieldValue.serverTimestamp()
+            )).await()
     }
 
     /** Registers this device's FCM token in users/{uid}/private/profile only. */

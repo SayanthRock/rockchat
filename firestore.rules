@@ -42,29 +42,39 @@ service cloud.firestore {
       allow read: if signedIn();
       // Public profile only. Private fields live in users/{uid}/private/profile.
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']);
+        && request.resource.data.keys().hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated']);
       // Update by affected keys, not resulting keys: presence/settings must
       // still work on a legacy doc that still holds private fields, and the
       // migration update (deleting every non-public key) must be allowed.
       // Setting a private field is still rejected (not in the public list,
       // and the migration branch requires a public-only resulting doc).
-      // Admin moderation: reset public username/photo/bio/displayName only.
+      // Admin moderation: reset public username/photo/bio/displayName only,
+      // and grant/revoke the verified badge (admin-granted only; the owner
+      // update below can never touch 'verified', so no self-verify).
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['displayName','photoURL','coverURL','bio','username','updatedAt']);
+             .hasOnly(['displayName','photoURL','coverURL','bio','username','updatedAt','verified']);
       allow update: if signedIn() && request.auth.uid == uid
         && (request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey'])
+              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated'])
             || request.resource.data.keys()
-              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey']));
+              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated']));
+      // Privacy-safe profile views: a signed-in viewer may only bump the
+      // counter by exactly 1. No viewer identity is stored anywhere.
+      allow update: if signedIn() && request.auth.uid != uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['profileViewsCount'])
+        && request.resource.data.profileViewsCount is int
+        && request.resource.data.profileViewsCount
+             == resource.data.get('profileViewsCount', 0) + 1;
       allow delete: if isAdmin() && request.auth.uid != uid;
       match /private/{docId} {
         allow read, delete: if signedIn() && request.auth.uid == uid && docId == 'profile';
         allow create: if signedIn() && request.auth.uid == uid && docId == 'profile'
-          && request.resource.data.keys().hasOnly(['email','blocked','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
+          && request.resource.data.keys().hasOnly(['email','blocked','muted','savedPosts','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
         allow update: if signedIn() && request.auth.uid == uid && docId == 'profile'
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['email','blocked','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
+               .hasOnly(['email','blocked','muted','savedPosts','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
       }
       // Per-user chat options + starred messages: owner only.
       match /chatPrefs/{roomId} {
@@ -129,7 +139,17 @@ service cloud.firestore {
       allow read, delete: if signedIn() && request.auth.uid == uid;
       allow update: if signedIn() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
-      allow create: if false; // server (Cloud Functions / Admin SDK) only
+      // Server items stay server-only, except one client type: an in-app
+      // follow notification from the signed-in follower to someone else.
+      allow create: if signedIn() && request.auth.uid != uid
+        && request.resource.data.type == 'follow'
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.read == false
+        && request.resource.data.keys().hasOnly(['type','senderId','title','body','read','createdAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 80
+        && request.resource.data.body is string
+        && request.resource.data.body.size() <= 200;
     }
     match /reports/{reportId} {
       allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid
