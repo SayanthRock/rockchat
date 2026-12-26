@@ -1624,6 +1624,7 @@ export default function Home() {
     if (!db || !user) return;
     try { await updateDoc(doc(db, "users", user.uid), { ...patch, updatedAt: serverTimestamp() }); setNotice("Privacy setting save ചെയ്തു / Privacy saved."); }
     catch (e) { fail(e, "Privacy setting failed"); }
+  }
   async function toggleMuteUser(uid: string) {
     if (!db || !user || uid === user.uid) return;
     const is = (myProfile?.mutedUsers || []).includes(uid);
