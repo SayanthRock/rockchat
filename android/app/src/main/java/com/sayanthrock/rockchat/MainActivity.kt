@@ -55,6 +55,7 @@ import com.sayanthrock.rockchat.ui.ContactsScreen
 import com.sayanthrock.rockchat.ui.FeedScreen
 import com.sayanthrock.rockchat.ui.CallsScreen
 import com.sayanthrock.rockchat.ui.AdminScreen
+import com.sayanthrock.rockchat.ui.PublicProfileScreen
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import dagger.hilt.android.AndroidEntryPoint
@@ -71,6 +72,7 @@ sealed interface Destination {
     data object Feed : Destination
     data object Calls : Destination
     data object Admin : Destination
+    data class PublicProfile(val uid: String) : Destination
 }
 
 @AndroidEntryPoint
@@ -108,6 +110,13 @@ private fun RockChatRoot(startRoomId: String?) {
             if (startRoomId != null) Destination.Chat(startRoomId) else Destination.Home
         )
     }
+    // Where Back from a public profile returns to (the screen it was opened from).
+    var profileReturn by remember { mutableStateOf<Destination>(Destination.Home) }
+    fun openProfile(uid: String) {
+        if (uid.isBlank()) return
+        if (destination !is Destination.PublicProfile) profileReturn = destination
+        destination = Destination.PublicProfile(uid)
+    }
 
     when {
         authState.loading -> Box(Modifier.fillMaxSize()) {
@@ -132,6 +141,7 @@ private fun RockChatRoot(startRoomId: String?) {
                             HomeScreen(
                                 profile = me, vm = roomsVm,
                                 onOpenRoom = { destination = Destination.Chat(it) },
+                                onOpenProfile = { openProfile(it) },
                                 onTab = { tab ->
                                     destination = when (tab) {
                                         "chats" -> Destination.Rooms
@@ -147,21 +157,23 @@ private fun RockChatRoot(startRoomId: String?) {
                             RoomsScreen(
                                 uid = user.uid, vm = roomsVm,
                                 onOpenRoom = { destination = Destination.Chat(it) },
+                                onOpenProfile = { openProfile(it) },
                                 onProfile = { destination = Destination.Profile },
                                 onNotifications = { destination = Destination.Notifications }
                             )
                         }
-                        Destination.Contacts -> ContactsScreen(me){destination=Destination.Chat(it)}
-                        Destination.Feed -> FeedScreen(me)
+                        Destination.Contacts -> ContactsScreen(me, { destination = Destination.Chat(it) }) { openProfile(it) }
+                        Destination.Feed -> FeedScreen(me) { openProfile(it) }
                         Destination.Calls -> CallsScreen(me)
                         Destination.Admin -> AdminScreen(me)
-                        Destination.Stories -> StoriesScreen(me)
+                        Destination.Stories -> StoriesScreen(me) { openProfile(it) }
                         Destination.Ai -> AiScreen()
                         is Destination.Chat -> {
                             val chatVm: ChatViewModel = hiltViewModel()
                             ChatScreen(
                                 roomId = dest.roomId, me = me, vm = chatVm,
-                                onBack = { destination = Destination.Rooms }
+                                onBack = { destination = Destination.Rooms },
+                                onOpenProfile = { openProfile(it) }
                             )
                         }
                         Destination.Profile -> {
@@ -172,6 +184,11 @@ private fun RockChatRoot(startRoomId: String?) {
                                 onSignOut = { authVm.signOut() }
                             )
                         }
+                        is Destination.PublicProfile -> PublicProfileScreen(
+                            me = me, uid = dest.uid,
+                            onBack = { destination = profileReturn },
+                            onOpenRoom = { destination = Destination.Chat(it) }
+                        )
                         Destination.Notifications -> {
                             val notificationsVm: NotificationsViewModel = hiltViewModel()
                             NotificationsScreen(
@@ -182,7 +199,7 @@ private fun RockChatRoot(startRoomId: String?) {
                         }
                     }
                 }
-                if (dest !is Destination.Chat) {
+                if (dest !is Destination.Chat && dest !is Destination.PublicProfile) {
                     BottomNav(dest) { destination = it }
                 }
             }

@@ -3,15 +3,16 @@ package com.sayanthrock.rockchat.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,7 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.google.firebase.firestore.FirebaseFirestore
 import com.sayanthrock.rockchat.data.Logic
+import kotlinx.coroutines.tasks.await
 import com.sayanthrock.rockchat.data.Message
 import com.sayanthrock.rockchat.data.UserProfile
 
@@ -47,13 +50,34 @@ fun ChatScreen(
     roomId: String,
     me: UserProfile,
     vm: ChatViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenProfile: (String) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var draft by remember(roomId) { mutableStateOf("") }
     var replyTo by remember(roomId) { mutableStateOf<Message?>(null) }
     var actionFor by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
+    var showMembers by remember { mutableStateOf(false) }
+    // Public display names of room members (users/{uid} public doc only).
+    var memberNames by remember(roomId) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(state.room?.members) {
+        val members = state.room?.members ?: return@LaunchedEffect
+        val db = FirebaseFirestore.getInstance()
+        val names = mutableMapOf<String, String>()
+        members.forEach { memberUid ->
+            runCatching {
+                val doc = db.collection("users").document(memberUid).get().await()
+                if (doc.exists()) {
+                    names[memberUid] = Logic.safePublicName(
+                        doc.getString("displayName") ?: "",
+                        doc.getString("username") ?: ""
+                    )
+                }
+            }
+        }
+        memberNames = names
+    }
     val listState = rememberLazyListState()
 
     val picker = rememberLauncherForActivityResult(
@@ -75,14 +99,41 @@ fun ChatScreen(
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹ പിന്നോട്ട്") }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    state.room?.let { Logic.roomTitle(it, me.uid, emptyMap()) } ?: "Chat",
-                    style = MaterialTheme.typography.titleLarge
-                )
-                if (state.typingUids.isNotEmpty()) {
-                    Text("typing…", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary)
+            // Header tap: DM -> the other user's public profile;
+            // group/channel -> member list, each member opens their profile.
+            val room = state.room
+            val headerTitle = room?.let {
+                Logic.safePublicName(Logic.roomTitle(it, me.uid, memberNames))
+            } ?: "Chat"
+            val headerOther = room?.let { dmOtherUid(it, me.uid) }
+            val headerTappable = headerOther != null ||
+                (room != null && room.members.size > 1)
+            Row(
+                if (headerTappable) Modifier.weight(1f).clickable {
+                    when {
+                        headerOther != null -> onOpenProfile(headerOther)
+                        room != null && room.members.size > 1 -> showMembers = true
+                    }
+                } else Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AvatarCircle(headerTitle, 42)
+                Column(Modifier.padding(start = 10.dp)) {
+                    Text(headerTitle, style = MaterialTheme.typography.titleLarge)
+                    when {
+                        state.typingUids.isNotEmpty() -> Text(
+                            "typing…", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        room != null && room.type == "dm" -> Text(
+                            "Profile കാണാൻ tap ചെയ്യൂ",
+                            style = MaterialTheme.typography.bodySmall, color = RockMuted
+                        )
+                        room != null && room.members.size > 1 -> Text(
+                            "${room.members.size} members · tap ചെയ്താൽ കാണാം",
+                            style = MaterialTheme.typography.bodySmall, color = RockMuted
+                        )
+                    }
                 }
             }
             TextButton(onClick = { vm.loadOlder(roomId) }) { Text("പഴയത്") }
@@ -111,6 +162,9 @@ fun ChatScreen(
                         message = message,
                         mine = message.senderId == me.uid,
                         myUid = me.uid,
+                        onSenderClick = message.senderId
+                            .takeIf { it.isNotBlank() && it != me.uid }
+                            ?.let { sender -> { onOpenProfile(sender) } },
                         onLongPress = { actionFor = message },
                         onReact = { emoji -> vm.react(roomId, message, me.uid, emoji) }
                     )
@@ -155,6 +209,38 @@ fun ChatScreen(
                 enabled = !state.sending
             ) { Text("➤") }
         }
+    }
+
+    if (showMembers) {
+        val members = state.room?.members ?: emptyList()
+        AlertDialog(
+            onDismissRequest = { showMembers = false },
+            title = { Text("Members (${members.size})") },
+            text = {
+                Column {
+                    members.forEach { memberUid ->
+                        val label = (memberNames[memberUid] ?: "ROCK CHAT") +
+                            if (memberUid == me.uid) " (നിങ്ങൾ)" else ""
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable {
+                                    showMembers = false
+                                    onOpenProfile(memberUid)
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AvatarCircle(label, 40)
+                            Spacer(Modifier.padding(horizontal = 6.dp))
+                            Text(label, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMembers = false }) { Text("അടയ്ക്കൂ") }
+            }
+        )
     }
 
     actionFor?.let { message ->
@@ -219,6 +305,7 @@ private fun MessageBubble(
     message: Message,
     mine: Boolean,
     myUid: String,
+    onSenderClick: (() -> Unit)? = null,
     onLongPress: () -> Unit,
     onReact: (String) -> Unit
 ) {
@@ -235,8 +322,13 @@ private fun MessageBubble(
         ) {
             Column(Modifier.padding(10.dp)) {
                 if (!mine && message.senderName.isNotBlank()) {
-                    Text(message.senderName, style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        Logic.safePublicName(message.senderName),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = if (onSenderClick != null)
+                            Modifier.clickable { onSenderClick() } else Modifier
+                    )
                 }
                 if (message.deletedEveryone) {
                     Text("This message was deleted", style = MaterialTheme.typography.bodyMedium)

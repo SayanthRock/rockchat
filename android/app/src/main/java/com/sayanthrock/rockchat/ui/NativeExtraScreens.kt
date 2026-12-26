@@ -46,6 +46,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.sayanthrock.rockchat.data.FirestoreChunkUpload
+import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.UserProfile
 import kotlinx.coroutines.launch
 
@@ -54,10 +55,14 @@ private data class FeedPost(
     val imageUrl: String, val likes: List<String>, val edited: Boolean
 )
 private data class Contact(val uid: String, val name: String, val username: String, val online: Boolean)
-private data class PostComment(val id: String, val name: String, val text: String)
+private data class PostComment(val id: String, val uid: String, val name: String, val text: String)
 
 @Composable
-fun ContactsScreen(me: UserProfile, onOpenRoom: (String) -> Unit) {
+fun ContactsScreen(
+    me: UserProfile,
+    onOpenRoom: (String) -> Unit,
+    onOpenProfile: (String) -> Unit = {}
+) {
     var contacts by remember { mutableStateOf<List<Contact>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -78,7 +83,7 @@ fun ContactsScreen(me: UserProfile, onOpenRoom: (String) -> Unit) {
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { AppHeader("Contacts", "Tap a person to start a direct message") }
+        item { AppHeader("Contacts", "ആളെ tap ചെയ്താൽ profile കാണാം · 💬 = message") }
         item {
             // Find friends, privacy-first: this app never reads, uploads or
             // stores the phone address book, and there is no phone-number
@@ -120,28 +125,34 @@ fun ContactsScreen(me: UserProfile, onOpenRoom: (String) -> Unit) {
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = RockCard),
-                modifier = Modifier.fillMaxWidth().clickable {
-                    val roomId = listOf(me.uid, c.uid).sorted().joinToString("_")
-                    FirebaseFirestore.getInstance().collection("rooms").document(roomId)
-                        .set(
-                            mapOf(
-                                "title" to c.name, "type" to "dm",
-                                "members" to listOf(me.uid, c.uid),
-                                "lastAt" to FieldValue.serverTimestamp()
-                            ), SetOptions.merge()
-                        )
-                        .addOnSuccessListener { onOpenRoom(roomId) }
-                        .addOnFailureListener { error = it.message }
-                }
+                modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(c.uid) }
             ) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AvatarCircle(c.name)
-                    Spacer(Modifier.height(0.dp))
-                    Column(Modifier.padding(start = 12.dp)) {
-                        Text(c.name, fontWeight = FontWeight.Bold)
-                        if (c.username.isNotBlank()) Text("@${c.username}", color = RockAccent)
+                    AvatarCircle(Logic.safePublicName(c.name, c.username))
+                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                        Text(Logic.safePublicName(c.name, c.username), fontWeight = FontWeight.Bold)
+                        val handle = Logic.safePublicUsername(c.username)
+                        if (handle.isNotBlank()) Text("@$handle", color = RockAccent)
                         Text(if (c.online) "Online" else "Offline", color = RockMuted)
                     }
+                    Button(
+                        onClick = {
+                            val roomId = Logic.dmRoomId(me.uid, c.uid)
+                            FirebaseFirestore.getInstance().collection("rooms")
+                                .document(roomId)
+                                .set(
+                                    mapOf(
+                                        "title" to Logic.safePublicName(c.name, c.username),
+                                        "type" to "dm",
+                                        "members" to listOf(me.uid, c.uid),
+                                        "lastAt" to FieldValue.serverTimestamp()
+                                    ), SetOptions.merge()
+                                )
+                                .addOnSuccessListener { onOpenRoom(roomId) }
+                                .addOnFailureListener { error = it.message }
+                        },
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("💬") }
                 }
             }
         }
@@ -149,7 +160,7 @@ fun ContactsScreen(me: UserProfile, onOpenRoom: (String) -> Unit) {
 }
 
 @Composable
-fun FeedScreen(me: UserProfile) {
+fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var posts by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
@@ -295,9 +306,13 @@ fun FeedScreen(me: UserProfile) {
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AvatarCircle(p.name, 42)
-                        Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                            Text(p.name, fontWeight = FontWeight.Bold)
+                        UserTapRow(
+                            name = p.name,
+                            modifier = Modifier.weight(1f),
+                            enabled = p.uid.isNotBlank(),
+                            onClick = { onOpenProfile(p.uid) }
+                        ) {
+                            Text(Logic.safePublicName(p.name), fontWeight = FontWeight.Bold)
                             if (p.edited) {
                                 Text("edited", color = RockMuted,
                                     style = MaterialTheme.typography.bodySmall)
@@ -329,7 +344,7 @@ fun FeedScreen(me: UserProfile) {
                         }) { Text("💬 Comments") }
                     }
                     if (commentsFor == p.id) {
-                        PostComments(me, p.id) { error = it }
+                        PostComments(me, p.id, onOpenProfile) { error = it }
                     }
                 }
             }
@@ -407,7 +422,11 @@ fun FeedScreen(me: UserProfile) {
 }
 
 @Composable
-private fun PostComments(me: UserProfile, postId: String, onError: (String) -> Unit) {
+private fun PostComments(
+    me: UserProfile, postId: String,
+    onOpenProfile: (String) -> Unit = {},
+    onError: (String) -> Unit
+) {
     var comments by remember(postId) { mutableStateOf<List<PostComment>>(emptyList()) }
     var draft by remember(postId) { mutableStateOf("") }
     DisposableEffect(postId) {
@@ -418,7 +437,8 @@ private fun PostComments(me: UserProfile, postId: String, onError: (String) -> U
                 if (e != null) onError(e.message ?: "Comments load failed")
                 else comments = s?.documents?.map {
                     PostComment(
-                        it.id, it.getString("name") ?: "ROCK CHAT",
+                        it.id, it.getString("uid") ?: "",
+                        it.getString("name") ?: "ROCK CHAT",
                         it.getString("text") ?: ""
                     )
                 } ?: emptyList()
@@ -428,7 +448,19 @@ private fun PostComments(me: UserProfile, postId: String, onError: (String) -> U
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (comments.isEmpty()) Text("Comments ഇല്ല.", color = RockMuted)
         comments.forEach { c ->
-            Text("${c.name}: ${c.text}", style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    Logic.safePublicName(c.name),
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = if (c.uid.isNotBlank())
+                        Modifier.clickable { onOpenProfile(c.uid) } else Modifier
+                )
+                Text(
+                    ": ${Logic.redactEmails(c.text)}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(

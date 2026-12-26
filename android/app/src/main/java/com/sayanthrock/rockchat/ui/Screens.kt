@@ -167,6 +167,7 @@ fun HomeScreen(
     profile: UserProfile,
     vm: RoomsViewModel,
     onOpenRoom: (String) -> Unit,
+    onOpenProfile: (String) -> Unit = {},
     onTab: (String) -> Unit
 ) {
     val state by vm.state.collectAsState()
@@ -227,7 +228,9 @@ fun HomeScreen(
                 ChatRow(
                     Logic.roomTitle(room, profile.uid, state.memberNames),
                     room.lastMessage.ifBlank { "സന്ദേശം അയക്കൂ" },
-                    room.lastAtMillis
+                    room.lastAtMillis,
+                    onAvatarClick = dmOtherUid(room, profile.uid)
+                        ?.let { other -> { onOpenProfile(other) } }
                 ) { onOpenRoom(room.id) }
                 Spacer(Modifier.height(10.dp))
             }
@@ -255,17 +258,31 @@ private fun QuickCard(
 }
 
 @Composable
-fun ChatRow(title: String, last: String, atMillis: Long, onClick: () -> Unit) {
+/** The other member's uid for a 1-1 DM room, else null. */
+fun dmOtherUid(room: com.sayanthrock.rockchat.data.Room, myUid: String): String? =
+    if (room.type == "dm") room.members.firstOrNull { it != myUid } else null
+
+@Composable
+fun ChatRow(
+    title: String, last: String, atMillis: Long,
+    onAvatarClick: (() -> Unit)? = null,
+    onClick: () -> Unit
+) {
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = RockCard),
         modifier = Modifier.fillMaxWidth().clickable { onClick() }
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            AvatarCircle(title)
+            // Avatar tap opens that user's public profile (DM rows); the rest
+            // of the row still opens the chat/story as before.
+            Box(
+                if (onAvatarClick != null) Modifier.clickable { onAvatarClick() }
+                else Modifier
+            ) { AvatarCircle(Logic.safePublicName(title)) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, maxLines = 1,
+                Text(Logic.safePublicName(title), fontWeight = FontWeight.Bold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
                 Text(last, color = RockMuted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -284,6 +301,7 @@ fun RoomsScreen(
     uid: String,
     vm: RoomsViewModel,
     onOpenRoom: (String) -> Unit,
+    onOpenProfile: (String) -> Unit = {},
     onProfile: () -> Unit,
     onNotifications: () -> Unit
 ) {
@@ -364,7 +382,9 @@ fun RoomsScreen(
                                 else -> "സന്ദേശം അയക്കൂ"
                             }
                         },
-                        room.lastAtMillis
+                        room.lastAtMillis,
+                        onAvatarClick = dmOtherUid(room, uid)
+                            ?.let { other -> { onOpenProfile(other) } }
                     ) { onOpenRoom(room.id) }
                 }
             }
@@ -419,7 +439,7 @@ data class StoryItem(
 )
 
 @Composable
-fun StoriesScreen(profile: UserProfile) {
+fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val stories = remember { mutableStateListOf<StoryItem>() }
@@ -621,7 +641,9 @@ fun StoriesScreen(profile: UserProfile) {
                     ChatRow(
                         s.name,
                         s.text.ifBlank { "📷 Story" },
-                        s.atMillis
+                        s.atMillis,
+                        onAvatarClick = s.uid.takeIf { it.isNotBlank() }
+                            ?.let { author -> { onOpenProfile(author) } }
                     ) { viewing = s }
                 }
             }
@@ -631,7 +653,7 @@ fun StoriesScreen(profile: UserProfile) {
     viewing?.let { s ->
         AlertDialog(
             onDismissRequest = { viewing = null },
-            title = { Text(s.name) },
+            title = { Text(Logic.safePublicName(s.name)) },
             text = {
                 Column {
                     if (s.mediaUrl.isNotBlank()) {
@@ -650,7 +672,15 @@ fun StoriesScreen(profile: UserProfile) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewing = null }) { Text("അടയ്ക്കൂ") }
+                Row {
+                    if (s.uid.isNotBlank()) {
+                        TextButton(onClick = {
+                            viewing = null
+                            onOpenProfile(s.uid)
+                        }) { Text("👤 Profile") }
+                    }
+                    TextButton(onClick = { viewing = null }) { Text("അടയ്ക്കൂ") }
+                }
             }
         )
     }

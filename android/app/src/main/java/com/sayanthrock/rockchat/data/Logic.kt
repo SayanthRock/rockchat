@@ -79,6 +79,33 @@ object Logic {
         else -> "documents"
     }
 
+    // ---- Public-profile privacy helpers ----
+    // A user's email/Gmail must never appear in the UI (owner rule), even if
+    // a legacy profile doc stored the email as the display name or in a bio.
+    private val emailPattern = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+
+    fun looksLikeEmail(value: String): Boolean =
+        emailPattern.matches(value.trim())
+
+    /** Name safe to show for another user: never an email address. */
+    fun safePublicName(displayName: String, username: String = ""): String {
+        val name = displayName.trim()
+        if (name.isNotBlank() && !looksLikeEmail(name)) return redactEmails(name)
+        val handle = username.trim().removePrefix("@")
+        if (handle.isNotBlank() && !looksLikeEmail(handle) && "@" !in handle) return handle
+        return "ROCK CHAT"
+    }
+
+    /** Username safe to show (without @), or "" when it is not a real handle. */
+    fun safePublicUsername(username: String): String {
+        val handle = username.trim().removePrefix("@")
+        return if (handle.isBlank() || "@" in handle || looksLikeEmail(handle)) "" else handle
+    }
+
+    /** Removes any email address embedded in public free text (e.g. bio). */
+    fun redactEmails(text: String): String =
+        emailPattern.replace(text, "").replace(Regex(" {2,}"), " ").trim()
+
     /** Deterministic DM room id (same pair always maps to one room). */
     fun dmRoomId(a: String, b: String): String =
         listOf(a, b).sorted().joinToString("_")
