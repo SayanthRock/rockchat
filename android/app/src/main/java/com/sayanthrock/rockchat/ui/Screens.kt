@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -757,6 +758,76 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                         Spacer(Modifier.height(10.dp))
                     }
                     Text(s.text.ifBlank { "📷 Story" }, fontSize = 20.sp)
+                    if (s.uid.isNotBlank() && s.uid != profile.uid) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("Quick reply", color = RockMuted,
+                            style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("❤️", "😂", "😮", "😢", "👏", "🔥").forEach { emoji ->
+                                TextButton(onClick = {
+                                    val story = s
+                                    viewing = null
+                                    scope.launch {
+                                        try {
+                                            val db = FirebaseFirestore.getInstance()
+                                            val roomId = Logic.dmRoomId(
+                                                profile.uid, story.uid
+                                            )
+                                            db.collection("rooms").document(roomId)
+                                                .set(
+                                                    mapOf(
+                                                        "title" to Logic.safePublicName(
+                                                            story.name
+                                                        ),
+                                                        "type" to "dm",
+                                                        "members" to listOf(
+                                                            profile.uid, story.uid
+                                                        ),
+                                                        "lastAt" to com.google.firebase
+                                                            .firestore.FieldValue
+                                                            .serverTimestamp()
+                                                    ),
+                                                    com.google.firebase.firestore
+                                                        .SetOptions.merge()
+                                                ).await()
+                                            db.collection("rooms").document(roomId)
+                                                .collection("messages")
+                                                .document(Logic.newClientMessageId())
+                                                .set(mapOf(
+                                                    "text" to "Story reaction: $emoji" +
+                                                        if (story.text.isNotBlank())
+                                                            " — ${story.text.take(120)}"
+                                                        else "",
+                                                    "senderId" to profile.uid,
+                                                    "senderName" to Logic.safePublicName(
+                                                        profile.displayName,
+                                                        profile.username
+                                                    ),
+                                                    "senderPhoto" to profile.photoURL,
+                                                    "replyTo" to "",
+                                                    "reactions" to
+                                                        emptyMap<String, List<String>>(),
+                                                    "readBy" to listOf(profile.uid),
+                                                    "deliveredBy" to listOf(profile.uid),
+                                                    "deletedFor" to emptyList<String>(),
+                                                    "deletedEveryone" to false,
+                                                    "forwarded" to false,
+                                                    "silent" to false,
+                                                    "createdAt" to com.google.firebase
+                                                        .firestore.FieldValue
+                                                        .serverTimestamp()
+                                                )).await()
+                                            highlightNote =
+                                                "$emoji reply chat-ലേക്ക് അയച്ചു ✅"
+                                        } catch (e: Exception) {
+                                            highlightNote = e.message
+                                                ?: "Reply അയക്കാൻ പറ്റിയില്ല."
+                                        }
+                                    }
+                                }) { Text(emoji, fontSize = 22.sp) }
+                            }
+                        }
+                    }
                     if (s.atMillis > 0) {
                         Spacer(Modifier.height(8.dp))
                         Text(formatTime(s.atMillis), color = RockMuted)
@@ -909,11 +980,42 @@ private fun CloseFriendsPicker(
     )
 }
 
+/** Three bouncing dots shown only while ROCK AI is really generating. */
 @Composable
-fun AiScreen() {
+private fun RockAiTypingDots() {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(
+        label = "rockAiTyping"
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(3) { index ->
+            val offset by transition.animateFloat(
+                initialValue = 0f, targetValue = -10f,
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                    animation = androidx.compose.animation.core.tween(
+                        420,
+                        delayMillis = index * 140,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing
+                    ),
+                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                ),
+                label = "dot$index"
+            )
+            Box(
+                Modifier.size(12.dp)
+                    .offset(y = offset.dp)
+                    .clip(CircleShape)
+                    .background(RockAccent)
+            )
+        }
+    }
+}
+
+@Composable
+fun AiScreen(me: UserProfile? = null) {
     var prompt by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var reaction by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         AppHeader("ROCK AI 🤖", "മലയാളത്തിലും ചോദിക്കാം")
@@ -925,7 +1027,18 @@ fun AiScreen() {
         ) {
             Box(Modifier.fillMaxSize().padding(18.dp)) {
                 when {
-                    busy -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    // Real typing/loading animation while the reply is being
+                    // generated. No fake delay and no fake typewriter: the
+                    // full reply appears as soon as the provider answers
+                    // (this endpoint does not stream tokens).
+                    busy -> Column(
+                        Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        RockAiTypingDots()
+                        Spacer(Modifier.height(10.dp))
+                        Text("ROCK AI മറുപടി തയ്യാറാക്കുന്നു…", color = RockMuted)
+                    }
                     answer.isBlank() -> Text(
                         "എന്തെങ്കിലും ചോദിക്കൂ ✨\nഉദാ: ഒരു ചെറിയ കഥ പറയൂ",
                         color = RockMuted
@@ -934,6 +1047,44 @@ fun AiScreen() {
                         answer,
                         Modifier.verticalScroll(rememberScrollState())
                     )
+                }
+            }
+        }
+        if (answer.isNotBlank() && !busy) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text("Reply react:", color = RockMuted,
+                    style = MaterialTheme.typography.bodySmall)
+                listOf("❤️", "👍", "😂", "😮", "🙏").forEach { emoji ->
+                    TextButton(onClick = {
+                        reaction = if (reaction == emoji) "" else emoji
+                        val uid = me?.uid
+                        if (!uid.isNullOrBlank()) {
+                            scope.launch {
+                                runCatching {
+                                    FirebaseFirestore.getInstance()
+                                        .collection("users").document(uid)
+                                        .collection("private").document("profile")
+                                        .set(
+                                            mapOf("aiLastReaction" to reaction),
+                                            com.google.firebase.firestore
+                                                .SetOptions.merge()
+                                        ).await()
+                                }
+                            }
+                        }
+                    }) {
+                        Text(
+                            emoji, fontSize = if (reaction == emoji) 26.sp else 20.sp
+                        )
+                    }
+                }
+                if (reaction.isNotBlank()) {
+                    Text("React ചെയ്തു $reaction", color = RockAccent,
+                        style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -952,6 +1103,7 @@ fun AiScreen() {
                     if (q.isBlank() || busy) return@Button
                     busy = true
                     answer = ""
+                    reaction = ""
                     scope.launch {
                         answer = withContext(Dispatchers.IO) {
                             runCatching {
@@ -986,7 +1138,8 @@ fun ProfileScreen(
     profile: UserProfile,
     vm: ProfileViewModel,
     onBack: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onOpenProfile: (String) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var name by remember(profile.uid) { mutableStateOf(profile.displayName) }
@@ -1079,14 +1232,11 @@ fun ProfileScreen(
                         Modifier.fillMaxWidth().padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (photo.isNotBlank()) {
-                            RemoteImage(
-                                photo,
-                                Modifier.size(92.dp).clip(CircleShape)
-                                    .clickable { largePhoto = photo }
-                            )
-                        } else {
-                            AvatarCircle(name.ifBlank { "R" }, 92)
+                        FramedAvatar(
+                            photo, name.ifBlank { "R" }, profile.profileFrame,
+                            profile.frameAnimated, 92
+                        ) {
+                            if (photo.isNotBlank()) largePhoto = photo
                         }
                         Spacer(Modifier.height(12.dp))
                         NameWithBadge(name.ifBlank { "ROCK CHAT" }, profile.verified)
@@ -1167,6 +1317,11 @@ fun ProfileScreen(
                 }
             }
         }
+        item { PremiumSection() }
+        item { FollowListsSection(profile, profile.uid, onOpenProfile) }
+        item { FramePickerCard(profile) }
+        item { CallPrivacyCard(profile) }
+        item { BirthdayCard(profile) }
         item { InviteCard(profile) }
         item { UsernameQrCard(profile) }
         item { HighlightsSection(profile, profile.uid, isOwn = true) }

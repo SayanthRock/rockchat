@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -221,6 +222,7 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
     var text by remember { mutableStateOf("") }
     var viewing by remember { mutableStateOf<HighlightItem?>(null) }
     var reload by remember { mutableStateOf(0) }
+    var note by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(uid, reload) {
         try {
@@ -304,24 +306,40 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
                             return@Button
                         }
                         scope.launch {
+                            val newTitle = title.trim().take(80)
+                            val newText = text.trim().take(300)
                             runCatching {
                                 FirebaseFirestore.getInstance().collection("highlights")
                                     .add(mapOf(
                                         "uid" to me.uid,
-                                        "title" to title.trim().take(80),
-                                        "text" to text.trim().take(300),
+                                        "title" to newTitle,
+                                        "text" to newText,
                                         "closeOnly" to false,
                                         "audience" to emptyList<String>(),
                                         "createdAt" to FieldValue.serverTimestamp()
                                     )).await()
-                            }.onSuccess {
-                                title = ""; text = ""; error = null; reload++
-                            }.onFailure { error = it.message }
+                            }.onSuccess { ref ->
+                                // Show it immediately (server timestamp may
+                                // still be pending) and confirm to the user.
+                                items = listOf(
+                                    HighlightItem(
+                                        ref.id, newTitle, newText, "",
+                                        System.currentTimeMillis()
+                                    )
+                                ) + items
+                                title = ""; text = ""; error = null
+                                note = "Highlight ചേർത്തു ⭐"
+                                reload++
+                            }.onFailure {
+                                error = "Highlight save ആയില്ല: " +
+                                    (it.message ?: "വീണ്ടും ശ്രമിക്കൂ.")
+                            }
                         }
                     },
                     shape = RoundedCornerShape(14.dp)
                 ) { Text("Highlight ചേർക്കൂ") }
             }
+            note?.let { Text(it, color = RockAccent) }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
@@ -799,6 +817,582 @@ fun DataExportCard(me: UserProfile) {
                     },
                     enabled = !busy, shape = RoundedCornerShape(14.dp)
                 ) { Text("Share") }
+            }
+            note?.let { Text(it, color = RockMuted, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** Animated colour frame around a profile photo. The ring rotates slowly
+ *  when animation is on (real Compose animation, no fake effect). */
+@Composable
+fun FramedAvatar(
+    photoUrl: String, name: String, frame: String, animated: Boolean,
+    sizeDp: Int = 92, onClick: (() -> Unit)? = null
+) {
+    val colors = when (frame) {
+        "blue" -> listOf(Color(0xFF2E7CF6), Color(0xFF38BDF8))
+        "violet" -> listOf(Color(0xFF7C4DFF), Color(0xFFEC4899))
+        "green" -> listOf(Color(0xFF22C55E), Color(0xFF84CC16))
+        "gold" -> listOf(Color(0xFFF59E0B), Color(0xFFFDE68A))
+        "pink" -> listOf(Color(0xFFEC4899), Color(0xFFF97316))
+        else -> emptyList()
+    }
+    if (colors.isEmpty()) {
+        if (photoUrl.isNotBlank()) {
+            RemoteImage(
+                photoUrl,
+                Modifier.size(sizeDp.dp).clip(CircleShape)
+                    .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            )
+        } else {
+            AvatarCircle(name, sizeDp)
+        }
+        return
+    }
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(
+        label = "avatarFrame"
+    )
+    val angle by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                6000, easing = androidx.compose.animation.core.LinearEasing
+            )
+        ),
+        label = "frameAngle"
+    )
+    Box(
+        Modifier.size((sizeDp + 10).dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.fillMaxSize()
+                .then(
+                    if (animated) Modifier.graphicsLayer { rotationZ = angle }
+                    else Modifier
+                )
+                .clip(CircleShape)
+                .background(
+                    androidx.compose.ui.graphics.Brush.sweepGradient(
+                        colors + colors.first()
+                    )
+                )
+        )
+        if (photoUrl.isNotBlank()) {
+            RemoteImage(
+                photoUrl,
+                Modifier.size(sizeDp.dp).clip(CircleShape)
+                    .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            )
+        } else {
+            AvatarCircle(name, sizeDp)
+        }
+    }
+}
+
+/** Pick a profile-photo colour frame + animation (saved on public profile). */
+@Composable
+fun FramePickerCard(me: UserProfile) {
+    val scope = rememberCoroutineScope()
+    var frame by remember(me.uid) { mutableStateOf(me.profileFrame) }
+    var animated by remember(me.uid) { mutableStateOf(me.frameAnimated) }
+    var note by remember { mutableStateOf<String?>(null) }
+    fun save(nextFrame: String, nextAnimated: Boolean) {
+        frame = nextFrame
+        animated = nextAnimated
+        scope.launch {
+            runCatching {
+                FirebaseFirestore.getInstance().collection("users").document(me.uid)
+                    .set(
+                        mapOf(
+                            "profileFrame" to nextFrame,
+                            "frameAnimated" to nextAnimated,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        ), SetOptions.merge()
+                    ).await()
+            }.onSuccess { note = "Frame save ആയി ✅" }
+                .onFailure { note = it.message ?: "Frame save ആയില്ല." }
+        }
+    }
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = RockCard),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("Profile photo frame 🎨", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            FramedAvatar(me.photoURL, me.displayName.ifBlank { "R" }, frame, animated, 84)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "none" to "ഇല്ല", "blue" to "🔵", "violet" to "🟣",
+                    "green" to "🟢", "gold" to "🟡", "pink" to "🩷"
+                ).forEach { (value, label) ->
+                    if (frame == value) {
+                        Button(onClick = { save(value, animated) },
+                            shape = RoundedCornerShape(14.dp)) { Text(label) }
+                    } else {
+                        OutlinedButton(onClick = { save(value, animated) },
+                            shape = RoundedCornerShape(14.dp)) { Text(label) }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Frame animation", Modifier.weight(1f))
+                androidx.compose.material3.Switch(
+                    checked = animated,
+                    onCheckedChange = { save(frame, it) }
+                )
+            }
+            note?.let { Text(it, color = RockMuted, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** Premium for everyone: every premium-style feature is free, no payment. */
+@Composable
+fun PremiumSection() {
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = RockCard),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("👑 ROCK Premium — എല്ലാവർക്കും free", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(
+                "Payment ഇല്ല, subscription ഇല്ല. Premium features എല്ലാം " +
+                    "എല്ലാ user-നും free ആയി തുറന്നിരിക്കുന്നു:",
+                color = RockMuted, style = MaterialTheme.typography.bodySmall
+            )
+            listOf(
+                "🎨 Animated profile photo frame",
+                "📷 Username QR card",
+                "⭐ Story highlights",
+                "💚 Close-friends stories",
+                "🔖 Saved posts",
+                "👁️ Profile views count",
+                "⬇️ എന്റെ data download",
+                "🤖 ROCK AI"
+            ).forEach { Text(it) }
+        }
+    }
+}
+
+private data class FollowUser(val uid: String, val name: String, val username: String)
+
+/**
+ * Real followers/following lists from the public follows collection
+ * (followerId -> targetId). Legacy private following entries are merged in
+ * for the owner and backfilled into follows so both lists stay real.
+ */
+@Composable
+fun FollowListsSection(
+    me: UserProfile, uid: String, onOpenProfile: (String) -> Unit = {}
+) {
+    var followers by remember(uid) { mutableStateOf<List<FollowUser>>(emptyList()) }
+    var following by remember(uid) { mutableStateOf<List<FollowUser>>(emptyList()) }
+    var tab by remember(uid) { mutableStateOf("followers") }
+    var error by remember(uid) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(uid) {
+        try {
+            val db = FirebaseFirestore.getInstance()
+            suspend fun users(ids: List<String>): List<FollowUser> =
+                ids.distinct().take(200).map { id ->
+                    val doc = db.collection("users").document(id).get().await()
+                    FollowUser(
+                        id,
+                        Logic.safePublicName(
+                            doc.getString("displayName") ?: "",
+                            doc.getString("username") ?: ""
+                        ),
+                        Logic.safePublicUsername(doc.getString("username") ?: "")
+                    )
+                }
+            val followerDocs = db.collection("follows")
+                .whereEqualTo("targetId", uid).limit(200).get().await()
+            followers = users(
+                followerDocs.documents.mapNotNull { it.getString("followerId") }
+            )
+            val followingDocs = db.collection("follows")
+                .whereEqualTo("followerId", uid).limit(200).get().await()
+            val followingIds = followingDocs.documents
+                .mapNotNull { it.getString("targetId") }.toMutableList()
+            if (uid == me.uid) {
+                // Legacy follows lived only in the private list: merge them
+                // in and backfill follows docs so followers lists see them.
+                val priv = db.collection("users").document(me.uid)
+                    .collection("private").document("profile").get().await()
+                val legacy = (priv.get("following") as? List<*>)
+                    ?.filterIsInstance<String>() ?: emptyList()
+                for (target in legacy) {
+                    if (target !in followingIds) {
+                        followingIds.add(target)
+                        runCatching {
+                            db.collection("follows")
+                                .document("${me.uid}_$target")
+                                .set(mapOf(
+                                    "followerId" to me.uid,
+                                    "targetId" to target,
+                                    "createdAt" to FieldValue.serverTimestamp()
+                                )).await()
+                        }
+                    }
+                }
+            }
+            following = users(followingIds)
+        } catch (e: Exception) {
+            error = e.message
+        }
+    }
+
+    val shown = if (tab == "followers") followers else following
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = RockCard),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (tab == "followers") {
+                    Button(onClick = { tab = "followers" },
+                        shape = RoundedCornerShape(14.dp)) {
+                        Text("Followers ${followers.size}")
+                    }
+                } else {
+                    OutlinedButton(onClick = { tab = "followers" },
+                        shape = RoundedCornerShape(14.dp)) {
+                        Text("Followers ${followers.size}")
+                    }
+                }
+                if (tab == "following") {
+                    Button(onClick = { tab = "following" },
+                        shape = RoundedCornerShape(14.dp)) {
+                        Text("Following ${following.size}")
+                    }
+                } else {
+                    OutlinedButton(onClick = { tab = "following" },
+                        shape = RoundedCornerShape(14.dp)) {
+                        Text("Following ${following.size}")
+                    }
+                }
+            }
+            if (shown.isEmpty()) {
+                Text(
+                    if (tab == "followers") "Followers ഇല്ല." else "Following ഇല്ല.",
+                    color = RockMuted
+                )
+            }
+            shown.forEach { user ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpenProfile(user.uid) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AvatarCircle(user.name, 40)
+                    Spacer(Modifier.size(10.dp))
+                    Column {
+                        Text(user.name, fontWeight = FontWeight.Bold)
+                        if (user.username.isNotBlank()) {
+                            Text("@${user.username}", color = RockAccent,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+/**
+ * Call privacy settings: who can call + do-not-disturb. Stored on the
+ * public profile so a caller (web/native) can check before calling.
+ * Honest limit: native calling itself is not built yet (Calls = history +
+ * these settings); the gate applies wherever a call button checks it.
+ */
+@Composable
+fun CallPrivacyCard(me: UserProfile) {
+    val scope = rememberCoroutineScope()
+    var who by remember(me.uid) { mutableStateOf(me.callWho.ifBlank { "everyone" }) }
+    var dnd by remember(me.uid) { mutableStateOf(me.doNotDisturb) }
+    var note by remember { mutableStateOf<String?>(null) }
+    fun save(nextWho: String, nextDnd: Boolean) {
+        who = nextWho
+        dnd = nextDnd
+        scope.launch {
+            runCatching {
+                FirebaseFirestore.getInstance().collection("users").document(me.uid)
+                    .set(
+                        mapOf(
+                            "callWho" to nextWho,
+                            "doNotDisturb" to nextDnd,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        ), SetOptions.merge()
+                    ).await()
+            }.onSuccess { note = "Call privacy save ആയി ✅" }
+                .onFailure { note = it.message ?: "Save ആയില്ല." }
+        }
+    }
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = RockCard),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("📞 Call privacy", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("ആർക്ക് എന്നെ call ചെയ്യാം?", color = RockMuted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "everyone" to "എല്ലാവർക്കും",
+                    "following" to "ഞാൻ follow ചെയ്യുന്നവർ",
+                    "nobody" to "ആർക്കും ഇല്ല"
+                ).forEach { (value, label) ->
+                    if (who == value) {
+                        Button(onClick = { save(value, dnd) },
+                            shape = RoundedCornerShape(14.dp)) { Text(label) }
+                    } else {
+                        OutlinedButton(onClick = { save(value, dnd) },
+                            shape = RoundedCornerShape(14.dp)) { Text(label) }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("🔕 Do not disturb")
+                    Text(
+                        "On ആണെങ്കിൽ calls disturb ചെയ്യരുത് എന്ന് caller-ന് കാണാം.",
+                        color = RockMuted, style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                androidx.compose.material3.Switch(
+                    checked = dnd,
+                    onCheckedChange = { save(who, it) }
+                )
+            }
+            Text(
+                "Native app-ൽ call ഇതുവരെ history മാത്രമാണ്; ഈ settings " +
+                    "save ആകും, call button ഉള്ളിടത്ത് gate ആയി ഉപയോഗിക്കാം.",
+                color = RockMuted, style = MaterialTheme.typography.bodySmall
+            )
+            note?.let { Text(it, color = RockMuted, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** Share a feed post into a DM chat (real message in the real DM room). */
+@Composable
+fun SharePostDialog(
+    me: UserProfile, postText: String, authorName: String,
+    onClose: () -> Unit, onDone: (String) -> Unit
+) {
+    var people by remember { mutableStateOf<List<FollowUser>>(emptyList()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(me.uid) {
+        try {
+            val snap = FirebaseFirestore.getInstance().collection("users")
+                .limit(200).get().await()
+            people = snap.documents
+                .filter { it.id != me.uid && it.getBoolean("deactivated") != true }
+                .sortedByDescending { it.getBoolean("online") ?: false }
+                .map {
+                    FollowUser(
+                        it.id,
+                        Logic.safePublicName(
+                            it.getString("displayName") ?: "",
+                            it.getString("username") ?: ""
+                        ),
+                        Logic.safePublicUsername(it.getString("username") ?: "")
+                    )
+                }
+        } catch (e: Exception) {
+            error = e.message
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Post chat-ലേക്ക് share ചെയ്യൂ ↗️") },
+        text = {
+            Column {
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (people.isEmpty()) Text("ആളുകളെ കണ്ടില്ല.", color = RockMuted)
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.height(320.dp)) {
+                    items(people.size) { index ->
+                        val user = people[index]
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                if (sending) return@clickable
+                                sending = true
+                                scope.launch {
+                                    try {
+                                        val db = FirebaseFirestore.getInstance()
+                                        val roomId = Logic.dmRoomId(me.uid, user.uid)
+                                        db.collection("rooms").document(roomId)
+                                            .set(
+                                                mapOf(
+                                                    "title" to user.name,
+                                                    "type" to "dm",
+                                                    "members" to listOf(me.uid, user.uid),
+                                                    "lastAt" to
+                                                        FieldValue.serverTimestamp()
+                                                ), SetOptions.merge()
+                                            ).await()
+                                        val message = "↗️ Shared post" +
+                                            (if (authorName.isNotBlank())
+                                                " by ${Logic.safePublicName(authorName)}"
+                                            else "") +
+                                            if (postText.isNotBlank())
+                                                ":\n${postText.take(500)}" else ""
+                                        db.collection("rooms").document(roomId)
+                                            .collection("messages")
+                                            .document(Logic.newClientMessageId())
+                                            .set(mapOf(
+                                                "text" to message,
+                                                "senderId" to me.uid,
+                                                "senderName" to Logic.safePublicName(
+                                                    me.displayName, me.username
+                                                ),
+                                                "senderPhoto" to me.photoURL,
+                                                "replyTo" to "",
+                                                "reactions" to
+                                                    emptyMap<String, List<String>>(),
+                                                "readBy" to listOf(me.uid),
+                                                "deliveredBy" to listOf(me.uid),
+                                                "deletedFor" to emptyList<String>(),
+                                                "deletedEveryone" to false,
+                                                "forwarded" to true,
+                                                "silent" to false,
+                                                "createdAt" to
+                                                    FieldValue.serverTimestamp()
+                                            )).await()
+                                        onDone("Post ${user.name}-ന് share ആയി ✅")
+                                        onClose()
+                                    } catch (e: Exception) {
+                                        sending = false
+                                        error = e.message ?: "Share ആയില്ല."
+                                    }
+                                }
+                            }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AvatarCircle(user.name, 40)
+                            Spacer(Modifier.size(10.dp))
+                            Text(user.name, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) { Text("Cancel") }
+        }
+    )
+}
+
+/**
+ * Birthday reminder, opt-in and privacy-first: month/day only (never the
+ * year/age). Nothing is public unless the share switch is on; turning it
+ * off removes the public field. Reminder preference stays private.
+ */
+@Composable
+fun BirthdayCard(me: UserProfile) {
+    val scope = rememberCoroutineScope()
+    var monthDay by remember(me.uid) { mutableStateOf(me.birthdayMonthDay) }
+    var share by remember(me.uid) { mutableStateOf(me.birthdayMonthDay.isNotBlank()) }
+    var remind by remember(me.uid) { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var todayNames by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    LaunchedEffect(me.uid) {
+        try {
+            val db = FirebaseFirestore.getInstance()
+            val priv = db.collection("users").document(me.uid)
+                .collection("private").document("profile").get().await()
+            remind = priv.getBoolean("birthdayRemind") ?: false
+            val today = java.text.SimpleDateFormat("MM-dd", java.util.Locale.US)
+                .format(java.util.Date())
+            val snap = db.collection("users")
+                .whereEqualTo("birthdayMonthDay", today).limit(50).get().await()
+            todayNames = snap.documents.filter { it.id != me.uid }.map {
+                Logic.safePublicName(
+                    it.getString("displayName") ?: "",
+                    it.getString("username") ?: ""
+                )
+            }
+        } catch (e: Exception) {
+            // Reminder list just stays empty.
+        }
+    }
+
+    fun save() {
+        val value = monthDay.trim()
+        val valid = value.matches(Regex("(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"))
+        if (share && !valid) {
+            note = "Birthday MM-DD ആയി എഴുതൂ. ഉദാ: 08-15"
+            return
+        }
+        scope.launch {
+            runCatching {
+                val db = FirebaseFirestore.getInstance()
+                db.collection("users").document(me.uid).set(
+                    mapOf(
+                        "birthdayMonthDay" to if (share) value else "",
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    ), SetOptions.merge()
+                ).await()
+                db.collection("users").document(me.uid)
+                    .collection("private").document("profile").set(
+                        mapOf("birthdayRemind" to remind), SetOptions.merge()
+                    ).await()
+            }.onSuccess { note = "Birthday settings save ആയി 🎂" }
+                .onFailure { note = it.message ?: "Save ആയില്ല." }
+        }
+    }
+
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = RockCard),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("🎂 Birthday reminder", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(
+                "Month/day മാത്രം, year/age ഒരിക്കലും ഇല്ല. Share on ആക്കിയാൽ " +
+                    "മാത്രമേ മറ്റുള്ളവർക്ക് birthday കാണൂ.",
+                color = RockMuted, style = MaterialTheme.typography.bodySmall
+            )
+            if (todayNames.isNotEmpty()) {
+                Text(
+                    "🎉 ഇന്ന് birthday: ${todayNames.joinToString(", ")}",
+                    color = RockAccent, fontWeight = FontWeight.Bold
+                )
+            }
+            OutlinedTextField(
+                monthDay, { monthDay = it },
+                label = { Text("Birthday (MM-DD)") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                shape = RoundedCornerShape(16.dp)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("എന്റെ birthday share ചെയ്യൂ (opt-in)", Modifier.weight(1f))
+                androidx.compose.material3.Switch(
+                    checked = share, onCheckedChange = { share = it }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Friends-ന്റെ birthday എന്നെ ഓർമ്മിപ്പിക്കൂ", Modifier.weight(1f))
+                androidx.compose.material3.Switch(
+                    checked = remind, onCheckedChange = { remind = it }
+                )
+            }
+            Button(onClick = { save() }, shape = RoundedCornerShape(14.dp)) {
+                Text("Save ചെയ്യൂ")
             }
             note?.let { Text(it, color = RockMuted, style = MaterialTheme.typography.bodySmall) }
         }

@@ -25,6 +25,13 @@ data class UserProfile(
     val deactivated: Boolean = false,
     // Count only; viewer identity is never stored (privacy-safe).
     val profileViewsCount: Long = 0L,
+    val profileFrame: String = "",
+    val frameAnimated: Boolean = false,
+    // Call privacy (public so a caller can gate before calling).
+    val callWho: String = "everyone",
+    val doNotDisturb: Boolean = false,
+    // Birthday month-day only ("MM-DD"), present only if user opted to share.
+    val birthdayMonthDay: String = "",
     val online: Boolean = false,
     val lastSeenMillis: Long = 0L
 ) {
@@ -39,6 +46,11 @@ data class UserProfile(
             verified = doc.getBoolean("verified") ?: false,
             deactivated = doc.getBoolean("deactivated") ?: false,
             profileViewsCount = doc.getLong("profileViewsCount") ?: 0L,
+            profileFrame = doc.getString("profileFrame") ?: "",
+            frameAnimated = doc.getBoolean("frameAnimated") ?: false,
+            callWho = doc.getString("callWho") ?: "everyone",
+            doNotDisturb = doc.getBoolean("doNotDisturb") ?: false,
+            birthdayMonthDay = doc.getString("birthdayMonthDay") ?: "",
             online = doc.getBoolean("online") ?: false,
             lastSeenMillis = doc.getTimestamp("lastSeen")?.toDate()?.time ?: 0L
         )
@@ -161,6 +173,7 @@ data class Message(
     val forwarded: Boolean = false,
     val silent: Boolean = false,
     val poll: Map<String, Any?>? = null,
+    val pinned: Boolean = false,
     val createdAtMillis: Long = 0L,
     val pending: Boolean = false
 ) {
@@ -208,6 +221,7 @@ data class Message(
                 forwarded = doc.getBoolean("forwarded") ?: false,
                 silent = doc.getBoolean("silent") ?: false,
                 poll = poll,
+                pinned = doc.getBoolean("pinned") ?: false,
                 // Server timestamp is null until acked; treat as "now" + pending.
                 createdAtMillis = created?.toDate()?.time ?: System.currentTimeMillis(),
                 pending = created == null || doc.metadata.hasPendingWrites()

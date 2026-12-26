@@ -68,7 +68,8 @@ fun PublicProfileScreen(
     me: UserProfile,
     uid: String,
     onBack: () -> Unit,
-    onOpenRoom: (String) -> Unit
+    onOpenRoom: (String) -> Unit,
+    onOpenProfile: (String) -> Unit = {}
 ) {
     var profile by remember(uid) { mutableStateOf<UserProfile?>(null) }
     var publicCounts by remember(uid) { mutableStateOf<List<Pair<String, Long>>>(emptyList()) }
@@ -238,14 +239,11 @@ fun PublicProfileScreen(
                             Modifier.fillMaxWidth().padding(22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            if (p.photoURL.isNotBlank()) {
-                                RemoteImage(
-                                    p.photoURL,
-                                    Modifier.size(92.dp).clip(CircleShape)
-                                        .clickable { largePhoto = p.photoURL }
-                                )
-                            } else {
-                                AvatarCircle(safeName, 92)
+                            FramedAvatar(
+                                p.photoURL, safeName, p.profileFrame,
+                                p.frameAnimated, 92
+                            ) {
+                                if (p.photoURL.isNotBlank()) largePhoto = p.photoURL
                             }
                             Spacer(Modifier.height(12.dp))
                             NameWithBadge(safeName, p.verified)
@@ -260,6 +258,21 @@ fun PublicProfileScreen(
                                 color = RockMuted,
                                 style = MaterialTheme.typography.bodySmall
                             )
+                            if (uid != me.uid) {
+                                Text(
+                                    when {
+                                        p.doNotDisturb ->
+                                            "🔕 Do not disturb — ഇപ്പോൾ call ചെയ്യരുത്"
+                                        p.callWho == "nobody" ->
+                                            "📞 Calls off ആണ്"
+                                        p.callWho == "following" ->
+                                            "📞 അവർ follow ചെയ്യുന്നവർക്ക് മാത്രം call"
+                                        else -> "📞 Call ചെയ്യാം"
+                                    },
+                                    color = RockMuted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                             val safeBio = Logic.redactEmails(p.bio)
                             if (safeBio.isNotBlank()) {
                                 Spacer(Modifier.height(6.dp))
@@ -336,6 +349,26 @@ fun PublicProfileScreen(
                                             val next = !following
                                             togglePrivate("following", next) {
                                                 following = next
+                                                // Public follow edge for real
+                                                // followers/following lists.
+                                                scope.launch {
+                                                    runCatching {
+                                                        val edge = FirebaseFirestore
+                                                            .getInstance()
+                                                            .collection("follows")
+                                                            .document("${me.uid}_$uid")
+                                                        if (next) {
+                                                            edge.set(mapOf(
+                                                                "followerId" to me.uid,
+                                                                "targetId" to uid,
+                                                                "createdAt" to FieldValue
+                                                                    .serverTimestamp()
+                                                            )).await()
+                                                        } else {
+                                                            edge.delete().await()
+                                                        }
+                                                    }
+                                                }
                                                 if (next) {
                                                     // Real in-app follow
                                                     // notification for them.
@@ -392,6 +425,7 @@ fun PublicProfileScreen(
                     }
                 }
             }
+            item { FollowListsSection(me, uid, onOpenProfile) }
             item { HighlightsSection(me, uid, isOwn = uid == me.uid) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

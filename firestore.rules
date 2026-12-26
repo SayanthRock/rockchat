@@ -42,7 +42,7 @@ service cloud.firestore {
       allow read: if signedIn();
       // Public profile only. Private fields live in users/{uid}/private/profile.
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated']);
+        && request.resource.data.keys().hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay']);
       // Update by affected keys, not resulting keys: presence/settings must
       // still work on a legacy doc that still holds private fields, and the
       // migration update (deleting every non-public key) must be allowed.
@@ -56,9 +56,9 @@ service cloud.firestore {
              .hasOnly(['displayName','photoURL','coverURL','bio','username','updatedAt','verified']);
       allow update: if signedIn() && request.auth.uid == uid
         && (request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated'])
+              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay'])
             || request.resource.data.keys()
-              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated']));
+              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay']));
       // Privacy-safe profile views: a signed-in viewer may only bump the
       // counter by exactly 1. No viewer identity is stored anywhere.
       allow update: if signedIn() && request.auth.uid != uid
@@ -71,18 +71,18 @@ service cloud.firestore {
       match /private/{docId} {
         allow read, delete: if signedIn() && request.auth.uid == uid && docId == 'profile';
         allow create: if signedIn() && request.auth.uid == uid && docId == 'profile'
-          && request.resource.data.keys().hasOnly(['email','blocked','muted','savedPosts','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
+          && request.resource.data.keys().hasOnly(['email','blocked','muted','savedPosts','aiLastReaction','birthdayRemind','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
         allow update: if signedIn() && request.auth.uid == uid && docId == 'profile'
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['email','blocked','muted','savedPosts','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
+               .hasOnly(['email','blocked','muted','savedPosts','aiLastReaction','birthdayRemind','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
       }
       // Per-user chat options + starred messages: owner only.
       match /chatPrefs/{roomId} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
         allow create: if signedIn() && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['pinned','archived','muted','folder']);
+          && request.resource.data.keys().hasOnly(['pinned','archived','muted','folder','themeColor','themeImageUrl']);
         allow update: if signedIn() && request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned','archived','muted','folder']);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned','archived','muted','folder','themeColor','themeImageUrl']);
       }
       match /scheduled/{schedId} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
@@ -121,6 +121,18 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['bannedBy','reason','createdAt']);
       allow update: if false;
       allow delete: if isAdmin();
+    }
+    // Public follow graph for real followers/following lists. Only the
+    // follower can create/delete their own follow edge.
+    match /follows/{edgeId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.followerId == request.auth.uid
+        && request.resource.data.targetId != request.auth.uid
+        && edgeId == request.auth.uid + '_' + request.resource.data.targetId
+        && request.resource.data.keys().hasOnly(['followerId','targetId','createdAt']);
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.followerId == request.auth.uid;
     }
     match /usernames/{username} {
       allow read: if signedIn();

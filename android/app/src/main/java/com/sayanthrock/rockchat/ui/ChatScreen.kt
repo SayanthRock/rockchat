@@ -15,6 +15,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement as LayoutArrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import com.google.firebase.firestore.SetOptions
+import com.sayanthrock.rockchat.data.FirestoreChunkUpload
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -59,6 +69,61 @@ fun ChatScreen(
     var actionFor by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
     var showMembers by remember { mutableStateOf(false) }
+    // Per-chat theme (this chat only, saved in my chatPrefs for this room).
+    var themeColor by remember(roomId) { mutableStateOf("") }
+    var themeImage by remember(roomId) { mutableStateOf("") }
+    var showTheme by remember { mutableStateOf(false) }
+    var showPoll by remember { mutableStateOf(false) }
+    var themeNote by remember { mutableStateOf<String?>(null) }
+    var themeUploading by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    fun chatPrefsRef() = FirebaseFirestore.getInstance().collection("users")
+        .document(me.uid).collection("chatPrefs").document(roomId)
+
+    fun saveTheme(color: String, image: String) {
+        themeColor = color
+        themeImage = image
+        scope.launch {
+            runCatching {
+                chatPrefsRef().set(
+                    mapOf("themeColor" to color, "themeImageUrl" to image),
+                    SetOptions.merge()
+                ).await()
+            }.onFailure { themeNote = it.message ?: "Theme save ആയില്ല." }
+        }
+    }
+
+    LaunchedEffect(roomId, me.uid) {
+        runCatching {
+            val doc = chatPrefsRef().get().await()
+            themeColor = doc.getString("themeColor") ?: ""
+            themeImage = doc.getString("themeImageUrl") ?: ""
+        }
+    }
+
+    val themePicker = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null && !themeUploading) {
+            themeUploading = true
+            themeNote = null
+            scope.launch {
+                try {
+                    val result = FirestoreChunkUpload.uploadUri(
+                        context, me.uid, uri, "profile"
+                    ) { }
+                    saveTheme("", result.url)
+                    themeNote = "Chat background set ആയി 🎨"
+                } catch (e: Exception) {
+                    themeNote = e.message ?: "Photo upload ആയില്ല."
+                } finally {
+                    themeUploading = false
+                }
+            }
+        }
+    }
     // Public display names of room members (users/{uid} public doc only).
     var memberNames by remember(roomId) { mutableStateOf<Map<String, String>>(emptyMap()) }
     LaunchedEffect(state.room?.members) {
@@ -96,6 +161,24 @@ fun ChatScreen(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
+        // Per-chat background: colour or gallery image, always under a dark
+        // readability overlay so message text stays clear.
+        val bgColor = when (themeColor) {
+            "navy" -> Color(0xFF12294D)
+            "violet" -> Color(0xFF2E1A56)
+            "green" -> Color(0xFF123524)
+            "maroon" -> Color(0xFF471C26)
+            "teal" -> Color(0xFF0F3535)
+            "black" -> Color(0xFF05070C)
+            else -> null
+        }
+        if (themeImage.isNotBlank()) {
+            RemoteImage(themeImage, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+        } else if (bgColor != null) {
+            Box(Modifier.fillMaxSize().background(bgColor))
+        }
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹ പിന്നോട്ട്") }
@@ -136,6 +219,7 @@ fun ChatScreen(
                     }
                 }
             }
+            TextButton(onClick = { showTheme = true }) { Text("🎨") }
             TextButton(onClick = { vm.loadOlder(roomId) }) { Text("പഴയത്") }
         }
 
@@ -150,6 +234,36 @@ fun ChatScreen(
             Text("Upload ചെയ്യുന്നു… ${(fraction * 100).toInt()}%")
         }
 
+        val pinnedMessages = state.messages.filter { it.pinned && !it.deletedEveryone }
+        pinnedMessages.forEach { pinned ->
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(RockCard)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "📌 " + pinned.text.ifBlank { "Pinned message" }.take(90),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                TextButton(onClick = {
+                    scope.launch {
+                        runCatching {
+                            FirebaseFirestore.getInstance().collection("rooms")
+                                .document(roomId).collection("messages")
+                                .document(pinned.id).update("pinned", false).await()
+                        }.onFailure { themeNote = it.message }
+                    }
+                }) { Text("Unpin") }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        themeNote?.let {
+            Text(it, color = RockMuted, style = MaterialTheme.typography.bodySmall)
+        }
+
         Box(Modifier.weight(1f)) {
             if (state.loading) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -162,6 +276,7 @@ fun ChatScreen(
                         message = message,
                         mine = message.senderId == me.uid,
                         myUid = me.uid,
+                        roomId = roomId,
                         onSenderClick = message.senderId
                             .takeIf { it.isNotBlank() && it != me.uid }
                             ?.let { sender -> { onOpenProfile(sender) } },
@@ -187,6 +302,8 @@ fun ChatScreen(
             OutlinedButton(onClick = {
                 picker.launch(arrayOf("image/*", "video/*", "audio/*", "application/pdf", "text/plain"))
             }) { Text("📎") }
+            Spacer(Modifier.padding(horizontal = 2.dp))
+            OutlinedButton(onClick = { showPoll = true }) { Text("📊") }
             Spacer(Modifier.padding(horizontal = 4.dp))
             OutlinedTextField(
                 value = draft,
@@ -209,6 +326,110 @@ fun ChatScreen(
                 enabled = !state.sending
             ) { Text("➤") }
         }
+    }
+
+    }
+    }
+
+    if (showTheme) {
+        AlertDialog(
+            onDismissRequest = { showTheme = false },
+            title = { Text("🎨 ഈ chat-ന്റെ theme") },
+            text = {
+                Column(verticalArrangement = LayoutArrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Colour അല്ലെങ്കിൽ gallery photo. ഈ chat-ന് മാത്രം, " +
+                            "നിങ്ങൾക്ക് മാത്രം കാണാം. Photo-ക്ക് മുകളിൽ " +
+                            "readability overlay ഉണ്ടാകും.",
+                        color = RockMuted, style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = LayoutArrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "navy" to "🔵", "violet" to "🟣", "green" to "🟢",
+                            "maroon" to "🔴", "teal" to "🩵", "black" to "⚫"
+                        ).forEach { (value, label) ->
+                            if (themeColor == value && themeImage.isBlank()) {
+                                Button(onClick = { saveTheme(value, "") }) {
+                                    Text(label)
+                                }
+                            } else {
+                                OutlinedButton(onClick = { saveTheme(value, "") }) {
+                                    Text(label)
+                                }
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            themePicker.launch(
+                                androidx.activity.result.PickVisualMediaRequest(
+                                    androidx.activity.result.contract
+                                        .ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        },
+                        enabled = !themeUploading
+                    ) {
+                        Text(
+                            if (themeUploading) "Upload ചെയ്യുന്നു…"
+                            else "🖼️ Gallery photo background"
+                        )
+                    }
+                    OutlinedButton(onClick = {
+                        saveTheme("", "")
+                        themeNote = "Theme remove ചെയ്തു."
+                    }) { Text("Theme remove / reset") }
+                    themeNote?.let {
+                        Text(it, color = RockMuted,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTheme = false }) { Text("കഴിഞ്ഞു") }
+            }
+        )
+    }
+
+    if (showPoll) {
+        CreatePollDialog(
+            onClose = { showPoll = false },
+            onCreate = { question, options ->
+                showPoll = false
+                scope.launch {
+                    try {
+                        FirebaseFirestore.getInstance().collection("rooms")
+                            .document(roomId).collection("messages")
+                            .document(Logic.newClientMessageId())
+                            .set(mapOf(
+                                "text" to "📊 Poll: $question",
+                                "senderId" to me.uid,
+                                "senderName" to Logic.safePublicName(
+                                    me.displayName, me.username
+                                ),
+                                "senderPhoto" to me.photoURL,
+                                "replyTo" to "",
+                                "reactions" to emptyMap<String, List<String>>(),
+                                "readBy" to listOf(me.uid),
+                                "deliveredBy" to listOf(me.uid),
+                                "deletedFor" to emptyList<String>(),
+                                "deletedEveryone" to false,
+                                "forwarded" to false,
+                                "silent" to false,
+                                "poll" to mapOf(
+                                    "question" to question,
+                                    "options" to options,
+                                    "votes" to emptyMap<String, Int>()
+                                ),
+                                "createdAt" to com.google.firebase.firestore
+                                    .FieldValue.serverTimestamp()
+                            )).await()
+                    } catch (e: Exception) {
+                        themeNote = e.message ?: "Poll create ആയില്ല."
+                    }
+                }
+            }
+        )
     }
 
     if (showMembers) {
@@ -251,6 +472,23 @@ fun ChatScreen(
                 Column {
                     TextButton(onClick = { replyTo = message; actionFor = null }) {
                         Text("↩ Reply")
+                    }
+                    TextButton(onClick = {
+                        val target = message
+                        actionFor = null
+                        scope.launch {
+                            runCatching {
+                                FirebaseFirestore.getInstance().collection("rooms")
+                                    .document(roomId).collection("messages")
+                                    .document(target.id)
+                                    .update("pinned", !target.pinned).await()
+                            }.onSuccess {
+                                themeNote = if (target.pinned) "Unpin ചെയ്തു."
+                                else "Message pin ചെയ്തു 📌"
+                            }.onFailure { themeNote = it.message }
+                        }
+                    }) {
+                        Text(if (message.pinned) "📌 Unpin" else "📌 Pin")
                     }
                     Row {
                         listOf("❤️", "👍", "😂", "😮", "🙏", "🔥").forEach { emoji ->
@@ -305,6 +543,7 @@ private fun MessageBubble(
     message: Message,
     mine: Boolean,
     myUid: String,
+    roomId: String = "",
     onSenderClick: (() -> Unit)? = null,
     onLongPress: () -> Unit,
     onReact: (String) -> Unit
@@ -333,7 +572,14 @@ private fun MessageBubble(
                 if (message.deletedEveryone) {
                     Text("This message was deleted", style = MaterialTheme.typography.bodyMedium)
                 } else {
+                    if (message.pinned) {
+                        Text("📌 Pinned", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary)
+                    }
                     if (message.text.isNotBlank()) Text(message.text)
+                    message.poll?.let { poll ->
+                        PollView(poll, myUid, roomId, message.id)
+                    }
                     message.attachment?.let { att ->
                         Text("📎 ${att.name}", style = MaterialTheme.typography.bodyMedium)
                         if (att.url.isNotBlank()) {
@@ -376,4 +622,129 @@ private fun MessageBubble(
         }
     }
     Spacer(Modifier.height(2.dp))
+}
+
+
+@Composable
+private fun PollView(
+    poll: Map<String, Any?>, myUid: String, roomId: String, messageId: String
+) {
+    val scope = rememberCoroutineScope()
+    var error by remember(messageId) { mutableStateOf<String?>(null) }
+    val question = poll["question"] as? String ?: ""
+    val rawOptions = poll["options"] as? List<*> ?: emptyList<Any>()
+    val options = rawOptions.map { option ->
+        when (option) {
+            is String -> option
+            is Map<*, *> -> (option["text"] ?: option["label"] ?: "").toString()
+            else -> option.toString()
+        }
+    }
+    val votes = poll["votes"] as? Map<*, *> ?: emptyMap<Any, Any>()
+    val myVote = (votes[myUid] as? Number)?.toInt()
+        ?: (votes[myUid] as? String)?.toIntOrNull()
+    val counts = options.indices.map { index ->
+        votes.values.count { value ->
+            (value as? Number)?.toInt() == index ||
+                (value as? String)?.toIntOrNull() == index
+        }
+    }
+    val total = counts.sum()
+    Column(verticalArrangement = LayoutArrangement.spacedBy(6.dp)) {
+        if (question.isNotBlank()) {
+            Text("📊 $question", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        }
+        options.forEachIndexed { index, option ->
+            val pct = if (total > 0) counts[index] * 100 / total else 0
+            OutlinedButton(
+                onClick = {
+                    if (roomId.isBlank()) return@OutlinedButton
+                    scope.launch {
+                        runCatching {
+                            FirebaseFirestore.getInstance().collection("rooms")
+                                .document(roomId).collection("messages")
+                                .document(messageId)
+                                .update("poll.votes.$myUid", index).await()
+                        }.onFailure { error = it.message ?: "Vote save ആയില്ല." }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    (if (myVote == index) "✅ " else "") +
+                        "$option · ${counts[index]} ($pct%)"
+                )
+            }
+        }
+        Text(
+            "$total votes" + if (myVote != null) " · നിങ്ങൾ vote ചെയ്തു" else "",
+            style = MaterialTheme.typography.labelSmall, color = RockMuted
+        )
+        error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun CreatePollDialog(
+    onClose: () -> Unit,
+    onCreate: (String, List<String>) -> Unit
+) {
+    var question by remember { mutableStateOf("") }
+    var option1 by remember { mutableStateOf("") }
+    var option2 by remember { mutableStateOf("") }
+    var option3 by remember { mutableStateOf("") }
+    var option4 by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("📊 Poll ഉണ്ടാക്കൂ") },
+        text = {
+            Column(verticalArrangement = LayoutArrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    question, { question = it }, label = { Text("ചോദ്യം") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true
+                )
+                OutlinedTextField(
+                    option1, { option1 = it }, label = { Text("Option 1") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true
+                )
+                OutlinedTextField(
+                    option2, { option2 = it }, label = { Text("Option 2") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true
+                )
+                OutlinedTextField(
+                    option3, { option3 = it },
+                    label = { Text("Option 3 (optional)") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true
+                )
+                OutlinedTextField(
+                    option4, { option4 = it },
+                    label = { Text("Option 4 (optional)") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true
+                )
+                Text(
+                    "Poll messages encrypted അല്ല.",
+                    color = RockMuted, style = MaterialTheme.typography.bodySmall
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val options = listOf(option1, option2, option3, option4)
+                    .map { it.trim().take(80) }.filter { it.isNotBlank() }
+                when {
+                    question.isBlank() -> error = "ചോദ്യം എഴുതൂ."
+                    options.size < 2 -> error = "കുറഞ്ഞത് 2 options വേണം."
+                    else -> onCreate(question.trim().take(200), options)
+                }
+            }) { Text("Poll അയക്കൂ") }
+        },
+        dismissButton = {
+            TextButton(onClick = onClose) { Text("Cancel") }
+        }
+    )
 }

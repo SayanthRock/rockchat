@@ -173,7 +173,7 @@ private fun RockChatRoot(startRoomId: String?) {
                         Destination.Calls -> CallsScreen(me)
                         Destination.Admin -> AdminScreen(me)
                         Destination.Stories -> StoriesScreen(me) { openProfile(it) }
-                        Destination.Ai -> AiScreen()
+                        Destination.Ai -> AiScreen(me)
                         is Destination.Chat -> {
                             val chatVm: ChatViewModel = hiltViewModel()
                             ChatScreen(
@@ -187,13 +187,15 @@ private fun RockChatRoot(startRoomId: String?) {
                             ProfileScreen(
                                 profile = me, vm = profileVm,
                                 onBack = { destination = Destination.Home },
-                                onSignOut = { authVm.signOut() }
+                                onSignOut = { authVm.signOut() },
+                                onOpenProfile = { openProfile(it) }
                             )
                         }
                         is Destination.PublicProfile -> PublicProfileScreen(
                             me = me, uid = dest.uid,
                             onBack = { destination = profileReturn },
-                            onOpenRoom = { destination = Destination.Chat(it) }
+                            onOpenRoom = { destination = Destination.Chat(it) },
+                            onOpenProfile = { openProfile(it) }
                         )
                         Destination.Notifications -> {
                             val notificationsVm: NotificationsViewModel = hiltViewModel()
