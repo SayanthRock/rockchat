@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement as LayoutArrangement
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -29,7 +28,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.MediaPlayer
-import android.net.Uri
 import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
@@ -369,8 +367,6 @@ fun ChatScreen(
             ) { Text("➤") }
         }
     }
-
-    }
     }
 
     editPhoto?.let { bitmap ->
@@ -439,14 +435,14 @@ fun ChatScreen(
             onDismissRequest = { showTheme = false },
             title = { Text("🎨 ഈ chat-ന്റെ theme") },
             text = {
-                Column(verticalArrangement = LayoutArrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         "Colour അല്ലെങ്കിൽ gallery photo. ഈ chat-ന് മാത്രം, " +
                             "നിങ്ങൾക്ക് മാത്രം കാണാം. Photo-ക്ക് മുകളിൽ " +
                             "readability overlay ഉണ്ടാകും.",
                         color = RockMuted, style = MaterialTheme.typography.bodySmall
                     )
-                    Row(horizontalArrangement = LayoutArrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
                             "navy" to "🔵", "violet" to "🟣", "green" to "🟢",
                             "maroon" to "🔴", "teal" to "🩵", "black" to "⚫"
@@ -773,7 +769,7 @@ private fun PollView(
         }
     }
     val total = counts.sum()
-    Column(verticalArrangement = LayoutArrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (question.isNotBlank()) {
             Text("📊 $question", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         }
@@ -825,7 +821,7 @@ private fun CreatePollDialog(
         onDismissRequest = onClose,
         title = { Text("📊 Poll ഉണ്ടാക്കൂ") },
         text = {
-            Column(verticalArrangement = LayoutArrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     question, { question = it }, label = { Text("ചോദ്യം") },
                     modifier = Modifier.fillMaxWidth(), singleLine = true
@@ -925,7 +921,7 @@ private fun VoiceBubble(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = LayoutArrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (!mine) VoiceSenderPic(message, onSenderClick)
         Button(
@@ -1054,7 +1050,7 @@ private fun PhotoEditDialog(
         onDismissRequest = onClose,
         title = { Text("🖼️ Photo edit ചെയ്ത് അയക്കൂ") },
         text = {
-            Column(verticalArrangement = LayoutArrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
                     Modifier.fillMaxWidth().height(300.dp)
                         .clip(RoundedCornerShape(16.dp))
@@ -1073,7 +1069,7 @@ private fun PhotoEditDialog(
                         else ContentScale.Fit
                     )
                 }
-                Row(horizontalArrangement = LayoutArrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
                         rotation = (rotation + 90f) % 360f
                     }) { Text("↻ Rotate") }

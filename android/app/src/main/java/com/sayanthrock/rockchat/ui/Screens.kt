@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -450,7 +451,9 @@ fun RoomsScreen(
 
 data class StoryItem(
     val id: String, val uid: String, val name: String,
-    val text: String, val mediaUrl: String, val atMillis: Long
+    val text: String, val mediaUrl: String, val atMillis: Long,
+    val closeOnly: Boolean = false,
+    val audience: List<String> = emptyList()
 )
 
 @Composable
@@ -515,7 +518,10 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                             d.getString("name") ?: "ROCK CHAT",
                             d.getString("text") ?: "",
                             d.getString("mediaUrl") ?: "",
-                            d.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                            d.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
+                            d.getBoolean("closeOnly") ?: false,
+                            (d.get("audience") as? List<*>)
+                                ?.filterIsInstance<String>() ?: emptyList()
                         )
                     } else {
                         byId.remove(d.id)
@@ -860,11 +866,11 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                                 try {
                                     val data = mutableMapOf<String, Any>(
                                         "uid" to profile.uid,
-                                        "title" to story.text.take(80)
+                                        "title" to story.text.take(60)
                                             .ifBlank { "Highlight" },
                                         "text" to story.text.take(300),
-                                        "closeOnly" to false,
-                                        "audience" to emptyList<String>(),
+                                        "closeOnly" to story.closeOnly,
+                                        "audience" to story.audience,
                                         "createdAt" to
                                             com.google.firebase.firestore.FieldValue
                                                 .serverTimestamp()

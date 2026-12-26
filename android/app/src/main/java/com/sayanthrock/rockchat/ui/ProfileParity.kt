@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +57,9 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.UserProfile
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import org.json.JSONArray
@@ -210,6 +214,13 @@ private data class HighlightItem(
     val mediaUrl: String, val atMillis: Long
 )
 
+/** One of my own stories (statuses), including expired/archived ones. */
+private data class ArchivedStory(
+    val id: String, val text: String, val mediaUrl: String,
+    val closeOnly: Boolean, val audience: List<String>,
+    val atMillis: Long, val expiresAtMillis: Long
+)
+
 /** Story highlights from the shared highlights collection. Public profile
  *  shows only non-close-friends highlights; the owner sees and manages all
  *  of their own, and can add one (also from an own story in Stories). */
@@ -223,6 +234,11 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
     var viewing by remember { mutableStateOf<HighlightItem?>(null) }
     var reload by remember { mutableStateOf(0) }
     var note by remember { mutableStateOf<String?>(null) }
+    // Highlight picker: my saved/archived stories (owner only).
+    var myStories by remember(uid) { mutableStateOf<List<ArchivedStory>>(emptyList()) }
+    var storiesLoaded by remember(uid) { mutableStateOf(false) }
+    var addingStoryId by remember { mutableStateOf<String?>(null) }
+    var itemsLoaded by remember(uid) { mutableStateOf(false) }
 
     LaunchedEffect(uid, reload) {
         try {
@@ -242,6 +258,32 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
         } catch (e: Exception) {
             error = e.message
         }
+        itemsLoaded = true
+    }
+
+    // My own stories for the picker, expired/archived included (no
+    // expiresAt filter; rules let the owner read their own statuses).
+    LaunchedEffect(me.uid, isOwn) {
+        if (!isOwn) return@LaunchedEffect
+        try {
+            val snap = FirebaseFirestore.getInstance().collection("statuses")
+                .whereEqualTo("uid", me.uid).limit(100).get().await()
+            myStories = snap.documents.map {
+                ArchivedStory(
+                    it.id,
+                    it.getString("text") ?: "",
+                    it.getString("mediaUrl") ?: "",
+                    it.getBoolean("closeOnly") ?: false,
+                    (it.get("audience") as? List<*>)
+                        ?.filterIsInstance<String>() ?: emptyList(),
+                    it.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
+                    it.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+                )
+            }.sortedByDescending { it.atMillis }
+        } catch (e: Exception) {
+            error = e.message
+        }
+        storiesLoaded = true
     }
 
     Card(
@@ -289,6 +331,131 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
                 }
             }
             if (isOwn) {
+                Text(
+                    "Saved/archived story-യിൽ നിന്ന് Highlight തിരഞ്ഞെടുക്കൂ ⭐",
+                    fontWeight = FontWeight.Bold
+                )
+                if (!storiesLoaded) {
+                    Text("Stories load ചെയ്യുന്നു…", color = RockMuted)
+                } else if (myStories.isEmpty()) {
+                    Text(
+                        "Saved/archived story ഇല്ല — ആദ്യം ഒരു story ഇടൂ, " +
+                            "എന്നിട്ട് ഇവിടെ നിന്ന് Highlight-ലേക്ക് തിരഞ്ഞെടുക്കാം / " +
+                            "No saved stories yet — post a story first, then " +
+                            "pick it here for Highlights.",
+                        color = RockMuted
+                    )
+                } else {
+                    Text(
+                        "Story tap ചെയ്താൽ Highlight ആകും.",
+                        color = RockMuted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    myStories.forEach { story ->
+                        val already = items.any {
+                            it.mediaUrl == story.mediaUrl &&
+                                it.text == story.text.take(300)
+                        }
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable {
+                                    if (addingStoryId != null) return@clickable
+                                    if (!itemsLoaded) {
+                                        note = "Highlights load ചെയ്യുന്നു… " +
+                                            "ഒരു നിമിഷം കഴിഞ്ഞ് tap ചെയ്യൂ."
+                                        return@clickable
+                                    }
+                                    if (already) {
+                                        note = "ഈ story ഇതിനകം Highlights-ൽ " +
+                                            "ഉണ്ട് / Already in your Highlights."
+                                        return@clickable
+                                    }
+                                    addingStoryId = story.id
+                                    error = null
+                                    val newTitle = story.text.trim()
+                                        .take(60).ifBlank { "Highlight" }
+                                    val newText = story.text.take(300)
+                                    scope.launch {
+                                        runCatching {
+                                            // Same fields as web saveHighlight;
+                                            // mediaUrl only when present.
+                                            val data = mutableMapOf<String, Any>(
+                                                "uid" to me.uid,
+                                                "title" to newTitle,
+                                                "text" to newText,
+                                                "closeOnly" to story.closeOnly,
+                                                "audience" to story.audience,
+                                                "createdAt" to
+                                                    FieldValue.serverTimestamp()
+                                            )
+                                            if (story.mediaUrl.isNotBlank()) {
+                                                data["mediaUrl"] = story.mediaUrl
+                                            }
+                                            FirebaseFirestore.getInstance()
+                                                .collection("highlights")
+                                                .add(data).await()
+                                        }.onSuccess { ref ->
+                                            items = listOf(
+                                                HighlightItem(
+                                                    ref.id, newTitle, newText,
+                                                    story.mediaUrl,
+                                                    System.currentTimeMillis()
+                                                )
+                                            ) + items
+                                            note = "Highlight ചേർത്തു ⭐"
+                                        }.onFailure {
+                                            error = "Highlight save ആയില്ല: " +
+                                                (it.message ?: "വീണ്ടും ശ്രമിക്കൂ.")
+                                        }
+                                        addingStoryId = null
+                                    }
+                                }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (story.mediaUrl.isNotBlank()) "🖼️" else "✍️",
+                                fontSize = 20.sp
+                            )
+                            Spacer(Modifier.size(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    story.text.ifBlank { "Story" },
+                                    fontWeight = FontWeight.Bold, maxLines = 1
+                                )
+                                val date = if (story.atMillis > 0) {
+                                    SimpleDateFormat(
+                                        "dd MMM yyyy, hh:mm a", Locale.US
+                                    ).format(Date(story.atMillis))
+                                } else ""
+                                val archived = story.expiresAtMillis > 0 &&
+                                    story.expiresAtMillis <
+                                    System.currentTimeMillis()
+                                Text(
+                                    listOf(
+                                        date,
+                                        if (story.mediaUrl.isNotBlank())
+                                            "Photo/video" else "Text",
+                                        if (story.closeOnly)
+                                            "💚 Close friends" else "",
+                                        if (archived) "Archived" else "",
+                                        if (already) "⭐ Highlight-ൽ ഉണ്ട്" else ""
+                                    ).filter { it.isNotBlank() }
+                                        .joinToString(" · "),
+                                    color = RockMuted, maxLines = 1,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            Text(
+                                when {
+                                    addingStoryId == story.id -> "…"
+                                    already -> "⭐"
+                                    else -> "➕"
+                                }
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     title, { title = it }, label = { Text("Highlight title") },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -306,7 +473,7 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
                             return@Button
                         }
                         scope.launch {
-                            val newTitle = title.trim().take(80)
+                            val newTitle = title.trim().take(60)
                             val newText = text.trim().take(300)
                             runCatching {
                                 FirebaseFirestore.getInstance().collection("highlights")

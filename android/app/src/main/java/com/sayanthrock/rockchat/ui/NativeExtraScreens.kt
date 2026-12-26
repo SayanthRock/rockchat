@@ -467,7 +467,7 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                                     runCatching {
                                         val data = mutableMapOf<String, Any>(
                                             "uid" to me.uid,
-                                            "title" to p.text.take(80)
+                                            "title" to p.text.take(60)
                                                 .ifBlank { "Highlight" },
                                             "text" to p.text.take(300),
                                             "closeOnly" to false,
