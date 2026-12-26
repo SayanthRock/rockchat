@@ -19,3 +19,10 @@ keystore backup സുരക്ഷിതമായി സൂക്ഷിക്ക
 
 Secrets ഇല്ലെങ്കിൽ workflow വ്യക്തമായ error കാണിച്ച് നിൽക്കും, തെറ്റായ APK
 publish ചെയ്യില്ല.
+
+## Workflow file ചേർക്കുക
+Muse GitHub App-ന് workflows permission ഇല്ലാത്തതിനാൽ workflow file
+`docs/twa-apk-auto-workflow.yml` ആയാണ് വെച്ചിരിക്കുന്നത്. GitHub-ൽ
+`.github/workflows/twa-apk-auto.yml` എന്ന പേരിൽ അതേ content ചേർത്താൽ
+automatic update തുടങ്ങും. അല്ലെങ്കിൽ Muse app-ന് workflows permission
+കൊടുത്താൽ അടുത്ത തവണ push ചെയ്യാം.
