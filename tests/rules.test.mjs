@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test, before, after } from "node:test";
 import assert from "node:assert";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, deleteField, addDoc, collection, query, where, getDocs, serverTimestamp, Timestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, addDoc, collection, query, where, getDocs, serverTimestamp, Timestamp } from "firebase/firestore";
 
 let env;
 before(async () => {
@@ -20,6 +20,8 @@ before(async () => {
     await setDoc(doc(db, "bannedUsers/eve"), { bannedBy: "root" });
     await setDoc(doc(db, "reports/r1"), { reporterId: "bob", reportedUid: "eve" });
     await setDoc(doc(db, "users/legacy"), { displayName: "Legacy", email: "l@example.com", oldField: 1 });
+    await setDoc(doc(db, "users/priv"), { displayName: "Priv", accountPrivacy: "private", profilePicVisibility: "friends", followers: [] });
+    await setDoc(doc(db, "users/pub"), { displayName: "Pub", accountPrivacy: "public", followers: [] });
     await setDoc(doc(db, "rooms/dm1"), { members: ["alice", "bob"] }); // legacy DM: no type/createdBy
     await setDoc(doc(db, "rooms/chan1"), { type: "channel", members: ["alice"], createdBy: "alice", title: "Chan" });
     await setDoc(doc(db, "rooms/chan1/messages/m1"), { text: "hi", senderId: "alice" });
@@ -119,4 +121,30 @@ test("free Firestore uploads: room/story/profile read scope + create limits", as
   await assertFails(addDoc(collection(alice, "uploads"), { uid: "alice", name: "big.bin", type: "text/plain", size: 5242881, chunkCount: 10, context: "feed", createdAt: serverTimestamp() }));
   await assertFails(addDoc(collection(alice, "uploads"), { uid: "alice", name: "x.svg", type: "image/svg+xml", size: 10, chunkCount: 1, context: "feed", createdAt: serverTimestamp() }));
   await assertFails(setDoc(doc(bob, "uploads/upRoom/chunks/01"), { index: 1, data: "aGk=" }));
+});
+
+test("account privacy: follow requests and followers guard", async () => {
+  const carol = env.authenticatedContext("carol").firestore();
+  const priv = env.authenticatedContext("priv").firestore();
+  const dave = env.authenticatedContext("dave").firestore();
+  // Carol can request to follow the private account (own requesterUid, fixed id).
+  await assertSucceeds(setDoc(doc(carol, "followRequests/priv_carol"),
+    { targetUid: "priv", requesterUid: "carol", status: "pending", createdAt: Timestamp.now() }));
+  // She cannot forge a request for someone else, nor read others' requests.
+  await assertFails(setDoc(doc(carol, "followRequests/priv_dave"),
+    { targetUid: "priv", requesterUid: "dave", status: "pending", createdAt: Timestamp.now() }));
+  await assertFails(getDoc(doc(dave, "followRequests/priv_carol")));
+  await assertSucceeds(getDoc(doc(priv, "followRequests/priv_carol")));
+  // No self-adding to a private account's followers (accept is owner's).
+  await assertFails(updateDoc(doc(carol, "users/priv"), { followers: ["carol"] }));
+  // Owner accepts: adds requester to own followers, deletes the request.
+  await assertSucceeds(updateDoc(doc(priv, "users/priv"), { followers: ["carol"] }));
+  await assertSucceeds(deleteDoc(doc(priv, "followRequests/priv_carol")));
+  // Public account: instant follow = add own uid only, never someone else's.
+  await assertSucceeds(updateDoc(doc(carol, "users/pub"), { followers: ["carol"] }));
+  await assertFails(updateDoc(doc(carol, "users/pub"), { followers: ["carol", "dave"] }));
+  // Privacy field values are validated; strangers cannot flip them.
+  await assertFails(updateDoc(doc(priv, "users/priv"), { accountPrivacy: "hidden" }));
+  await assertFails(updateDoc(doc(carol, "users/priv"), { accountPrivacy: "public" }));
+  await assertSucceeds(updateDoc(doc(priv, "users/priv"), { profilePicVisibility: "everyone" }));
 });
