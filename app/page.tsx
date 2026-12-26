@@ -1615,6 +1615,7 @@ export default function Home() {
     } catch (e) { fail(e, "Follow failed"); }
   }
   async function respondFollowRequest(req: FollowRequest, accept: boolean) {
+    if (!db || !user) return;
     try {
       if (accept) await updateDoc(doc(db, "users", user.uid), { followers: arrayUnion(req.requesterUid), updatedAt: serverTimestamp() });
       await deleteDoc(doc(db, "followRequests", req.id));
