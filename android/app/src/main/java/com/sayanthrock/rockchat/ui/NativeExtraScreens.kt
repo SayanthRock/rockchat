@@ -769,7 +769,17 @@ fun AdminScreen(me: UserProfile) {
                                             "updatedAt" to FieldValue.serverTimestamp()
                                         ), SetOptions.merge()
                                     ).await()
-                            }.onSuccess { reload++ }
+                            }.onSuccess {
+                                users = users.map {
+                                    if (it.first == uid)
+                                        Triple(it.first, it.second, !verified)
+                                    else it
+                                }
+                                error = if (!verified)
+                                    "Verified tick കൊടുത്തു ✓"
+                                else "Verified tick നീക്കി"
+                                reload++
+                            }
                                 .onFailure {
                                     error = "Verified മാറ്റാൻ പറ്റിയില്ല — admin " +
                                         "അല്ലെങ്കിൽ rules publish ആയിട്ടില്ല. " +

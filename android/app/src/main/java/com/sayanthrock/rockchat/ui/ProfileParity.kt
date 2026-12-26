@@ -12,6 +12,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -300,23 +302,50 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
                     color = RockMuted
                 )
             }
-            items.forEach { h ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { viewing = h },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape).background(RockAccent),
-                        contentAlignment = Alignment.Center
-                    ) { Text("⭐", fontSize = 20.sp) }
-                    Spacer(Modifier.size(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(h.title, fontWeight = FontWeight.Bold)
-                        if (h.text.isNotBlank()) {
-                            Text(h.text, color = RockMuted, maxLines = 1)
+            Row(
+                Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                items.forEach { h ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { viewing = h }
+                    ) {
+                        Box(
+                            Modifier.size(68.dp).clip(CircleShape)
+                                .background(RockAccent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (h.mediaUrl.isNotBlank()) {
+                                RemoteImage(
+                                    h.mediaUrl, Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Text("⭐", fontSize = 24.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            h.title, fontWeight = FontWeight.Bold,
+                            maxLines = 1, fontSize = 12.sp
+                        )
+                        if (isOwn) {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        FirebaseFirestore.getInstance()
+                                            .collection("highlights")
+                                            .document(h.id).delete().await()
+                                    }.onSuccess { reload++ }
+                                        .onFailure { error = it.message }
+                                }
+                            }) { Text("Delete", fontSize = 11.sp) }
                         }
                     }
-                    if (isOwn) {
+                }
+            }
+            if (isOwn) {
                         TextButton(onClick = {
                             scope.launch {
                                 runCatching {
@@ -1158,11 +1187,12 @@ private data class FollowUser(val uid: String, val name: String, val username: S
  */
 @Composable
 fun FollowListsSection(
-    me: UserProfile, uid: String, onOpenProfile: (String) -> Unit = {}
+    me: UserProfile, uid: String, onOpenProfile: (String) -> Unit = {},
+    initialTab: String = "followers"
 ) {
     var followers by remember(uid) { mutableStateOf<List<FollowUser>>(emptyList()) }
     var following by remember(uid) { mutableStateOf<List<FollowUser>>(emptyList()) }
-    var tab by remember(uid) { mutableStateOf("followers") }
+    var tab by remember(uid, initialTab) { mutableStateOf(initialTab) }
     var error by remember(uid) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(uid) {
