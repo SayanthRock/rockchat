@@ -83,3 +83,21 @@ or run yet**. Kotlin was syntax-checked by eye. First real check: Android
 Studio sync + `assembleDebug`, then a two-account device test (sign up on
 Android + web, DM both ways, typing, read ticks, reaction, edit/delete,
 notification token present in `users/{uid}/private/profile`).
+
+## Release APK (GitHub / Komi)
+
+CI: `.github/workflows/android.yml` — PR/push compile-checks (unsigned,
+artifact only); `workflow_dispatch` with `signed=true` builds the signed
+release APK + `.sha256` artifact after verifying the signature. Publishing
+a GitHub Release (tag `android-vX.Y.Z`) is a separate manual step after a
+phone test; Komi Store then auto-indexes it.
+
+Signing secrets (repo Actions secrets, never commit):
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`,
+`GOOGLE_SERVICES_JSON_BASE64`. The first release keystore is PERMANENT:
+updates and Komi auto-update require the same key, and Google sign-in is
+bound to its SHA fingerprints. Back it up in a password manager + offline.
+
+minSdk is 26 (adaptive icon only; Android 5-7 dropped). First APK is
+text-chat only: no calls/stories/channels yet.
