@@ -60,7 +60,8 @@ class UserRepository @Inject constructor(private val db: FirebaseFirestore) {
     }
 
     suspend fun updateProfile(
-        uid: String, displayName: String, bio: String, photoURL: String, username: String
+        uid: String, displayName: String, bio: String, photoURL: String, username: String,
+        coverURL: String = ""
     ): Result<Unit> = runCatching {
         require(displayName.isNotBlank()) { "Name cannot be empty." }
         userDoc(uid).set(
@@ -68,6 +69,7 @@ class UserRepository @Inject constructor(private val db: FirebaseFirestore) {
                 "displayName" to displayName.trim(),
                 "bio" to bio.trim(),
                 "photoURL" to photoURL.trim(),
+                "coverURL" to coverURL.trim(),
                 "username" to username.trim().removePrefix("@").lowercase(),
                 "updatedAt" to FieldValue.serverTimestamp()
             ), SetOptions.merge()
