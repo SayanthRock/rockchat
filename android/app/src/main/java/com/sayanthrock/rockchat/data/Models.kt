@@ -18,6 +18,7 @@ data class UserProfile(
     val displayName: String = "",
     val username: String = "",
     val photoURL: String = "",
+    val coverURL: String = "",
     val bio: String = "",
     val online: Boolean = false,
     val lastSeenMillis: Long = 0L
@@ -28,6 +29,7 @@ data class UserProfile(
             displayName = doc.getString("displayName") ?: "",
             username = doc.getString("username") ?: "",
             photoURL = doc.getString("photoURL") ?: "",
+            coverURL = doc.getString("coverURL") ?: "",
             bio = doc.getString("bio") ?: "",
             online = doc.getBoolean("online") ?: false,
             lastSeenMillis = doc.getTimestamp("lastSeen")?.toDate()?.time ?: 0L

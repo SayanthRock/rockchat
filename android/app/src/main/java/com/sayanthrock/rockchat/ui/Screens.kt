@@ -1,7 +1,11 @@
 package com.sayanthrock.rockchat.ui
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +33,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -49,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -59,8 +66,10 @@ import androidx.compose.ui.unit.sp
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.sayanthrock.rockchat.data.FirestoreChunkUpload
 import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.UserProfile
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -69,6 +78,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 val RockAccent = Color(0xFF2E7CF6)
@@ -410,12 +420,17 @@ data class StoryItem(
 
 @Composable
 fun StoriesScreen(profile: UserProfile) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val stories = remember { mutableStateListOf<StoryItem>() }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     var posting by remember { mutableStateOf(false) }
+    var uploadLabel by remember { mutableStateOf<String?>(null) }
+    var uploadPct by remember { mutableStateOf<Int?>(null) }
     var viewing by remember { mutableStateOf<StoryItem?>(null) }
+    val textFocus = remember { FocusRequester() }
 
     DisposableEffect(profile.uid) {
         val reg = FirebaseFirestore.getInstance().collection("statuses")
@@ -448,9 +463,108 @@ fun StoriesScreen(profile: UserProfile) {
         onDispose { reg.remove() }
     }
 
+    fun postStory(text: String, mediaUrl: String?) {
+        val data = mutableMapOf<String, Any>(
+            "uid" to profile.uid,
+            "name" to profile.displayName.ifBlank { "ROCK CHAT" },
+            "text" to text.trim().take(300).ifBlank { "Story" },
+            "closeOnly" to false,
+            "audience" to emptyList<String>(),
+            "createdAt" to Timestamp.now(),
+            "expiresAt" to Timestamp(Date(System.currentTimeMillis() + 24 * 3600 * 1000))
+        )
+        if (!mediaUrl.isNullOrBlank()) data["mediaUrl"] = mediaUrl
+        FirebaseFirestore.getInstance().collection("statuses").add(data)
+            .addOnFailureListener { error = it.message }
+    }
+
+    fun uploadStories(uris: List<Uri>) {
+        if (uris.isEmpty() || posting) return
+        posting = true
+        error = null
+        scope.launch {
+            var done = 0
+            for ((index, uri) in uris.take(10).withIndex()) {
+                try {
+                    uploadLabel = "Checking type & size… (${index + 1}/${uris.size})"
+                    uploadPct = 0
+                    val result = FirestoreChunkUpload.uploadUri(
+                        context, profile.uid, uri, "story"
+                    ) { pct ->
+                        uploadPct = pct
+                        uploadLabel = "Upload ചെയ്യുന്നു ${index + 1}/${uris.size} • $pct%"
+                    }
+                    postStory(draft, result.url)
+                    done++
+                } catch (e: Exception) {
+                    error = e.message ?: "Story upload failed."
+                }
+            }
+            if (done > 0) draft = ""
+            posting = false
+            uploadLabel = null
+            uploadPct = null
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap == null || posting) return@rememberLauncherForActivityResult
+        posting = true
+        error = null
+        scope.launch {
+            try {
+                uploadLabel = "Checking type & size…"
+                uploadPct = 0
+                val bytes = ByteArrayOutputStream().also {
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it)
+                }.toByteArray()
+                val result = FirestoreChunkUpload.uploadBytes(
+                    profile.uid, bytes, "camera-${System.currentTimeMillis()}.jpg",
+                    "image/jpeg", "story"
+                ) { pct ->
+                    uploadPct = pct
+                    uploadLabel = "Upload ചെയ്യുന്നു • $pct%"
+                }
+                postStory(draft, result.url)
+                draft = ""
+            } catch (e: Exception) {
+                error = e.message ?: "Camera story failed."
+            } finally {
+                posting = false
+                uploadLabel = null
+                uploadPct = null
+            }
+        }
+    }
+
+    val mediaPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(10)
+    ) { uris -> uploadStories(uris) }
+
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         AppHeader("സ്റ്റോറി 📸", "Website-ലെ അതേ സ്റ്റോറികൾ • 24 മണിക്കൂർ")
         Spacer(Modifier.height(16.dp))
+        Text("Create story", style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StoryChooserCard("📷", "Camera", Modifier.weight(1f)) {
+                if (!posting) cameraLauncher.launch(null)
+            }
+            StoryChooserCard("🖼️", "Photos/videos", Modifier.weight(1f)) {
+                if (!posting) mediaPicker.launch(
+                    PickVisualMediaRequest(
+                        ActivityResultContracts.PickVisualMedia.ImageAndVideo
+                    )
+                )
+            }
+            StoryChooserCard("✍️", "Text", Modifier.weight(1f)) {
+                textFocus.requestFocus()
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = RockCard),
@@ -459,37 +573,39 @@ fun StoriesScreen(profile: UserProfile) {
             Column(Modifier.padding(16.dp)) {
                 OutlinedTextField(
                     draft, { draft = it },
-                    label = { Text("നിങ്ങളുടെ സ്റ്റോറി എഴുതൂ") },
-                    modifier = Modifier.fillMaxWidth()
+                    label = { Text("നിങ്ങളുടെ സ്റ്റോറി എഴുതൂ (photo-ക്ക് caption ആയും)") },
+                    modifier = Modifier.fillMaxWidth().focusRequester(textFocus)
                 )
+                uploadLabel?.let {
+                    Spacer(Modifier.height(10.dp))
+                    Text(it, color = RockMuted)
+                }
+                uploadPct?.let { pct ->
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { pct / 100f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
-                        val text = draft.trim().take(300)
-                        if (text.isBlank()) return@Button
+                        if (draft.isBlank() || posting) return@Button
                         posting = true
-                        FirebaseFirestore.getInstance().collection("statuses").add(
-                            mapOf(
-                                "uid" to profile.uid,
-                                "name" to profile.displayName.ifBlank { "ROCK CHAT" },
-                                "text" to text,
-                                "closeOnly" to false,
-                                "audience" to emptyList<String>(),
-                                "createdAt" to Timestamp.now(),
-                                "expiresAt" to Timestamp(
-                                    Date(System.currentTimeMillis() + 24 * 3600 * 1000)
-                                )
-                            )
-                        ).addOnCompleteListener {
-                            posting = false
-                            if (it.isSuccessful) draft = ""
-                            else error = it.exception?.message
-                        }
+                        postStory(draft, null)
+                        draft = ""
+                        posting = false
                     },
                     enabled = !posting && draft.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(16.dp)
-                ) { Text(if (posting) "Post ചെയ്യുന്നു…" else "സ്റ്റോറി post ചെയ്യൂ") }
+                ) { Text(if (posting) "Post ചെയ്യുന്നു…" else "Text സ്റ്റോറി post ചെയ്യൂ") }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Photo/video free upload limit 5 MB. Type-ഉം size-ഉം check " +
+                        "ചെയ്തിട്ടേ upload തുടങ്ങൂ.",
+                    color = RockMuted, style = MaterialTheme.typography.bodySmall
+                )
             }
         }
         error?.let {
@@ -518,12 +634,15 @@ fun StoriesScreen(profile: UserProfile) {
             title = { Text(s.name) },
             text = {
                 Column {
-                    Text(s.text.ifBlank { "📷 Story" }, fontSize = 20.sp)
                     if (s.mediaUrl.isNotBlank()) {
+                        RemoteImage(
+                            s.mediaUrl,
+                            Modifier.fillMaxWidth().height(320.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                        )
                         Spacer(Modifier.height(10.dp))
-                        Text("📷 Photo story — website-ൽ full screen കാണാം.",
-                            color = RockMuted)
                     }
+                    Text(s.text.ifBlank { "📷 Story" }, fontSize = 20.sp)
                     if (s.atMillis > 0) {
                         Spacer(Modifier.height(8.dp))
                         Text(formatTime(s.atMillis), color = RockMuted)
@@ -534,6 +653,27 @@ fun StoriesScreen(profile: UserProfile) {
                 TextButton(onClick = { viewing = null }) { Text("അടയ്ക്കൂ") }
             }
         )
+    }
+}
+
+@Composable
+private fun StoryChooserCard(
+    emoji: String, title: String, modifier: Modifier = Modifier, onClick: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = RockCard),
+        modifier = modifier.height(104.dp).clickable { onClick() }
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(14.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(emoji, fontSize = 30.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(title, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -617,14 +757,67 @@ fun ProfileScreen(
     onSignOut: () -> Unit
 ) {
     val state by vm.state.collectAsState()
-    val context = LocalContext.current
     var name by remember(profile.uid) { mutableStateOf(profile.displayName) }
     var bio by remember(profile.uid) { mutableStateOf(profile.bio) }
     var photo by remember(profile.uid) { mutableStateOf(profile.photoURL) }
+    var cover by remember(profile.uid) { mutableStateOf(profile.coverURL) }
     var username by remember(profile.uid) { mutableStateOf(profile.username) }
+    var tab by remember { mutableStateOf("posts") }
+    var myPosts by remember { mutableStateOf<List<Triple<String, String, String>>>(emptyList()) }
+    var myLikes by remember { mutableStateOf(0) }
+    var friendsCount by remember { mutableStateOf<Int?>(null) }
+    var friendsLabel by remember { mutableStateOf("Friends") }
     LaunchedEffect(profile.uid) { vm.start(profile.uid) }
 
-    LazyColumn(Modifier.fillMaxSize().padding(18.dp)) {
+    LaunchedEffect(profile.uid) {
+        val db = FirebaseFirestore.getInstance()
+        // My posts (text, imageUrl, id) + real like total for ROCK points.
+        try {
+            val snap = try {
+                db.collection("posts").whereEqualTo("uid", profile.uid)
+                    .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
+                    .get().await()
+            } catch (e: Exception) {
+                db.collection("posts").whereEqualTo("uid", profile.uid)
+                    .limit(50).get().await()
+            }
+            myPosts = snap.documents.map {
+                Triple(it.id, it.getString("text") ?: "", it.getString("imageUrl") ?: "")
+            }
+            myLikes = snap.documents.sumOf {
+                ((it.get("likes") as? List<*>)?.size ?: 0)
+            }
+        } catch (e: Exception) {
+            myPosts = emptyList()
+        }
+        // Friends = following + close friends from the private profile when
+        // readable; otherwise an honestly labelled people count.
+        try {
+            val priv = db.collection("users").document(profile.uid)
+                .collection("private").document("profile").get().await()
+            val following = (priv.get("following") as? List<*>)
+                ?.filterIsInstance<String>() ?: emptyList()
+            val close = (priv.get("closeFriends") as? List<*>)
+                ?.filterIsInstance<String>() ?: emptyList()
+            friendsCount = (following + close).distinct().size
+            friendsLabel = "Friends"
+        } catch (e: Exception) {
+            try {
+                val people = db.collection("users").limit(200).get().await()
+                friendsCount = (people.size() - 1).coerceAtLeast(0)
+                friendsLabel = "People"
+            } catch (e2: Exception) {
+                friendsCount = null
+            }
+        }
+    }
+
+    val rockPoints = myPosts.size * 10 + myLikes * 2
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         item {
             AppHeader("പ്രൊഫൈൽ", "Settings")
             Spacer(Modifier.height(18.dp))
@@ -633,25 +826,103 @@ fun ProfileScreen(
                 colors = CardDefaults.cardColors(containerColor = RockCard),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    AvatarCircle(name.ifBlank { "R" }, 92)
-                    Spacer(Modifier.height(12.dp))
-                    Text(name.ifBlank { "ROCK CHAT" },
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold)
-                    if (username.isNotBlank()) {
-                        Text("@$username", color = RockAccent)
+                Column(Modifier.fillMaxWidth()) {
+                    Box(
+                        Modifier.fillMaxWidth().height(130.dp)
+                            .background(
+                                Brush.linearGradient(listOf(RockAccent, RockViolet))
+                            )
+                    ) {
+                        if (cover.isNotBlank()) {
+                            RemoteImage(cover, Modifier.fillMaxSize())
+                        }
                     }
-                    if (bio.isNotBlank()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        AvatarCircle(name.ifBlank { "R" }, 92)
+                        Spacer(Modifier.height(12.dp))
+                        Text(name.ifBlank { "ROCK CHAT" },
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold)
+                        if (username.isNotBlank()) {
+                            Text("@$username", color = RockAccent)
+                        }
+                        if (bio.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(bio, color = RockMuted)
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            ProfileStat("${friendsCount ?: "—"}", friendsLabel)
+                            ProfileStat("${myPosts.size}", "Posts")
+                            ProfileStat("$rockPoints", "ROCK points")
+                        }
                         Spacer(Modifier.height(6.dp))
-                        Text(bio, color = RockMuted)
+                        Text(
+                            "ROCK points = posts × 10 + likes × 2. Redeem option ഇല്ല.",
+                            color = RockMuted, style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (tab == "posts") {
+                    Button(onClick = { tab = "posts" }, shape = RoundedCornerShape(14.dp)) {
+                        Text("Posts")
+                    }
+                } else {
+                    OutlinedButton(onClick = { tab = "posts" },
+                        shape = RoundedCornerShape(14.dp)) { Text("Posts") }
+                }
+                if (tab == "photos") {
+                    Button(onClick = { tab = "photos" }, shape = RoundedCornerShape(14.dp)) {
+                        Text("Photos")
+                    }
+                } else {
+                    OutlinedButton(onClick = { tab = "photos" },
+                        shape = RoundedCornerShape(14.dp)) { Text("Photos") }
+                }
+            }
+        }
+        val shown = if (tab == "photos") myPosts.filter { it.third.isNotBlank() }
+        else myPosts
+        if (shown.isEmpty()) {
+            item {
+                Text(
+                    if (tab == "photos") "Photo posts ഇല്ല. Feed-ൽ photo post ചെയ്യൂ."
+                    else "Posts ഇല്ല. Feed-ൽ ആദ്യ post ഇടൂ.",
+                    color = RockMuted
+                )
+            }
+        }
+        items(shown, key = { it.first }) { post ->
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = RockCard),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (post.second.isNotBlank()) Text(post.second)
+                    if (post.third.isNotBlank()) {
+                        RemoteImage(
+                            post.third,
+                            Modifier.fillMaxWidth().height(220.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
+                    }
+                }
+            }
+        }
+        item { InviteCard(profile) }
+        item { LinkedDevicesSection(profile) }
+        item {
             OutlinedTextField(name, { name = it }, label = { Text("പേര്") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 shape = RoundedCornerShape(18.dp))
@@ -669,9 +940,14 @@ fun ProfileScreen(
                 label = { Text("Photo URL") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 shape = RoundedCornerShape(18.dp))
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(cover, { cover = it },
+                label = { Text("Cover photo URL") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                shape = RoundedCornerShape(18.dp))
             Spacer(Modifier.height(14.dp))
             Button(
-                onClick = { vm.saveProfile(profile.uid, name, bio, photo, username) },
+                onClick = { vm.saveProfile(profile.uid, name, bio, photo, username, cover) },
                 enabled = !state.saving,
                 modifier = Modifier.fillMaxWidth().height(54.dp),
                 shape = RoundedCornerShape(18.dp)
@@ -732,6 +1008,14 @@ fun ProfileScreen(
             ) { Text("Log out") }
             Spacer(Modifier.height(90.dp))
         }
+    }
+}
+
+@Composable
+private fun ProfileStat(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Text(label, color = RockMuted, style = MaterialTheme.typography.bodySmall)
     }
 }
 

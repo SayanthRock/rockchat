@@ -347,11 +347,12 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun saveProfile(
-        uid: String, name: String, bio: String, photo: String, username: String
+        uid: String, name: String, bio: String, photo: String, username: String,
+        cover: String = ""
     ) {
         viewModelScope.launch {
             _state.update { it.copy(saving = true, error = null, info = null) }
-            users.updateProfile(uid, name, bio, photo, username).fold(
+            users.updateProfile(uid, name, bio, photo, username, cover).fold(
                 onSuccess = {
                     _state.update { it.copy(saving = false, info = "Profile saved.") }
                 },
