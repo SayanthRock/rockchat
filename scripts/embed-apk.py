@@ -8,7 +8,7 @@ def main():
         sys.exit("usage: embed-apk.py <signed.apk>")
     data = Path(sys.argv[1]).read_bytes()
     b64 = base64.b64encode(data).decode()
-    chunks = [b64[i:i+100] for i in range(0, len(b64), 100)]
+    chunks = [b64[i:i+100000] for i in range(0, len(b64), 100000)]
     body = " +\n  ".join(f'"{c}"' for c in chunks)
     (ROOT / "lib/apk-base64.ts").write_text(
         "// Downloadable ROCK CHAT Android app (TWA), embedded as base64.\n"
