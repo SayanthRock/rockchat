@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,6 +51,12 @@ import com.sayanthrock.rockchat.ui.ProfileViewModel
 import com.sayanthrock.rockchat.ui.RockChatTheme
 import com.sayanthrock.rockchat.ui.RoomsScreen
 import com.sayanthrock.rockchat.ui.RoomsViewModel
+import com.sayanthrock.rockchat.ui.ContactsScreen
+import com.sayanthrock.rockchat.ui.FeedScreen
+import com.sayanthrock.rockchat.ui.CallsScreen
+import com.sayanthrock.rockchat.ui.AdminScreen
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import dagger.hilt.android.AndroidEntryPoint
 
 sealed interface Destination {
@@ -60,6 +67,10 @@ sealed interface Destination {
     data class Chat(val roomId: String) : Destination
     data object Profile : Destination
     data object Notifications : Destination
+    data object Contacts : Destination
+    data object Feed : Destination
+    data object Calls : Destination
+    data object Admin : Destination
 }
 
 @AndroidEntryPoint
@@ -140,6 +151,10 @@ private fun RockChatRoot(startRoomId: String?) {
                                 onNotifications = { destination = Destination.Notifications }
                             )
                         }
+                        Destination.Contacts -> ContactsScreen(me){destination=Destination.Chat(it)}
+                        Destination.Feed -> FeedScreen(me)
+                        Destination.Calls -> CallsScreen(me)
+                        Destination.Admin -> AdminScreen(me)
                         Destination.Stories -> StoriesScreen(me)
                         Destination.Ai -> AiScreen()
                         is Destination.Chat -> {
@@ -191,7 +206,7 @@ private fun SetupPendingScreen() {
         Spacer(Modifier.height(12.dp))
         Text(
             "Firebase setup കഴിഞ്ഞാൽ Google login ഇതിൽ work ആകും. " +
-                "അതുവരെ web app ഉപയോഗിക്കാം: rockchat-app.vercel.app"
+                "Firebase setup കഴിഞ്ഞാൽ Google login ഇതിൽ work ആകും."
         )
     }
 }
@@ -200,14 +215,18 @@ private fun SetupPendingScreen() {
 @Composable
 private fun BottomNav(current: Destination, onSelect: (Destination) -> Unit) {
     val tabs = listOf(
-        Triple(Destination.Home, "🏠", "ഹോം"),
-        Triple(Destination.Rooms, "💬", "ചാറ്റ്"),
-        Triple(Destination.Stories, "📸", "സ്റ്റോറി"),
+        Triple(Destination.Home, "🏠", "Home"),
+        Triple(Destination.Rooms, "💬", "Chats"),
+        Triple(Destination.Contacts, "👥", "Contacts"),
+        Triple(Destination.Calls, "📞", "Calls"),
+        Triple(Destination.Stories, "📸", "Story"),
+        Triple(Destination.Feed, "▦", "Feed"),
         Triple(Destination.Ai, "🤖", "AI"),
-        Triple(Destination.Profile, "👤", "പ്രൊഫൈൽ")
+        Triple(Destination.Profile, "⚙️", "Settings"),
+        Triple(Destination.Admin, "🛡️", "Admin")
     )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).horizontalScroll(rememberScrollState())
             .clip(RoundedCornerShape(28.dp))
             .background(Color(0xFF162033))
             .padding(horizontal = 6.dp, vertical = 8.dp),
@@ -217,7 +236,7 @@ private fun BottomNav(current: Destination, onSelect: (Destination) -> Unit) {
             val selected = current == dest ||
                 (dest == Destination.Rooms && current == Destination.Notifications)
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
+                Modifier.width(76.dp).clip(RoundedCornerShape(20.dp))
                     .background(if (selected) Color(0xFF2E7CF6) else Color.Transparent)
                     .clickable { onSelect(dest) }
                     .padding(vertical = 7.dp),
