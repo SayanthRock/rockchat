@@ -507,7 +507,7 @@ export default function Home() {
   const [pollQ, setPollQ] = useState(""); const [pollOpts, setPollOpts] = useState("Yes\nNo");
   const [posts, setPosts] = useState<Post[]>([]); const [postText, setPostText] = useState("");
   const [comments, setComments] = useState<Record<string, Comment[]>>({}); const [commentText, setCommentText] = useState<Record<string, string>>({});
-  const [highlights, setHighlights] = useState<Highlight[]>([]);
+  const [highlights, setHighlights] = useState<Highlight[]>([]); const [archivedStories, setArchivedStories] = useState<StatusPost[]>([]); const [highlightPickerOpen, setHighlightPickerOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]); const [profileViewsCount, setProfileViewsCount] = useState<number | null>(null);
   const [myFollowers, setMyFollowers] = useState<string[]>([]); const [profileFollows, setProfileFollows] = useState<{ followers: string[]; following: string[] }>({ followers: [], following: [] });
   const [photoEdit, setPhotoEdit] = useState<{ file: File; url: string; rotate: number; crop: string; filter: string; brightness: number } | null>(null);
@@ -849,7 +849,7 @@ export default function Home() {
     const u3 = onSnapshot(collection(db, "users", user.uid, "starred"), s => setStarred(new Set(s.docs.map(d => d.id))), () => {});
     const statusParts: Record<string, StatusPost[]> = {};
     const mergeStatuses = () => { const all = new Map<string, StatusPost>(); Object.values(statusParts).flat().forEach(x => all.set(x.id, x)); setStatuses([...all.values()].filter(x => !x.expiresAt || x.expiresAt.toMillis() > Date.now()).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)).slice(0, 50)); };
-    const statusQuery = (key: string, q: ReturnType<typeof query>) => onSnapshot(q, s => { statusParts[key] = s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as StatusPost)); mergeStatuses(); }, () => {});
+    const statusQuery = (key: string, q: ReturnType<typeof query>) => onSnapshot(q, s => { statusParts[key] = s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as StatusPost)); if (key === "mine") setArchivedStories([...statusParts[key]].sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0))); mergeStatuses(); }, () => {});
     const u4a = statusQuery("public", query(collection(db, "statuses"), where("closeOnly", "==", false), orderBy("createdAt", "desc"), limit(50)));
     const u4b = statusQuery("mine", query(collection(db, "statuses"), where("uid", "==", user.uid), orderBy("createdAt", "desc"), limit(50)));
     const u4c = statusQuery("close", query(collection(db, "statuses"), where("audience", "array-contains", user.uid), orderBy("createdAt", "desc"), limit(50)));
@@ -2481,6 +2481,11 @@ export default function Home() {
         {highlights.length > 0 && <div className="story-highlights"><strong className="inline-icon"><Star size={14} aria-hidden="true" /> Highlights</strong><div className="story-highlight-scroll">
           {highlights.filter(h => !blocked.has(h.uid) && !mutedUsers.has(h.uid)).map(h => <button type="button" key={h.id} className="story-highlight-chip" onClick={() => setHighlightView(h)} aria-label={`Open highlight ${h.title || "Story"}`}><Star size={12} aria-hidden="true" /> {h.title || "Highlights"}{h.closeOnly ? <> <Lock size={11} aria-hidden="true" /></> : null} · {h.uid === user.uid ? "You" : profiles.find(pr => pr.uid === h.uid)?.displayName || "User"}</button>)}
  </div></div>}
+        <div className="story-highlights"><button type="button" className="profile-btn inline-icon" aria-expanded={highlightPickerOpen} onClick={() => setHighlightPickerOpen(!highlightPickerOpen)}><Star size={14} aria-hidden="true" /> Highlight-ലേക്ക് story തിരഞ്ഞെടുക്കൂ · Pick a saved story for Highlights</button>
+        {highlightPickerOpen && (archivedStories.length === 0
+          ? <p className="group-hint">Saved/archived story ഇല്ല — ആദ്യം ഒരു story ഇടൂ, എന്നിട്ട് ഇവിടെ നിന്ന് Highlight-ലേക്ക് തിരഞ്ഞെടുക്കാം. / No saved stories yet — post a story first, then pick it here for Highlights.</p>
+          : <div className="story-highlight-scroll">{archivedStories.map(s => { const already = highlights.some(h => h.uid === user.uid && (h.mediaUrl || "") === (s.mediaUrl || "") && (h.text || "") === (s.text || "").slice(0, 300)); const expired = !!s.expiresAt && s.expiresAt.toMillis() <= Date.now(); return <button type="button" key={s.id} className="story-highlight-chip" disabled={already} onClick={() => saveHighlight(s)} aria-label={`Add saved story to Highlights: ${s.text || "Story"}`}><Star size={12} aria-hidden="true" /> {(s.text || "Story").slice(0, 40)} · {fmtTime(s.createdAt)} IST{expired ? " · archived" : ""}{already ? " · ഇതിനകം Highlight-ൽ ഉണ്ട്" : ""}</button>; })}</div>)}
+        </div>
         {statuses.length === 0 && <div className="empty-search"><p>{t.noStatus}</p><button className="profile-btn" onClick={() => document.getElementById("status-input")?.focus()}>{t.writeStatus}</button></div>}
         {viewableStories.length > 0 && <div className="story-mini-head"><strong>Stories</strong><span>Swipe sideways · tap a card to open</span></div>}
         {viewableStories.length > 0 && <div className="story-mini-scroll" aria-label="Stories, swipe sideways">
