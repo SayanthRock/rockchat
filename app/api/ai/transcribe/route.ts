@@ -75,11 +75,11 @@ export async function POST(req: Request) {
     }
     void lastError;
     return NextResponse.json(
-      { error: "🎤 Voice ഇപ്പോൾ work ചെയ്യുന്നില്ല — കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ, അല്ലെങ്കിൽ type ചെയ്യൂ. / Voice is busy right now, try again in a minute or type instead." },
+      { error: "Voice ഇപ്പോൾ work ചെയ്യുന്നില്ല — കുറച്ച് കഴിഞ്ഞ് വീണ്ടും try ചെയ്യൂ, അല്ലെങ്കിൽ type ചെയ്യൂ. / Voice is busy right now, try again in a minute or type instead." },
       { status: 502 },
     );
   } catch (e) {
     if (e instanceof AiError) return NextResponse.json({ error: e.message }, { status: e.status });
-    return NextResponse.json({ error: "🎤 Voice failed — വീണ്ടും try ചെയ്യൂ / please try again." }, { status: 500 });
+    return NextResponse.json({ error: "Voice failed — വീണ്ടും try ചെയ്യൂ / please try again." }, { status: 500 });
   }
 }

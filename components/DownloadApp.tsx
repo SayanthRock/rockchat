@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { CheckCircle2, Download, MoreVertical, Share, Smartphone } from "lucide-react";
 
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
@@ -37,29 +38,46 @@ export default function DownloadApp({ compact = false }: { compact?: boolean }) 
 
   if (standalone && compact) return null;
   return (
- <div style={{ display: "grid", gap: 8, justifyItems: "center", width: "100%" }}>
+    <div className="download-app-box">
       {apkUrl && (
- <a href={apkUrl} download="rockchat.apk" className="send-btn"
-          style={{ width: "100%", maxWidth: 360, minHeight: 52, display: "grid", placeItems: "center", textDecoration: "none", fontWeight: 900, fontSize: 16, borderRadius: 16 }}>
-           Download App · APK download ചെയ്യൂ
- </a>
+        <a href={apkUrl} download="rockchat.apk" className="profile-btn profile-btn-primary download-app-btn">
+          <Download size={18} aria-hidden="true" />
+          <span>Download App · APK download ചെയ്യൂ</span>
+        </a>
       )}
       {!standalone && (
- <button type="button" className={apkUrl ? "profile-btn profile-btn-wide" : "send-btn"} onClick={installPwa}
-          style={apkUrl ? { maxWidth: 360 } : { width: "100%", maxWidth: 360, minHeight: 52, fontWeight: 900, fontSize: 16, borderRadius: 16 }}>
-           App install ചെയ്യൂ · Install App
- </button>
+        <button
+          type="button"
+          className={apkUrl ? "profile-btn download-app-btn" : "profile-btn profile-btn-primary download-app-btn"}
+          onClick={installPwa}
+        >
+          <Smartphone size={18} aria-hidden="true" />
+          <span>App install ചെയ്യൂ · Install App</span>
+        </button>
       )}
-      {standalone && <p style={{ color: "var(--muted)", margin: 0, fontSize: 13 }}> App ആയി install ചെയ്തിട്ടുണ്ട് / Already installed as an app.</p>}
-      {apkUrl && <p style={{ color: "var(--muted)", margin: 0, fontSize: 12.5, lineHeight: 1.6 }}>APK download ചെയ്ത് open ചെയ്യൂ. Phone ചോദിച്ചാൽ “Install anyway / Allow” തൊടൂ. / Download the APK, open it, and allow install if your phone asks.</p>}
+      {standalone && (
+        <p className="download-app-note">
+          <CheckCircle2 size={15} aria-hidden="true" />
+          <span>App ആയി install ചെയ്തിട്ടുണ്ട് / Already installed as an app.</span>
+        </p>
+      )}
+      {apkUrl && (
+        <p className="download-app-sub">
+          APK download ചെയ്ത് open ചെയ്യൂ. Phone ചോദിച്ചാൽ “Install anyway / Allow” തൊടൂ. / Download the APK, open it, and allow install if your phone asks.
+        </p>
+      )}
       {showSteps && (
- <div role="status" style={{ color: "var(--muted)", fontSize: 13.5, lineHeight: 1.7, textAlign: "left", maxWidth: 360 }}>
- <strong style={{ color: "var(--text)" }}>App install ചെയ്യാൻ / To install:</strong><br />
-           Android Chrome: മുകളിൽ ⋮ menu → <b>Install app</b> അല്ലെങ്കിൽ <b>Add to Home screen</b> തൊടൂ.<br />
-           iPhone Safari: <b>Share</b> button → <b>Add to Home Screen</b> തൊടൂ.<br />
-          എന്നിട്ട് home screen-ൽ നിന്ന് ROCK CHAT app തുറക്കൂ.
- </div>
+        <div role="status" className="download-app-steps">
+          <strong>App install ചെയ്യാൻ / To install:</strong>
+          <span>
+            Android Chrome: മുകളിൽ <MoreVertical size={13} aria-hidden="true" /> menu → <b>Install app</b> അല്ലെങ്കിൽ <b>Add to Home screen</b> തൊടൂ.
+          </span>
+          <span>
+            iPhone Safari: <b>Share</b> <Share size={13} aria-hidden="true" /> button → <b>Add to Home Screen</b> തൊടൂ.
+          </span>
+          <span>എന്നിട്ട് home screen-ൽ നിന്ന് ROCK CHAT app തുറക്കൂ.</span>
+        </div>
       )}
- </div>
+    </div>
   );
 }
