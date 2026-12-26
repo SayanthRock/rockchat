@@ -246,3 +246,33 @@ test("account privacy: follow requests and followers guard", async () => {
   await assertFails(updateDoc(doc(carol, "users/priv"), { accountPrivacy: "public" }));
   await assertSucceeds(updateDoc(doc(priv, "users/priv"), { profilePicVisibility: "everyone" }));
 });
+
+test("post create: fake likes denied, zero likes ok; highlight sourceStoryId", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  await assertFails(addDoc(collection(alice, "posts"), { uid: "alice", name: "Alice", username: "", text: "hi", likes: ["bob", "carol"], createdAt: serverTimestamp() }));
+  await assertSucceeds(addDoc(collection(alice, "posts"), { uid: "alice", name: "Alice", username: "", text: "hi", likes: [], createdAt: serverTimestamp() }));
+  await assertSucceeds(addDoc(collection(alice, "highlights"), { uid: "alice", title: "Trip", text: "beach", sourceStoryId: "story1", closeOnly: false, audience: [], createdAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "highlights"), { uid: "alice", title: "Trip", text: "beach", sourceStoryId: 42, closeOnly: false, audience: [], createdAt: serverTimestamp() }));
+});
+
+test("private follow accept creates follows edge; approved follower can call", async () => {
+  const priv = env.authenticatedContext("priv").firestore();
+  const dave = env.authenticatedContext("dave").firestore();
+  const carol = env.authenticatedContext("carol").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  await assertSucceeds(setDoc(doc(dave, "followRequests/priv_dave"),
+    { targetUid: "priv", requesterUid: "dave", status: "pending", createdAt: Timestamp.now() }));
+  // Nobody can invent an edge for a person who never requested.
+  await assertFails(setDoc(doc(priv, "follows/erin_priv"), { followerId: "erin", followingId: "priv", createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(mallory, "follows/dave_priv"), { followerId: "dave", followingId: "priv", createdAt: serverTimestamp() }));
+  // Owner accept: followers array + follows edge, then delete the request.
+  await assertSucceeds(updateDoc(doc(priv, "users/priv"), { followers: ["carol", "dave"] }));
+  await assertSucceeds(setDoc(doc(priv, "follows/dave_priv"), { followerId: "dave", followingId: "priv", createdAt: serverTimestamp() }));
+  await assertSucceeds(deleteDoc(doc(priv, "followRequests/priv_dave")));
+  // callPrivacy 'following': approved follower carol may call, mallory may not.
+  await assertSucceeds(updateDoc(doc(priv, "users/priv"), { callPrivacy: "following" }));
+  const call = (db, caller) => addDoc(collection(db, "calls"), { caller, callerName: caller, callee: "priv", roomId: "dm1", video: false, status: "ringing", offer: { type: "offer", sdp: "x" }, createdAt: serverTimestamp() });
+  await assertSucceeds(call(carol, "carol"));
+  await assertFails(call(mallory, "mallory"));
+  await assertSucceeds(updateDoc(doc(priv, "users/priv"), { callPrivacy: "everyone" }));
+});
