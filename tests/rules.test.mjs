@@ -27,14 +27,26 @@ before(async () => {
     await setDoc(doc(db, "rooms/chan1/messages/m1"), { text: "hi", senderId: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate"), { type: "dm", members: ["alice", "bob"], createdBy: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate/messages/mReact"), { text: "wave", senderId: "alice", reactions: { bob: "❤️" } });
+    await setDoc(doc(db, "rooms/grp1"), { type: "group", title: "Team", members: ["alice", "bob", "carol"], admins: ["alice"], createdBy: "alice" });
+    await setDoc(doc(db, "rooms/pubGroup"), { type: "group", groupVisibility: "public", members: ["alice","bob"], admins: ["alice"], createdBy: "alice", title: "Public" });
+    await setDoc(doc(db, "rooms/pubGroup/messages/m1"), { text: "secret", senderId: "alice" });
+    await setDoc(doc(db, "rooms/privGroup"), { type: "group", groupVisibility: "private", members: ["alice","bob"], admins: ["alice"], createdBy: "alice", title: "Private" });
+    await setDoc(doc(db, "rooms/privGroup/messages/m1"), { text: "secret", senderId: "alice" });
+    await setDoc(doc(db, "rooms/legacyGroup"), { type: "group", members: ["alice","bob"], admins: ["alice"], createdBy: "alice", title: "Legacy" });
+    await setDoc(doc(db, "rooms/group1"), { type: "group", members: ["alice", "bob"], admins: ["alice"], createdBy: "alice", title: "G", coverURL: "" });
     await setDoc(doc(db, "statuses/s2"), { uid: "alice", name: "Alice", text: "pub", closeOnly: false, audience: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
     await setDoc(doc(db, "highlights/h1"), { uid: "alice", title: "H", text: "pub", closeOnly: false, audience: [] });
     await setDoc(doc(db, "statuses/s1"), { uid: "alice", name: "Alice", text: "hi", closeOnly: true, audience: ["bob"], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
+    await setDoc(doc(db, "rooms/grp1"), { type: "group", members: ["alice", "bob"], admins: ["alice"], createdBy: "alice", title: "G", groupStatusPermission: "admins" });
+    await setDoc(doc(db, "rooms/grp2"), { type: "group", members: ["alice", "bob"], admins: ["alice"], createdBy: "alice", title: "G2" });
     await setDoc(doc(db, "uploads/upRoom"), { uid: "alice", name: "a.txt", type: "text/plain", size: 3, chunkCount: 1, context: "room", roomId: "dmPrivate" });
     await setDoc(doc(db, "uploads/upRoom/chunks/00"), { index: 0, data: "aGk=" });
     await setDoc(doc(db, "uploads/upStory"), { uid: "alice", name: "s.jpg", type: "image/jpeg", size: 3, chunkCount: 1, context: "story", closeOnly: true, audience: ["bob"] });
     await setDoc(doc(db, "uploads/upStory/chunks/00"), { index: 0, data: "aGk=" });
     await setDoc(doc(db, "uploads/upProfile"), { uid: "alice", name: "p.jpg", type: "image/jpeg", size: 3, chunkCount: 1, context: "profile" });
+    await setDoc(doc(db, "communities/c1"), { name: "Town", description: "Our town", photoURL: "", createdBy: "alice", members: ["alice", "bob"], admins: ["alice"], groupIds: ["g1"], groupRefs: [{ id: "g1", title: "G1", photoURL: "" }], createdAt: Timestamp.now(), updatedAt: Timestamp.now() });
+    await setDoc(doc(db, "communities/c1/announcements/a1"), { text: "Hello all", senderId: "alice", senderName: "Alice", senderPhoto: "", createdAt: Timestamp.now() });
+    await setDoc(doc(db, "rooms/g1"), { type: "group", title: "G1", members: ["alice"], admins: ["alice"], createdBy: "alice", communityId: "c1" });
   });
 });
 after(async () => { await env.cleanup(); });
@@ -222,6 +234,40 @@ test("highlight + poll + pin logic in rules", async () => {
   await assertFails(updateDoc(doc(mallory, "rooms/dm1/messages", pollRef.id), { pinned: true }));
 });
 
+test("group events: member create/RSVP own only, outsider denied, admin moderates", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const carol = env.authenticatedContext("carol").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  const startsAtMs = Date.now() + 86400000;
+  const ev = await assertSucceeds(addDoc(collection(bob, "rooms/grp1/events"), {
+    title: "Team meet", description: "Bring notes", place: "Kochi",
+    startsAtMs, endsAtMs: startsAtMs + 3600000, reminderMins: 60,
+    createdBy: "bob", createdByName: "Bob", cancelled: false,
+    rsvps: { bob: "going" }, rsvpNames: { bob: "Bob" },
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  }));
+  // Member RSVPs own entry only; cannot forge another member's RSVP or edit title.
+  await assertSucceeds(updateDoc(doc(carol, "rooms/grp1/events", ev.id), { "rsvps.carol": "maybe", "rsvpNames.carol": "Carol" }));
+  await assertFails(updateDoc(doc(carol, "rooms/grp1/events", ev.id), { "rsvps.alice": "going" }));
+  await assertFails(updateDoc(doc(carol, "rooms/grp1/events", ev.id), { title: "Hijacked" }));
+  await assertFails(updateDoc(doc(carol, "rooms/grp1/events", ev.id), { "rsvps.carol": "surely" }));
+  // Outsider cannot read or create; DM room cannot hold group events.
+  await assertFails(getDoc(doc(mallory, "rooms/grp1/events", ev.id)));
+  await assertFails(addDoc(collection(mallory, "rooms/grp1/events"), {
+    title: "Spam", startsAtMs, createdBy: "mallory", cancelled: false, rsvps: {}, rsvpNames: {},
+  }));
+  await assertFails(addDoc(collection(alice, "rooms/dmPrivate/events"), {
+    title: "Nope", startsAtMs, createdBy: "alice", cancelled: false, rsvps: {}, rsvpNames: {},
+  }));
+  // Group admin (alice) and app Admin (root) can moderate; plain member cannot delete.
+  await assertSucceeds(updateDoc(doc(alice, "rooms/grp1/events", ev.id), { place: "Ernakulam" }));
+  await assertFails(deleteDoc(doc(carol, "rooms/grp1/events", ev.id)));
+  await assertSucceeds(updateDoc(doc(root, "rooms/grp1/events", ev.id), { cancelled: true }));
+  await assertSucceeds(deleteDoc(doc(root, "rooms/grp1/events", ev.id)));
+});
+
 test("account privacy: follow requests and followers guard", async () => {
   const carol = env.authenticatedContext("carol").firestore();
   const priv = env.authenticatedContext("priv").firestore();
@@ -293,6 +339,20 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
 });
 
+test("message create: no fake reactions, read receipts, or poll votes", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const base = { text: "hi", senderId: "alice", senderName: "Alice", senderPhoto: "", readBy: ["alice"], createdAt: serverTimestamp() };
+  // Clean starts (web shape and native shape) still succeed.
+  await assertSucceeds(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, reactions: {}, deletedFor: [], deletedEveryone: false }));
+  await assertSucceeds(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, poll: { question: "Lunch?", options: ["Yes", "No"], votes: {} } }));
+  // Fake other-person state is denied.
+  await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, reactions: { bob: "🔥" } }));
+  await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, readBy: ["alice", "bob"] }));
+  await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, deletedFor: ["bob"] }));
+  await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, poll: { question: "Lunch?", options: ["Yes", "No"], votes: { bob: 0 } } }));
+  await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, poll: { question: "Lunch?", options: ["Yes"], votes: {} } }));
+});
+
 test("group slow mode: member must stamp, second message too soon denied, admin exempt", async () => {
   const alice = env.authenticatedContext("alice").firestore();
   const bob = env.authenticatedContext("bob").firestore();
@@ -320,4 +380,243 @@ test("group slow mode: member must stamp, second message too soon denied, admin 
   await assertFails(updateDoc(doc(alice, "rooms/slow1"), { slowModeSeconds: 99999 }));
   await assertSucceeds(updateDoc(doc(alice, "rooms/slow1"), { slowModeSeconds: 0 }));
   await assertSucceeds(addDoc(collection(bob, "rooms/slow1/messages"), msg("bob")));
+});
+
+test("profile music: owner sets valid trim, bad trim/source and other user denied, remove ok", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const music = { title: "Song", artist: "Artist", streamUrl: "https://example.com/s.mp3", pageUrl: "https://www.jamendo.com/track/1", startSec: 10, endSec: 40, source: "jamendo" };
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"), { profileMusic: music }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { profileMusic: { ...music, endSec: 12 } }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { profileMusic: { ...music, endSec: 100 } }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { profileMusic: { ...music, source: "label" } }));
+  await assertFails(updateDoc(doc(bob, "users/alice"), { profileMusic: music }));
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"), { profileMusic: deleteField() }));
+});
+
+test("zap: camera media shape + 24h expiry cap enforced, opened-by is own-entry only", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  const zap = (over = {}) => ({
+    text: "", senderId: "alice", senderName: "Alice", senderPhoto: "", readBy: ["alice"],
+    attachment: { name: "zap.jpg", url: "firestore-upload:zap1", type: "image/jpeg", size: 100, path: "uploads/alice/firestore/zap1" },
+    zap: true, viewedBy: [], expiresAtMs: Date.now() + 24 * 3600 * 1000, createdAt: serverTimestamp(), ...over,
+  });
+  const ref = await assertSucceeds(addDoc(collection(alice, "rooms/dmPrivate/messages"), zap()));
+  // Expiry beyond ~24h, caption text, non-media attachment and a
+  // pre-filled viewedBy are all denied.
+  await assertFails(addDoc(collection(alice, "rooms/dmPrivate/messages"), zap({ expiresAtMs: Date.now() + 48 * 3600 * 1000 })));
+  await assertFails(addDoc(collection(alice, "rooms/dmPrivate/messages"), zap({ text: "hi" })));
+  await assertFails(addDoc(collection(alice, "rooms/dmPrivate/messages"), zap({ attachment: { name: "zap.pdf", url: "firestore-upload:zap2", type: "application/pdf", size: 100, path: "uploads/alice/firestore/zap2" } })));
+  await assertFails(addDoc(collection(alice, "rooms/dmPrivate/messages"), zap({ viewedBy: ["bob"] })));
+  await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), zap()));
+  // Receiver marks only themself as having opened it; outsiders cannot.
+  await assertSucceeds(updateDoc(doc(bob, "rooms/dmPrivate/messages", ref.id), { viewedBy: ["bob"] }));
+  await assertFails(updateDoc(doc(mallory, "rooms/dmPrivate/messages", ref.id), { viewedBy: ["bob", "mallory"] }));
+  // A Zap cannot be edited into a permanent message.
+  await assertFails(updateDoc(doc(alice, "rooms/dmPrivate/messages", ref.id), { zap: false }));
+  await assertFails(updateDoc(doc(alice, "rooms/dmPrivate/messages", ref.id), { expiresAtMs: Date.now() + 365 * 24 * 3600 * 1000 }));
+});
+
+test("group public/private: discover+join public, private invite request + admin approve only", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const carol = env.authenticatedContext("carol").firestore();
+  const dave = env.authenticatedContext("dave").firestore();
+  // Public metadata is discoverable/listable; messages stay member-only.
+  await assertSucceeds(getDoc(doc(carol, "rooms/pubGroup")));
+  await assertSucceeds(getDocs(query(collection(carol, "rooms"), where("type", "==", "group"), where("groupVisibility", "==", "public"))));
+  await assertFails(getDoc(doc(carol, "rooms/pubGroup/messages/m1")));
+  // Public self-join appends only self; then messages open.
+  await assertFails(updateDoc(doc(carol, "rooms/pubGroup"), { members: ["alice", "bob", "carol", "dave"] }));
+  await assertSucceeds(updateDoc(doc(carol, "rooms/pubGroup"), { members: ["alice", "bob", "carol"] }));
+  await assertSucceeds(getDoc(doc(carol, "rooms/pubGroup/messages/m1")));
+  // Private + legacy (no field = private): no read, no self-join, no messages.
+  await assertFails(getDoc(doc(dave, "rooms/privGroup")));
+  await assertFails(getDoc(doc(dave, "rooms/legacyGroup")));
+  await assertFails(updateDoc(doc(dave, "rooms/privGroup"), { members: ["alice", "bob", "dave"] }));
+  await assertFails(getDoc(doc(dave, "rooms/privGroup/messages/m1")));
+  // Invite request: own only, cannot list others or request for someone else.
+  await assertSucceeds(setDoc(doc(dave, "rooms/privGroup/joinRequests/dave"), { uid: "dave", name: "Dave", createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(dave, "rooms/privGroup/joinRequests/carol"), { uid: "carol", name: "Carol", createdAt: serverTimestamp() }));
+  await assertFails(getDocs(collection(dave, "rooms/privGroup/joinRequests")));
+  await assertFails(getDoc(doc(carol, "rooms/privGroup/joinRequests/dave")));
+  // Non-admin member cannot approve; group admin can list + approve.
+  const bob = env.authenticatedContext("bob").firestore();
+  await assertFails(getDocs(collection(bob, "rooms/privGroup/joinRequests")));
+  await assertSucceeds(getDocs(collection(alice, "rooms/privGroup/joinRequests")));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/privGroup"), { members: ["alice", "bob", "dave"] }));
+  await assertSucceeds(deleteDoc(doc(alice, "rooms/privGroup/joinRequests/dave")));
+  await assertSucceeds(getDoc(doc(dave, "rooms/privGroup/messages/m1")));
+  // Visibility change is group-admin only and value-validated.
+  await assertFails(updateDoc(doc(bob, "rooms/privGroup"), { groupVisibility: "public" }));
+  await assertFails(updateDoc(doc(alice, "rooms/privGroup"), { groupVisibility: "hidden" }));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/privGroup"), { groupVisibility: "public" }));
+});
+
+test("group cover: group admin/global admin can set+remove, member cannot", async () => {
+  const alice = env.authenticatedContext("alice").firestore(); // creator/admin
+  const bob = env.authenticatedContext("bob").firestore(); // plain member
+  const root = env.authenticatedContext("root").firestore(); // global admin
+  await assertFails(updateDoc(doc(bob, "rooms/group1"), { coverURL: "firestore-upload:x" }));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/group1"), { coverURL: "firestore-upload:x" }));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/group1"), { coverURL: "" }));
+  await assertSucceeds(updateDoc(doc(root, "rooms/group1"), { coverURL: "firestore-upload:y" }));
+  await assertSucceeds(updateDoc(doc(root, "rooms/group1"), { coverURL: "" }));
+});
+
+test("community: create own, join/leave self only, owner cannot leave", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  await assertSucceeds(setDoc(doc(alice, "communities/cNew"), { name: "New", description: "", photoURL: "", createdBy: "alice", members: ["alice"], admins: ["alice"], groupIds: [], groupRefs: [], createdAt: Timestamp.now(), updatedAt: Timestamp.now() }));
+  // Cannot create a community owned by / pre-filled with someone else.
+  await assertFails(setDoc(doc(mallory, "communities/cFake"), { name: "Fake", description: "", photoURL: "", createdBy: "alice", members: ["alice"], admins: ["alice"], groupIds: [], groupRefs: [] }));
+  await assertFails(setDoc(doc(mallory, "communities/cFake2"), { name: "Fake", description: "", photoURL: "", createdBy: "mallory", members: ["mallory", "alice"], admins: ["mallory"], groupIds: [], groupRefs: [] }));
+  // Discoverable: signed-in non-member can read the community doc.
+  await assertSucceeds(getDoc(doc(mallory, "communities/c1")));
+  // Join self ok; adding someone else or self-promoting to admin denied.
+  await assertSucceeds(updateDoc(doc(bob, "communities/cNew"), { members: ["alice", "bob"] }));
+  await assertFails(updateDoc(doc(mallory, "communities/cNew"), { members: ["alice", "bob", "carol"] }));
+  await assertFails(updateDoc(doc(mallory, "communities/cNew"), { members: ["alice", "bob", "mallory"], admins: ["alice", "mallory"] }));
+  // Leave self ok; owner cannot leave.
+  await assertSucceeds(updateDoc(doc(bob, "communities/cNew"), { members: ["alice"] }));
+  await assertFails(updateDoc(doc(alice, "communities/cNew"), { members: ["bob"], admins: ["bob"] }));
+});
+
+test("community announcements: member read, admin-only post, own/admin delete", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  await assertSucceeds(getDoc(doc(bob, "communities/c1/announcements/a1")));
+  await assertFails(getDoc(doc(mallory, "communities/c1/announcements/a1")));
+  // Plain member cannot post; owner and global Admin can.
+  await assertFails(addDoc(collection(bob, "communities/c1/announcements"), { text: "hi", senderId: "bob", senderName: "Bob", senderPhoto: "", createdAt: Timestamp.now() }));
+  await assertSucceeds(addDoc(collection(alice, "communities/c1/announcements"), { text: "owner post", senderId: "alice", senderName: "Alice", senderPhoto: "", createdAt: Timestamp.now() }));
+  const rootPost = await assertSucceeds(addDoc(collection(root, "communities/c1/announcements"), { text: "admin post", senderId: "root", senderName: "Admin", senderPhoto: "", createdAt: Timestamp.now() }));
+  // Member cannot delete another's announcement; global Admin can.
+  await assertFails(deleteDoc(doc(bob, "communities/c1/announcements/a1")));
+  await assertSucceeds(deleteDoc(doc(root, `communities/c1/announcements/${rootPost.id}`)));
+});
+
+test("community manage: owner/admin/global Admin only, owner protected", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  // Plain member cannot edit or manage.
+  await assertFails(updateDoc(doc(bob, "communities/c1"), { name: "Hacked" }));
+  await assertFails(updateDoc(doc(bob, "communities/c1"), { admins: ["alice", "bob"] }));
+  // Owner makes bob a community admin; then bob can post announcements.
+  await assertSucceeds(updateDoc(doc(alice, "communities/c1"), { admins: ["alice", "bob"] }));
+  await assertSucceeds(addDoc(collection(bob, "communities/c1/announcements"), { text: "bob admin post", senderId: "bob", senderName: "Bob", senderPhoto: "", createdAt: Timestamp.now() }));
+  // Even a community admin cannot remove the owner.
+  await assertFails(updateDoc(doc(bob, "communities/c1"), { members: ["bob"], admins: ["bob"] }));
+  // Global Admin can do everything: edit + add a member.
+  await assertSucceeds(updateDoc(doc(root, "communities/c1"), { name: "Town (admin edit)", members: ["alice", "bob", "mallory"] }));
+});
+
+test("community group: member self-joins listed group only", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  const carol = env.authenticatedContext("carol").firestore();
+  // carol is not a community member: cannot self-join the group.
+  await assertFails(updateDoc(doc(carol, "rooms/g1"), { members: ["alice", "carol"] }));
+  // bob is a community member: self-join succeeds, adding others fails.
+  await assertFails(updateDoc(doc(bob, "rooms/g1"), { members: ["alice", "bob", "carol"] }));
+  await assertSucceeds(updateDoc(doc(bob, "rooms/g1"), { members: ["alice", "bob"] }));
+  // Group owner links/unlinks the group (communityId) — plain member cannot.
+  await assertFails(updateDoc(doc(bob, "rooms/g1"), { communityId: "cNew" }));
+  // After the group is removed from the community, self-join is revoked
+  // even though communityId is still on the room.
+  await assertSucceeds(updateDoc(doc(alice, "communities/c1"), { groupIds: [], groupRefs: [] }));
+  await assertFails(updateDoc(doc(mallory, "rooms/g1"), { members: ["alice", "bob", "mallory"] }));
+});
+
+test("community delete: owner or global Admin only", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  await assertFails(deleteDoc(doc(bob, "communities/c1")));
+  await assertSucceeds(setDoc(doc(alice, "communities/cDel"), { name: "Del", description: "", photoURL: "", createdBy: "alice", members: ["alice"], admins: ["alice"], groupIds: [], groupRefs: [] }));
+  await assertSucceeds(deleteDoc(doc(alice, "communities/cDel")));
+  await assertSucceeds(setDoc(doc(alice, "communities/cRoot"), { name: "RootDel", description: "", photoURL: "", createdBy: "alice", members: ["alice"], admins: ["alice"], groupIds: [], groupRefs: [] }));
+  await assertSucceeds(deleteDoc(doc(root, "communities/cRoot")));
+});
+
+test("broadcast lists are owner-only with name/member caps", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  const listRef = await assertSucceeds(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "Family", memberUids: ["bob", "carol"], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertSucceeds(getDoc(doc(alice, "users/alice/broadcastLists", listRef.id)));
+  await assertSucceeds(getDocs(collection(alice, "users/alice/broadcastLists")));
+  await assertFails(getDoc(doc(bob, "users/alice/broadcastLists", listRef.id)));
+  await assertFails(getDocs(collection(bob, "users/alice/broadcastLists")));
+  await assertFails(getDoc(doc(root, "users/alice/broadcastLists", listRef.id)));
+  await assertFails(updateDoc(doc(bob, "users/alice/broadcastLists", listRef.id), { name: "Hacked" }));
+  await assertFails(deleteDoc(doc(bob, "users/alice/broadcastLists", listRef.id)));
+  await assertFails(addDoc(collection(bob, "users/alice/broadcastLists"),
+    { name: "Forged", memberUids: ["bob"], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(alice, "users/alice/broadcastLists", listRef.id),
+    { name: "Family and class", memberUids: ["bob"], updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(alice, "users/alice/broadcastLists", listRef.id), { memberUids: [] }));
+  await assertFails(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "", memberUids: ["bob"], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "x".repeat(61), memberUids: ["bob"], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "Too many", memberUids: Array.from({ length: 51 }, (_, i) => `u${i}`), createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "Dupes", memberUids: ["bob", "bob"], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "Self", memberUids: ["alice"], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "Extra", memberUids: ["bob"], message: "stored text", createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertSucceeds(deleteDoc(doc(alice, "users/alice/broadcastLists", listRef.id)));
+});
+
+test("DM block works in either direction (broadcast uses the same DM path)", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "users/frank"), { displayName: "Frank" });
+    await setDoc(doc(db, "users/grace"), { displayName: "Grace" });
+    await setDoc(doc(db, "users/frank/private/profile"), { blocked: ["grace"] });
+    await setDoc(doc(db, "rooms/frank_grace"), { type: "dm", members: ["frank", "grace"], createdBy: "frank" });
+  });
+  const frank = env.authenticatedContext("frank").firestore();
+  const grace = env.authenticatedContext("grace").firestore();
+  const e2eeMsg = (senderId) => ({ text: "🔒", e2ee: { v: 1, iv: "aXY=", ct: "Y2lwaGVy" }, senderId, senderName: senderId, senderPhoto: "", readBy: [senderId], createdAt: serverTimestamp() });
+  await assertFails(addDoc(collection(grace, "rooms/frank_grace/messages"), e2eeMsg("grace")));
+  await assertFails(getDoc(doc(grace, "users/frank/private/profile")));
+  await assertFails(addDoc(collection(frank, "rooms/frank_grace/messages"), e2eeMsg("frank")));
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), "rooms/frank_grace")); });
+  await assertFails(setDoc(doc(grace, "rooms/frank_grace"), { type: "dm", members: ["frank", "grace"], createdBy: "grace", createdAt: serverTimestamp() }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "users/frank/private/profile"), { blocked: [] });
+    await setDoc(doc(db, "rooms/frank_grace"), { type: "dm", members: ["frank", "grace"], createdBy: "frank" });
+  });
+  await assertSucceeds(addDoc(collection(grace, "rooms/frank_grace/messages"), e2eeMsg("grace")));
+  await assertFails(addDoc(collection(grace, "rooms/frank_grace/messages"),
+    { text: "plaintext", senderId: "grace", senderName: "Grace", senderPhoto: "", readBy: ["grace"], createdAt: serverTimestamp() }));
+});
+
+test("group status: admin-only posting, members view and react", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const eve = env.authenticatedContext("eve2").firestore();
+  const base = { name: "X", text: "gs", closeOnly: true, audience: ["alice", "bob"], groupId: "grp1", groupName: "G", createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) };
+  await assertFails(addDoc(collection(bob, "statuses"), { ...base, uid: "bob" }));
+  const ref = await assertSucceeds(addDoc(collection(alice, "statuses"), { ...base, uid: "alice" }));
+  await assertSucceeds(getDoc(doc(bob, "statuses", ref.id)));
+  await assertSucceeds(updateDoc(doc(bob, "statuses", ref.id), { "reactions.bob": "❤️" }));
+  await assertFails(updateDoc(doc(bob, "statuses", ref.id), { "reactions.alice": "👍" }));
+  await assertFails(getDoc(doc(eve, "statuses", ref.id)));
+  await assertSucceeds(addDoc(collection(bob, "statuses"), { ...base, uid: "bob", groupId: "grp2", groupName: "G2" }));
+  await assertFails(updateDoc(doc(bob, "rooms/grp2"), { groupStatusPermission: "admins" }));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/grp2"), { groupStatusPermission: "admins" }));
+  await assertFails(updateDoc(doc(alice, "rooms/grp2"), { groupStatusPermission: "nobody" }));
 });

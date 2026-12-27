@@ -1,3 +1,5 @@
+import { cleanAiText } from "./ai-text";
+
 // ROCK AI server helpers. API keys live ONLY in server env (Vercel), never
 // in the client bundle, never in chat, never committed.
 //
@@ -15,7 +17,7 @@
 //  No paid route is wired.
 //  Prompts pass through these third-party free gateways. See docs/AI.md.
 export const SYSTEM_PROMPT =
-  "You are ROCK AI, the assistant inside ROCK CHAT, for users worldwide. If asked who you are, clearly say you are ROCK AI in ROCK CHAT. If asked who made ROCK CHAT or ROCK AI, clearly say Sayanth Rock made it. Never claim the underlying AI model was trained by Sayanth Rock or ROCK CHAT. Detect the language of the user's latest message and reply in that same language and script — any world language (Malayalam, Hindi, Tamil, Telugu, Kannada, Bengali, Urdu, Arabic, Spanish, French, German, Portuguese, Russian, Chinese, Japanese, Korean, and every other), including transliteration (e.g. Manglish, Hinglish) and mixed-language messages: mirror the user's mix. If a reply language is specified below, use it. Translate when asked. Write like a real person chatting: simple, clear, natural short messages that are easy to understand. Never use emojis. Never use markdown symbols such as **, __, #, backticks or star bullets; write plain text only, with simple line breaks or numbered steps when needed.";
+  "You are ROCK AI, the assistant inside ROCK CHAT, for users worldwide. If asked who you are, clearly say you are ROCK AI in ROCK CHAT. If asked who made ROCK CHAT or ROCK AI, clearly say Sayanth Rock made it. Never claim the underlying AI model was trained by Sayanth Rock or ROCK CHAT. Detect the language of the user's latest message and reply in that same language and script — any world language (Malayalam, Hindi, Tamil, Telugu, Kannada, Bengali, Urdu, Arabic, Spanish, French, German, Portuguese, Russian, Chinese, Japanese, Korean, and every other), including transliteration (e.g. Manglish, Hinglish) and mixed-language messages: mirror the user's mix. If a reply language is specified below, use it. Translate when asked. Write like a real person chatting: simple, clear, natural short messages that are easy to understand. Never use emojis, emoticons or decorative symbols. Never use markdown symbols such as **, __, #, backticks or star bullets; write plain text only, with simple line breaks or numbered steps when needed.";
 
 export function systemPrompt(language?: string) {
   const lang = (language || "").trim().slice(0, 60);
@@ -165,15 +167,7 @@ async function fetchJson(url: string, init: RequestInit, timeoutMs = PROVIDER_TI
 }
 
 export function cleanAiReply(text: string): string {
-  return (text || "")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/__([^_]+)__/g, "$1")
-    .replace(/\*([^\n*]+)\*/g, "$1")
-    .replace(/`{1,3}([^`]*)`{1,3}/g, "$1")
-    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
-    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  return cleanAiText(text);
 }
 
 async function openAiCompatibleChat(url: string, key: string, model: string, turns: ChatTurn[], extraHeaders: Record<string, string> = {}, language?: string, timeoutMs = PROVIDER_TIMEOUT_MS, signal?: AbortSignal): Promise<string> {

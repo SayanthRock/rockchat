@@ -124,6 +124,7 @@ class AuthViewModel @Inject constructor(
 
 data class RoomsUiState(
     val rooms: List<Room> = emptyList(),
+    val publicGroups: List<Room> = emptyList(),
     val memberNames: Map<String, String> = emptyMap(),
     val loading: Boolean = true,
     val error: String? = null
@@ -141,6 +142,11 @@ class RoomsViewModel @Inject constructor(
 
     fun start(uid: String) {
         if (job != null) return
+        viewModelScope.launch {
+            chats.observePublicGroups().catch { }.collect { groups ->
+                _state.update { it.copy(publicGroups = groups) }
+            }
+        }
         job = viewModelScope.launch {
             chats.observeRooms(uid)
                 .catch { e ->
@@ -174,13 +180,32 @@ class RoomsViewModel @Inject constructor(
 
     fun createGroup(
         myUid: String, title: String, membersCsv: String,
+        groupVisibility: String = "private",
         onDone: (String?, String?) -> Unit
     ) {
         viewModelScope.launch {
             val members = membersCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            chats.createGroup(myUid, title, members).fold(
+            chats.createGroup(myUid, title, members, groupVisibility = groupVisibility).fold(
                 onSuccess = { onDone(it, null) },
                 onFailure = { onDone(null, it.message) }
+            )
+        }
+    }
+
+    fun joinPublicGroup(roomId: String, uid: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            chats.joinPublicGroup(roomId, uid).fold(
+                onSuccess = { onDone(null) }, onFailure = { onDone(it.message) }
+            )
+        }
+    }
+
+    fun requestPrivateGroup(
+        roomId: String, uid: String, name: String, onDone: (String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            chats.requestPrivateGroupJoin(roomId.trim(), uid, name).fold(
+                onSuccess = { onDone(null) }, onFailure = { onDone(it.message) }
             )
         }
     }

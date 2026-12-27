@@ -157,6 +157,22 @@ object Logic {
         return age in -PRESENCE_STALE_MS..PRESENCE_STALE_MS
     }
 
+    /** Short presence label: online now, or relative last-seen time. */
+    fun presenceLabel(
+        owner: UserProfile?, nowMillis: Long = System.currentTimeMillis()
+    ): String {
+        if (isOnlineNow(owner, nowMillis)) return "🟢 Online now"
+        val seen = owner?.lastSeenMillis ?: 0L
+        if (seen <= 0L) return "Offline"
+        val mins = ((nowMillis - seen).coerceAtLeast(0L)) / 60_000L
+        return when {
+            mins < 1L -> "Last seen just now"
+            mins < 60L -> "Last seen ${mins}m ago"
+            mins < 24L * 60L -> "Last seen ${mins / 60L}h ago"
+            else -> "Last seen ${mins / (24L * 60L)}d ago"
+        }
+    }
+
     /** Feed/story content gate: private authors only for approved followers
      *  (and self); deactivated authors for nobody else. An author profile
      *  that has not loaded (or no longer exists) is hidden, never shown to
@@ -196,7 +212,194 @@ object Logic {
         sources.flatMap { it }.map { it.trim() }
             .filter { it.isNotBlank() }.distinct()
 
+    /** Profile-music favourite part: clamp to a real 3-60s segment. */
+    fun clampProfileMusicTrim(start: Int, end: Int, duration: Int): Pair<Int, Int> {
+        val max = if (duration > 0) duration else 3600
+        var s = start.coerceIn(0, maxOf(0, max - 3))
+        var e = end.coerceIn(s + 3, minOf(s + 60, max))
+        if (e - s < 3) s = maxOf(0, e - 3)
+        return s to e
+    }
+
+    // ---- Broadcast lists (shared web/native schema) ----
+    // users/{uid}/broadcastLists/{id} {name, memberUids, createdAt, updatedAt}
+    // HONEST E2EE LIMIT: native 1-1 DM text has no E2EE yet and Firestore
+    // rules deny plaintext DM text (PR #232). This stays false until a real
+    // web-compatible native E2EE encryptor is built and wired into the DM
+    // send path; flipping it without that encryptor would send plaintext.
+    const val NATIVE_DM_E2EE_READY = false
+    const val MAX_BROADCAST_NAME = 60
+    const val MAX_BROADCAST_MEMBERS = 256
+
+    fun validateBroadcastList(
+        name: String, memberUids: List<String>, myUid: String
+    ): String? {
+        val members = memberUids.map { it.trim() }
+            .filter { it.isNotBlank() && it != myUid }.distinct()
+        return when {
+            name.isBlank() -> "Broadcast list-ന് പേര് കൊടുക്കൂ."
+            name.trim().length > MAX_BROADCAST_NAME ->
+                "പേര് വളരെ നീളമുണ്ട് (max $MAX_BROADCAST_NAME)."
+            members.isEmpty() -> "കുറഞ്ഞത് ഒരാളെയെങ്കിലും തിരഞ്ഞെടുക്കൂ."
+            members.size > MAX_BROADCAST_MEMBERS ->
+                "ഒരു list-ൽ max $MAX_BROADCAST_MEMBERS പേർ."
+            else -> null
+        }
+    }
+
+    /**
+     * Why a broadcast recipient is skipped, or null when a DM may be sent.
+     * Order matters for an honest summary: missing/self, deactivated,
+     * blocked by me, private account I am not an approved follower of,
+     * then the E2EE limit. A recipient who blocked me cannot be detected
+     * (their private doc is unreadable), so that is never claimed here.
+     */
+    fun broadcastSkipReason(
+        myUid: String, recipient: UserProfile?, blockedByMe: Set<String>
+    ): String? = when {
+        recipient == null -> "Account കണ്ടില്ല."
+        recipient.uid.isBlank() || recipient.uid == myUid ->
+            "സ്വന്തം account-ലേക്ക് broadcast ഇല്ല."
+        recipient.deactivated -> "Account deactivated ആണ്."
+        recipient.uid in blockedByMe -> "നിങ്ങൾ block ചെയ്ത ആളാണ്."
+        isPrivateLocked(myUid, recipient) ->
+            "Private account ആണ്; approved follower അല്ല."
+        !NATIVE_DM_E2EE_READY ->
+            "E2EE ready അല്ല: native DM text encrypt ചെയ്യാൻ ഇതുവരെ " +
+                "പറ്റില്ല, അതുകൊണ്ട് അയച്ചില്ല."
+        else -> null
+    }
+
     /** Deterministic DM room id (same pair always maps to one room). */
     fun dmRoomId(a: String, b: String): String =
         listOf(a, b).sorted().joinToString("_")
+
+    // ---- Communities (shared web/native model) ----
+    // Roles: owner (creator) > community admin (adminIds) > member.
+    // The global Admin (admins/{uid} doc / admin claim, checked in rules)
+    // can do everything in every community; a normal user only their own.
+    // These helpers mirror firestore.rules so the UI never offers an
+    // action the rules would deny.
+    const val MAX_COMMUNITY_NAME = 80
+    const val MAX_COMMUNITY_DESCRIPTION = 500
+    const val MAX_ANNOUNCEMENT = 2000
+
+    fun validateCommunity(name: String, description: String): String? = when {
+        name.trim().isEmpty() -> "Community name cannot be empty."
+        name.trim().length > MAX_COMMUNITY_NAME ->
+            "Community name is too long (max $MAX_COMMUNITY_NAME characters)."
+        looksLikeEmail(name) || emailPattern.containsMatchIn(name) ->
+            "Community name cannot be an email address."
+        description.trim().length > MAX_COMMUNITY_DESCRIPTION ->
+            "Description is too long (max $MAX_COMMUNITY_DESCRIPTION characters)."
+        else -> null
+    }
+
+    fun validateAnnouncement(text: String): String? = when {
+        text.trim().isEmpty() -> "Announcement cannot be empty."
+        text.trim().length > MAX_ANNOUNCEMENT ->
+            "Announcement is too long (max $MAX_ANNOUNCEMENT characters)."
+        else -> null
+    }
+
+    fun isCommunityOwner(uid: String, community: Community): Boolean =
+        uid.isNotBlank() && uid == community.ownerId
+
+    fun isCommunityAdmin(uid: String, community: Community): Boolean =
+        uid.isNotBlank() && uid in community.adminIds
+
+    fun isCommunityMember(uid: String, community: Community): Boolean =
+        uid.isNotBlank() &&
+            (uid in community.memberIds || isCommunityOwner(uid, community))
+
+    /** Add/remove members and groups, make/remove community admins,
+     *  post announcements: community admin, owner, or global Admin. */
+    fun canManageCommunity(
+        uid: String, community: Community, isGlobalAdmin: Boolean
+    ): Boolean = isGlobalAdmin || isCommunityOwner(uid, community) ||
+        isCommunityAdmin(uid, community)
+
+    /** Edit name/description and delete the community: owner or global
+     *  Admin only (a community admin cannot). */
+    fun canEditCommunity(
+        uid: String, community: Community, isGlobalAdmin: Boolean
+    ): Boolean = isGlobalAdmin || isCommunityOwner(uid, community)
+
+    fun canSeeCommunityContent(
+        uid: String, community: Community, isGlobalAdmin: Boolean
+    ): Boolean = isGlobalAdmin || isCommunityMember(uid, community)
+
+    fun canPostAnnouncement(
+        uid: String, community: Community, isGlobalAdmin: Boolean
+    ): Boolean = canManageCommunity(uid, community, isGlobalAdmin)
+
+    /** Delete an announcement: its author, a community admin/owner, or
+     *  the global Admin. Never another normal member's announcement. */
+    fun canDeleteAnnouncement(
+        uid: String, community: Community,
+        announcement: CommunityAnnouncement, isGlobalAdmin: Boolean
+    ): Boolean = uid.isNotBlank() &&
+        (uid == announcement.authorId ||
+            canManageCommunity(uid, community, isGlobalAdmin))
+
+    /** The owner cannot leave (delete the community instead); a member or
+     *  community admin can. The global Admin need not join to manage. */
+    fun canLeaveCommunity(uid: String, community: Community): Boolean =
+        isCommunityMember(uid, community) &&
+            !isCommunityOwner(uid, community)
+
+    /** Role label for a member row; "" for a plain member. */
+    fun communityRoleLabel(uid: String, community: Community): String = when {
+        isCommunityOwner(uid, community) -> "Owner"
+        isCommunityAdmin(uid, community) -> "Admin"
+        else -> ""
+    }
+
+    /** ROCK AI replies are plain text only: no emojis, no emoticons, no
+     *  markdown symbols — in display and in any spoken reply. Mirrors
+     *  web lib/ai-text.ts cleanAiText. The user's own emoji reactions
+     *  are not touched. */
+    fun cleanAiText(text: String): String {
+        var out = text
+        out = out.replace(Regex("""!\[([^\]]*)\]\([^)]*\)"""), "$1")
+        out = out.replace(Regex("""\[([^\]]+)\]\([^)]*\)"""), "$1")
+        out = out.replace(Regex("""\[([^\]]+)\]\[[^\]]*\]"""), "$1")
+        out = out.replace(Regex("```[^\n]*\n?"), "")
+        out = out.replace(Regex("`{1,3}([^`]*)`{1,3}"), "$1")
+        out = out.replace(Regex("""\*\*\*([^*]+)\*\*\*"""), "$1")
+        out = out.replace(Regex("""\*\*([^*]+)\*\*"""), "$1")
+        out = out.replace(Regex("""__([^_]+)__"""), "$1")
+        out = out.replace(Regex("""\*([^\n*]+)\*"""), "$1")
+        out = out.replace(Regex("""(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?;:])"""), "$1$2")
+        out = out.replace(Regex("""~~([^~]+)~~"""), "$1")
+        out = out.replace(Regex("""(?m)^\s{0,3}#{1,6}\s+"""), "")
+        out = out.replace(Regex("""(?m)^\s*>\s?"""), "")
+        out = out.replace(Regex("""(?m)^\s*[-*+]\s+"""), "")
+        out = out.replace(Regex("""(?m)^\s*(?:[-*_]\s*){3,}$"""), "")
+        out = out.replace(Regex("""(?m)^\s*\|?[\s:|-]+\|[\s:|-]*$"""), "")
+        out = out.replace("|", " ")
+        out = out.replace(Regex("""<[^>]+>"""), "")
+        // Astral emoji (faces, hands, hearts, flags, keycap bases,
+        // skin tones: U+1F000-U+1FAFF code points), then BMP
+        // symbol/dingbat blocks, variation selectors, ZWJ, keycap mark.
+        out = out.replace(Regex("[\\x{1F000}-\\x{1FAFF}]"), "")
+        out = out.replace(
+            Regex(
+                "[\u2600-\u27BF\u2B00-\u2BFF\u2300-\u23FF\u25A0-\u25FF" +
+                    "\u2194-\u2199\u21A9-\u21AA\u2934-\u2935\u3030\u303D" +
+                    "\u3297\u3299\u203C\u2049\u2122\u2139\u24C2" +
+                    "\uFE0E\uFE0F\u200D\u20E3]"
+            ), ""
+        )
+        out = out.replace(
+            Regex("""(^|\s)(?:[:;=8xX][-o^']?[)D(\[|/\\]|[)D(\[][-o^']?[:;=]|<3|\^[_.-]\^|T[_.-]T|;_;)(?=$|[\s.,!?])"""),
+            "$1"
+        )
+        out = out.replace(Regex("[*`]"), "")
+        out = out.replace(Regex("[ \t]{2,}"), " ")
+        out = out.replace(Regex(" +([.,!?;:])"), "$1")
+        out = out.replace(Regex("(?m)^[ \t]+|[ \t]+$"), "")
+        out = out.replace(Regex("\n{3,}"), "\n\n")
+        return out.trim()
+    }
 }
