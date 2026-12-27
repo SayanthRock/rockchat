@@ -140,6 +140,20 @@ class LogicTest {
         assertTrue(!Logic.isOnlineNow(online.copy(online = false), now))
         assertTrue(!Logic.isOnlineNow(online.copy(lastSeenMillis = 0L), now))
         assertTrue(!Logic.isOnlineNow(null, now))
+        assertTrue(Logic.presenceLabel(online, now) == "🟢 Online now")
+        assertTrue(
+            Logic.presenceLabel(
+                online.copy(online = false, lastSeenMillis = now - 5 * 60_000L),
+                now
+            ) == "Last seen 5m ago"
+        )
+        assertTrue(
+            Logic.presenceLabel(
+                online.copy(online = false, lastSeenMillis = now - 3 * 3_600_000L),
+                now
+            ) == "Last seen 3h ago"
+        )
+        assertTrue(Logic.presenceLabel(null, now) == "Offline")
     }
 
     @Test

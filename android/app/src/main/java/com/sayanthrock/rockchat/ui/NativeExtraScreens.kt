@@ -3,7 +3,9 @@ package com.sayanthrock.rockchat.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +14,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -107,6 +115,63 @@ fun ContactsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { AppHeader("Contacts", "ആളെ tap ചെയ്താൽ profile കാണാം · 💬 = message") }
+        item {
+            // Online now: everyone currently online, one tap to profile.
+            // Stale-heartbeat aware via Logic.isOnlineNow — no fake online.
+            val onlinePeople = contacts.filter { it.online }
+                .sortedBy { it.name.lowercase() }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "🟢 ഇപ്പോൾ Online · Online now (${onlinePeople.size})",
+                    fontWeight = FontWeight.Bold, fontSize = 17.sp
+                )
+                if (onlinePeople.isEmpty()) {
+                    Text(
+                        "ഇപ്പോൾ മറ്റാരും online അല്ല. / Nobody else is online.",
+                        color = RockMuted
+                    )
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        onlinePeople.forEach { c ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.width(76.dp)
+                                    .clickable { onOpenProfile(c.uid) }
+                            ) {
+                                Box {
+                                    PrivacyAvatar(
+                                        me.uid, c.profile,
+                                        Logic.safePublicName(c.name, c.username),
+                                        52
+                                    )
+                                    Box(
+                                        Modifier.size(14.dp)
+                                            .align(Alignment.BottomEnd)
+                                            .offset(x = 2.dp, y = 2.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF30D158))
+                                    )
+                                }
+                                Text(
+                                    Logic.safePublicName(c.name, c.username),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold, maxLines = 1
+                                )
+                                Text(
+                                    "online now", color = Color(0xFF30D158),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (birthdayToday.isNotEmpty()) {
             item {
                 Card(
@@ -185,10 +250,7 @@ fun ContactsScreen(
                         val handle = Logic.safePublicUsername(c.username)
                         Text(
                             (if (handle.isNotBlank()) "@$handle · " else "") +
-                                (if (c.online) "🟢 Online"
-                                else if (c.profile.lastSeenMillis > 0)
-                                    "Last seen ${formatTime(c.profile.lastSeenMillis)}"
-                                else "Offline") +
+                                Logic.presenceLabel(c.profile) +
                                 if (c.profile.accountPrivacy == "private")
                                     " · 🔒 Private" else "",
                             color = if (c.online) RockAccent else RockMuted,

@@ -178,11 +178,76 @@ fun HomeScreen(
 ) {
     val state by vm.state.collectAsState()
     LaunchedEffect(profile.uid) { vm.start(profile.uid) }
+    var onlinePeople by remember { mutableStateOf<List<UserProfile>>(emptyList()) }
+    DisposableEffect(profile.uid) {
+        val reg = FirebaseFirestore.getInstance().collection("users").limit(200)
+            .addSnapshotListener { s, _ ->
+                onlinePeople = s?.documents
+                    ?.filter { it.id != profile.uid }
+                    ?.map { UserProfile.from(it) }
+                    ?.filter { Logic.isOnlineNow(it) }
+                    ?.sortedBy { it.displayName.lowercase() }
+                    ?: emptyList()
+            }
+        onDispose { reg.remove() }
+    }
     val name = profile.displayName.ifBlank { "സുഹൃത്തേ" }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)
     ) {
         AppHeader("ROCK CHAT", "ഹലോ, $name 👋")
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "🟢 ഇപ്പോൾ Online · Online now (${onlinePeople.size})",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(8.dp))
+        if (onlinePeople.isEmpty()) {
+            Text(
+                "ഇപ്പോൾ മറ്റാരും online അല്ല. / Nobody else is online.",
+                color = RockMuted
+            )
+        } else {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                onlinePeople.forEach { p ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.width(76.dp)
+                            .clickable { onOpenProfile(p.uid) }
+                    ) {
+                        Box {
+                            PrivacyAvatar(
+                                profile.uid, p,
+                                Logic.safePublicName(p.displayName, p.username),
+                                52
+                            )
+                            Box(
+                                Modifier.size(14.dp)
+                                    .align(Alignment.BottomEnd)
+                                    .offset(x = 2.dp, y = 2.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF30D158))
+                            )
+                        }
+                        Text(
+                            Logic.safePublicName(p.displayName, p.username),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "online now", color = Color(0xFF30D158),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(20.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

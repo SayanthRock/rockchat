@@ -157,6 +157,22 @@ object Logic {
         return age in -PRESENCE_STALE_MS..PRESENCE_STALE_MS
     }
 
+    /** Short presence label: online now, or relative last seen. */
+    fun presenceLabel(
+        owner: UserProfile?, nowMillis: Long = System.currentTimeMillis()
+    ): String {
+        if (isOnlineNow(owner, nowMillis)) return "🟢 Online now"
+        val seen = owner?.lastSeenMillis ?: 0L
+        if (seen <= 0L) return "Offline"
+        val mins = ((nowMillis - seen).coerceAtLeast(0L)) / 60_000L
+        return when {
+            mins < 1L -> "Last seen just now"
+            mins < 60L -> "Last seen ${mins}m ago"
+            mins < 24L * 60L -> "Last seen ${mins / 60L}h ago"
+            else -> "Last seen ${mins / (24L * 60L)}d ago"
+        }
+    }
+
     /** Feed/story content gate: private authors only for approved followers
      *  (and self); deactivated authors for nobody else. An author profile
      *  that has not loaded (or no longer exists) is hidden, never shown to
