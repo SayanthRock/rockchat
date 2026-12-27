@@ -83,6 +83,7 @@ fun ChatScreen(
     var actionFor by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
     var showMembers by remember { mutableStateOf(false) }
+    var showGroupStatus by remember { mutableStateOf(false) }
     // Per-chat theme (this chat only, saved in my chatPrefs for this room).
     var themeColor by remember(roomId) { mutableStateOf("") }
     var themeImage by remember(roomId) { mutableStateOf("") }
@@ -599,9 +600,22 @@ fun ChatScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showMembers = false }) { Text("അടയ്ക്കൂ") }
+                Row {
+                    if (state.room?.type == "group") {
+                        TextButton(onClick = {
+                            showMembers = false; showGroupStatus = true
+                        }) { Text("Group status") }
+                    }
+                    TextButton(onClick = { showMembers = false }) { Text("അടയ്ക്കൂ") }
+                }
             }
         )
+    }
+
+    if (showGroupStatus) {
+        state.room?.let { room ->
+            GroupStatusDialog(room = room, me = me) { showGroupStatus = false }
+        }
     }
 
     actionFor?.let { message ->
@@ -1159,6 +1173,189 @@ private fun PhotoEditDialog(
             TextButton(onClick = onClose, enabled = !sending) {
                 Text("Cancel")
             }
+        }
+    )
+}
+
+/**
+ * Group status: the group admin chooses who may post (Everyone / Only
+ * admins). Members can always view and react, even when posting is
+ * admin-only. Firestore rules enforce the same split server-side.
+ */
+@Composable
+fun GroupStatusDialog(
+    room: com.sayanthrock.rockchat.data.Room,
+    me: UserProfile,
+    onClose: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val db = FirebaseFirestore.getInstance()
+    var draft by remember(room.id) { mutableStateOf("") }
+    var note by remember(room.id) { mutableStateOf<String?>(null) }
+    var items by remember(room.id) {
+        mutableStateOf<List<com.google.firebase.firestore.DocumentSnapshot>>(emptyList())
+    }
+    val isGroupAdmin = room.createdBy == me.uid || me.uid in room.admins
+    val adminOnly = room.groupStatusPermission == "admins"
+    val canPost = me.uid in room.members && (!adminOnly || isGroupAdmin)
+
+    DisposableEffect(room.id) {
+        val reg = db.collection("statuses")
+            .whereEqualTo("groupId", room.id)
+            .limit(50)
+            .addSnapshotListener { snap, e ->
+                if (e != null) {
+                    note = e.message
+                } else if (snap != null) {
+                    val now = System.currentTimeMillis()
+                    items = snap.documents.filter { d ->
+                        (d.getTimestamp("expiresAt")?.toDate()?.time ?: Long.MAX_VALUE) > now
+                    }.sortedByDescending {
+                        it.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                    }.take(20)
+                }
+            }
+        onDispose { reg.remove() }
+    }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Group status · ഗ്രൂപ്പ് സ്റ്റാറ്റസ്") },
+        text = {
+            Column(
+                Modifier.height(420.dp)
+                    .androidx.compose.foundation.verticalScroll(
+                        androidx.compose.foundation.rememberScrollState()
+                    )
+            ) {
+                Text(
+                    if (adminOnly)
+                        "Admin-ന് മാത്രം post ചെയ്യാം. അംഗങ്ങൾക്ക് കാണാനും react ചെയ്യാനും പറ്റും. / Only admins can post. Members can view and react."
+                    else
+                        "എല്ലാ അംഗങ്ങൾക്കും post ചെയ്യാം. / Everyone in the group can post.",
+                    style = MaterialTheme.typography.bodySmall, color = RockMuted
+                )
+                if (isGroupAdmin) {
+                    Row {
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    db.collection("rooms").document(room.id)
+                                        .update("groupStatusPermission", "everyone")
+                                        .await()
+                                }.onFailure { note = it.message }
+                            }
+                        }) { Text(if (!adminOnly) "✓ Everyone" else "Everyone") }
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    db.collection("rooms").document(room.id)
+                                        .update("groupStatusPermission", "admins")
+                                        .await()
+                                }.onFailure { note = it.message }
+                            }
+                        }) { Text(if (adminOnly) "✓ Only admins" else "Only admins") }
+                    }
+                }
+                if (canPost) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it.take(300) },
+                        label = { Text("Group status എഴുതൂ…") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val text = draft.trim()
+                            if (text.isEmpty()) return@Button
+                            scope.launch {
+                                runCatching {
+                                    db.collection("statuses").add(
+                                        mapOf(
+                                            "uid" to me.uid,
+                                            "name" to me.displayName.ifBlank { "ROCK CHAT" },
+                                            "text" to text,
+                                            "closeOnly" to true,
+                                            "audience" to room.members,
+                                            "groupId" to room.id,
+                                            "groupName" to room.title.take(80),
+                                            "createdAt" to com.google.firebase.firestore
+                                                .FieldValue.serverTimestamp(),
+                                            "expiresAt" to com.google.firebase.Timestamp(
+                                                java.util.Date(
+                                                    System.currentTimeMillis() +
+                                                        24L * 3600 * 1000
+                                                )
+                                            )
+                                        )
+                                    ).await()
+                                    draft = ""
+                                    note = "Group status post ചെയ്തു — 24 മണിക്കൂർ."
+                                }.onFailure { note = it.message }
+                            }
+                        },
+                        enabled = draft.isNotBlank()
+                    ) { Text("Post group status") }
+                } else {
+                    Text(
+                        "നിങ്ങൾക്ക് post ചെയ്യാൻ പറ്റില്ല, പക്ഷേ കാണാനും react ചെയ്യാനും പറ്റും.",
+                        style = MaterialTheme.typography.bodySmall, color = RockMuted
+                    )
+                }
+                note?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                if (items.isEmpty()) {
+                    Text("Group status ഇല്ല. / No group status yet.",
+                        style = MaterialTheme.typography.bodySmall, color = RockMuted)
+                }
+                items.forEach { d ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        (d.getString("name") ?: "ROCK CHAT") + " · " +
+                            (d.getString("text") ?: ""),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    @Suppress("UNCHECKED_CAST")
+                    val reactions = d.get("reactions") as? Map<String, String>
+                        ?: emptyMap()
+                    Row {
+                        listOf("❤️", "👍", "😂", "😮", "🙏").forEach { emoji ->
+                            val count = reactions.values.count { it == emoji }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        db.collection("statuses").document(d.id)
+                                            .update("reactions." + me.uid, emoji)
+                                            .await()
+                                    }.onFailure { note = it.message }
+                                }
+                            }) {
+                                Text(
+                                    emoji + if (count > 0) " $count" else "",
+                                    fontWeight = if (reactions[me.uid] == emoji)
+                                        androidx.compose.ui.text.font.FontWeight.Bold
+                                    else null
+                                )
+                            }
+                        }
+                        if (d.getString("uid") == me.uid) {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        db.collection("statuses").document(d.id)
+                                            .delete().await()
+                                    }.onFailure { note = it.message }
+                                }
+                            }) { Text("Delete") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) { Text("അടയ്ക്കൂ") }
         }
     )
 }

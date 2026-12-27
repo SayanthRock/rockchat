@@ -119,6 +119,9 @@ data class Room(
     val members: List<String> = emptyList(),
     val title: String = "",
     val createdBy: String = "",
+    val admins: List<String> = emptyList(),
+    // Group status posting permission: "everyone" | "admins".
+    val groupStatusPermission: String = "everyone",
     val lastMessage: String = "",
     val lastAtMillis: Long = 0L
 ) {
@@ -133,6 +136,10 @@ data class Room(
                 members = members,
                 title = doc.getString("title") ?: "",
                 createdBy = doc.getString("createdBy") ?: "",
+                admins = (doc.get("admins") as? List<*>)
+                    ?.filterIsInstance<String>() ?: emptyList(),
+                groupStatusPermission =
+                    doc.getString("groupStatusPermission") ?: "everyone",
                 lastMessage = doc.getString("lastMessage") ?: "",
                 lastAtMillis = doc.getTimestamp("lastAt")?.toDate()?.time ?: 0L
             )
