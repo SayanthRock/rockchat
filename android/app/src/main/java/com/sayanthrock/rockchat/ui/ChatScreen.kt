@@ -88,6 +88,7 @@ fun ChatScreen(
     var themeImage by remember(roomId) { mutableStateOf("") }
     var showTheme by remember { mutableStateOf(false) }
     var showPoll by remember { mutableStateOf(false) }
+    var showEvents by remember { mutableStateOf(false) }
     var themeNote by remember { mutableStateOf<String?>(null) }
     var themeUploading by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -385,6 +386,10 @@ fun ChatScreen(
             }) { Text("📎") }
             Spacer(Modifier.padding(horizontal = 2.dp))
             OutlinedButton(onClick = { showPoll = true }) { Text("📊") }
+            if (state.room?.type == "group") {
+                Spacer(Modifier.padding(horizontal = 2.dp))
+                OutlinedButton(onClick = { showEvents = true }) { Text("📅") }
+            }
             Spacer(Modifier.padding(horizontal = 4.dp))
             OutlinedTextField(
                 value = draft,
@@ -569,6 +574,20 @@ fun ChatScreen(
                     }
                 }
             }
+        )
+    }
+
+    if (showEvents && state.room?.type == "group") {
+        val room = state.room!!
+        GroupEventsDialog(
+            roomId = roomId,
+            roomTitle = Logic.safePublicName(
+                Logic.roomTitle(room, me.uid, memberNames)
+            ),
+            me = me,
+            canModerate = room.createdBy == me.uid || me.uid in room.admins,
+            onClose = { showEvents = false },
+            onAnnounce = { text -> vm.send(roomId, me, text, "") }
         )
     }
 
