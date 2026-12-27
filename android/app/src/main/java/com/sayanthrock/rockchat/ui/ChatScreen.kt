@@ -387,14 +387,14 @@ fun ChatScreen(
                 shown.hasE2ee -> "Encrypted message"
                 shown.poll?.get("question") is String -> "Poll: " + shown.poll["question"]
                 shown.text.isNotBlank() -> shown.text
-                shown.attachment != null -> {
+                shown.attachment != null -> shown.attachment.let { att ->
                     val kind = when {
-                        shown.attachment.type.startsWith("image/") -> "Photo"
-                        shown.attachment.type.startsWith("video/") -> "Video"
-                        shown.attachment.type.startsWith("audio/") -> "Voice/audio"
+                        att.type.startsWith("image/") -> "Photo"
+                        att.type.startsWith("video/") -> "Video"
+                        att.type.startsWith("audio/") -> "Voice/audio"
                         else -> "File"
                     }
-                    "$kind: ${shown.attachment.name}"
+                    "$kind: ${att.name}"
                 }
                 else -> "Pinned message"
             }
