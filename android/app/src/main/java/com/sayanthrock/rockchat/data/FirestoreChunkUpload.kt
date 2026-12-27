@@ -23,7 +23,8 @@ object FirestoreChunkUpload {
 
     data class Result(val url: String, val name: String, val type: String, val size: Int)
 
-    /** kind: "story" (image/video) or "feed" (image only), as on web. */
+    /** kind: "story" (image/video), "feed" (image only) or "profile"
+     *  (own audio for profile music), as on web. */
     suspend fun uploadUri(
         context: Context,
         uid: String,
@@ -113,14 +114,19 @@ object FirestoreChunkUpload {
 
     private fun checkType(type: String, kind: String) {
         val ok = when (kind) {
+            "profile" -> type.startsWith("audio/") ||
+                (type.startsWith("image/") && type != "image/svg+xml")
             "feed" -> type.startsWith("image/") && type != "image/svg+xml"
             else -> (type.startsWith("image/") || type.startsWith("video/")) &&
                 type != "image/svg+xml"
         }
         if (!ok) {
             throw IllegalArgumentException(
-                if (kind == "feed") "Feed photo image ആയിരിക്കണം / Feed photo must be an image."
-                else "Story photo/video ആയിരിക്കണം / Story must be a photo or video."
+                when (kind) {
+                    "profile" -> "Audio/image file തിരഞ്ഞെടുക്കൂ / Choose an audio or image file."
+                    "feed" -> "Feed photo image ആയിരിക്കണം / Feed photo must be an image."
+                    else -> "Story photo/video ആയിരിക്കണം / Story must be a photo or video."
+                }
             )
         }
     }

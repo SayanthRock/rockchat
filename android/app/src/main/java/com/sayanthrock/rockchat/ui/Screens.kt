@@ -1,6 +1,11 @@
 package com.sayanthrock.rockchat.ui
 
+import android.content.Context
 import android.content.Intent
+import android.media.MediaPlayer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,12 +75,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.sayanthrock.rockchat.data.FirestoreChunkUpload
 import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.UserProfile
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -83,6 +91,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import org.json.JSONObject
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -178,11 +187,76 @@ fun HomeScreen(
 ) {
     val state by vm.state.collectAsState()
     LaunchedEffect(profile.uid) { vm.start(profile.uid) }
+    var onlinePeople by remember { mutableStateOf<List<UserProfile>>(emptyList()) }
+    DisposableEffect(profile.uid) {
+        val reg = FirebaseFirestore.getInstance().collection("users").limit(200)
+            .addSnapshotListener { s, _ ->
+                onlinePeople = s?.documents
+                    ?.filter { it.id != profile.uid }
+                    ?.map { UserProfile.from(it) }
+                    ?.filter { Logic.isOnlineNow(it) }
+                    ?.sortedBy { it.displayName.lowercase() }
+                    ?: emptyList()
+            }
+        onDispose { reg.remove() }
+    }
     val name = profile.displayName.ifBlank { "സുഹൃത്തേ" }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)
     ) {
         AppHeader("ROCK CHAT", "ഹലോ, $name 👋")
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "🟢 ഇപ്പോൾ Online · Online now (${onlinePeople.size})",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(8.dp))
+        if (onlinePeople.isEmpty()) {
+            Text(
+                "ഇപ്പോൾ മറ്റാരും online അല്ല. / Nobody else is online.",
+                color = RockMuted
+            )
+        } else {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                onlinePeople.forEach { p ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.width(76.dp)
+                            .clickable { onOpenProfile(p.uid) }
+                    ) {
+                        Box {
+                            PrivacyAvatar(
+                                profile.uid, p,
+                                Logic.safePublicName(p.displayName, p.username),
+                                52
+                            )
+                            Box(
+                                Modifier.size(14.dp)
+                                    .align(Alignment.BottomEnd)
+                                    .offset(x = 2.dp, y = 2.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF30D158))
+                            )
+                        }
+                        Text(
+                            Logic.safePublicName(p.displayName, p.username),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "online now", color = Color(0xFF30D158),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(20.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -221,6 +295,12 @@ fun HomeScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             QuickCard("📸", "സ്റ്റോറി", "24 മണിക്കൂർ", Modifier.weight(1f)) { onTab("stories") }
             QuickCard("👤", "പ്രൊഫൈൽ", "Settings", Modifier.weight(1f)) { onTab("profile") }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuickCard("🏘️", "Community", "Groups + announcements", Modifier.weight(1f)) {
+                onTab("community")
+            }
         }
         Spacer(Modifier.height(24.dp))
         Text("സമീപകാല ചാറ്റുകൾ", style = MaterialTheme.typography.titleLarge,
@@ -265,7 +345,6 @@ private fun QuickCard(
     }
 }
 
-@Composable
 /** The other member's uid for a 1-1 DM room, else null. */
 fun dmOtherUid(room: com.sayanthrock.rockchat.data.Room, myUid: String): String? =
     if (room.type == "dm") room.members.firstOrNull { it != myUid } else null
@@ -330,6 +409,8 @@ fun RoomsScreen(
     var dialog by remember { mutableStateOf<String?>(null) }
     var dialogError by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    var inviteGroupId by remember { mutableStateOf("") }
+    var groupNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(uid) { vm.start(uid) }
     val rooms = state.rooms.filter {
         query.isBlank() ||
@@ -391,6 +472,56 @@ fun RoomsScreen(
                 Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Public groups · പൊതു ഗ്രൂപ്പുകൾ (${state.publicGroups.size})",
+                            fontWeight = FontWeight.Bold)
+                        Text("Public: ആർക്കും കണ്ടെത്തി join ചെയ്യാം. Private: invite group id വെച്ച് request അയക്കൂ, admin approve ചെയ്യണം.",
+                            color = RockMuted, style = MaterialTheme.typography.bodySmall)
+                        state.publicGroups.forEach { group ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(group.title.ifBlank { "Group" },
+                                        fontWeight = FontWeight.Bold)
+                                    Text("Public · ${group.members.size} members" +
+                                        if (group.description.isNotBlank())
+                                            " · ${group.description}" else "",
+                                        color = RockMuted,
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (uid in group.members) {
+                                    TextButton(onClick = { onOpenRoom(group.id) }) {
+                                        Text("തുറക്കൂ")
+                                    }
+                                } else {
+                                    Button(onClick = {
+                                        vm.joinPublicGroup(group.id, uid) { err ->
+                                            if (err == null) onOpenRoom(group.id)
+                                            else dialogError = err
+                                        }
+                                    }) { Text("Join") }
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            inviteGroupId, { inviteGroupId = it },
+                            label = { Text("Private group invite id") },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                vm.requestPrivateGroup(
+                                    inviteGroupId, uid, "ROCK CHAT user"
+                                ) { err ->
+                                    groupNote = err ?: "Join request അയച്ചു. Admin approve ചെയ്താൽ group കാണും."
+                                }
+                            },
+                            enabled = inviteGroupId.isNotBlank()
+                        ) { Text("Join request അയക്കൂ") }
+                        groupNote?.let { Text(it, color = RockMuted) }
+                        Text("എന്റെ ചാറ്റുകൾ", fontWeight = FontWeight.Bold)
+                    }
+                }
                 items(rooms, key = { it.id }) { room ->
                     ChatRow(
                         Logic.roomTitle(room, uid, state.memberNames),
@@ -417,6 +548,7 @@ fun RoomsScreen(
     if (dialog != null) {
         var first by remember(dialog) { mutableStateOf("") }
         var second by remember(dialog) { mutableStateOf("") }
+        var visibility by remember(dialog) { mutableStateOf("private") }
         AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text(if (dialog == "dm") "പുതിയ DM" else "പുതിയ ഗ്രൂപ്പ്") },
@@ -436,6 +568,36 @@ fun RoomsScreen(
                             label = { Text("Member uids, comma ഇട്ട്") },
                             singleLine = false
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Text("Group visibility", fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (visibility == "private") {
+                                Button(onClick = { visibility = "private" }) {
+                                    Text("Private")
+                                }
+                            } else {
+                                OutlinedButton(onClick = { visibility = "private" }) {
+                                    Text("Private")
+                                }
+                            }
+                            if (visibility == "public") {
+                                Button(onClick = { visibility = "public" }) {
+                                    Text("Public")
+                                }
+                            } else {
+                                OutlinedButton(onClick = { visibility = "public" }) {
+                                    Text("Public")
+                                }
+                            }
+                        }
+                        Text(
+                            if (visibility == "public")
+                                "ആർക്കും കണ്ടെത്തി നേരിട്ട് join ചെയ്യാം."
+                            else
+                                "Invite + admin approval മാത്രം.",
+                            color = RockMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             },
@@ -446,7 +608,7 @@ fun RoomsScreen(
                         if (id != null) onOpenRoom(id) else dialogError = err
                     }
                     if (dialog == "dm") vm.createDm(uid, first, done)
-                    else vm.createGroup(uid, first, second, done)
+                    else vm.createGroup(uid, first, second, visibility, done)
                 }) { Text("ഉണ്ടാക്കൂ") }
             },
             dismissButton = {
@@ -1095,14 +1257,194 @@ private fun RockAiTypingDots() {
 
 @Composable
 fun AiScreen(me: UserProfile? = null) {
+    val context = LocalContext.current
+    val prefs = remember {
+        context.getSharedPreferences(RockAiVoice.PREFS, Context.MODE_PRIVATE)
+    }
     var prompt by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var reaction by remember { mutableStateOf("") }
+    var voiceChoice by remember {
+        mutableStateOf(prefs.getString(RockAiVoice.KEY_CHOICE, RockAiVoice.SERVER_ML_GIRL)
+            ?: RockAiVoice.SERVER_ML_GIRL)
+    }
+    var voiceReply by remember { mutableStateOf(prefs.getBoolean(RockAiVoice.KEY_REPLY, false)) }
+    var speaking by remember { mutableStateOf(false) }
+    var voiceError by remember { mutableStateOf("") }
+    var pickerOpen by remember { mutableStateOf(false) }
+    var deviceVoices by remember { mutableStateOf<List<Voice>>(emptyList()) }
+    var malayalamVoiceMissing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val playerRef = remember { mutableStateOf<MediaPlayer?>(null) }
+    val ttsRef = remember { mutableStateOf<TextToSpeech?>(null) }
+
+    fun stopSpeaking() {
+        runCatching { ttsRef.value?.stop() }
+        runCatching { playerRef.value?.stop() }
+        runCatching { playerRef.value?.release() }
+        playerRef.value = null
+        speaking = false
+    }
+
+    DisposableEffect(Unit) {
+        var tts: TextToSpeech? = null
+        tts = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val ml = Locale("ml", "IN")
+                val result = tts?.setLanguage(ml)
+                malayalamVoiceMissing =
+                    result == TextToSpeech.LANG_MISSING_DATA ||
+                        result == TextToSpeech.LANG_NOT_SUPPORTED
+                deviceVoices = runCatching {
+                    (tts?.voices ?: emptySet())
+                        .filter {
+                            it.locale.language == "ml" || it.locale.language == "en"
+                        }
+                        .sortedByDescending {
+                            RockAiVoice.scoreVoice(
+                                it.name, it.locale.toLanguageTag(),
+                                it.quality, it.isNetworkConnectionRequired
+                            )
+                        }
+                }.getOrDefault(emptyList())
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) { speaking = true }
+                    override fun onDone(utteranceId: String?) { speaking = false }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) { speaking = false }
+                })
+            }
+        }
+        ttsRef.value = tts
+        onDispose {
+            stopSpeaking()
+            runCatching { tts?.shutdown() }
+            ttsRef.value = null
+        }
+    }
+
+    fun speakDevice(clean: String): Boolean {
+        val tts = ttsRef.value ?: return false
+        val picked = if (voiceChoice.startsWith("device:")) {
+            deviceVoices.firstOrNull { "device:${it.name}" == voiceChoice }
+        } else {
+            deviceVoices.firstOrNull {
+                RockAiVoice.scoreVoice(
+                    it.name, it.locale.toLanguageTag(),
+                    it.quality, it.isNetworkConnectionRequired
+                ) > 0
+            }
+        }
+        if (picked != null) {
+            runCatching { tts.voice = picked }
+        } else if (malayalamVoiceMissing) {
+            return false
+        }
+        // Natural pace/pitch — no pitch-shifting a male voice to fake a girl.
+        tts.setSpeechRate(0.96f)
+        tts.setPitch(1.0f)
+        speaking = true
+        val result = tts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "rock-ai")
+        if (result != TextToSpeech.SUCCESS) speaking = false
+        return result == TextToSpeech.SUCCESS
+    }
+
+    fun speak(raw: String) {
+        val clean = RockAiVoice.cleanForSpeech(raw)
+        if (clean.isBlank()) return
+        if (speaking) { stopSpeaking(); return }
+        voiceError = ""
+        val malayalam = RockAiVoice.hasMalayalamScript(clean)
+        if (voiceChoice != RockAiVoice.SERVER_ML_GIRL || !malayalam) {
+            if (!speakDevice(clean)) {
+                voiceError = "Phone-ൽ Malayalam voice ഇല്ല — server voice തിരഞ്ഞെടുക്കൂ, " +
+                    "അല്ലെങ്കിൽ TTS settings-ൽ Malayalam voice install ചെയ്യൂ."
+            }
+            return
+        }
+        // Free server Malayalam girl voice (same route as the website).
+        speaking = true
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                runCatching {
+                    val token = FirebaseAuth.getInstance().currentUser
+                        ?.getIdToken(false)?.await()?.token
+                        ?: error("login")
+                    val conn = URL(RockAiVoice.TTS_URL).openConnection() as HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 20000
+                    conn.readTimeout = 45000
+                    conn.doOutput = true
+                    conn.setRequestProperty("content-type", "application/json")
+                    conn.setRequestProperty("authorization", "Bearer $token")
+                    OutputStreamWriter(conn.outputStream, "UTF-8").use {
+                        it.write(
+                            JSONObject()
+                                .put("text", clean)
+                                .put("lang", "ml-IN")
+                                .toString()
+                        )
+                    }
+                    if (conn.responseCode !in 200..299) error("tts ${conn.responseCode}")
+                    val bytes = conn.inputStream.readBytes()
+                    if (bytes.size < 500) error("tts empty")
+                    File(context.cacheDir, "rock-ai-voice.mp3").apply { writeBytes(bytes) }
+                }.getOrNull()
+            }
+            if (file == null) {
+                speaking = false
+                if (!speakDevice(clean)) {
+                    voiceError = "Voice ഇപ്പോൾ work ചെയ്യുന്നില്ല — internet നോക്കി വീണ്ടും try ചെയ്യൂ."
+                }
+                return@launch
+            }
+            runCatching {
+                val player = MediaPlayer()
+                playerRef.value = player
+                player.setDataSource(file.absolutePath)
+                player.setOnCompletionListener { stopSpeaking() }
+                player.setOnErrorListener { _, _, _ -> stopSpeaking(); true }
+                player.prepare()
+                player.start()
+            }.onFailure {
+                speaking = false
+                voiceError = "Voice play ആയില്ല — വീണ്ടും try ചെയ്യൂ."
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(18.dp)) {
-        AppHeader("ROCK AI 🤖", "മലയാളത്തിലും ചോദിക്കാം")
-        Spacer(Modifier.height(16.dp))
+        AppHeader("ROCK AI", "മലയാളത്തിലും ചോദിക്കാം")
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { pickerOpen = true }, shape = RoundedCornerShape(16.dp)) {
+                Text(
+                    when {
+                        voiceChoice == RockAiVoice.SERVER_ML_GIRL ->
+                            "🔊 മലയാളം girl voice (free)"
+                        voiceChoice == RockAiVoice.DEVICE_AUTO ->
+                            "🔊 Phone voice — girl first"
+                        else -> "🔊 ${voiceChoice.removePrefix("device:")}"
+                    },
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("Voice reply", color = RockMuted, style = MaterialTheme.typography.bodySmall)
+            Switch(
+                checked = voiceReply,
+                onCheckedChange = {
+                    voiceReply = it
+                    prefs.edit().putBoolean(RockAiVoice.KEY_REPLY, it).apply()
+                    if (!it) stopSpeaking()
+                }
+            )
+        }
+        if (voiceError.isNotBlank()) {
+            Text(voiceError, color = RockMuted, style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(10.dp))
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = RockCard),
@@ -1123,11 +1465,11 @@ fun AiScreen(me: UserProfile? = null) {
                         Text("ROCK AI മറുപടി തയ്യാറാക്കുന്നു…", color = RockMuted)
                     }
                     answer.isBlank() -> Text(
-                        "എന്തെങ്കിലും ചോദിക്കൂ ✨\nഉദാ: ഒരു ചെറിയ കഥ പറയൂ",
+                        "എന്തെങ്കിലും ചോദിക്കൂ\nഉദാ: ഒരു ചെറിയ കഥ പറയൂ",
                         color = RockMuted
                     )
                     else -> Text(
-                        answer,
+                        Logic.cleanAiText(answer),
                         Modifier.verticalScroll(rememberScrollState())
                     )
                 }
@@ -1135,6 +1477,14 @@ fun AiScreen(me: UserProfile? = null) {
         }
         if (answer.isNotBlank() && !busy) {
             Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = { speak(answer) },
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(if (speaking) "⏹ Stop" else "🔊 Listen / കേൾക്കൂ")
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1193,19 +1543,24 @@ fun AiScreen(me: UserProfile? = null) {
                                 val url = URL(
                                     "https://text.pollinations.ai/" +
                                         URLEncoder.encode(
-                                            "Reply in Malayalam unless asked otherwise. $q",
+                                            "You are ROCK AI in ROCK CHAT, made by Sayanth Rock. Reply in Malayalam unless asked otherwise. Never use emojis, emoticons or markdown symbols such as **, __, # or backticks; plain text only. $q",
                                             "UTF-8"
                                         ).replace("+", "%20")
                                 )
                                 val conn = url.openConnection() as HttpURLConnection
                                 conn.connectTimeout = 30000
                                 conn.readTimeout = 60000
-                                conn.inputStream.bufferedReader().use { it.readText() }
+                                Logic.cleanAiText(
+                                    conn.inputStream.bufferedReader().use { it.readText() }
+                                ).ifBlank {
+                                    "ക്ഷമിക്കണം, ഇപ്പോൾ മറുപടി കിട്ടിയില്ല. വീണ്ടും ശ്രമിക്കൂ."
+                                }
                             }.getOrElse {
                                 "ക്ഷമിക്കണം, ഇപ്പോൾ മറുപടി കിട്ടിയില്ല. വീണ്ടും ശ്രമിക്കൂ."
                             }
                         }
                         busy = false
+                        if (voiceReply && answer.isNotBlank()) speak(answer)
                     }
                 },
                 enabled = !busy,
@@ -1213,6 +1568,75 @@ fun AiScreen(me: UserProfile? = null) {
                 shape = RoundedCornerShape(18.dp)
             ) { Text("➤") }
         }
+    }
+
+    if (pickerOpen) {
+        AlertDialog(
+            onDismissRequest = { pickerOpen = false },
+            title = { Text("ROCK AI voice / ശബ്ദം") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Server voice free ആണ്, internet വേണം, മറുപടി text മാത്രം അയക്കും. " +
+                            "Phone voice ഈ phone-ൽ ഉള്ള യഥാർത്ഥ voice ആണ്.",
+                        color = RockMuted, style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val options = listOf(
+                        RockAiVoice.SERVER_ML_GIRL to
+                            "മലയാളം girl voice — natural (free, internet വേണം)",
+                        RockAiVoice.DEVICE_AUTO to
+                            "Phone voice — Malayalam girl first (free)"
+                    ) + deviceVoices.take(24).map {
+                        "device:${it.name}" to "${it.name} (${it.locale.toLanguageTag()})"
+                    }
+                    options.forEach { (value, label) ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable {
+                                    voiceChoice = value
+                                    prefs.edit()
+                                        .putString(RockAiVoice.KEY_CHOICE, value)
+                                        .apply()
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (voiceChoice == value) "●" else "○",
+                                color = RockAccent
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(label)
+                        }
+                    }
+                    if (malayalamVoiceMissing) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "ഈ phone-ൽ Malayalam voice install ചെയ്തിട്ടില്ല. " +
+                                "Server voice തന്നെ നല്ലത്, അല്ലെങ്കിൽ install ചെയ്യൂ.",
+                            color = RockMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                                )
+                            }
+                        }) { Text("Malayalam voice install ചെയ്യൂ") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { speak(RockAiVoice.SAMPLE_ML) }) {
+                    Text(if (speaking) "⏹ Stop" else "Test voice / കേട്ടുനോക്കൂ")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickerOpen = false }) { Text("കഴിഞ്ഞു") }
+            }
+        )
     }
 }
 
@@ -1422,7 +1846,7 @@ fun ProfileScreen(
                 ) { scrollToSection(followListsIndex) }
                 SettingsCategoryCard(
                     "📱", "App & account · ആപ്പും അക്കൗണ്ടും",
-                    "Premium free · v3.3.4-native · Linked devices"
+                    "Premium free · v3.3.6-native · Linked devices"
                 ) { scrollToSection(linkedDevicesIndex) }
             }
         }
@@ -1478,6 +1902,7 @@ fun ProfileScreen(
         item { FramePickerCard(profile) }
         item { CallPrivacyCard(profile) }
         item { BirthdayCard(profile) }
+        item { ProfileMusicCard(profile) }
         item { PrivacySettingsSection(profile) }
         item { InviteCard(profile) }
         item { UsernameQrCard(profile) }

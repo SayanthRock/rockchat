@@ -4,6 +4,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material3.Slider
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +66,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.FirebaseFirestore
@@ -83,11 +91,13 @@ fun ChatScreen(
     var actionFor by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
     var showMembers by remember { mutableStateOf(false) }
+    var showGroupStatus by remember { mutableStateOf(false) }
     // Per-chat theme (this chat only, saved in my chatPrefs for this room).
     var themeColor by remember(roomId) { mutableStateOf("") }
     var themeImage by remember(roomId) { mutableStateOf("") }
     var showTheme by remember { mutableStateOf(false) }
     var showPoll by remember { mutableStateOf(false) }
+    var showEvents by remember { mutableStateOf(false) }
     var themeNote by remember { mutableStateOf<String?>(null) }
     var themeUploading by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -186,6 +196,36 @@ fun ChatScreen(
 
     var editPhoto by remember(roomId) { mutableStateOf<Bitmap?>(null) }
     var editSending by remember { mutableStateOf(false) }
+    // Group cover editor (admin only): crop 16:7, drag position, zoom.
+    var coverEdit by remember(roomId) { mutableStateOf<Bitmap?>(null) }
+    var coverBusy by remember { mutableStateOf(false) }
+    val isGroupAdmin = state.room?.let {
+        it.type == "group" && (it.createdBy == me.uid || me.uid in it.admins)
+    } == true
+    val coverPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null && isGroupAdmin && !coverBusy) {
+            scope.launch {
+                val bitmap = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use {
+                            BitmapFactory.decodeStream(it)
+                        }
+                    }.getOrNull()
+                }
+                if (bitmap != null) coverEdit = downscaleBitmap(bitmap, 2000)
+                else themeNote = "Cover photo തുറക്കാൻ പറ്റിയില്ല."
+            }
+        }
+    }
+    fun launchCoverPicker() {
+        coverPicker.launch(
+            androidx.activity.result.PickVisualMediaRequest(
+                ActivityResultContracts.PickVisualMedia.ImageOnly
+            )
+        )
+    }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -304,6 +344,16 @@ fun ChatScreen(
             TextButton(onClick = { vm.loadOlder(roomId) }) { Text("പഴയത്") }
         }
 
+        // Group cover banner in the header area (all members see it).
+        state.room?.takeIf { it.type == "group" && it.coverURL.isNotBlank() }?.let { grp ->
+            RemoteImage(
+                grp.coverURL,
+                Modifier.fillMaxWidth().height(120.dp)
+                    .clip(RoundedCornerShape(16.dp))
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
         state.error?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
@@ -385,6 +435,10 @@ fun ChatScreen(
             }) { Text("📎") }
             Spacer(Modifier.padding(horizontal = 2.dp))
             OutlinedButton(onClick = { showPoll = true }) { Text("📊") }
+            if (state.room?.type == "group") {
+                Spacer(Modifier.padding(horizontal = 2.dp))
+                OutlinedButton(onClick = { showEvents = true }) { Text("📅") }
+            }
             Spacer(Modifier.padding(horizontal = 4.dp))
             OutlinedTextField(
                 value = draft,
@@ -466,6 +520,42 @@ fun ChatScreen(
                     } finally {
                         editSending = false
                     }
+                }
+            }
+        )
+    }
+
+    coverEdit?.let { bitmap ->
+        GroupCoverEditDialog(
+            bitmap = bitmap,
+            busy = coverBusy,
+            onClose = { if (!coverBusy) coverEdit = null },
+            onSave = { cropped ->
+                if (coverBusy) return@GroupCoverEditDialog
+                coverBusy = true
+                val old = state.room?.coverURL ?: ""
+                scope.launch {
+                    try {
+                        val bytes = withContext(Dispatchers.IO) {
+                            ByteArrayOutputStream().also {
+                                cropped.compress(Bitmap.CompressFormat.JPEG, 90, it)
+                            }.toByteArray()
+                        }
+                        val result = FirestoreChunkUpload.uploadBytes(
+                            me.uid, bytes, "group-cover.jpg", "image/jpeg",
+                            "profile"
+                        ) { }
+                        FirebaseFirestore.getInstance().collection("rooms")
+                            .document(roomId)
+                            .update("coverURL", result.url).await()
+                        if (old.isNotBlank() && old != result.url) {
+                            deleteUploadBestEffort(old)
+                        }
+                        coverEdit = null
+                        themeNote = "Group cover സേവ് ചെയ്തു ✅"
+                    } catch (e: Exception) {
+                        themeNote = e.message ?: "Cover save ആയില്ല."
+                    } finally { coverBusy = false }
                 }
             }
         )
@@ -572,13 +662,191 @@ fun ChatScreen(
         )
     }
 
+    if (showEvents && state.room?.type == "group") {
+        val room = state.room!!
+        GroupEventsDialog(
+            roomId = roomId,
+            roomTitle = Logic.safePublicName(
+                Logic.roomTitle(room, me.uid, memberNames)
+            ),
+            me = me,
+            canModerate = room.createdBy == me.uid || me.uid in room.admins,
+            onClose = { showEvents = false },
+            onAnnounce = { text -> vm.send(roomId, me, text, "") }
+        )
+    }
+
     if (showMembers) {
         val members = state.room?.members ?: emptyList()
+        val room = state.room
+        val isGroupAdmin = room?.type == "group" &&
+            (room.createdBy == me.uid || me.uid in room.admins)
+        var joinRequests by remember(roomId) {
+            mutableStateOf<List<Pair<String, String>>>(emptyList())
+        }
+        DisposableEffect(roomId, isGroupAdmin) {
+            if (!isGroupAdmin) {
+                joinRequests = emptyList()
+                onDispose { }
+            } else {
+                val reg = FirebaseFirestore.getInstance().collection("rooms")
+                    .document(roomId).collection("joinRequests")
+                    .addSnapshotListener { snap, _ ->
+                        joinRequests = snap?.documents?.map {
+                            it.id to (it.getString("name") ?: "User")
+                        } ?: emptyList()
+                    }
+                onDispose { reg.remove() }
+            }
+        }
         AlertDialog(
             onDismissRequest = { showMembers = false },
             title = { Text("Members (${members.size})") },
             text = {
                 Column {
+                    if (room?.type == "group") {
+                        Text(
+                            if (room.groupVisibility == "public")
+                                "Public group — ആർക്കും കണ്ടെത്തി join ചെയ്യാം"
+                            else
+                                "Private group — invite + admin approval മാത്രം",
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                        )
+                        Text("Invite group id: $roomId",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = RockMuted)
+                        if (isGroupAdmin) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            FirebaseFirestore.getInstance()
+                                                .collection("rooms").document(roomId)
+                                                .update("groupVisibility", "private")
+                                                .await()
+                                        }.onSuccess {
+                                            themeNote = "Private group ആക്കി."
+                                        }.onFailure { themeNote = it.message }
+                                    }
+                                }) { Text("Private ആക്കൂ") }
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            FirebaseFirestore.getInstance()
+                                                .collection("rooms").document(roomId)
+                                                .update("groupVisibility", "public")
+                                                .await()
+                                        }.onSuccess {
+                                            themeNote = "Public group ആക്കി."
+                                        }.onFailure { themeNote = it.message }
+                                    }
+                                }) { Text("Public ആക്കൂ") }
+                            }
+                            if (joinRequests.isNotEmpty()) {
+                                Text("Join requests (${joinRequests.size})",
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                joinRequests.forEach { (requestUid, requestName) ->
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("$requestName\n$requestUid",
+                                            Modifier.weight(1f),
+                                            style = MaterialTheme.typography.bodySmall)
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                runCatching {
+                                                    val db = FirebaseFirestore.getInstance()
+                                                    val batch = db.batch()
+                                                    batch.update(
+                                                        db.collection("rooms").document(roomId),
+                                                        "members",
+                                                        com.google.firebase.firestore.FieldValue
+                                                            .arrayUnion(requestUid)
+                                                    )
+                                                    batch.delete(
+                                                        db.collection("rooms").document(roomId)
+                                                            .collection("joinRequests")
+                                                            .document(requestUid)
+                                                    )
+                                                    batch.commit().await()
+                                                }.onSuccess {
+                                                    themeNote = "Join request approve ചെയ്തു."
+                                                }.onFailure { themeNote = it.message }
+                                            }
+                                        }) { Text("Approve") }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                runCatching {
+                                                    FirebaseFirestore.getInstance()
+                                                        .collection("rooms").document(roomId)
+                                                        .collection("joinRequests")
+                                                        .document(requestUid).delete().await()
+                                                }.onSuccess {
+                                                    themeNote = "Join request reject ചെയ്തു."
+                                                }.onFailure { themeNote = it.message }
+                                            }
+                                        }) { Text("Reject") }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val grp = state.room
+                    if (grp != null && grp.type == "group") {
+                        if (grp.coverURL.isNotBlank()) {
+                            RemoteImage(
+                                grp.coverURL,
+                                Modifier.fillMaxWidth().aspectRatio(16f / 7f)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                        }
+                        if (isGroupAdmin) {
+                            Button(
+                                onClick = { launchCoverPicker() },
+                                enabled = !coverBusy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if (grp.coverURL.isBlank())
+                                        "🖼️ Cover വെക്കൂ / Set group cover"
+                                    else "🖼️ Cover മാറ്റൂ / Change group cover"
+                                )
+                            }
+                            if (grp.coverURL.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (coverBusy) return@OutlinedButton
+                                        coverBusy = true
+                                        val old = grp.coverURL
+                                        scope.launch {
+                                            try {
+                                                FirebaseFirestore.getInstance()
+                                                    .collection("rooms")
+                                                    .document(roomId)
+                                                    .update("coverURL", "").await()
+                                                deleteUploadBestEffort(old)
+                                                themeNote = "Group cover നീക്കി."
+                                            } catch (e: Exception) {
+                                                themeNote = e.message
+                                                    ?: "Cover remove ആയില്ല."
+                                            } finally { coverBusy = false }
+                                        }
+                                    },
+                                    enabled = !coverBusy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Cover നീക്കൂ / Remove cover") }
+                            }
+                        } else {
+                            Text(
+                                "Cover admin മാത്രം മാറ്റാം / Only group admins can change the cover.",
+                                color = RockMuted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                     members.forEach { memberUid ->
                         val label = (memberNames[memberUid] ?: "ROCK CHAT") +
                             if (memberUid == me.uid) " (നിങ്ങൾ)" else ""
@@ -597,11 +865,25 @@ fun ChatScreen(
                         }
                     }
                 }
+                }
             },
             confirmButton = {
-                TextButton(onClick = { showMembers = false }) { Text("അടയ്ക്കൂ") }
+                Row {
+                    if (state.room?.type == "group") {
+                        TextButton(onClick = {
+                            showMembers = false; showGroupStatus = true
+                        }) { Text("Group status") }
+                    }
+                    TextButton(onClick = { showMembers = false }) { Text("അടയ്ക്കൂ") }
+                }
             }
         )
+    }
+
+    if (showGroupStatus) {
+        state.room?.let { room ->
+            GroupStatusDialog(room = room, me = me) { showGroupStatus = false }
+        }
     }
 
     actionFor?.let { message ->
@@ -1159,6 +1441,306 @@ private fun PhotoEditDialog(
             TextButton(onClick = onClose, enabled = !sending) {
                 Text("Cancel")
             }
+        }
+    )
+}
+
+/** Best-effort delete of a replaced/removed firestore-upload cover.
+ *  Only succeeds for uploads owned by this user (rules); failures ignored. */
+private suspend fun deleteUploadBestEffort(url: String) {
+    if (!url.startsWith("firestore-upload:")) return
+    val id = url.removePrefix("firestore-upload:")
+    runCatching {
+        val db = FirebaseFirestore.getInstance()
+        val meta = db.collection("uploads").document(id)
+        val chunks = meta.collection("chunks").get().await()
+        chunks.documents.forEach { it.reference.delete().await() }
+        meta.delete().await()
+    }
+}
+
+/**
+ * Group cover editor: 16:7 crop frame, drag to position, zoom slider
+ * (plus left-right / up-down sliders). Crop is baked into the bitmap
+ * before save so web and native show exactly the framed cover.
+ */
+@Composable
+private fun GroupCoverEditDialog(
+    bitmap: Bitmap,
+    busy: Boolean,
+    onClose: () -> Unit,
+    onSave: (Bitmap) -> Unit
+) {
+    var zoom by remember(bitmap) { mutableStateOf(1f) }
+    var posX by remember(bitmap) { mutableStateOf(50f) } // focal %, 0..100
+    var posY by remember(bitmap) { mutableStateOf(50f) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("🖼️ Group cover edit") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Photo വലിച്ചിടൂ (drag), zoom slider ഉപയോഗിക്കൂ. " +
+                        "Frame-ൽ കാണുന്നതാണ് cover. / Drag to position, " +
+                        "zoom with the slider; the frame becomes the cover.",
+                    color = RockMuted, style = MaterialTheme.typography.bodySmall
+                )
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(16f / 7f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black)
+                        .pointerInput(bitmap) {
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                posX = (posX - drag.x / size.width * 100f)
+                                    .coerceIn(0f, 100f)
+                                posY = (posY - drag.y / size.height * 100f)
+                                    .coerceIn(0f, 100f)
+                            }
+                        }
+                ) {
+                    Image(
+                        bitmap.asImageBitmap(),
+                        contentDescription = "Group cover preview",
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = zoom
+                            scaleY = zoom
+                            transformOrigin =
+                                TransformOrigin(posX / 100f, posY / 100f)
+                        },
+                        contentScale = ContentScale.Crop,
+                        alignment = BiasAlignment(
+                            posX / 50f - 1f, posY / 50f - 1f
+                        )
+                    )
+                }
+                Text("Zoom · വലുതാക്കൂ (${"%.1f".format(zoom)}×)")
+                Slider(
+                    value = zoom, onValueChange = { zoom = it },
+                    valueRange = 1f..3f
+                )
+                Text("Left–right · ഇടത്–വലത് (${posX.toInt()}%)")
+                Slider(
+                    value = posX, onValueChange = { posX = it },
+                    valueRange = 0f..100f
+                )
+                Text("Up–down · മുകളിൽ–താഴെ (${posY.toInt()}%)")
+                Slider(
+                    value = posY, onValueChange = { posY = it },
+                    valueRange = 0f..100f
+                )
+                OutlinedButton(onClick = {
+                    zoom = 1f; posX = 50f; posY = 50f
+                }) { Text("Reset") }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val aspect = 16f / 7f
+                    val baseW = minOf(bitmap.width, (bitmap.height * aspect).toInt())
+                    val cropW = (baseW / zoom).toInt().coerceAtLeast(1)
+                    val cropH = (cropW / aspect).toInt().coerceAtLeast(1)
+                    val sx = (bitmap.width * posX / 100f - cropW / 2f).toInt()
+                        .coerceIn(0, maxOf(bitmap.width - cropW, 0))
+                    val sy = (bitmap.height * posY / 100f - cropH / 2f).toInt()
+                        .coerceIn(0, maxOf(bitmap.height - cropH, 0))
+                    val cropped = Bitmap.createBitmap(
+                        bitmap, sx, sy,
+                        minOf(cropW, bitmap.width - sx),
+                        minOf(cropH, bitmap.height - sy)
+                    )
+                    onSave(
+                        Bitmap.createScaledBitmap(cropped, 1600, 700, true)
+                    )
+                },
+                enabled = !busy
+            ) { Text(if (busy) "Saving…" else "Save cover · സേവ് ചെയ്യൂ") }
+        },
+        dismissButton = {
+            TextButton(onClick = onClose, enabled = !busy) {
+                Text("Cancel · വേണ്ട")
+            }
+        }
+    )
+}
+
+/**
+ * Group status: the group admin chooses who may post (Everyone / Only
+ * admins). Members can always view and react, even when posting is
+ * admin-only. Firestore rules enforce the same split server-side.
+ */
+@Composable
+fun GroupStatusDialog(
+    room: com.sayanthrock.rockchat.data.Room,
+    me: UserProfile,
+    onClose: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val db = FirebaseFirestore.getInstance()
+    var draft by remember(room.id) { mutableStateOf("") }
+    var note by remember(room.id) { mutableStateOf<String?>(null) }
+    var items by remember(room.id) {
+        mutableStateOf<List<com.google.firebase.firestore.DocumentSnapshot>>(emptyList())
+    }
+    val isGroupAdmin = room.createdBy == me.uid || me.uid in room.admins
+    val adminOnly = room.groupStatusPermission == "admins"
+    val canPost = me.uid in room.members && (!adminOnly || isGroupAdmin)
+
+    DisposableEffect(room.id) {
+        val reg = db.collection("statuses")
+            .whereEqualTo("groupId", room.id)
+            .limit(50)
+            .addSnapshotListener { snap, e ->
+                if (e != null) {
+                    note = e.message
+                } else if (snap != null) {
+                    val now = System.currentTimeMillis()
+                    items = snap.documents.filter { d ->
+                        (d.getTimestamp("expiresAt")?.toDate()?.time ?: Long.MAX_VALUE) > now
+                    }.sortedByDescending {
+                        it.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                    }.take(20)
+                }
+            }
+        onDispose { reg.remove() }
+    }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Group status · ഗ്രൂപ്പ് സ്റ്റാറ്റസ്") },
+        text = {
+            Column(
+Modifier.height(420.dp).verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    if (adminOnly)
+                        "Admin-ന് മാത്രം post ചെയ്യാം. അംഗങ്ങൾക്ക് കാണാനും react ചെയ്യാനും പറ്റും. / Only admins can post. Members can view and react."
+                    else
+                        "എല്ലാ അംഗങ്ങൾക്കും post ചെയ്യാം. / Everyone in the group can post.",
+                    style = MaterialTheme.typography.bodySmall, color = RockMuted
+                )
+                if (isGroupAdmin) {
+                    Row {
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    db.collection("rooms").document(room.id)
+                                        .update("groupStatusPermission", "everyone")
+                                        .await()
+                                }.onFailure { note = it.message }
+                            }
+                        }) { Text(if (!adminOnly) "✓ Everyone" else "Everyone") }
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    db.collection("rooms").document(room.id)
+                                        .update("groupStatusPermission", "admins")
+                                        .await()
+                                }.onFailure { note = it.message }
+                            }
+                        }) { Text(if (adminOnly) "✓ Only admins" else "Only admins") }
+                    }
+                }
+                if (canPost) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it.take(300) },
+                        label = { Text("Group status എഴുതൂ…") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val text = draft.trim()
+                            if (text.isEmpty()) return@Button
+                            scope.launch {
+                                runCatching {
+                                    db.collection("statuses").add(
+                                        mapOf(
+                                            "uid" to me.uid,
+                                            "name" to me.displayName.ifBlank { "ROCK CHAT" },
+                                            "text" to text,
+                                            "closeOnly" to true,
+                                            "audience" to room.members,
+                                            "groupId" to room.id,
+                                            "groupName" to room.title.take(80),
+                                            "createdAt" to com.google.firebase.firestore
+                                                .FieldValue.serverTimestamp(),
+                                            "expiresAt" to com.google.firebase.Timestamp(
+                                                java.util.Date(
+                                                    System.currentTimeMillis() +
+                                                        24L * 3600 * 1000
+                                                )
+                                            )
+                                        )
+                                    ).await()
+                                    draft = ""
+                                    note = "Group status post ചെയ്തു — 24 മണിക്കൂർ."
+                                }.onFailure { note = it.message }
+                            }
+                        },
+                        enabled = draft.isNotBlank()
+                    ) { Text("Post group status") }
+                } else {
+                    Text(
+                        "നിങ്ങൾക്ക് post ചെയ്യാൻ പറ്റില്ല, പക്ഷേ കാണാനും react ചെയ്യാനും പറ്റും.",
+                        style = MaterialTheme.typography.bodySmall, color = RockMuted
+                    )
+                }
+                note?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                if (items.isEmpty()) {
+                    Text("Group status ഇല്ല. / No group status yet.",
+                        style = MaterialTheme.typography.bodySmall, color = RockMuted)
+                }
+                items.forEach { d ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        (d.getString("name") ?: "ROCK CHAT") + " · " +
+                            (d.getString("text") ?: ""),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    @Suppress("UNCHECKED_CAST")
+                    val reactions = d.get("reactions") as? Map<String, String>
+                        ?: emptyMap()
+                    Row {
+                        listOf("❤️", "👍", "😂", "😮", "🙏").forEach { emoji ->
+                            val count = reactions.values.count { it == emoji }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        db.collection("statuses").document(d.id)
+                                            .update("reactions." + me.uid, emoji)
+                                            .await()
+                                    }.onFailure { note = it.message }
+                                }
+                            }) {
+                                Text(
+                                    emoji + if (count > 0) " $count" else "",
+                                    fontWeight = if (reactions[me.uid] == emoji)
+                                        androidx.compose.ui.text.font.FontWeight.Bold
+                                    else null
+                                )
+                            }
+                        }
+                        if (d.getString("uid") == me.uid) {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        db.collection("statuses").document(d.id)
+                                            .delete().await()
+                                    }.onFailure { note = it.message }
+                                }
+                            }) { Text("Delete") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) { Text("അടയ്ക്കൂ") }
         }
     )
 }

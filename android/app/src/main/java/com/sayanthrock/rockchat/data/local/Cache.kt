@@ -63,7 +63,7 @@ interface CacheDao {
         "SELECT * FROM cached_messages WHERE roomId = :roomId " +
             "ORDER BY createdAtMillis DESC LIMIT :limit"
     )
-    suspend fun latestMessages(roomId: String, limit: Int = 100): List<CachedMessage>
+    suspend fun latestMessages(roomId: String, limit: Int): List<CachedMessage>
 
     /** Keeps only the newest [keep] cached messages per room. */
     @Query(
@@ -71,7 +71,7 @@ interface CacheDao {
             "(SELECT id FROM cached_messages WHERE roomId = :roomId " +
             "ORDER BY createdAtMillis DESC LIMIT :keep)"
     )
-    suspend fun trimMessages(roomId: String, keep: Int = 200)
+    suspend fun trimMessages(roomId: String, keep: Int)
 
     @Query("DELETE FROM cached_rooms")
     suspend fun clearRooms()

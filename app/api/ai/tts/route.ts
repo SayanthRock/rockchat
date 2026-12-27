@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AiError, rateLimit, requireUser } from "../../../../lib/ai-server";
+import { cleanAiText } from "../../../../lib/ai-text";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -47,7 +48,7 @@ export async function POST(req: Request) {
     const uid = await requireUser(req);
     rateLimit(uid, "tts", 30);
     const body = (await req.json().catch(() => ({}))) as { text?: unknown; lang?: unknown };
-    const text = String(body.text || "").replace(/[*_#>`~]/g, "").trim().slice(0, MAX_CHARS);
+    const text = cleanAiText(String(body.text || "")).slice(0, MAX_CHARS);
     if (!text) {
       return NextResponse.json({ error: "Nothing to speak." }, { status: 400 });
     }

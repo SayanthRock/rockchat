@@ -13,12 +13,49 @@ import com.google.firebase.firestore.DocumentSnapshot
  * Legacy fields (email/fcmTokens on users/{uid}) are tolerated on read.
  */
 
+/** Profile music: owner's favourite part (startSec..endSec, 3-60s) of a
+ *  copyright-safe song — Jamendo Creative Commons or owner's own upload. */
+data class ProfileMusic(
+    val title: String = "",
+    val artist: String = "",
+    val streamUrl: String = "",
+    val pageUrl: String = "",
+    val startSec: Int = 0,
+    val endSec: Int = 30,
+    val source: String = "jamendo" // jamendo | own
+) {
+    fun toMap(): Map<String, Any> = mapOf(
+        "title" to title.take(200), "artist" to artist.take(200),
+        "streamUrl" to streamUrl.take(1000), "pageUrl" to pageUrl.take(1000),
+        "startSec" to startSec, "endSec" to endSec, "source" to source
+    )
+    companion object {
+        fun from(raw: Any?): ProfileMusic? {
+            @Suppress("UNCHECKED_CAST")
+            val m = raw as? Map<String, Any?> ?: return null
+            val url = m["streamUrl"] as? String ?: return null
+            if (url.isBlank()) return null
+            val start = (m["startSec"] as? Number)?.toInt() ?: 0
+            val end = (m["endSec"] as? Number)?.toInt() ?: (start + 30)
+            return ProfileMusic(
+                title = m["title"] as? String ?: "Song",
+                artist = m["artist"] as? String ?: "",
+                streamUrl = url,
+                pageUrl = m["pageUrl"] as? String ?: "",
+                startSec = start, endSec = end,
+                source = if (m["source"] == "own") "own" else "jamendo"
+            )
+        }
+    }
+}
+
 data class UserProfile(
     val uid: String = "",
     val displayName: String = "",
     val username: String = "",
     val photoURL: String = "",
     val coverURL: String = "",
+    val profileMusic: ProfileMusic? = null,
     val bio: String = "",
     // Admin-granted only (rules: owner can never write this).
     val verified: Boolean = false,
@@ -46,6 +83,7 @@ data class UserProfile(
             username = doc.getString("username") ?: "",
             photoURL = doc.getString("photoURL") ?: "",
             coverURL = doc.getString("coverURL") ?: "",
+            profileMusic = ProfileMusic.from(doc.get("profileMusic")),
             bio = doc.getString("bio") ?: "",
             verified = doc.getBoolean("verified") ?: false,
             deactivated = doc.getBoolean("deactivated") ?: false,
@@ -117,8 +155,19 @@ data class Room(
     val id: String = "",
     val type: String = "dm", // dm | group | channel | saved | lobby
     val members: List<String> = emptyList(),
+    val admins: List<String> = emptyList(),
+    // public = discoverable + direct join; private (incl. legacy) =
+    // invite request + group-admin approval. Enforced in firestore.rules.
+    val groupVisibility: String = "private",
+    val description: String = "",
     val title: String = "",
+    val photoURL: String = "",
+    val coverURL: String = "",
     val createdBy: String = "",
+    // Community this group/channel belongs to (set by the group admin when
+    // the group is added to a community; "" = not in a community).
+    val communityId: String = "",
+    val groupStatusPermission: String = "everyone",
     val lastMessage: String = "",
     val lastAtMillis: Long = 0L
 ) {
@@ -127,16 +176,90 @@ data class Room(
             @Suppress("UNCHECKED_CAST")
             val members = (doc.get("members") as? List<*>)?.filterIsInstance<String>()
                 ?: emptyList()
+            @Suppress("UNCHECKED_CAST")
+            val admins = (doc.get("admins") as? List<*>)?.filterIsInstance<String>()
+                ?: emptyList()
             return Room(
                 id = doc.id,
                 type = doc.getString("type") ?: "dm",
                 members = members,
+                admins = admins,
+                groupVisibility = if (doc.getString("groupVisibility") == "public")
+                    "public" else "private",
+                description = doc.getString("description") ?: "",
                 title = doc.getString("title") ?: "",
+                photoURL = doc.getString("photoURL") ?: "",
+                coverURL = doc.getString("coverURL") ?: "",
                 createdBy = doc.getString("createdBy") ?: "",
+                communityId = doc.getString("communityId") ?: "",
+                groupStatusPermission =
+                    doc.getString("groupStatusPermission") ?: "everyone",
                 lastMessage = doc.getString("lastMessage") ?: "",
                 lastAtMillis = doc.getTimestamp("lastAt")?.toDate()?.time ?: 0L
             )
         }
+    }
+}
+
+/**
+ * communities/{communityId} — shared web/native community model.
+ * memberIds/adminIds/groupIds are uid / room-id lists; ownerId is the
+ * creator. Announcements live in communities/{id}/announcements.
+ * No email/Gmail is ever stored on a community doc.
+ */
+data class Community(
+    val id: String = "",
+    val name: String = "",
+    val description: String = "",
+    val ownerId: String = "",
+    val memberIds: List<String> = emptyList(),
+    val adminIds: List<String> = emptyList(),
+    val groupIds: List<String> = emptyList(),
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+) {
+    companion object {
+        fun from(doc: DocumentSnapshot): Community {
+            fun strings(field: String): List<String> =
+                (doc.get(field) as? List<*>)?.filterIsInstance<String>()
+                    ?: emptyList()
+            return Community(
+                id = doc.id,
+                name = doc.getString("name") ?: "",
+                description = doc.getString("description") ?: "",
+                ownerId = doc.getString("ownerId") ?: "",
+                memberIds = strings("memberIds"),
+                adminIds = strings("adminIds"),
+                groupIds = strings("groupIds"),
+                createdAtMillis =
+                    doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
+                updatedAtMillis =
+                    doc.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+            )
+        }
+    }
+}
+
+/** communities/{communityId}/announcements/{announcementId} */
+data class CommunityAnnouncement(
+    val id: String = "",
+    val text: String = "",
+    val authorId: String = "",
+    val authorName: String = "",
+    val authorPhoto: String = "",
+    val createdAtMillis: Long = 0L
+) {
+    companion object {
+        fun from(doc: DocumentSnapshot): CommunityAnnouncement =
+            CommunityAnnouncement(
+                id = doc.id,
+                text = doc.getString("text") ?: "",
+                authorId = doc.getString("authorId") ?: "",
+                authorName = doc.getString("authorName") ?: "",
+                authorPhoto = doc.getString("authorPhoto") ?: "",
+                createdAtMillis =
+                    doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+            )
     }
 }
 

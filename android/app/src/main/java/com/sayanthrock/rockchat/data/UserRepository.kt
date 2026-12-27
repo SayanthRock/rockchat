@@ -169,6 +169,16 @@ class UserRepository @Inject constructor(private val db: FirebaseFirestore) {
             ).await()
         }
 
+    /** Set/remove own profile music (null removes the field). */
+    suspend fun setProfileMusic(uid: String, music: ProfileMusic?): Result<Unit> =
+        runCatching {
+            val data = mutableMapOf<String, Any>(
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            data["profileMusic"] = music?.toMap() ?: FieldValue.delete()
+            userDoc(uid).set(data, SetOptions.merge()).await()
+        }
+
     suspend fun setBlocked(uid: String, otherUid: String, blocked: Boolean): Result<Unit> =
         runCatching { togglePrivateList(uid, "blocked", otherUid, blocked) }
 }
