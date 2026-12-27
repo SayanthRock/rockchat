@@ -419,10 +419,32 @@ service cloud.firestore {
               || request.resource.data.text == ''
               || 'poll' in request.resource.data)
           && (!('viewOnce' in request.resource.data) || request.resource.data.viewOnce is bool)
+          && (!('zap' in request.resource.data) || request.resource.data.zap is bool)
+          // Zaps (camera photo / <=12s video, web): attachment-only image
+          // or video, nobody has opened it yet, and expiry is capped at
+          // ~24h from server time (1h slack for client clock skew; the
+          // client sets exactly 24h). DM/group only, never Lobby/channel.
+          // zap/expiresAtMs are not in the update allow-list below, so a
+          // Zap cannot be edited into a permanent message. Rules cannot
+          // delete on expiry or block screenshots; the client hides
+          // expired Zaps and the sender's client deletes them.
+          && (request.resource.data.get('zap', false) != true || (
+            roomId != 'lobby'
+            && !(get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') in ['lobby', 'channel'])
+            && 'attachment' in request.resource.data
+            && request.resource.data.text == ''
+            && (request.resource.data.attachment.type.matches('image/.*')
+              || request.resource.data.attachment.type.matches('video/.*'))
+            && request.resource.data.attachment.type != 'image/svg+xml'
+            && request.resource.data.get('viewedBy', []).size() == 0
+            && 'expiresAtMs' in request.resource.data
+            && request.resource.data.expiresAtMs is number
+            && request.resource.data.expiresAtMs > request.time.toMillis()
+            && request.resource.data.expiresAtMs <= request.time.toMillis() + 90000000))
           && (!('viewedBy' in request.resource.data) || (request.resource.data.viewedBy is list && request.resource.data.viewedBy.size() == 0))
           && (!('expiresAtMs' in request.resource.data) || request.resource.data.expiresAtMs is number)
           && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
-          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','viewedBy','expiresAtMs','pinned','createdAt']);
+          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','zap','viewedBy','expiresAtMs','pinned','createdAt']);
         // Sender: edit / delete-for-everyone. Any member: read receipts, reactions, delete-for-me.
         allow update: if signedIn() && isMember(roomId)
           && request.resource.data.senderId == resource.data.senderId

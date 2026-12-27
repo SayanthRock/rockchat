@@ -292,3 +292,28 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
 });
+
+test("zap: camera media shape + 24h expiry cap enforced, opened-by is own-entry only", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  const zap = (over = {}) => ({
+    text: "", senderId: "alice", senderName: "Alice", senderPhoto: "", readBy: ["alice"],
+    attachment: { name: "zap.jpg", url: "firestore-upload:zap1", type: "image/jpeg", size: 100, path: "uploads/alice/firestore/zap1" },
+    zap: true, viewedBy: [], expiresAtMs: Date.now() + 24 * 3600 * 1000, createdAt: serverTimestamp(), ...over,
+  });
+  const ref = await assertSucceeds(addDoc(collection(alice, "rooms/dmPrivate/messages"), zap()));
+  // Expiry beyond ~24h, caption text, non-media attachment and a
+  // pre-filled viewedBy are all denied.
+  await assertFails(addDoc(collection(alice, "rooms/dmPrivate/messages"), zap({ expiresAtMs: Date.now() + 48 * 3600 * 1000 })));
+  await assertFails(addDoc(collection(alice, "rooms/dmPrivate/messages"), zap({ text: "hi" })));
+  await assertFails(addDoc(collection(alice, "rooms/dmPrivate/messages"), zap({ attachment: { name: "zap.pdf", url: "firestore-upload:zap2", type: "application/pdf", size: 100, path: "uploads/alice/firestore/zap2" } })));
+  await assertFails(addDoc(collection(alice, "rooms/dmPrivate/messages"), zap({ viewedBy: ["bob"] })));
+  await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), zap()));
+  // Receiver marks only themself as having opened it; outsiders cannot.
+  await assertSucceeds(updateDoc(doc(bob, "rooms/dmPrivate/messages", ref.id), { viewedBy: ["bob"] }));
+  await assertFails(updateDoc(doc(mallory, "rooms/dmPrivate/messages", ref.id), { viewedBy: ["bob", "mallory"] }));
+  // A Zap cannot be edited into a permanent message.
+  await assertFails(updateDoc(doc(alice, "rooms/dmPrivate/messages", ref.id), { zap: false }));
+  await assertFails(updateDoc(doc(alice, "rooms/dmPrivate/messages", ref.id), { expiresAtMs: Date.now() + 365 * 24 * 3600 * 1000 }));
+});
