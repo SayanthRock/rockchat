@@ -35,6 +35,8 @@ before(async () => {
     await setDoc(doc(db, "uploads/upStory"), { uid: "alice", name: "s.jpg", type: "image/jpeg", size: 3, chunkCount: 1, context: "story", closeOnly: true, audience: ["bob"] });
     await setDoc(doc(db, "uploads/upStory/chunks/00"), { index: 0, data: "aGk=" });
     await setDoc(doc(db, "uploads/upProfile"), { uid: "alice", name: "p.jpg", type: "image/jpeg", size: 3, chunkCount: 1, context: "profile" });
+    await setDoc(doc(db, "posts/pinPost"), { uid: "alice", name: "Alice", username: "", text: "pin me", likes: [], createdAt: Timestamp.now() });
+    await setDoc(doc(db, "posts/pinPost/comments/c1"), { uid: "bob", name: "Bob", text: "nice", createdAt: Timestamp.now() });
   });
 });
 after(async () => { await env.cleanup(); });
@@ -291,4 +293,22 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertFails(updateDoc(doc(mallory, message), { "reactions.mallory": "🔥" }));
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
+});
+
+test("post pin owner-only; comment like own-uid toggle only", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  await assertFails(updateDoc(doc(bob, "posts/pinPost"), { pinned: true, pinnedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(alice, "posts/pinPost"), { pinned: true, text: "sneaky" }));
+  await assertFails(updateDoc(doc(alice, "posts/pinPost"), { pinned: "yes" }));
+  await assertSucceeds(updateDoc(doc(alice, "posts/pinPost"), { pinned: true, pinnedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(alice, "posts/pinPost"), { pinned: false, pinnedAt: deleteField() }));
+  await assertFails(addDoc(collection(bob, "posts/pinPost/comments"), { uid: "bob", name: "Bob", text: "x", likes: ["alice"], createdAt: serverTimestamp() }));
+  await assertSucceeds(addDoc(collection(bob, "posts/pinPost/comments"), { uid: "bob", name: "Bob", text: "x", likes: [], createdAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(bob, "posts/pinPost/comments/c1"), { likes: ["alice"] }));
+  await assertFails(updateDoc(doc(bob, "posts/pinPost/comments/c1"), { likes: ["bob", "bob"] }));
+  await assertFails(updateDoc(doc(bob, "posts/pinPost/comments/c1"), { text: "edited" }));
+  await assertSucceeds(updateDoc(doc(bob, "posts/pinPost/comments/c1"), { likes: ["bob"] }));
+  await assertFails(updateDoc(doc(alice, "posts/pinPost/comments/c1"), { likes: [] }));
+  await assertSucceeds(updateDoc(doc(bob, "posts/pinPost/comments/c1"), { likes: [] }));
 });
