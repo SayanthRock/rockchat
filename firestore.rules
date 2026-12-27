@@ -380,6 +380,39 @@ service cloud.firestore {
                .hasOnly(['members','title','description','photoURL','lastMessage','lastAt']))
       );
       allow delete: if isAdmin() && roomId != 'lobby';
+      // Group topics: any group member can create a custom-named topic;
+      // rename/close by topic creator, group creator/admins, or global admin.
+      match /topics/{topicId} {
+        function topicRoom() {
+          return get(/databases/$(database)/documents/rooms/$(roomId)).data;
+        }
+        function isTopicManager() {
+          return isAdmin() || resource.data.get('createdBy', '') == request.auth.uid
+            || topicRoom().get('createdBy', '') == request.auth.uid
+            || request.auth.uid in topicRoom().get('admins', []);
+        }
+        allow read: if signedIn() && (isAdmin() || isMember(roomId));
+        allow create: if signedIn() && isMember(roomId)
+          && topicRoom().get('type', '') == 'group'
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 1
+          && request.resource.data.title.size() <= 60
+          && request.resource.data.get('closed', false) == false
+          && request.resource.data.keys().hasOnly(['title','createdBy','closed','lastMessage','createdAt','lastAt']);
+        allow update: if signedIn() && isMember(roomId) && (
+          (isTopicManager()
+            && request.resource.data.createdBy == resource.data.createdBy
+            && request.resource.data.title is string
+            && request.resource.data.title.size() >= 1
+            && request.resource.data.title.size() <= 60
+            && request.resource.data.get('closed', false) is bool
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['title','closed','lastMessage','lastAt']))
+          || request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['lastMessage','lastAt']));
+        allow delete: if isAdmin();
+      }
       match /typing/{uid} {
         allow read: if signedIn() && (isMember(roomId) || isChannel(roomId));
         allow create, update: if signedIn() && request.auth.uid == uid && isMember(roomId)
@@ -422,7 +455,15 @@ service cloud.firestore {
           && (!('viewedBy' in request.resource.data) || (request.resource.data.viewedBy is list && request.resource.data.viewedBy.size() == 0))
           && (!('expiresAtMs' in request.resource.data) || request.resource.data.expiresAtMs is number)
           && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
-          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','viewedBy','expiresAtMs','pinned','createdAt']);
+          // Group topic message: topic must exist in this group and be open.
+          && (!('topicId' in request.resource.data) || (
+            request.resource.data.topicId is string
+            && request.resource.data.topicId.size() >= 1
+            && request.resource.data.topicId.size() <= 128
+            && get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') == 'group'
+            && exists(/databases/$(database)/documents/rooms/$(roomId)/topics/$(request.resource.data.topicId))
+            && get(/databases/$(database)/documents/rooms/$(roomId)/topics/$(request.resource.data.topicId)).data.get('closed', false) != true))
+          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','viewedBy','expiresAtMs','pinned','topicId','createdAt']);
         // Sender: edit / delete-for-everyone. Any member: read receipts, reactions, delete-for-me.
         allow update: if signedIn() && isMember(roomId)
           && request.resource.data.senderId == resource.data.senderId

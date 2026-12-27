@@ -292,3 +292,29 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
 });
+
+test("group topics: member creates custom topic, manager rename/close, closed blocks messages", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "rooms/group1"), { type: "group", title: "G", members: ["alice", "bob", "carol"], admins: ["alice"], createdBy: "alice" });
+  });
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const carol = env.authenticatedContext("carol").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  // Any member can create a topic with a custom typed name.
+  const topicRef = await assertSucceeds(addDoc(collection(bob, "rooms/group1/topics"), { title: "സിനിമ", createdBy: "bob", closed: false, lastMessage: "", createdAt: serverTimestamp(), lastAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(mallory, "rooms/group1/topics"), { title: "Hack", createdBy: "mallory", closed: false, createdAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(mallory, "rooms/group1/topics", topicRef.id)));
+  // Member message inside the open topic succeeds; unknown topic fails.
+  await assertSucceeds(addDoc(collection(carol, "rooms/group1/messages"), { text: "topic hi", senderId: "carol", topicId: topicRef.id, createdAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(carol, "rooms/group1/messages"), { text: "bad", senderId: "carol", topicId: "missing", createdAt: serverTimestamp() }));
+  // Non-manager member cannot rename; topic creator and group admin can.
+  await assertFails(updateDoc(doc(carol, "rooms/group1/topics", topicRef.id), { title: "Nope" }));
+  await assertSucceeds(updateDoc(doc(bob, "rooms/group1/topics", topicRef.id), { title: "Cinema" }));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/group1/topics", topicRef.id), { closed: true }));
+  // Closed topic blocks new messages in rules, not just UI.
+  await assertFails(addDoc(collection(bob, "rooms/group1/messages"), { text: "late", senderId: "bob", topicId: topicRef.id, createdAt: serverTimestamp() }));
+  // General (no topicId) still works.
+  await assertSucceeds(addDoc(collection(bob, "rooms/group1/messages"), { text: "general hi", senderId: "bob", createdAt: serverTimestamp() }));
+});
