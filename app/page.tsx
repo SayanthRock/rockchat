@@ -105,6 +105,7 @@ import StoryZoom from "../components/StoryZoom";
 import { StoryMusicPicker, StoryMusicPlayer, type StoryMusic } from "../components/StoryMusic";
 import { SettingsVersion } from "../components/UpdateBanner";
 import { APP_VERSION } from "../lib/version";
+
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, count, deleteDoc, deleteField, doc, getAggregateFromServer, increment, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, sum, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
@@ -118,6 +119,8 @@ import { applySpeakerToMedia } from "../lib/call-audio";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string; sticker?: boolean };
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
+// Feed quick emoji reply: one tap posts that emoji as a real comment.
+const FEED_QUICK_EMOJIS = ["❤️", "😂", "🔥", "👏", "😮", "😢", "🙏", "👍"];
 const FREE_UPLOAD_MAX = 5 * 1024 * 1024; // Firestore rules cap for free chunked uploads
 const STORAGE_UPLOAD_MAX = 25 * 1024 * 1024; // Firebase Storage rules cap (needs Blaze)
 const UPLOAD_CHUNK_CHARS = 700000; // keep in sync with lib/upload-guard.ts + firestore.rules
@@ -1806,9 +1809,17 @@ export default function Home() {
     commentUnsubsRef.current[postId] = onSnapshot(query(collection(db, "posts", postId, "comments"), orderBy("createdAt", "asc"), limit(100)),
       s => setComments(prev => ({ ...prev, [postId]: s.docs.map(d => ({ id: d.id, ...d.data() } as Comment)) })), () => {});
   }
-  async function addComment(postId: string) {
-    if (!db || !user || !commentText[postId]?.trim() || !claimAction(`comment:${postId}`)) return;
-    try { await addDoc(collection(db, "posts", postId, "comments"), { uid: user.uid, name: myName(), text: commentText[postId].trim().slice(0, 500), createdAt: serverTimestamp() }); setCommentText(prev => ({ ...prev, [postId]: "" })); }
+  async function addComment(postId: string, preset?: string) {
+    const text = (preset ?? commentText[postId] ?? "").trim().slice(0, 500);
+    if (!db || !user || !text || (preset !== undefined && !FEED_QUICK_EMOJIS.includes(preset))) return;
+    // Private respect: never comment on a post this user cannot see in Feed
+    // (private author not followed, blocked/muted, or deactivated author).
+    const post = posts.find(x => x.id === postId);
+    if (!post || blocked.has(post.uid) || mutedUsers.has(post.uid)
+      || profiles.find(pr => pr.uid === post.uid)?.deactivated
+      || !canSeeFullProfile(post.uid)) return;
+    if (!claimAction(`comment:${postId}`)) return;
+    try { await addDoc(collection(db, "posts", postId, "comments"), { uid: user.uid, name: myName(), text, createdAt: serverTimestamp() }); if (preset === undefined) setCommentText(prev => ({ ...prev, [postId]: "" })); loadComments(postId); }
     catch (e) { fail(e, "Comment failed"); } finally { releaseAction(`comment:${postId}`); }
   }
   async function storyPhoto(file: File, opts?: { caption?: string; label?: string }): Promise<boolean> {
@@ -2501,7 +2512,11 @@ export default function Home() {
  <span className="message-meta">{fmtTime(post.createdAt)}</span>
             {post.uid === user.uid && <span className="post-menu-wrap"><button type="button" aria-label="Post options" aria-haspopup="menu" aria-expanded={postMenuId === post.id} onClick={() => setPostMenuId(postMenuId === post.id ? "" : post.id)}><MoreHorizontal size={18} aria-hidden="true" /></button>{postMenuId === post.id && <span className="post-menu" role="menu"><button type="button" role="menuitem" className="inline-icon" onClick={() => { setEditingPostId(post.id); setEditPostText(post.text || ""); setPostMenuId(""); }}><Pencil size={14} aria-hidden="true" /> Edit post</button><button type="button" role="menuitem" className="inline-icon post-menu-danger" onClick={() => deleteMyPost(post)}><Trash2 size={14} aria-hidden="true" /> Delete my post</button><button type="button" role="menuitem" onClick={() => setPostMenuId("")}>Cancel</button></span>}</span>}
  </div>
-          {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><button onClick={() => setProfileView(c.uid)} title="Open public profile" aria-label={`Open public profile: ${c.name}`} style={{ fontWeight: 700, padding: 0 }}>{c.name}</button> {c.text} <span className="message-meta">{fmtTime(c.createdAt)}</span></div>)}
+          {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><button onClick={() => setProfileView(c.uid)} title="Open public profile" aria-label={`Open public profile: ${c.name}`} style={{ fontWeight: 700, padding: 0 }}>{c.name}</button> <span style={FEED_QUICK_EMOJIS.includes(c.text.trim()) ? { fontSize: 22, verticalAlign: "middle" } : undefined}>{c.text}</span> <span className="message-meta">{fmtTime(c.createdAt)}</span></div>)}
+ <div style={{ display: "flex", gap: 4, marginTop: 8, alignItems: "center", flexWrap: "wrap" }} role="group" aria-label="Quick emoji reply">
+ <span className="message-meta">Quick reply · പെട്ടെന്ന് reply:</span>
+ {FEED_QUICK_EMOJIS.map(emoji => <button key={emoji} type="button" title={`Emoji comment ${emoji}`} aria-label={`Post emoji comment ${emoji}`} style={{ fontSize: 20, lineHeight: 1, padding: "4px 6px", borderRadius: 999 }} onClick={() => addComment(post.id, emoji)}>{emoji}</button>)}
+ </div>
  <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
  <input value={commentText[post.id] || ""} maxLength={500} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))} placeholder="Add a comment…" aria-label="Add a comment" style={{ flex: 1 }} onFocus={() => loadComments(post.id)} onKeyDown={e => { if (e.key === "Enter") addComment(post.id); }} />
  <button onClick={() => addComment(post.id)}>Comment</button>
