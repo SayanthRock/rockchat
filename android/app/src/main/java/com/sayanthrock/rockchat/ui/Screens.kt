@@ -14,6 +14,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -273,6 +275,7 @@ fun ChatRow(
     onAvatarClick: (() -> Unit)? = null,
     viewerUid: String = "",
     ownerUid: String = "",
+    verified: Boolean = false,
     onClick: () -> Unit
 ) {
     Card(
@@ -297,8 +300,10 @@ fun ChatRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(Logic.safePublicName(title), fontWeight = FontWeight.Bold, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
+                NameWithBadge(
+                    Logic.safePublicName(title), verified,
+                    style = MaterialTheme.typography.bodyLarge
+                )
                 Text(last, color = RockMuted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium)
@@ -454,14 +459,17 @@ data class StoryItem(
     val id: String, val uid: String, val name: String,
     val text: String, val mediaUrl: String, val atMillis: Long,
     val closeOnly: Boolean = false,
-    val audience: List<String> = emptyList()
+    val audience: List<String> = emptyList(),
+    val expiresAtMillis: Long = 0L
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val stories = remember { mutableStateListOf<StoryItem>() }
+    var rawStories by remember { mutableStateOf<List<StoryItem>>(emptyList()) }
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
@@ -492,28 +500,41 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
         }
     }
 
-    DisposableEffect(profile.uid, hiddenAuthors) {
-        val db = FirebaseFirestore.getInstance().collection("statuses")
-        val byId = mutableMapOf<String, StoryItem>()
-        fun publish() {
-            stories.clear()
-            stories.addAll(
-                byId.values
-                    .filter { it.uid == profile.uid || it.uid !in hiddenAuthors }
-                    .sortedByDescending { it.atMillis }
-            )
+    // Re-check expiry while the screen stays open.
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(15_000)
+            nowMillis = System.currentTimeMillis()
         }
-        fun listen(query: com.google.firebase.firestore.Query) =
+    }
+
+    DisposableEffect(profile.uid) {
+        val db = FirebaseFirestore.getInstance().collection("statuses")
+        // One map per query: a story deleted/expired out of one query can
+        // still legitimately arrive via another; the union is the list.
+        // documentChanges REMOVED is what takes a deleted story out —
+        // iterating snap.documents alone kept it forever.
+        val byQuery = Array(3) { mutableMapOf<String, StoryItem>() }
+        fun publish() {
+            rawStories = byQuery.flatMap { it.values }
+                .distinctBy { it.id }
+                .sortedByDescending { it.atMillis }
+        }
+        fun listen(index: Int, query: com.google.firebase.firestore.Query) =
             query.limit(50).addSnapshotListener { snap, e ->
                 loading = false
                 if (e != null) {
                     error = e.message
                     return@addSnapshotListener
                 }
-                snap?.documents?.forEach { d ->
-                    val expires = d.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
-                    if (expires == 0L || expires > System.currentTimeMillis()) {
-                        byId[d.id] = StoryItem(
+                snap?.documentChanges?.forEach { change ->
+                    val d = change.document
+                    if (change.type ==
+                        com.google.firebase.firestore.DocumentChange.Type.REMOVED
+                    ) {
+                        byQuery[index].remove(d.id)
+                    } else {
+                        byQuery[index][d.id] = StoryItem(
                             d.id,
                             d.getString("uid") ?: "",
                             d.getString("name") ?: "ROCK CHAT",
@@ -522,10 +543,9 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                             d.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
                             d.getBoolean("closeOnly") ?: false,
                             (d.get("audience") as? List<*>)
-                                ?.filterIsInstance<String>() ?: emptyList()
+                                ?.filterIsInstance<String>() ?: emptyList(),
+                            d.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                         )
-                    } else {
-                        byId.remove(d.id)
                     }
                 }
                 publish()
@@ -533,12 +553,28 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
         // Public stories, close-friends stories shared with me, and my own
         // (rules enforce the audience; a story I am not in never arrives).
         val regs = listOf(
-            listen(db.whereEqualTo("closeOnly", false)
+            listen(0, db.whereEqualTo("closeOnly", false)
                 .orderBy("createdAt", Query.Direction.DESCENDING)),
-            listen(db.whereArrayContains("audience", profile.uid)),
-            listen(db.whereEqualTo("uid", profile.uid))
+            listen(1, db.whereArrayContains("audience", profile.uid)),
+            listen(2, db.whereEqualTo("uid", profile.uid))
         )
         onDispose { regs.forEach { it.remove() } }
+    }
+
+    // Private/deactivated authors only for approved followers (and self);
+    // expired stories drop out live; muted/blocked stay hidden.
+    val authorProfiles = rememberAuthorProfiles(rawStories.map { it.uid })
+    val stories = rawStories.filter { story ->
+        Logic.isStoryLive(story.atMillis, story.expiresAtMillis, nowMillis) &&
+            (story.uid == profile.uid || story.uid !in hiddenAuthors) &&
+            Logic.canSeeAuthorContent(
+                profile.uid, story.uid, authorProfiles[story.uid]
+            )
+    }
+    // Close the viewer if its story is deleted/expires/becomes hidden.
+    LaunchedEffect(stories.map { it.id }) {
+        val open = viewing
+        if (open != null && stories.none { it.id == open.id }) viewing = null
     }
 
     fun postStory(text: String, mediaUrl: String?) {
@@ -623,13 +659,20 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
         ActivityResultContracts.PickMultipleVisualMedia(10)
     ) { uris -> uploadStories(uris) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
+    // One LazyColumn for the whole screen: the old scrolling Column around a
+    // nested LazyColumn clipped the story list and fought for gestures.
+    LazyColumn(Modifier.fillMaxSize().padding(18.dp)) {
+      item {
+        Column {
         AppHeader("സ്റ്റോറി 📸", "Website-ലെ അതേ സ്റ്റോറികൾ • 24 മണിക്കൂർ")
         Spacer(Modifier.height(16.dp))
         Text("Create story", style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             if (!closeOnly) {
                 Button(onClick = { closeOnly = false },
                     shape = RoundedCornerShape(14.dp)) { Text("🌍 എല്ലാവർക്കും") }
@@ -725,23 +768,27 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             Text(it, color = MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.height(16.dp))
-        if (loading) CircularProgressIndicator()
-        else if (stories.isEmpty()) Text("സ്റ്റോറികൾ ഇല്ല. ആദ്യത്തേത് post ചെയ്യൂ.", color = RockMuted)
-        else {
-            LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(stories, key = { it.id }) { s ->
-                    ChatRow(
-                        s.name,
-                        s.text.ifBlank { "📷 Story" },
-                        s.atMillis,
-                        onAvatarClick = s.uid.takeIf { it.isNotBlank() }
-                            ?.let { author -> { onOpenProfile(author) } },
-                        viewerUid = profile.uid,
-                        ownerUid = s.uid
-                    ) { viewing = s }
-                }
-            }
         }
+      }
+      if (loading) {
+          item { CircularProgressIndicator() }
+      } else if (stories.isEmpty()) {
+          item { Text("സ്റ്റോറികൾ ഇല്ല. ആദ്യത്തേത് post ചെയ്യൂ.", color = RockMuted) }
+      } else {
+          items(stories, key = { it.id }) { s ->
+              ChatRow(
+                  s.name,
+                  s.text.ifBlank { "📷 Story" },
+                  s.atMillis,
+                  onAvatarClick = s.uid.takeIf { it.isNotBlank() }
+                      ?.let { author -> { onOpenProfile(author) } },
+                  viewerUid = profile.uid,
+                  ownerUid = s.uid,
+                  verified = authorProfiles[s.uid]?.verified == true
+              ) { viewing = s }
+              Spacer(Modifier.height(10.dp))
+          }
+      }
     }
 
     if (showClosePicker) {
@@ -769,9 +816,18 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     viewing?.let { s ->
         AlertDialog(
             onDismissRequest = { viewing = null },
-            title = { Text(Logic.safePublicName(s.name)) },
+            title = {
+                NameWithBadge(
+                    Logic.safePublicName(s.name),
+                    authorProfiles[s.uid]?.verified == true,
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
             text = {
-                Column {
+                Column(
+                    Modifier.heightIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
                     if (s.mediaUrl.isNotBlank()) {
                         RemoteImage(
                             s.mediaUrl,
@@ -785,7 +841,10 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                         Spacer(Modifier.height(12.dp))
                         Text("Quick reply", color = RockMuted,
                             style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             listOf("❤️", "😂", "😮", "😢", "👏", "🔥").forEach { emoji ->
                                 TextButton(onClick = {
                                     val story = s
@@ -858,7 +917,7 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                 }
             },
             confirmButton = {
-                Row {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (s.uid == profile.uid) {
                         TextButton(onClick = {
                             val story = s
@@ -961,7 +1020,7 @@ private fun CloseFriendsPicker(
                 Spacer(Modifier.height(8.dp))
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (people.isEmpty()) Text("ആളുകളെ കണ്ടില്ല.", color = RockMuted)
-                LazyColumn(Modifier.height(320.dp)) {
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
                     items(people, key = { it.first }) { (uid, name) ->
                         val on = uid in selected
                         Row(
@@ -1160,6 +1219,7 @@ fun AiScreen(me: UserProfile? = null) {
 fun ProfileScreen(
     profile: UserProfile,
     vm: ProfileViewModel,
+    profileLoaded: Boolean = true,
     onBack: () -> Unit,
     onSignOut: () -> Unit,
     onOpenProfile: (String) -> Unit = {}
@@ -1176,6 +1236,19 @@ fun ProfileScreen(
     var friendsCount by remember { mutableStateOf<Int?>(null) }
     var friendsLabel by remember { mutableStateOf("Friends") }
     var largePhoto by remember { mutableStateOf<String?>(null) }
+    // The passed profile can be the Auth-only fallback (blank bio/username/
+    // cover) before the Firestore doc loads. Fields the user has not edited
+    // keep syncing from the real profile, and Save stays disabled until it
+    // has loaded, so an early save can never blank stored values.
+    var edited by remember(profile.uid) { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(profile, profileLoaded) {
+        if (!profileLoaded) return@LaunchedEffect
+        if ("name" !in edited) name = profile.displayName
+        if ("bio" !in edited) bio = profile.bio
+        if ("photo" !in edited) photo = profile.photoURL
+        if ("cover" !in edited) cover = profile.coverURL
+        if ("username" !in edited) username = profile.username
+    }
     LaunchedEffect(profile.uid) { vm.start(profile.uid) }
 
     LaunchedEffect(profile.uid) {
@@ -1355,11 +1428,11 @@ fun ProfileScreen(
         item { DeactivateCard(profile) }
         item { LinkedDevicesSection(profile) }
         item {
-            OutlinedTextField(name, { name = it }, label = { Text("പേര്") },
+            OutlinedTextField(name, { name = it; edited = edited + "name" }, label = { Text("പേര്") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 shape = RoundedCornerShape(18.dp))
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(username, { username = it },
+            OutlinedTextField(username, { username = it; edited = edited + "username" },
                 label = { Text("Username") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 shape = RoundedCornerShape(18.dp))
@@ -1369,23 +1442,30 @@ fun ProfileScreen(
                 color = RockMuted, style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(bio, { bio = it }, label = { Text("Bio") },
+            OutlinedTextField(bio, { bio = it; edited = edited + "bio" }, label = { Text("Bio") },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp))
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(photo, { photo = it },
+            OutlinedTextField(photo, { photo = it; edited = edited + "photo" },
                 label = { Text("Photo URL") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 shape = RoundedCornerShape(18.dp))
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(cover, { cover = it },
+            OutlinedTextField(cover, { cover = it; edited = edited + "cover" },
                 label = { Text("Cover photo URL") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 shape = RoundedCornerShape(18.dp))
             Spacer(Modifier.height(14.dp))
+            if (!profileLoaded) {
+                Text(
+                    "Profile load ചെയ്യുന്നു… load ആയ ശേഷം save ചെയ്യാം.",
+                    color = RockMuted, style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             Button(
                 onClick = { vm.saveProfile(profile.uid, name, bio, photo, username, cover) },
-                enabled = !state.saving,
+                enabled = profileLoaded && !state.saving,
                 modifier = Modifier.fillMaxWidth().height(54.dp),
                 shape = RoundedCornerShape(18.dp)
             ) { Text("പ്രൊഫൈൽ save ചെയ്യൂ", fontWeight = FontWeight.Bold) }

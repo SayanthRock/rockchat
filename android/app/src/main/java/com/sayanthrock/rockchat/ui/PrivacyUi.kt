@@ -63,6 +63,40 @@ fun PrivacyAvatar(
     }
 }
 
+/**
+ * Live public profiles for a set of author uids (feed/story gating +
+ * verified badge). Snapshot listeners, so an author going private or
+ * deactivating hides their content without leaving the screen. Authors
+ * whose doc is missing stay absent from the map (hidden by
+ * Logic.canSeeAuthorContent, except own content).
+ */
+@Composable
+fun rememberAuthorProfiles(authorUids: List<String>): Map<String, UserProfile> {
+    var profiles by remember { mutableStateOf<Map<String, UserProfile>>(emptyMap()) }
+    val key = authorUids.distinct().filter { it.isNotBlank() }.sorted().joinToString(",")
+    androidx.compose.runtime.DisposableEffect(key) {
+        val uids = key.split(",").filter { it.isNotBlank() }
+        if (uids.isEmpty()) {
+            profiles = emptyMap()
+            onDispose { }
+        } else {
+            val db = FirebaseFirestore.getInstance()
+            val regs = uids.map { uid ->
+                db.collection("users").document(uid)
+                    .addSnapshotListener { snap, _ ->
+                        profiles = if (snap != null && snap.exists()) {
+                            profiles + (uid to UserProfile.from(snap))
+                        } else {
+                            profiles - uid
+                        }
+                    }
+            }
+            onDispose { regs.forEach { it.remove() } }
+        }
+    }
+    return profiles
+}
+
 /** Same, loading the owner's public doc by uid (feed/stories/chats/groups).
  *  Any failure (incl. unpublished rules) falls back to the initial. */
 @Composable

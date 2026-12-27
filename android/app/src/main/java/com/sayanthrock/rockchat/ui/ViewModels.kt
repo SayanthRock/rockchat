@@ -67,14 +67,18 @@ class AuthViewModel @Inject constructor(
                         )
                         notifications.registerFcmToken(user.uid)
                     }
-                    presence.startHeartbeat(viewModelScope, user.uid)
+                    // Presence stays off until the profile loads and proves
+                    // the account is not deactivated (and app is foreground).
+                    presence.bindSession(user.uid)
                     profileJob = viewModelScope.launch {
                         users.observeProfile(user.uid)
                             .catch { e -> _state.update { it.copy(error = e.message) } }
-                            .collect { p -> _state.update { it.copy(profile = p) } }
+                            .collect { p ->
+                                _state.update { it.copy(profile = p) }
+                                presence.setAllowed(user.uid, p != null && !p.deactivated)
+                            }
                     }
                 } else {
-                    presence.stopHeartbeat()
                     _state.update { it.copy(profile = null) }
                 }
             }
@@ -107,9 +111,10 @@ class AuthViewModel @Inject constructor(
     fun signInWithGoogle(context: Context) = run({ auth.signInWithGoogle(context) })
 
     fun signOut() {
-        val uid = _state.value.user?.uid
         viewModelScope.launch {
-            if (uid != null) presence.setOnline(uid, false)
+            // Stop heartbeat + write offline while still signed in, so no
+            // late beat can flip the account back online after logout.
+            presence.clearSession()
             auth.signOut()
         }
     }

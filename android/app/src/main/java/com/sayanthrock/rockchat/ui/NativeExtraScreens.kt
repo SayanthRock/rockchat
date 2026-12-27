@@ -59,7 +59,8 @@ private data class Contact(val profile: UserProfile) {
     val uid get() = profile.uid
     val name get() = profile.displayName.ifBlank { "ROCK CHAT" }
     val username get() = profile.username
-    val online get() = profile.online
+    // Stale-heartbeat aware: a killed app must not stay "online" forever.
+    val online get() = Logic.isOnlineNow(profile)
 }
 private data class PostComment(val id: String, val uid: String, val name: String, val text: String)
 
@@ -176,12 +177,18 @@ fun ContactsScreen(
                         Logic.safePublicName(c.name, c.username), 40
                     )
                     Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                        Text(Logic.safePublicName(c.name, c.username),
-                            fontWeight = FontWeight.Bold, maxLines = 1)
+                        NameWithBadge(
+                            Logic.safePublicName(c.name, c.username),
+                            c.profile.verified,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
                         val handle = Logic.safePublicUsername(c.username)
                         Text(
                             (if (handle.isNotBlank()) "@$handle · " else "") +
-                                (if (c.online) "🟢 Online" else "Offline") +
+                                (if (c.online) "🟢 Online"
+                                else if (c.profile.lastSeenMillis > 0)
+                                    "Last seen ${formatTime(c.profile.lastSeenMillis)}"
+                                else "Offline") +
                                 if (c.profile.accountPrivacy == "private")
                                     " · 🔒 Private" else "",
                             color = if (c.online) RockAccent else RockMuted,
@@ -270,6 +277,10 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri -> if (uri != null) photoUri = uri }
+
+    // Private/deactivated authors: only approved followers (and self) see
+    // their posts. Unknown/not-yet-loaded authors stay hidden.
+    val authorProfiles = rememberAuthorProfiles(posts.map { it.uid })
 
     LazyColumn(
         Modifier.fillMaxSize().padding(16.dp),
@@ -369,7 +380,8 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
         }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         val visiblePosts = posts.filter {
-            it.uid == me.uid || it.uid !in hiddenAuthors
+            (it.uid == me.uid || it.uid !in hiddenAuthors) &&
+                Logic.canSeeAuthorContent(me.uid, it.uid, authorProfiles[it.uid])
         }
         if (visiblePosts.isEmpty()) {
             item { Text("Posts ഇല്ല. ആദ്യത്തേത് post ചെയ്യൂ.", color = RockMuted) }
@@ -390,7 +402,11 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                             ownerUid = p.uid,
                             onClick = { onOpenProfile(p.uid) }
                         ) {
-                            Text(Logic.safePublicName(p.name), fontWeight = FontWeight.Bold)
+                            NameWithBadge(
+                                Logic.safePublicName(p.name),
+                                authorProfiles[p.uid]?.verified == true,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
                             if (p.edited) {
                                 Text("edited", color = RockMuted,
                                     style = MaterialTheme.typography.bodySmall)
@@ -609,13 +625,14 @@ private fun PostComments(
             }
         onDispose { reg.remove() }
     }
+    val commentAuthors = rememberAuthorProfiles(comments.map { it.uid })
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (comments.isEmpty()) Text("Comments ഇല്ല.", color = RockMuted)
         comments.forEach { c ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                NameWithBadge(
                     Logic.safePublicName(c.name),
-                    fontWeight = FontWeight.Bold,
+                    commentAuthors[c.uid]?.verified == true,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = if (c.uid.isNotBlank())
                         Modifier.clickable { onOpenProfile(c.uid) } else Modifier

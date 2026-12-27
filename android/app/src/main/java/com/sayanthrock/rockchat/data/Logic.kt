@@ -142,6 +142,60 @@ object Logic {
         owner.accountPrivacy == "private" && viewerUid != owner.uid &&
             !isApprovedFollower(viewerUid, owner)
 
+    // ---- Presence (shared web/native heartbeat model) ----
+    // Web beats every 30s while visible, native every 30s while foregrounded.
+    // A killed/crashed client cannot write offline, so readers must not trust
+    // the boolean alone: online only with a heartbeat inside this window.
+    const val PRESENCE_STALE_MS = 120_000L
+
+    fun isOnlineNow(
+        owner: UserProfile?, nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (owner == null || owner.deactivated || !owner.online) return false
+        if (owner.lastSeenMillis <= 0L) return false
+        val age = nowMillis - owner.lastSeenMillis
+        return age in -PRESENCE_STALE_MS..PRESENCE_STALE_MS
+    }
+
+    /** Feed/story content gate: private authors only for approved followers
+     *  (and self); deactivated authors for nobody else. An author profile
+     *  that has not loaded (or no longer exists) is hidden, never shown to
+     *  everyone by default. */
+    fun canSeeAuthorContent(
+        viewerUid: String, authorUid: String, author: UserProfile?
+    ): Boolean {
+        if (authorUid.isBlank()) return false
+        if (viewerUid == authorUid) return true
+        if (author == null) return false
+        if (author.deactivated) return false
+        return !isPrivateLocked(viewerUid, author)
+    }
+
+    /** Story expiry: explicit expiresAt, else createdAt + 24h for legacy
+     *  docs. No timestamps at all = not a live story. */
+    fun storyExpiresAtMillis(createdAtMillis: Long, expiresAtMillis: Long): Long =
+        when {
+            expiresAtMillis > 0L -> expiresAtMillis
+            createdAtMillis > 0L -> createdAtMillis + 24L * 3600 * 1000
+            else -> 0L
+        }
+
+    fun isStoryLive(
+        createdAtMillis: Long, expiresAtMillis: Long,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val expiry = storyExpiresAtMillis(createdAtMillis, expiresAtMillis)
+        return expiry > nowMillis
+    }
+
+    /** Followers/following ids live in more than one place (approved
+     *  followers array, follows edges in web followingId and legacy native
+     *  targetId shapes, private following list). Lists and counts must use
+     *  the same union or they disagree. */
+    fun unionFollowIds(vararg sources: List<String>): List<String> =
+        sources.flatMap { it }.map { it.trim() }
+            .filter { it.isNotBlank() }.distinct()
+
     /** Deterministic DM room id (same pair always maps to one room). */
     fun dmRoomId(a: String, b: String): String =
         listOf(a, b).sorted().joinToString("_")

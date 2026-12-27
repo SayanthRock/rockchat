@@ -157,6 +157,31 @@ fun ChatScreen(
         }
         memberNames = names
     }
+    // Live DM peer profile: verified tick + online/last-seen in the header.
+    val dmOtherUid = state.room?.let { dmOtherUid(it, me.uid) }
+    var dmOther by remember(roomId) { mutableStateOf<UserProfile?>(null) }
+    DisposableEffect(dmOtherUid) {
+        if (dmOtherUid.isNullOrBlank()) {
+            dmOther = null
+            onDispose { }
+        } else {
+            val reg = FirebaseFirestore.getInstance().collection("users")
+                .document(dmOtherUid)
+                .addSnapshotListener { snap, _ ->
+                    dmOther = snap?.takeIf { it.exists() }
+                        ?.let { UserProfile.from(it) }
+                }
+            onDispose { reg.remove() }
+        }
+    }
+    // Re-check staleness so the header flips offline on its own.
+    var headerNow by remember(roomId) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(roomId) {
+        while (true) {
+            kotlinx.coroutines.delay(15_000)
+            headerNow = System.currentTimeMillis()
+        }
+    }
     val listState = rememberLazyListState()
 
     var editPhoto by remember(roomId) { mutableStateOf<Bitmap?>(null) }
@@ -241,16 +266,32 @@ fun ChatScreen(
                 } else {
                     AvatarCircle(headerTitle, 42)
                 }
-                Column(Modifier.padding(start = 10.dp)) {
-                    Text(headerTitle, style = MaterialTheme.typography.titleLarge)
+                Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                    NameWithBadge(
+                        headerTitle,
+                        headerOther != null && dmOther?.verified == true,
+                        style = MaterialTheme.typography.titleLarge
+                    )
                     when {
                         state.typingUids.isNotEmpty() -> Text(
                             "typing…", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
                         room != null && room.type == "dm" -> Text(
-                            "Profile കാണാൻ tap ചെയ്യൂ",
-                            style = MaterialTheme.typography.bodySmall, color = RockMuted
+                            when {
+                                dmOther?.deactivated == true ->
+                                    "Account deactivated ആണ്"
+                                Logic.isOnlineNow(dmOther, headerNow) ->
+                                    "🟢 Online"
+                                (dmOther?.lastSeenMillis ?: 0L) > 0L ->
+                                    "Last seen " +
+                                        formatTime(dmOther!!.lastSeenMillis)
+                                else -> "Offline · Profile കാണാൻ tap ചെയ്യൂ"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (Logic.isOnlineNow(dmOther, headerNow))
+                                RockAccent else RockMuted,
+                            maxLines = 1
                         )
                         room != null && room.members.size > 1 -> Text(
                             "${room.members.size} members · tap ചെയ്താൽ കാണാം",
