@@ -173,6 +173,27 @@ export default function RockAi({ user }: { user: User }) {
     return () => clearTimeout(t);
   }, [countdown]);
 
+  // Text shared to ROCK CHAT from another app (/share) arrives prefilled
+  // here once. It was stored in localStorage but never read, so tapping
+  // "ROCK AI" on the share page dropped the shared text. Stale shares
+  // (over an hour old) are discarded instead of popping up later.
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("rockchat-shared");
+      if (!raw) return;
+      localStorage.removeItem("rockchat-shared");
+      let value = raw;
+      try {
+        const parsed = JSON.parse(raw) as { value?: string; at?: number };
+        if (parsed && typeof parsed.value === "string") {
+          if (parsed.at && Date.now() - parsed.at > 60 * 60 * 1000) return;
+          value = parsed.value;
+        }
+      } catch {}
+      if (value.trim()) setText((prev) => prev || value.slice(0, 8000));
+    } catch {}
+  }, []);
+
   useEffect(() => {
     api("/api/ai/status").then(setStatus).catch(() => setStatus(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps

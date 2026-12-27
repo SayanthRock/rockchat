@@ -17,7 +17,9 @@ const STATIC_CACHE = VERSION + "-static";
 const PAGE_CACHE = VERSION + "-pages";
 const PRECACHE = ["/offline.html", "/manifest.webmanifest", "/icon.svg", "/lobby.svg", "/icons/192", "/icons/512", "/icons/maskable"];
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(STATIC_CACHE).then((c) => c.addAll(PRECACHE)).catch(() => {}).then(() => self.skipWaiting()));
+  // Cache each shell asset on its own: addAll is atomic, so one failed
+  // icon would leave even /offline.html uncached and break offline mode.
+  e.waitUntil(caches.open(STATIC_CACHE).then((c) => Promise.allSettled(PRECACHE.map((path) => c.add(path)))).catch(() => {}).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k)))).then(() => clients.claim()));

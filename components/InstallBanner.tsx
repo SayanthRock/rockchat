@@ -37,7 +37,9 @@ export default function InstallBanner() {
         .getRegistration("/")
         .then((existing) => {
           const script = existing?.active?.scriptURL || existing?.installing?.scriptURL || existing?.waiting?.scriptURL || "";
-          if (!existing || (!script.includes("/sw.js") && !script.includes("firebase-messaging-sw"))) {
+          // An existing registration with no worker yet (mid-update) must
+          // not be replaced: that could drop the push worker's config.
+          if (!existing || (script && !script.includes("/sw.js") && !script.includes("firebase-messaging-sw"))) {
             return navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
           }
           return undefined;
