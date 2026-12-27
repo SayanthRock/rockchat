@@ -4,6 +4,7 @@ import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.Message
 import com.sayanthrock.rockchat.data.Room
 import com.sayanthrock.rockchat.data.UserProfile
+import com.sayanthrock.rockchat.ui.RockAiVoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -190,5 +191,16 @@ class LogicTest {
             Message(id = "4", senderId = "you", deletedEveryone = true)
         )
         assertEquals(1, Logic.unreadCount(messages, "me"))
+    }
+
+    @Test
+    fun malayalamGirlVoiceScoresFirst() {
+        val girl = RockAiVoice.scoreVoice("Sobhana", "ml-IN", 400)
+        val male = RockAiVoice.scoreVoice("Midhun", "ml-IN", 400)
+        val english = RockAiVoice.scoreVoice("Google US English", "en-US", 400)
+        assertTrue(girl > male)
+        assertTrue(male > english)
+        assertTrue(RockAiVoice.hasMalayalamScript("ഹലോ"))
+        assertEquals("ഹലോ", RockAiVoice.cleanForSpeech("**ഹലോ**"))
     }
 }

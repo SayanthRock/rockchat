@@ -1,6 +1,11 @@
 package com.sayanthrock.rockchat.ui
 
+import android.content.Context
 import android.content.Intent
+import android.media.MediaPlayer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,12 +75,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.sayanthrock.rockchat.data.FirestoreChunkUpload
 import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.UserProfile
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -83,6 +91,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import org.json.JSONObject
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -1095,14 +1104,194 @@ private fun RockAiTypingDots() {
 
 @Composable
 fun AiScreen(me: UserProfile? = null) {
+    val context = LocalContext.current
+    val prefs = remember {
+        context.getSharedPreferences(RockAiVoice.PREFS, Context.MODE_PRIVATE)
+    }
     var prompt by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var reaction by remember { mutableStateOf("") }
+    var voiceChoice by remember {
+        mutableStateOf(prefs.getString(RockAiVoice.KEY_CHOICE, RockAiVoice.SERVER_ML_GIRL)
+            ?: RockAiVoice.SERVER_ML_GIRL)
+    }
+    var voiceReply by remember { mutableStateOf(prefs.getBoolean(RockAiVoice.KEY_REPLY, false)) }
+    var speaking by remember { mutableStateOf(false) }
+    var voiceError by remember { mutableStateOf("") }
+    var pickerOpen by remember { mutableStateOf(false) }
+    var deviceVoices by remember { mutableStateOf<List<Voice>>(emptyList()) }
+    var malayalamVoiceMissing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val playerRef = remember { mutableStateOf<MediaPlayer?>(null) }
+    val ttsRef = remember { mutableStateOf<TextToSpeech?>(null) }
+
+    fun stopSpeaking() {
+        runCatching { ttsRef.value?.stop() }
+        runCatching { playerRef.value?.stop() }
+        runCatching { playerRef.value?.release() }
+        playerRef.value = null
+        speaking = false
+    }
+
+    DisposableEffect(Unit) {
+        var tts: TextToSpeech? = null
+        tts = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val ml = Locale("ml", "IN")
+                val result = tts?.setLanguage(ml)
+                malayalamVoiceMissing =
+                    result == TextToSpeech.LANG_MISSING_DATA ||
+                        result == TextToSpeech.LANG_NOT_SUPPORTED
+                deviceVoices = runCatching {
+                    (tts?.voices ?: emptySet())
+                        .filter {
+                            it.locale.language == "ml" || it.locale.language == "en"
+                        }
+                        .sortedByDescending {
+                            RockAiVoice.scoreVoice(
+                                it.name, it.locale.toLanguageTag(),
+                                it.quality, it.isNetworkConnectionRequired
+                            )
+                        }
+                }.getOrDefault(emptyList())
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) { speaking = true }
+                    override fun onDone(utteranceId: String?) { speaking = false }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) { speaking = false }
+                })
+            }
+        }
+        ttsRef.value = tts
+        onDispose {
+            stopSpeaking()
+            runCatching { tts?.shutdown() }
+            ttsRef.value = null
+        }
+    }
+
+    fun speakDevice(clean: String): Boolean {
+        val tts = ttsRef.value ?: return false
+        val picked = if (voiceChoice.startsWith("device:")) {
+            deviceVoices.firstOrNull { "device:${it.name}" == voiceChoice }
+        } else {
+            deviceVoices.firstOrNull {
+                RockAiVoice.scoreVoice(
+                    it.name, it.locale.toLanguageTag(),
+                    it.quality, it.isNetworkConnectionRequired
+                ) > 0
+            }
+        }
+        if (picked != null) {
+            runCatching { tts.voice = picked }
+        } else if (malayalamVoiceMissing) {
+            return false
+        }
+        // Natural pace/pitch — no pitch-shifting a male voice to fake a girl.
+        tts.setSpeechRate(0.96f)
+        tts.setPitch(1.0f)
+        speaking = true
+        val result = tts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "rock-ai")
+        if (result != TextToSpeech.SUCCESS) speaking = false
+        return result == TextToSpeech.SUCCESS
+    }
+
+    fun speak(raw: String) {
+        val clean = RockAiVoice.cleanForSpeech(raw)
+        if (clean.isBlank()) return
+        if (speaking) { stopSpeaking(); return }
+        voiceError = ""
+        val malayalam = RockAiVoice.hasMalayalamScript(clean)
+        if (voiceChoice != RockAiVoice.SERVER_ML_GIRL || !malayalam) {
+            if (!speakDevice(clean)) {
+                voiceError = "Phone-ൽ Malayalam voice ഇല്ല — server voice തിരഞ്ഞെടുക്കൂ, " +
+                    "അല്ലെങ്കിൽ TTS settings-ൽ Malayalam voice install ചെയ്യൂ."
+            }
+            return
+        }
+        // Free server Malayalam girl voice (same route as the website).
+        speaking = true
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                runCatching {
+                    val token = FirebaseAuth.getInstance().currentUser
+                        ?.getIdToken(false)?.await()?.token
+                        ?: error("login")
+                    val conn = URL(RockAiVoice.TTS_URL).openConnection() as HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 20000
+                    conn.readTimeout = 45000
+                    conn.doOutput = true
+                    conn.setRequestProperty("content-type", "application/json")
+                    conn.setRequestProperty("authorization", "Bearer $token")
+                    OutputStreamWriter(conn.outputStream, "UTF-8").use {
+                        it.write(
+                            JSONObject()
+                                .put("text", clean)
+                                .put("lang", "ml-IN")
+                                .toString()
+                        )
+                    }
+                    if (conn.responseCode !in 200..299) error("tts ${conn.responseCode}")
+                    val bytes = conn.inputStream.readBytes()
+                    if (bytes.size < 500) error("tts empty")
+                    File(context.cacheDir, "rock-ai-voice.mp3").apply { writeBytes(bytes) }
+                }.getOrNull()
+            }
+            if (file == null) {
+                speaking = false
+                if (!speakDevice(clean)) {
+                    voiceError = "Voice ഇപ്പോൾ work ചെയ്യുന്നില്ല — internet നോക്കി വീണ്ടും try ചെയ്യൂ."
+                }
+                return@launch
+            }
+            runCatching {
+                val player = MediaPlayer()
+                playerRef.value = player
+                player.setDataSource(file.absolutePath)
+                player.setOnCompletionListener { stopSpeaking() }
+                player.setOnErrorListener { _, _, _ -> stopSpeaking(); true }
+                player.prepare()
+                player.start()
+            }.onFailure {
+                speaking = false
+                voiceError = "Voice play ആയില്ല — വീണ്ടും try ചെയ്യൂ."
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         AppHeader("ROCK AI 🤖", "മലയാളത്തിലും ചോദിക്കാം")
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { pickerOpen = true }, shape = RoundedCornerShape(16.dp)) {
+                Text(
+                    when {
+                        voiceChoice == RockAiVoice.SERVER_ML_GIRL ->
+                            "🔊 മലയാളം girl voice (free)"
+                        voiceChoice == RockAiVoice.DEVICE_AUTO ->
+                            "🔊 Phone voice — girl first"
+                        else -> "🔊 ${voiceChoice.removePrefix("device:")}"
+                    },
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("Voice reply", color = RockMuted, style = MaterialTheme.typography.bodySmall)
+            Switch(
+                checked = voiceReply,
+                onCheckedChange = {
+                    voiceReply = it
+                    prefs.edit().putBoolean(RockAiVoice.KEY_REPLY, it).apply()
+                    if (!it) stopSpeaking()
+                }
+            )
+        }
+        if (voiceError.isNotBlank()) {
+            Text(voiceError, color = RockMuted, style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(10.dp))
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = RockCard),
@@ -1135,6 +1324,14 @@ fun AiScreen(me: UserProfile? = null) {
         }
         if (answer.isNotBlank() && !busy) {
             Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = { speak(answer) },
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(if (speaking) "⏹ Stop" else "🔊 Listen / കേൾക്കൂ")
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1206,6 +1403,7 @@ fun AiScreen(me: UserProfile? = null) {
                             }
                         }
                         busy = false
+                        if (voiceReply && answer.isNotBlank()) speak(answer)
                     }
                 },
                 enabled = !busy,
@@ -1213,6 +1411,75 @@ fun AiScreen(me: UserProfile? = null) {
                 shape = RoundedCornerShape(18.dp)
             ) { Text("➤") }
         }
+    }
+
+    if (pickerOpen) {
+        AlertDialog(
+            onDismissRequest = { pickerOpen = false },
+            title = { Text("ROCK AI voice / ശബ്ദം") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Server voice free ആണ്, internet വേണം, മറുപടി text മാത്രം അയക്കും. " +
+                            "Phone voice ഈ phone-ൽ ഉള്ള യഥാർത്ഥ voice ആണ്.",
+                        color = RockMuted, style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val options = listOf(
+                        RockAiVoice.SERVER_ML_GIRL to
+                            "മലയാളം girl voice — natural (free, internet വേണം)",
+                        RockAiVoice.DEVICE_AUTO to
+                            "Phone voice — Malayalam girl first (free)"
+                    ) + deviceVoices.take(24).map {
+                        "device:${it.name}" to "${it.name} (${it.locale.toLanguageTag()})"
+                    }
+                    options.forEach { (value, label) ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable {
+                                    voiceChoice = value
+                                    prefs.edit()
+                                        .putString(RockAiVoice.KEY_CHOICE, value)
+                                        .apply()
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (voiceChoice == value) "●" else "○",
+                                color = RockAccent
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(label)
+                        }
+                    }
+                    if (malayalamVoiceMissing) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "ഈ phone-ൽ Malayalam voice install ചെയ്തിട്ടില്ല. " +
+                                "Server voice തന്നെ നല്ലത്, അല്ലെങ്കിൽ install ചെയ്യൂ.",
+                            color = RockMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                                )
+                            }
+                        }) { Text("Malayalam voice install ചെയ്യൂ") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { speak(RockAiVoice.SAMPLE_ML) }) {
+                    Text(if (speaking) "⏹ Stop" else "Test voice / കേട്ടുനോക്കൂ")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickerOpen = false }) { Text("കഴിഞ്ഞു") }
+            }
+        )
     }
 }
 
