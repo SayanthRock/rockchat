@@ -90,8 +90,12 @@ data class UserProfile(
             profileViewsCount = doc.getLong("profileViewsCount") ?: 0L,
             profileFrame = doc.getString("profileFrame") ?: "",
             frameAnimated = doc.getBoolean("frameAnimated") ?: false,
-            callWho = doc.getString("callWho") ?: "everyone",
-            doNotDisturb = doc.getBoolean("doNotDisturb") ?: false,
+            callWho = when {
+                doc.getString("callWho") == "nobody" || doc.getString("callPrivacy") == "nobody" -> "nobody"
+                doc.getString("callWho") == "following" || doc.getString("callPrivacy") == "following" -> "following"
+                else -> "everyone"
+            },
+            doNotDisturb = (doc.getBoolean("doNotDisturb") ?: false) || (doc.getBoolean("dnd") ?: false),
             birthdayMonthDay = doc.getString("birthdayMonthDay") ?: "",
             accountPrivacy = if (doc.getString("accountPrivacy") == "private")
                 "private" else "public",

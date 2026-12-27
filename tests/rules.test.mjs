@@ -201,6 +201,24 @@ test("call privacy gate: dnd/nobody/following enforced in rules", async () => {
   await assertSucceeds(setDoc(doc(alice, "follows/alice_bob"), { followerId: "alice", followingId: "bob", createdAt: serverTimestamp() }));
   await assertSucceeds(call(bob, "bob", "alice"));
   await assertSucceeds(updateDoc(doc(alice, "users/alice"), { callPrivacy: "everyone" }));
+  // Native field names are enforced too (callWho/doNotDisturb).
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"), { doNotDisturb: true }));
+  await assertFails(call(bob, "bob", "alice"));
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"), { doNotDisturb: false, callWho: "nobody" }));
+  await assertFails(call(bob, "bob", "alice"));
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"), { callWho: "following" }));
+  await assertFails(call(mallory, "mallory", "alice"));
+  await assertSucceeds(call(bob, "bob", "alice"));
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"), { callWho: "everyone" }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { callWho: "friends" }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { doNotDisturb: "yes" }));
+  // Blocked caller cannot ring, in either direction.
+  await assertSucceeds(setDoc(doc(alice, "users/alice/private/profile"), { blocked: ["mallory"] }, { merge: true }));
+  await assertFails(call(mallory, "mallory", "alice"));
+  await assertSucceeds(setDoc(doc(alice, "users/alice/private/profile"), { blocked: [] }, { merge: true }));
+  await assertSucceeds(setDoc(doc(mallory, "users/mallory/private/profile"), { blocked: ["alice"] }, { merge: true }));
+  await assertFails(call(mallory, "mallory", "alice"));
+  await assertSucceeds(setDoc(doc(mallory, "users/mallory/private/profile"), { blocked: [] }, { merge: true }));
 });
 
 test("frame/birthday opt-in/chat theme/AI reaction rules", async () => {
