@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,6 +64,9 @@ private data class Contact(val profile: UserProfile) {
     val online get() = Logic.isOnlineNow(profile)
 }
 private data class PostComment(val id: String, val uid: String, val name: String, val text: String)
+
+// Feed quick emoji reply: one tap posts that emoji as a real comment.
+private val FEED_QUICK_EMOJIS = listOf("❤️", "😂", "🔥", "👏", "😮", "😢", "🙏", "👍")
 
 @Composable
 fun ContactsScreen(
@@ -609,6 +613,27 @@ private fun PostComments(
 ) {
     var comments by remember(postId) { mutableStateOf<List<PostComment>>(emptyList()) }
     var draft by remember(postId) { mutableStateOf("") }
+    var sending by remember(postId) { mutableStateOf(false) }
+    // Private respect: this section only renders for posts already visible
+    // in Feed (canSeeAuthorContent + blocked/muted filter in FeedScreen),
+    // so a private author's post never shows the emoji row here.
+    fun postComment(raw: String) {
+        val t = raw.trim().take(500)
+        if (t.isBlank() || sending) return
+        sending = true
+        FirebaseFirestore.getInstance().collection("posts").document(postId)
+            .collection("comments")
+            .add(
+                mapOf(
+                    "uid" to me.uid,
+                    "name" to Logic.safePublicName(me.displayName, me.username),
+                    "text" to t,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+            .addOnSuccessListener { sending = false; if (draft.trim() == t) draft = "" }
+            .addOnFailureListener { sending = false; onError(it.message ?: "Comment failed") }
+    }
     DisposableEffect(postId) {
         val reg = FirebaseFirestore.getInstance().collection("posts").document(postId)
             .collection("comments")
@@ -639,8 +664,22 @@ private fun PostComments(
                 )
                 Text(
                     ": ${Logic.redactEmails(c.text)}",
-                    style = MaterialTheme.typography.bodyMedium
+                    style = if (c.text.trim() in FEED_QUICK_EMOJIS)
+                        MaterialTheme.typography.headlineSmall
+                    else MaterialTheme.typography.bodyMedium
                 )
+            }
+        }
+        Text("Quick reply · പെട്ടെന്ന് reply:", color = RockMuted,
+            style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FEED_QUICK_EMOJIS.forEach { emoji ->
+                TextButton(
+                    onClick = { postComment(emoji) },
+                    enabled = !sending,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(0.dp)
+                ) { Text(emoji, fontSize = 19.sp) }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -649,22 +688,10 @@ private fun PostComments(
                 modifier = Modifier.weight(1f), singleLine = true,
                 shape = RoundedCornerShape(16.dp)
             )
-            TextButton(onClick = {
-                val t = draft.trim().take(500)
-                if (t.isBlank()) return@TextButton
-                FirebaseFirestore.getInstance().collection("posts").document(postId)
-                    .collection("comments")
-                    .add(
-                        mapOf(
-                            "uid" to me.uid,
-                            "name" to me.displayName.ifBlank { "ROCK CHAT" },
-                            "text" to t,
-                            "createdAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                    .addOnSuccessListener { draft = "" }
-                    .addOnFailureListener { onError(it.message ?: "Comment failed") }
-            }) { Text("➤") }
+            TextButton(
+                onClick = { postComment(draft) },
+                enabled = !sending
+            ) { Text("➤") }
         }
     }
 }
