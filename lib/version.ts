@@ -1,4 +1,4 @@
-export const APP_VERSION = "2.9.60";
+export const APP_VERSION = "2.9.59";
 // The downloadable TWA APK is still v2.9.39 until it is rebuilt and
 // re-signed with the original key; never label it with the web version.
 export const APK_VERSION = "2.9.39";
