@@ -203,6 +203,8 @@ service cloud.firestore {
           && request.resource.data.senderId == resource.data.senderId
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['text','attachment','deletedEveryone','editedAt','editHistory','readBy','reactions','deletedFor','poll','e2ee'])
+          && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {}))
+               .affectedKeys().hasOnly([request.auth.uid])
           && (resource.data.senderId == request.auth.uid
               || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy','reactions','deletedFor','poll'])
                 && ownListToggle(resource.data.get('readBy', []), request.resource.data.get('readBy', []))
