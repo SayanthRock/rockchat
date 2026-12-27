@@ -4200,3 +4200,17 @@ button.story-highlight-chip{cursor:pointer;background:var(--panel2);color:var(--
 .story-chooser-card{min-height:112px;align-content:center}
 .story-cards{min-height:182px!important;padding-top:10px!important}
 .story-highlights{margin-top:4px}
+
+/* Settings six categories (v2.9.37): icon + live preview cards that scroll to the existing sections below. */
+.settings-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.settings-category-card{display:flex;align-items:center;gap:12px;min-height:64px;min-width:0;padding:12px 14px;border-radius:18px;border:1px solid var(--line);background:var(--panel);color:var(--text);text-align:left;cursor:pointer;box-shadow:0 10px 26px #0002}
+.settings-category-card:hover{border-color:var(--accent)}
+.settings-category-card:active{transform:scale(.99)}
+.settings-category-icon{flex:none;width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.settings-category-copy{display:grid;gap:2px;min-width:0;flex:1}
+.settings-category-copy strong{font-size:13.5px;line-height:1.35;overflow-wrap:anywhere}
+.settings-category-copy small{font-size:11.5px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.settings-category-chevron{flex:none;color:var(--muted)}
+.profile-section[id^="settings-"]{scroll-margin-top:12px}
+@media(max-width:560px){.settings-categories{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.settings-category-card:active{transform:none}}
