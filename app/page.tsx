@@ -1431,27 +1431,27 @@ export default function Home() {
     } catch (e) { fail(e, "Report failed"); }
   }
   async function adminDeleteEverywhere(r: typeof adminReports[number]) {
-    // Messages are never deleted here: only the sender can delete their
-    // own message. Admin can still remove the reported story/post copies
-    // and block the leaked media URL so it cannot be sent again, and can
-    // ban the sender. The report is kept when a message was reported, so
-    // it stays visible until the sender deletes it or is banned.
-    if (!db || !window.confirm("Story/post copy-കളും media block-ഉം ചെയ്യട്ടെ? Message delete ചെയ്യില്ല — അയച്ച ആൾക്ക് മാത്രമേ സ്വന്തം message delete ചെയ്യാൻ പറ്റൂ. / Remove story/post copies and block the media? The message itself is not deleted; only its sender can delete it.")) return;
+    // Admin can do everything (owner rule): delete the reported message
+    // itself, its story/post copies, and every message copy carrying the
+    // same media, and block that media URL so it cannot be sent again.
+    // Deleting an E2EE message doc does not let admin read/decrypt it.
+    if (!db || !isAdmin || !window.confirm("ഈ content എല്ലായിടത്തും delete ചെയ്യട്ടെ? Message-ഉം story/post/media copy-കളും പോകും. / Delete this content everywhere in the app, including the message and media copies?")) return;
     let n = 0; let failed = 0; const del = async (ref: Parameters<typeof deleteDoc>[0]) => { try { await deleteDoc(ref); n++; } catch { failed++; } };
-    const hadMessage = !!(r.roomId && r.messageId);
     try {
+      if (r.roomId && r.messageId) await del(doc(db, "rooms", r.roomId, "messages", r.messageId));
       if (r.storyId) await del(doc(db, "statuses", r.storyId));
       if (r.mediaUrl) {
         const hid = Array.from(r.mediaUrl).reduce((a, c) => ((a * 31 + c.charCodeAt(0)) >>> 0), 7).toString(16);
         await setDoc(doc(db, "blockedMedia", hid), { mediaUrl: r.mediaUrl, by: user?.uid || "", createdAt: serverTimestamp() }).catch(() => {});
+        for (const room of adminRooms) {
+          try { const ms = await getDocs(query(collection(db, "rooms", room.id, "messages"), limit(200))); for (const d of ms.docs) { if ((d.data() as Msg).attachment?.url === r.mediaUrl) await del(d.ref); } } catch {}
+        }
         for (const st of adminStatuses) if (st.mediaUrl === r.mediaUrl) await del(doc(db, "statuses", st.id));
         for (const po of posts) if ((po as { imageUrl?: string }).imageUrl === r.mediaUrl) await del(doc(db, "posts", po.id));
       }
-      if (!failed && !hadMessage) await deleteDoc(doc(db, "reports", r.id)).catch(() => {});
-      void logAdmin("delete-everywhere", `${r.kind || "report"} ${n} copies, ${failed} failed, message kept`);
-      setNotice(hadMessage
-        ? `Story/post/media ${n} copy നീക്കി/block ചെയ്തു. Message delete ചെയ്തില്ല — അയച്ച ആൾക്ക് മാത്രമേ അത് delete ചെയ്യാൻ പറ്റൂ; വേണമെങ്കിൽ sender-നെ ban ചെയ്യൂ. Report സൂക്ഷിച്ചു. / Removed/blocked ${n} story/post/media copies. The message was not deleted; only its sender can delete it. Report kept.`
-        : failed ? `${n} delete ചെയ്തു, ${failed} പറ്റിയില്ല — report സൂക്ഷിച്ചു. / Deleted ${n}, ${failed} failed — report kept.` : `Delete ചെയ്തു — ${n} copy നീക്കി. / Deleted (${n}).`);
+      if (!failed) await deleteDoc(doc(db, "reports", r.id)).catch(() => {});
+      void logAdmin("delete-everywhere", `${r.kind || "report"} ${n} copies, ${failed} failed`);
+      setNotice(failed ? `${n} delete ചെയ്തു, ${failed} പറ്റിയില്ല — report സൂക്ഷിച്ചു. / Deleted ${n}, ${failed} failed — report kept.` : `Delete ചെയ്തു — ${n} copy എല്ലായിടത്തും നീക്കി. / Deleted everywhere (${n}).`);
     } catch (e) { fail(e, "Delete everywhere failed"); }
   }
   async function adminBan(uid: string, ban: boolean) { void logAdmin(ban ? "ban" : "unban", uid);
@@ -1464,8 +1464,10 @@ export default function Home() {
   }
   async function adminDelete(path: string[], label: string) {
     if (!db || !isAdmin) return;
-    // Admin included: nobody deletes another person's message.
-    if (path.includes("messages")) { setError("മറ്റൊരാളുടെ message Admin-നും delete ചെയ്യാൻ പറ്റില്ല — സ്വന്തം message മാത്രം. / Nobody, admin included, can delete another person's message."); return; }
+    // Admin can delete/moderate any message, post, comment or story.
+    // Private profile and ROCK AI history stay owner-only: never delete
+    // those through here (and rules do not let admin read them either).
+    if (path[0] === "aiRooms" || path.includes("private")) { setError("Private profile / ROCK AI history owner-ന് മാത്രം — Admin-ന് delete/read ചെയ്യാൻ പറ്റില്ല. / Private profile and ROCK AI history are owner-only."); return; }
     void logAdmin("delete", `${label}: ${path.join("/")}`);
     try { await deleteDoc(doc(db, path[0], ...path.slice(1))); setNotice(`${label} deleted.`); }
     catch (e) { fail(e, `Delete ${label} failed`); }
@@ -1549,15 +1551,16 @@ export default function Home() {
   }
   async function msgAction(m: Msg, action: string) {
     if (!db || !user) return;
-    // Only your own message can be deleted for everyone. Another person's
-    // message can only be hidden for you (delete-for-me), reported, or
-    // the sender blocked — never deleted. Firestore rules enforce this too.
-    if (action === "deleteEveryone" && m.senderId !== user.uid) { setError("മറ്റൊരാളുടെ message delete ചെയ്യാൻ പറ്റില്ല — സ്വന്തം message മാത്രം delete ചെയ്യാം. / You can only delete your own message."); return; }
+    // Normal user: delete-for-everyone only on your own message; another
+    // person's message can only be hidden for you (delete-for-me) or
+    // reported. Admin exception (owner rule): admin can delete/moderate
+    // any message. Firestore rules enforce the same split.
+    if (action === "deleteEveryone" && m.senderId !== user.uid && !isAdmin) { setError("മറ്റൊരാളുടെ message delete ചെയ്യാൻ പറ്റില്ല — സ്വന്തം message മാത്രം delete ചെയ്യാം. / You can only delete your own message."); return; }
     if (action === "deleteEveryone" && !window.confirm("എല്ലാവർക്കും ഈ message delete ചെയ്യണോ? തിരികെ കിട്ടില്ല. / Delete this message for everyone? This cannot be undone.")) return;
     const mref = doc(db, "rooms", room.id, "messages", m.id);
     try {
       if (action === "deleteMe") await updateDoc(mref, { deletedFor: arrayUnion(user.uid) });
-      else if (action === "deleteEveryone" && m.senderId === user.uid) { await updateDoc(mref, { text: "", attachment: deleteField(), e2ee: deleteField(), replyTo: deleteField(), poll: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
+      else if (action === "deleteEveryone" && (m.senderId === user.uid || isAdmin)) { await updateDoc(mref, { text: "", attachment: deleteField(), e2ee: deleteField(), replyTo: deleteField(), poll: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
       else if (action === "pin") await updateDoc(mref, { pinned: !m.pinned });
       else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: m.e2ee ? "Encrypted message" : (m.text || "").slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
     } catch (e) { fail(e, "Action failed"); }
@@ -1582,7 +1585,7 @@ export default function Home() {
     catch { setStoryViewers([]); setStoryViewersError("കണ്ടവരുടെ list load ചെയ്യാൻ പറ്റിയില്ല / Could not load viewers — വീണ്ടും ശ്രമിക്കൂ."); }
   }
   async function deleteStory(st: StatusPost) {
-    if (!db || !user || st.uid !== user.uid) return;
+    if (!db || !user || (st.uid !== user.uid && !isAdmin)) return;
     if (!window.confirm("Delete this story? / ഈ story delete ചെയ്യണോ?")) return;
     try { await deleteDoc(doc(db, "statuses", st.id)); setStoryMenuOpen(false); setStoryView(null); setNotice("Story deleted. / Story delete ചെയ്തു."); } catch (e) { fail(e, "Delete failed"); }
   }
@@ -1795,8 +1798,9 @@ export default function Home() {
     catch (e) { fail(e, "Edit post failed — new Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
   }
   async function deleteMyPost(post: Post) {
-    if (!db || !user || post.uid !== user.uid) return;
-    if (!window.confirm("Delete my post? / എന്റെ പോസ്റ്റ് delete ചെയ്യണോ?")) return;
+    // Own post for a normal user; admin can delete any post.
+    if (!db || !user || (post.uid !== user.uid && !isAdmin)) return;
+    if (!window.confirm(post.uid === user.uid ? "Delete my post? / എന്റെ പോസ്റ്റ് delete ചെയ്യണോ?" : "Admin: ഈ post delete ചെയ്യണോ? / Delete this post as admin?")) return;
     try { await deleteDoc(doc(db, "posts", post.id)); await deleteFirestoreUpload(post.imageUrl); setPostMenuId(""); setNotice("Post deleted. / പോസ്റ്റ് delete ചെയ്തു."); }
     catch (e) { fail(e, "Delete failed"); }
   }
@@ -2507,9 +2511,9 @@ export default function Home() {
  <button className="inline-icon" onClick={() => loadComments(post.id)}><MessageSquare size={15} aria-hidden="true" /> Comments</button>
  <button className="inline-icon" aria-pressed={(myProfile?.savedPosts || []).some(x => x.id === post.id)} aria-label={(myProfile?.savedPosts || []).some(x => x.id === post.id) ? "Remove saved post" : "Save post"} title="Save post / സേവ് ചെയ്യൂ" onClick={() => toggleSavedPost(post)}><Bookmark size={15} fill={(myProfile?.savedPosts || []).some(x => x.id === post.id) ? "currentColor" : "none"} aria-hidden="true" /> {(myProfile?.savedPosts || []).some(x => x.id === post.id) ? "Saved" : "Save"}</button>
  <span className="message-meta">{fmtTime(post.createdAt)}</span>
-            {post.uid === user.uid && <span className="post-menu-wrap"><button type="button" aria-label="Post options" aria-haspopup="menu" aria-expanded={postMenuId === post.id} onClick={() => setPostMenuId(postMenuId === post.id ? "" : post.id)}><MoreHorizontal size={18} aria-hidden="true" /></button>{postMenuId === post.id && <span className="post-menu" role="menu"><button type="button" role="menuitem" className="inline-icon" onClick={() => { setEditingPostId(post.id); setEditPostText(post.text || ""); setPostMenuId(""); }}><Pencil size={14} aria-hidden="true" /> Edit post</button><button type="button" role="menuitem" className="inline-icon post-menu-danger" onClick={() => deleteMyPost(post)}><Trash2 size={14} aria-hidden="true" /> Delete my post</button><button type="button" role="menuitem" onClick={() => setPostMenuId("")}>Cancel</button></span>}</span>}
+            {(post.uid === user.uid || isAdmin) && <span className="post-menu-wrap"><button type="button" aria-label="Post options" aria-haspopup="menu" aria-expanded={postMenuId === post.id} onClick={() => setPostMenuId(postMenuId === post.id ? "" : post.id)}><MoreHorizontal size={18} aria-hidden="true" /></button>{postMenuId === post.id && <span className="post-menu" role="menu">{post.uid === user.uid && <button type="button" role="menuitem" className="inline-icon" onClick={() => { setEditingPostId(post.id); setEditPostText(post.text || ""); setPostMenuId(""); }}><Pencil size={14} aria-hidden="true" /> Edit post</button>}<button type="button" role="menuitem" className="inline-icon post-menu-danger" onClick={() => deleteMyPost(post)}><Trash2 size={14} aria-hidden="true" /> {post.uid === user.uid ? "Delete my post" : "Admin delete post"}</button><button type="button" role="menuitem" onClick={() => setPostMenuId("")}>Cancel</button></span>}</span>}
  </div>
-          {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><button onClick={() => setProfileView(c.uid)} title="Open public profile" aria-label={`Open public profile: ${c.name}`} style={{ fontWeight: 700, padding: 0 }}>{safePublicName(c.name)}</button> {c.text} <span className="message-meta">{fmtTime(c.createdAt)}</span>{c.uid === user.uid && <button type="button" aria-label="Delete my comment / എന്റെ comment delete ചെയ്യൂ" title="Delete my comment" onClick={async () => { if (!db || !window.confirm("എന്റെ comment delete ചെയ്യണോ? / Delete my comment?")) return; try { await deleteDoc(doc(db, "posts", post.id, "comments", c.id)); setComments(prev => ({ ...prev, [post.id]: (prev[post.id] || []).filter(x => x.id !== c.id) })); setNotice("Comment delete ചെയ്തു / Comment deleted."); } catch (e) { fail(e, "Delete comment failed"); } }}><Trash2 size={13} aria-hidden="true" /></button>}</div>)}
+          {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><button onClick={() => setProfileView(c.uid)} title="Open public profile" aria-label={`Open public profile: ${c.name}`} style={{ fontWeight: 700, padding: 0 }}>{safePublicName(c.name)}</button> {c.text} <span className="message-meta">{fmtTime(c.createdAt)}</span>{(c.uid === user.uid || isAdmin) && <button type="button" aria-label="Delete comment / comment delete ചെയ്യൂ" title="Delete comment" onClick={async () => { if (!db || !window.confirm(c.uid === user.uid ? "എന്റെ comment delete ചെയ്യണോ? / Delete my comment?" : "Admin: ഈ comment delete ചെയ്യണോ? / Delete this comment as admin?")) return; try { await deleteDoc(doc(db, "posts", post.id, "comments", c.id)); setComments(prev => ({ ...prev, [post.id]: (prev[post.id] || []).filter(x => x.id !== c.id) })); setNotice("Comment delete ചെയ്തു / Comment deleted."); } catch (e) { fail(e, "Delete comment failed"); } }}><Trash2 size={13} aria-hidden="true" /></button>}</div>)}
  <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
  <input value={commentText[post.id] || ""} maxLength={500} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))} placeholder="Add a comment…" aria-label="Add a comment" style={{ flex: 1 }} onFocus={() => loadComments(post.id)} onKeyDown={e => { if (e.key === "Enter") addComment(post.id); }} />
  <button onClick={() => addComment(post.id)}>Comment</button>
@@ -2584,7 +2588,7 @@ export default function Home() {
               {s.uid !== user.uid && <button type="button" onClick={() => setProfileView(s.uid)} title="Open public profile">Profile</button>}{s.uid !== user.uid && <button type="button" onClick={() => openDmByUid(s.uid, s.name)} title="Open DM">DM</button>}
               {s.uid === user.uid && <button type="button" onClick={() => { setStoryView(si); setStoryViewersOpen(true); void loadStoryViewers(s.id); }}><Eye size={14} /> Seen</button>}
               {s.uid === user.uid && <button type="button" onClick={() => saveHighlight(s)}><Star size={14} /> Highlight</button>}
-              {s.uid === user.uid && db && <button type="button" aria-label="Delete my story" onClick={() => deleteStory(s)}><Trash2 size={14} /> Delete</button>}
+              {(s.uid === user.uid || isAdmin) && db && <button type="button" aria-label="Delete story" onClick={() => deleteStory(s)}><Trash2 size={14} /> Delete</button>}
  </div>
  </article>; })}
  </div>}
@@ -2845,7 +2849,7 @@ export default function Home() {
     {panel === "admin" && isAdmin && <section className="conversation-panel">
  <header className="conversation-header"><div className="contact-heading"><strong>{t.adminPanel}</strong><span>{t.adminOnly}</span></div></header>
 <div className="admin-scroll">
- <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>Admin active ആണ്. Permissions: users ban/reset/delete, reports dismiss, stories/feed delete, rooms delete — മറ്റൊരാളുടെ message Admin-നും delete ചെയ്യാൻ പറ്റില്ല, സ്വന്തം message മാത്രം — private E2EE DM, private profile, ROCK AI history owner-only, Admin-ന് വായിക്കാൻ പറ്റില്ല. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
+ <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>Admin active ആണ്. Permissions: users ban/reset/delete, reports dismiss/delete-everywhere, messages/stories/feed/comments delete, rooms delete — Admin-ന് എല്ലാം delete/moderate ചെയ്യാം — private E2EE DM text, private profile, ROCK AI history owner-only, Admin-ന് വായിക്കാൻ/decrypt ചെയ്യാൻ പറ്റില്ല (E2EE message doc delete ചെയ്യാം, വായിക്കാൻ പറ്റില്ല). താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
  <div className="stat-grid">
  <div className="stat-chip"><span><Users size={13} aria-hidden="true" /> Users</span><strong>{profiles.length + 1}</strong></div>
  <div className="stat-chip"><span><MessageCircle size={13} aria-hidden="true" /> Messages</span><strong>{adminMsgs.length}</strong></div>
@@ -2899,7 +2903,7 @@ export default function Home() {
           {r.snapshotText && <span style={{ color: "var(--muted)", fontSize: 13 }}>{r.snapshotText.slice(0, 160)}</span>}
           {r.mediaUrl && !r.mediaUrl.startsWith("firestore-upload:") && <a href={r.mediaUrl} target="_blank" rel="noreferrer" className="inline-icon"><ImageIcon size={13} aria-hidden="true" /> Photo കാണൂ / Open photo</a>}
  <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
- <button className="inline-icon" style={{ minHeight: 40 }} onClick={() => adminDeleteEverywhere(r)}><Trash2 size={14} aria-hidden="true" /> Story/post/media നീക്കൂ · Remove copies (message അല്ല)</button>
+ <button className="inline-icon" style={{ minHeight: 40 }} onClick={() => adminDeleteEverywhere(r)}><Trash2 size={14} aria-hidden="true" /> എല്ലായിടത്തും delete · Delete everywhere</button>
  <button style={{ minHeight: 40 }} onClick={() => adminBan(r.reportedUid, true)}>{t.banUser}</button>
  <button style={{ minHeight: 40 }} onClick={() => adminDelete(["reports", r.id], "Report")}>{t.dismiss}</button></span>
  </div>)}
@@ -2918,14 +2922,14 @@ export default function Home() {
  <strong>{name}{u?.username ? ` @${u.username}` : ""} {isOnline(u, presenceNow) ? "· online" : "· offline"}{adminBans.has(adminDetailUid) ? " · banned" : ""}</strong>
  <span style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>Stories: {uStories.length} · Groups/channels: {uRooms.length} ({uRooms.map(r => adminRoomTitle(r)).slice(0, 6).join(", ") || "—"}) · Posts: {uPosts.length} · Reports: {uReports.length} · Recent public/group messages: {uMsgs.length}<br /><Lock size={12} style={{ verticalAlign: -2, marginRight: 4 }} aria-hidden="true" />Private DM എഴുത്ത് encrypted ആണ് — Admin-ന് വായിക്കാൻ പറ്റില്ല. / Private DMs are encrypted; admin cannot read them.</span>
             {uStories.slice(0, 5).map(st => <span key={st.id} style={{ fontSize: 13 }}>{(st.text || "(photo)").slice(0, 80)} <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete</button></span>)}
-            {uMsgs.slice(0, 5).map(m => <span key={m.id} style={{ fontSize: 13 }}>{(m.text || "(attachment)").slice(0, 80)} <small style={{ color: "var(--muted)" }}>· സ്വന്തം message മാത്രം delete ചെയ്യാം</small></span>)}
+            {uMsgs.slice(0, 5).map(m => <span key={m.id} style={{ fontSize: 13 }}>{(m.text || "(attachment)").slice(0, 80)} <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>Delete</button></span>)}
             {uReports.slice(0, 5).map(r => <span key={r.id} style={{ fontSize: 13 }}>{r.reason || "report"} — {(r.snapshotText || "").slice(0, 80)}</span>)}
  <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button style={{ minHeight: 40 }} onClick={() => adminBan(adminDetailUid, !adminBans.has(adminDetailUid))}>{adminBans.has(adminDetailUid) ? t.unban : t.ban}</button><button style={{ minHeight: 40 }} onClick={() => setProfileView(adminDetailUid)}>Profile</button><button style={{ minHeight: 40 }} onClick={() => setAdminDetailUid("")}>Close</button></span>
  </section>; })()}
 <h3 style={{ margin: 0 }}>{t.recentMessages}</h3>
         {adminMsgs.filter(m => adminMatch(m.senderName, m.text, adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo)))).slice(0, 20).map(m => <div key={`${m.roomId}_${m.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
  <span style={{ flex: 1 }}><strong>{m.senderName || "User"}</strong> <small>({adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo))})</small>: {(m.text || "(attachment)").slice(0, 100)} <small>{fmtTime(m.createdAt)} IST</small>{m.attachment?.url ? <> · <a href={m.attachment.url} target="_blank" rel="noreferrer" className="inline-icon"><FileText size={12} aria-hidden="true" /> Open file</a></> : null}</span>
- <small style={{ color: "var(--muted)", flex: "none" }}>സ്വന്തം message മാത്രം delete</small>
+ <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>{t.delete}</button>
  </div>)}
  <h3 style={{ margin: 0 }}>{t.storiesAdmin}</h3>
         {adminStatuses.filter(st => adminMatch(st.name, st.text)).slice(0, 30).map(st => <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -3085,7 +3089,7 @@ export default function Home() {
                     {!mine && <button aria-label="Report message" title="Report / റിപ്പോർട്ട്" onClick={() => reportContent("message", m.senderId, m.senderName || "User", { roomId: room.id, messageId: m.id, snapshotText: m.text || "(photo/file)", mediaUrl: m.attachment?.url })}><Flag size={16} /></button>}
                     {mine && <button aria-label="Edit / തിരുത്തൂ" title="Edit / തിരുത്തൂ" onClick={() => { setEditing(m); setText(m.text || ""); setReplyTo(null); }}><Pencil size={13} /></button>}
  <button aria-label="Delete for me / എനിക്ക് delete" title="Delete for me / എനിക്ക് delete" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
-                    {mine && <button aria-label="Delete for everyone / എല്ലാവർക്കും delete" title="Delete for everyone / എല്ലാവർക്കും delete" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
+                    {(mine || isAdmin) && <button aria-label="Delete for everyone / എല്ലാവർക്കും delete" title="Delete for everyone / എല്ലാവർക്കും delete" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
  </span>}
  </div></div></div></div>;
           })}
@@ -3289,7 +3293,7 @@ export default function Home() {
               {s.uid === user.uid && <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); saveHighlight(s); }}><Star size={15} aria-hidden="true" /> {t.highlight}</button>}
  <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); setProfileView(s.uid); }}><UserIcon size={15} aria-hidden="true" /> Open profile</button>
               {s.uid !== user.uid && <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); setStoryView(null); openDmByUid(s.uid, s.name); }}><MessageCircle size={15} aria-hidden="true" /> Open DM</button>}
-              {s.uid === user.uid && <button type="button" role="menuitem" className="story-menu-danger" onClick={() => deleteStory(s)}><Trash2 size={15} /> Delete story</button>}
+              {(s.uid === user.uid || isAdmin) && <button type="button" role="menuitem" className="story-menu-danger" onClick={() => deleteStory(s)}><Trash2 size={15} /> Delete story</button>}
  </span>}
  </span>
  <button type="button" aria-label="Close story / അടയ്ക്കൂ" title="അടയ്ക്കൂ · Close" onClick={() => setStoryView(null)} style={{ width: 40, height: 40, minWidth: 40, minHeight: 40, flex: "none", padding: 0, display: "grid", placeItems: "center", borderRadius: "50%" }}><X size={20} /></button>

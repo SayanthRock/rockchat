@@ -291,9 +291,9 @@ service cloud.firestore {
           && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
           && request.resource.data.fromAdmin == (isAdmin() && uid != request.auth.uid);
         allow update: if false;
-        // Own message only: nobody (admin included) deletes another
-        // person's support message.
-        allow delete: if signedIn() && resource.data.senderId == request.auth.uid;
+        // Sender deletes their own support message; admin can delete
+        // any support message (moderation).
+        allow delete: if signedIn() && (resource.data.senderId == request.auth.uid || isAdmin());
       }
     }
     // Admin-blocked leaked media (by mediaUrl hash id): anyone signed in may
@@ -429,7 +429,7 @@ service cloud.firestore {
         allow update: if signedIn() && isMember(roomId)
           && request.resource.data.senderId == resource.data.senderId
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['text','attachment','deletedEveryone','editedAt','editHistory','readBy','reactions','deletedFor','poll','e2ee','pinned','viewedBy'])
+               .hasOnly(['text','attachment','deletedEveryone','editedAt','editHistory','readBy','reactions','deletedFor','poll','e2ee','pinned','viewedBy','replyTo'])
           && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {}))
                .affectedKeys().hasOnly([request.auth.uid])
           && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
@@ -448,10 +448,21 @@ service cloud.firestore {
                 && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
                 && request.resource.data.get('poll', {}).get('votes', {}).diff(resource.data.get('poll', {}).get('votes', {})).affectedKeys().hasOnly([request.auth.uid])
                 && request.resource.data.get('poll', {}).diff(resource.data.get('poll', {})).affectedKeys().hasOnly(['votes'])));
-        // Own message only: nobody (admin included) deletes another
-        // person's message. Delete-for-everyone is the sender update
-        // above; delete-for-me only adds your own uid to deletedFor.
-        allow delete: if signedIn() && resource.data.senderId == request.auth.uid;
+        // Admin moderation update: tombstone only (delete-for-everyone).
+        // Admin cannot rewrite another person's message text, and this
+        // grants no read/decrypt access to private E2EE DM text: the
+        // e2ee blob is only cleared, never exposed by this rule.
+        allow update: if isAdmin()
+          && request.resource.data.senderId == resource.data.senderId
+          && request.resource.data.text == ''
+          && request.resource.data.get('deletedEveryone', false) == true
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['text','attachment','e2ee','replyTo','poll','deletedEveryone','editedAt']);
+        // Delete: sender deletes their own message; admin can delete
+        // any message doc (including an E2EE doc, without reading it).
+        // A normal other member cannot. Delete-for-me (member update
+        // above) only adds your own uid to deletedFor.
+        allow delete: if signedIn() && (resource.data.senderId == request.auth.uid || isAdmin());
       }
     }
     // Admin collection-group message moderation (rooms only, not aiRooms).
@@ -477,6 +488,7 @@ service cloud.firestore {
         && request.resource.data.get('closeOnly', false) is bool
         && request.resource.data.get('audience', []) is list
         && request.resource.data.get('audience', []).size() <= 500;
+      // Owner deletes own story; admin can delete any story.
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       allow update: if false;
       // Story viewers: a viewer records only their own view, only on a story
@@ -596,12 +608,14 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','editedAt'])
         && request.resource.data.text is string && request.resource.data.text.size() <= 1000;
+      // Owner deletes own post; admin can delete any post.
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       match /comments/{commentId} {
         allow read: if signedIn();
         allow create: if signedIn() && request.resource.data.uid == request.auth.uid
           && request.resource.data.text is string && request.resource.data.text.size() <= 500
           && request.resource.data.keys().hasOnly(['uid','name','text','createdAt']);
+        // Comment owner deletes own comment; admin can delete any comment.
         allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
         allow update: if false;
       }
