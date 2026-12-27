@@ -114,7 +114,8 @@ object FirestoreChunkUpload {
 
     private fun checkType(type: String, kind: String) {
         val ok = when (kind) {
-            "profile" -> type.startsWith("audio/")
+            "profile" -> type.startsWith("audio/") ||
+                (type.startsWith("image/") && type != "image/svg+xml")
             "feed" -> type.startsWith("image/") && type != "image/svg+xml"
             else -> (type.startsWith("image/") || type.startsWith("video/")) &&
                 type != "image/svg+xml"
@@ -122,7 +123,7 @@ object FirestoreChunkUpload {
         if (!ok) {
             throw IllegalArgumentException(
                 when (kind) {
-                    "profile" -> "Audio file തിരഞ്ഞെടുക്കൂ / Choose an audio file."
+                    "profile" -> "Audio/image file തിരഞ്ഞെടുക്കൂ / Choose an audio or image file."
                     "feed" -> "Feed photo image ആയിരിക്കണം / Feed photo must be an image."
                     else -> "Story photo/video ആയിരിക്കണം / Story must be a photo or video."
                 }

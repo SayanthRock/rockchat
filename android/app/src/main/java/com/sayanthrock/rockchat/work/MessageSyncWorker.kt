@@ -45,7 +45,7 @@ class MessageSyncWorker @AssistedInject constructor(
             rooms.take(20).forEach { room ->
                 val latest = messages.observeMessages(room.id, 50).first()
                 cache.upsertMessages(latest.map { CachedMessage.from(it) })
-                cache.trimMessages(room.id)
+                cache.trimMessages(room.id, 200)
             }
             Result.success()
         } catch (e: Exception) {

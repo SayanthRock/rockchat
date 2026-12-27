@@ -257,7 +257,7 @@ class ChatViewModel @Inject constructor(
                     val all = Logic.dedupeMessages(older + latest)
                         .filter { myUid !in it.deletedFor }
                     cache.upsertMessages(latest.map { CachedMessage.from(it) })
-                    cache.trimMessages(roomId)
+                    cache.trimMessages(roomId, 200)
                     _state.update { it.copy(messages = all, loading = false) }
                     val unread = latest
                         .filter { it.senderId != myUid && myUid !in it.readBy }

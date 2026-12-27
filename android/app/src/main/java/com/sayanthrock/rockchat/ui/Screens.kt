@@ -345,7 +345,6 @@ private fun QuickCard(
     }
 }
 
-@Composable
 /** The other member's uid for a 1-1 DM room, else null. */
 fun dmOtherUid(room: com.sayanthrock.rockchat.data.Room, myUid: String): String? =
     if (room.type == "dm") room.members.firstOrNull { it != myUid } else null
