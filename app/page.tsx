@@ -104,6 +104,7 @@ import TeamSupport from "../components/TeamSupport";
 import StoryZoom from "../components/StoryZoom";
 import { StoryMusicPicker, StoryMusicPlayer, type StoryMusic } from "../components/StoryMusic";
 import { SettingsVersion } from "../components/UpdateBanner";
+import { APP_VERSION } from "../lib/version";
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, count, deleteDoc, deleteField, doc, getAggregateFromServer, increment, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, sum, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
@@ -2655,6 +2656,22 @@ export default function Home() {
  <div className="profile-stats" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(88px,1fr))" }}><span><strong>{personalRooms.length}</strong>{t.personalChats}</span><span><strong>{myStories}</strong>{t.stories}</span><span><strong>{myPosts}</strong>{t.posts}</span><span><strong>{(myProfile?.following || []).length}</strong>Following · സുഹൃത്തുക്കൾ</span><span><strong>{(myProfile?.closeFriends || []).length}</strong>Close friends</span><span><strong>{profileViewsCount === null ? "—" : profileViewsCount}</strong>Profile views · നിങ്ങൾക്ക് മാത്രം</span></div>
  <div className="rock-points"><strong className="inline-icon"><Star size={16} aria-hidden="true" /> {rockPoints} ROCK points</strong><small>Posts {myPosts} × 10 + likes received {likesReceived} × 2 + stories {myStories} × 5. Points മാത്രം — redeem/reward ഇല്ല.</small></div><button type="button" className="profile-btn inline-icon" style={{ minHeight: 44 }} onClick={() => setProfileView(user.uid)}><UserIcon size={15} aria-hidden="true" /> എന്റെ public profile കാണൂ · View my public profile</button>
  </div>
+ <nav className="settings-categories" aria-label={uiLang === "ml" ? "സെറ്റിംഗ്സ് വിഭാഗങ്ങൾ" : "Settings categories"}>
+ {([
+  { id: "settings-profile", Icon: UserIcon, title: uiLang === "ml" ? "പ്രൊഫൈൽ" : "Profile", preview: `${myProfile?.username ? `@${myProfile.username}` : (uiLang === "ml" ? "Username ഇല്ല" : "No username")} · ${profilePct}% ${t.complete}` },
+  { id: "settings-privacy", Icon: ShieldCheck, title: uiLang === "ml" ? "സ്വകാര്യതയും സുരക്ഷയും" : "Privacy & safety", preview: myProfile?.accountPrivacy === "private" ? (uiLang === "ml" ? "സ്വകാര്യ അക്കൗണ്ട്" : "Private account") : (uiLang === "ml" ? "പൊതു അക്കൗണ്ട്" : "Public account") },
+  { id: "settings-appearance", Icon: Palette, title: uiLang === "ml" ? "രൂപവും ഭാഷയും" : "Appearance & language", preview: `${themeMode === "system" ? t.system : themeMode === "dark" ? t.dark : t.light} · ${UI_LANGS.find(l => l.code === uiLang)?.label || uiLang}` },
+  { id: "settings-notifications", Icon: Bell, title: uiLang === "ml" ? "അറിയിപ്പുകൾ" : "Notifications", preview: notifications.some(n => !n.read) ? `${notifications.filter(n => !n.read).length} ${uiLang === "ml" ? "പുതിയ അറിയിപ്പുകൾ" : "new"}` : (uiLang === "ml" ? "പുതിയ അറിയിപ്പില്ല" : "No new notifications") },
+  { id: "settings-people", Icon: Users, title: uiLang === "ml" ? "ആളുകളും ഉള്ളടക്കവും" : "People & content", preview: `${myFollowers.length} followers · ${(myProfile?.following || []).length} following` },
+  { id: "settings-app", Icon: Smartphone, title: uiLang === "ml" ? "ആപ്പും അക്കൗണ്ടും" : "App & account", preview: `v${APP_VERSION} · ${devices.length} ${uiLang === "ml" ? "devices ബന്ധിപ്പിച്ചിരിക്കുന്നു" : "linked devices"}` },
+ ] as const).map(({ id, Icon, title, preview }) => (
+  <button key={id} type="button" className="settings-category-card" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+   <span className="settings-category-icon"><Icon size={20} aria-hidden="true" /></span>
+   <span className="settings-category-copy"><strong>{title}</strong><small>{preview}</small></span>
+   <ChevronRight size={18} aria-hidden="true" className="settings-category-chevron" />
+  </button>
+ ))}
+ </nav>
  <section className="profile-section" id="settings-profile"><h3 className="inline-icon"><UserIcon size={16} aria-hidden="true" /> {uiLang === "ml" ? "എന്റെ പ്രൊഫൈൽ" : "My profile"}</h3><p className="profile-note">{uiLang === "ml" ? "ഫോട്ടോ, പേര്, @username, bio/status എല്ലാം ഇവിടെ മാറ്റാം." : "Change your photo, name, @username and bio here."}</p><label>{t.displayName}<input aria-label="Display name" value={formName} onChange={e => setFormName(e.target.value)} maxLength={80} /></label>
  <label>{t.username}<span style={{ display: "flex", gap: 8 }}><input aria-label="Username" value={formUsername} onChange={e => setFormUsername(e.target.value)} placeholder="your_username" maxLength={30} style={{ flex: 1 }} /><button className="profile-btn" onClick={saveUsername}>{t.setUsername}</button></span></label>
  <label>{t.photoUrl}<input aria-label="Photo URL" value={formPhoto} onChange={e => setFormPhoto(e.target.value)} placeholder="https://…" /></label>
@@ -2666,7 +2683,7 @@ export default function Home() {
  {uploadProgress}
  <label>{t.bio}<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
  <p className="profile-note">{t.emailPrivate}</p></section>
-  <section className="profile-section" aria-label="Account privacy"><h3 className="inline-icon"><Lock size={16} aria-hidden="true" /> Account privacy · അക്കൗണ്ട് സ്വകാര്യത</h3>
+  <section className="profile-section" id="settings-privacy" aria-label="Account privacy"><h3 className="inline-icon"><Lock size={16} aria-hidden="true" /> Account privacy · അക്കൗണ്ട് സ്വകാര്യത</h3>
   <p className="profile-note">Public ആണെങ്കിൽ ആർക്കും ഉടൻ follow ചെയ്യാം, profile മുഴുവൻ കാണാം. Private ആണെങ്കിൽ follow request വരും; നിങ്ങൾ accept ചെയ്തവർക്ക് മാത്രമേ posts, photos, stories, bio കാണാൻ പറ്റൂ. / Public: anyone can follow instantly and see your full profile. Private: people send a follow request, and only people you accept can see your posts, photos, stories and bio.</p>
   <label>Account · അക്കൗണ്ട്<span className="theme-mode-row">{([["public", "Public · പൊതു"], ["private", "Private · സ്വകാര്യ"]] as const).map(([k, label]) => <button key={k} type="button" aria-pressed={(myProfile?.accountPrivacy || "public") === k} className={`ai-mode-btn ${(myProfile?.accountPrivacy || "public") === k ? "active" : ""}`} onClick={() => savePrivacy({ accountPrivacy: k })}>{label}</button>)}</span></label>
   <label>Profile photo · പ്രൊഫൈൽ ഫോട്ടോ<span className="theme-mode-row">{([["everyone", "Everyone · എല്ലാവർക്കും"], ["friends", "Friends only · സുഹൃത്തുക്കൾക്ക് മാത്രം"]] as const).map(([k, label]) => <button key={k} type="button" aria-pressed={(myProfile?.profilePicVisibility || "everyone") === k} className={`ai-mode-btn ${(myProfile?.profilePicVisibility || "everyone") === k ? "active" : ""}`} onClick={() => savePrivacy({ profilePicVisibility: k })}>{label}</button>)}</span></label>
@@ -2676,7 +2693,7 @@ export default function Home() {
   {incomingFollowReqs.map(req => { const rp = profiles.find(x => x.uid === req.requesterUid); return <div key={req.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "6px 0" }}><Avatar name={rp?.displayName || "User"} photo={visiblePhoto(req.requesterUid, rp?.photoURL)} className="avatar tiny blue" /><span style={{ flex: "1 1 140px", minWidth: 0 }}><strong>{rp?.displayName || "ROCK CHAT user"}</strong>{rp?.username ? <small style={{ display: "block", color: "var(--muted)" }}>@{rp.username}</small> : null}</span><button type="button" className="profile-btn profile-btn-primary" onClick={() => respondFollowRequest(req, true)}>{t.accept}</button><button type="button" className="profile-btn" onClick={() => respondFollowRequest(req, false)}>{t.reject}</button></div>; })}
   </div>}
   </section>
- <section className="profile-section"><h3 className="inline-icon"><Palette size={16} aria-hidden="true" /> {t.appearance}</h3>
+ <section className="profile-section" id="settings-appearance"><h3 className="inline-icon"><Palette size={16} aria-hidden="true" /> {t.appearance}</h3>
  <label>{t.themeMode}
  <span className="theme-mode-row">{(["system","dark","light"] as const).map(m => <button key={m} type="button" aria-pressed={themeMode===m} className={`ai-mode-btn ${themeMode===m?"active":""}`} onClick={() => setThemeMode(m)}>{m==="system"?t.system:m==="dark"?t.dark:t.light}</button>)}</span>
  </label>
@@ -2703,7 +2720,7 @@ export default function Home() {
  {profileTab === "posts" && (myPostList.length === 0 ? <p className="profile-note">പോസ്റ്റുകൾ ഇല്ല — Feed-ൽ ആദ്യ പോസ്റ്റ് ഇടൂ. No posts yet.</p> : myPostList.map(post => <article key={post.id} className="my-post-row"><div>{post.text || "Photo post"}{post.editedAt && <span className="message-meta"> · edited</span>}</div>{post.imageUrl && <ResolvedMedia url={post.imageUrl} alt="My post" />}<small className="inline-icon"><Heart size={13} aria-hidden="true" /> {(post.likes || []).length} · {fmtTime(post.createdAt)}</small></article>))}
  {profileTab === "photos" && (myPhotoPosts.length === 0 ? <p className="profile-note">Photo പോസ്റ്റുകൾ ഇല്ല. No photo posts yet.</p> : <div className="my-photo-grid">{myPhotoPosts.map(post => <span key={post.id} className="my-photo-cell">{post.imageUrl && <ResolvedMedia url={post.imageUrl} alt="My photo" thumb />}</span>)}</div>)}
  </section>
- <section className="profile-section" aria-label="Linked devices"><h3 className="inline-icon"><Smartphone size={16} aria-hidden="true" /> Linked devices · ബന്ധിപ്പിച്ച devices</h3>
+ <section className="profile-section" id="settings-app" aria-label="Linked devices"><h3 className="inline-icon"><Smartphone size={16} aria-hidden="true" /> Linked devices · ബന്ധിപ്പിച്ച devices</h3>
  <p className="profile-note">Login ചെയ്ത web browser/device ഇവിടെ list ചെയ്യും. Unlink ചെയ്താൽ ആ record മാത്രം പോകും — ആ device അടുത്ത login-ൽ വീണ്ടും ചേരും. ഇത് force sign-out അല്ല.</p>
  {devices.length === 0 && <p className="profile-note">Devices ഒന്നും list-ൽ ഇല്ല. പുതിയ Firestore rules publish ചെയ്ത ശേഷം login ചെയ്താൽ ഈ device ഇവിടെ വരും.</p>}
  {devices.map(d => <div key={d.id} className="device-row"><span className="device-copy"><strong className="inline-icon"><Smartphone size={15} aria-hidden="true" /> {d.label || d.platform || "Web device"}{d.id === myDeviceId && <em className="device-this">This device · ഈ device</em>}</strong><small>Last active: {d.lastActiveAt ? `${storyAgo(d.lastActiveAt)} · ${fmtTime(d.lastActiveAt)} IST` : "—"}</small></span><button type="button" className="profile-btn" onClick={async () => { if (!db || !window.confirm("Unlink this device record? / ഈ device record നീക്കണോ?")) return; try { await deleteDoc(doc(db, "users", user.uid, "devices", d.id)); setNotice("Device record നീക്കി / Device unlinked. അടുത്ത login-ൽ വീണ്ടും ചേരും."); } catch (e) { fail(e, "Unlink failed"); } }}>Unlink</button></div>)}
@@ -2711,7 +2728,7 @@ export default function Home() {
  </section>
  <section className="profile-section"><h3 className="inline-icon"><Download size={16} aria-hidden="true" /> Download App · App download ചെയ്യൂ</h3><DownloadApp /></section>
  <RockExtras username={myProfile?.username} />
- <section className="profile-section"><h3 className="inline-icon"><Bell size={16} aria-hidden="true" /> {t.notifications}</h3>
+ <section className="profile-section" id="settings-notifications"><h3 className="inline-icon"><Bell size={16} aria-hidden="true" /> {t.notifications}</h3>
         {(["messages", "groups", "status"] as const).map(k => <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", textTransform: "capitalize" }}>
  <input type="checkbox" checked={myProfile?.notifPrefs?.[k] !== false} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { notifPrefs: { ...(myProfile?.notifPrefs || {}), [k]: e.target.checked }, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Notification setting failed"))} /> {k === "messages" ? "സന്ദേശങ്ങൾ" : k === "groups" ? "ഗ്രൂപ്പുകൾ" : "സ്റ്റാറ്റസ്"} അറിയിപ്പുകൾ / {k} notifications</label>)}
  <button className="profile-btn profile-btn-primary" onClick={enableNotifications}><Bell size={16} /> ഈ phone-ൽ അറിയിപ്പ് on ചെയ്യൂ · Enable push on this device</button>
@@ -2760,7 +2777,7 @@ export default function Home() {
         <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}><input type="checkbox" checked={!!myProfile?.showBirthday} disabled={!myProfile?.birthday} onChange={e => db && updateDoc(doc(db, "users", user.uid), { showBirthday: e.target.checked, birthdayPublic: e.target.checked ? (myProfile?.birthday || "") : "", updatedAt: serverTimestamp() }).then(() => setNotice(e.target.checked ? "Birthday മറ്റുള്ളവർക്ക് കാണാം (day/month മാത്രം)." : "Birthday മറച്ചു — നിങ്ങൾക്ക് മാത്രം.")).catch(err => fail(err, "Birthday privacy failed"))} /> എന്റെ birthday മറ്റുള്ളവർക്ക് കാണിക്കൂ · Show my birthday (opt-in)</label>
         {(() => { const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(5); const todays = profiles.filter(pr => pr.showBirthday && pr.birthdayPublic === today); return todays.length ? <p className="profile-note"><Cake size={14} aria-hidden="true" /> ഇന്ന് birthday: {todays.map(pr => pr.displayName || "User").join(", ")} — ആശംസ അയക്കൂ!</p> : <p className="profile-note">ഇന്ന് ആരുടെയും birthday ഇല്ല (opt-in ചെയ്തവരുടെ മാത്രം കാണിക്കും).</p>; })()}
  </section>
- <section className="profile-section" aria-label="Followers and following"><h3 className="inline-icon"><Users size={16} aria-hidden="true" /> Followers ({myFollowerUids.length}) · Following ({(myProfile?.following || []).length})</h3>
+ <section className="profile-section" id="settings-people" aria-label="Followers and following"><h3 className="inline-icon"><Users size={16} aria-hidden="true" /> Followers ({myFollowerUids.length}) · Following ({(myProfile?.following || []).length})</h3>
         <strong>Followers · എന്നെ follow ചെയ്യുന്നവർ</strong>
         {myFollowerUids.length === 0 && <p className="profile-note">ഇതുവരെ followers ഇല്ല. പുതിയ follow വന്നാൽ ഇവിടെ വരും.</p>}
         {myFollowerUids.map(uid => { const pr = profiles.find(x => x.uid === uid); return <div key={`fr-${uid}`} className="manage-row"><button type="button" className="conversation" style={{ flex: 1, minWidth: 0 }} onClick={() => setProfileView(uid)}><Avatar name={pr?.displayName || "User"} photo={visiblePhoto(uid, pr?.photoURL)} className="avatar tiny blue" online={isOnline(pr, presenceNow)} frame={pr?.frame} /><span className="conversation-copy"><strong>{pr?.displayName || "User"}<VerifiedBadge verified={pr?.verified} /></strong><span>{pr?.username ? `@${pr.username}` : ""}</span></span></button>{!(myProfile?.following || []).includes(uid) && <button type="button" className="profile-btn" onClick={() => toggleFollow(uid)}>Follow back</button>}</div>; })}
