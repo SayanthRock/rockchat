@@ -65,7 +65,13 @@ class ChatRepository @Inject constructor(private val db: FirebaseFirestore) {
             mapOf(
                 "type" to type,
                 "members" to members,
+                // Creator is group admin from the start (rules require it
+                // for group edit/photo/cover); matches web createGroup.
+                "admins" to listOf(myUid),
                 "title" to title.trim(),
+                "description" to "",
+                "photoURL" to "",
+                "coverURL" to "",
                 "createdBy" to myUid,
                 "lastMessage" to "",
                 "lastAt" to FieldValue.serverTimestamp(),
@@ -93,6 +99,13 @@ class ChatRepository @Inject constructor(private val db: FirebaseFirestore) {
         }
         id
     }
+
+    /** Group cover set/remove. Rules allow creator/group admins/global admin only. */
+    suspend fun updateGroupCover(roomId: String, coverURL: String): Result<Unit> =
+        runCatching {
+            rooms().document(roomId).update("coverURL", coverURL).await()
+            Unit
+        }
 
     suspend fun updateLastMessage(roomId: String, preview: String) {
         runCatching {

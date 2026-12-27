@@ -4,6 +4,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material3.Slider
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +64,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.FirebaseFirestore
@@ -186,6 +192,36 @@ fun ChatScreen(
 
     var editPhoto by remember(roomId) { mutableStateOf<Bitmap?>(null) }
     var editSending by remember { mutableStateOf(false) }
+    // Group cover editor (admin only): crop 16:7, drag position, zoom.
+    var coverEdit by remember(roomId) { mutableStateOf<Bitmap?>(null) }
+    var coverBusy by remember { mutableStateOf(false) }
+    val isGroupAdmin = state.room?.let {
+        it.type == "group" && (it.createdBy == me.uid || me.uid in it.admins)
+    } == true
+    val coverPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null && isGroupAdmin && !coverBusy) {
+            scope.launch {
+                val bitmap = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use {
+                            BitmapFactory.decodeStream(it)
+                        }
+                    }.getOrNull()
+                }
+                if (bitmap != null) coverEdit = downscaleBitmap(bitmap, 2000)
+                else themeNote = "Cover photo തുറക്കാൻ പറ്റിയില്ല."
+            }
+        }
+    }
+    fun launchCoverPicker() {
+        coverPicker.launch(
+            androidx.activity.result.PickVisualMediaRequest(
+                ActivityResultContracts.PickVisualMedia.ImageOnly
+            )
+        )
+    }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -302,6 +338,16 @@ fun ChatScreen(
             }
             TextButton(onClick = { showTheme = true }) { Text("🎨") }
             TextButton(onClick = { vm.loadOlder(roomId) }) { Text("പഴയത്") }
+        }
+
+        // Group cover banner in the header area (all members see it).
+        state.room?.takeIf { it.type == "group" && it.coverURL.isNotBlank() }?.let { grp ->
+            RemoteImage(
+                grp.coverURL,
+                Modifier.fillMaxWidth().height(120.dp)
+                    .clip(RoundedCornerShape(16.dp))
+            )
+            Spacer(Modifier.height(8.dp))
         }
 
         state.error?.let {
@@ -471,6 +517,42 @@ fun ChatScreen(
         )
     }
 
+    coverEdit?.let { bitmap ->
+        GroupCoverEditDialog(
+            bitmap = bitmap,
+            busy = coverBusy,
+            onClose = { if (!coverBusy) coverEdit = null },
+            onSave = { cropped ->
+                if (coverBusy) return@GroupCoverEditDialog
+                coverBusy = true
+                val old = state.room?.coverURL ?: ""
+                scope.launch {
+                    try {
+                        val bytes = withContext(Dispatchers.IO) {
+                            ByteArrayOutputStream().also {
+                                cropped.compress(Bitmap.CompressFormat.JPEG, 90, it)
+                            }.toByteArray()
+                        }
+                        val result = FirestoreChunkUpload.uploadBytes(
+                            me.uid, bytes, "group-cover.jpg", "image/jpeg",
+                            "profile"
+                        ) { }
+                        FirebaseFirestore.getInstance().collection("rooms")
+                            .document(roomId)
+                            .update("coverURL", result.url).await()
+                        if (old.isNotBlank() && old != result.url) {
+                            deleteUploadBestEffort(old)
+                        }
+                        coverEdit = null
+                        themeNote = "Group cover സേവ് ചെയ്തു ✅"
+                    } catch (e: Exception) {
+                        themeNote = e.message ?: "Cover save ആയില്ല."
+                    } finally { coverBusy = false }
+                }
+            }
+        )
+    }
+
     if (showTheme) {
         AlertDialog(
             onDismissRequest = { showTheme = false },
@@ -578,7 +660,60 @@ fun ChatScreen(
             onDismissRequest = { showMembers = false },
             title = { Text("Members (${members.size})") },
             text = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val grp = state.room
+                    if (grp != null && grp.type == "group") {
+                        if (grp.coverURL.isNotBlank()) {
+                            RemoteImage(
+                                grp.coverURL,
+                                Modifier.fillMaxWidth().aspectRatio(16f / 7f)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                        }
+                        if (isGroupAdmin) {
+                            Button(
+                                onClick = { launchCoverPicker() },
+                                enabled = !coverBusy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if (grp.coverURL.isBlank())
+                                        "🖼️ Cover വെക്കൂ / Set group cover"
+                                    else "🖼️ Cover മാറ്റൂ / Change group cover"
+                                )
+                            }
+                            if (grp.coverURL.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (coverBusy) return@OutlinedButton
+                                        coverBusy = true
+                                        val old = grp.coverURL
+                                        scope.launch {
+                                            try {
+                                                FirebaseFirestore.getInstance()
+                                                    .collection("rooms")
+                                                    .document(roomId)
+                                                    .update("coverURL", "").await()
+                                                deleteUploadBestEffort(old)
+                                                themeNote = "Group cover നീക്കി."
+                                            } catch (e: Exception) {
+                                                themeNote = e.message
+                                                    ?: "Cover remove ആയില്ല."
+                                            } finally { coverBusy = false }
+                                        }
+                                    },
+                                    enabled = !coverBusy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Cover നീക്കൂ / Remove cover") }
+                            }
+                        } else {
+                            Text(
+                                "Cover admin മാത്രം മാറ്റാം / Only group admins can change the cover.",
+                                color = RockMuted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                     members.forEach { memberUid ->
                         val label = (memberNames[memberUid] ?: "ROCK CHAT") +
                             if (memberUid == me.uid) " (നിങ്ങൾ)" else ""
@@ -1158,6 +1293,126 @@ private fun PhotoEditDialog(
         dismissButton = {
             TextButton(onClick = onClose, enabled = !sending) {
                 Text("Cancel")
+            }
+        }
+    )
+}
+
+/** Best-effort delete of a replaced/removed firestore-upload cover.
+ *  Only succeeds for uploads owned by this user (rules); failures ignored. */
+private suspend fun deleteUploadBestEffort(url: String) {
+    if (!url.startsWith("firestore-upload:")) return
+    val id = url.removePrefix("firestore-upload:")
+    runCatching {
+        val db = FirebaseFirestore.getInstance()
+        val meta = db.collection("uploads").document(id)
+        val chunks = meta.collection("chunks").get().await()
+        chunks.documents.forEach { it.reference.delete().await() }
+        meta.delete().await()
+    }
+}
+
+/**
+ * Group cover editor: 16:7 crop frame, drag to position, zoom slider
+ * (plus left-right / up-down sliders). Crop is baked into the bitmap
+ * before save so web and native show exactly the framed cover.
+ */
+@Composable
+private fun GroupCoverEditDialog(
+    bitmap: Bitmap,
+    busy: Boolean,
+    onClose: () -> Unit,
+    onSave: (Bitmap) -> Unit
+) {
+    var zoom by remember(bitmap) { mutableStateOf(1f) }
+    var posX by remember(bitmap) { mutableStateOf(50f) } // focal %, 0..100
+    var posY by remember(bitmap) { mutableStateOf(50f) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("🖼️ Group cover edit") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Photo വലിച്ചിടൂ (drag), zoom slider ഉപയോഗിക്കൂ. " +
+                        "Frame-ൽ കാണുന്നതാണ് cover. / Drag to position, " +
+                        "zoom with the slider; the frame becomes the cover.",
+                    color = RockMuted, style = MaterialTheme.typography.bodySmall
+                )
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(16f / 7f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black)
+                        .pointerInput(bitmap) {
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                posX = (posX - drag.x / size.width * 100f)
+                                    .coerceIn(0f, 100f)
+                                posY = (posY - drag.y / size.height * 100f)
+                                    .coerceIn(0f, 100f)
+                            }
+                        }
+                ) {
+                    Image(
+                        bitmap.asImageBitmap(),
+                        contentDescription = "Group cover preview",
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = zoom
+                            scaleY = zoom
+                            transformOrigin =
+                                TransformOrigin(posX / 100f, posY / 100f)
+                        },
+                        contentScale = ContentScale.Crop,
+                        alignment = BiasAlignment(
+                            posX / 50f - 1f, posY / 50f - 1f
+                        )
+                    )
+                }
+                Text("Zoom · വലുതാക്കൂ (${"%.1f".format(zoom)}×)")
+                Slider(
+                    value = zoom, onValueChange = { zoom = it },
+                    valueRange = 1f..3f
+                )
+                Text("Left–right · ഇടത്–വലത് (${posX.toInt()}%)")
+                Slider(
+                    value = posX, onValueChange = { posX = it },
+                    valueRange = 0f..100f
+                )
+                Text("Up–down · മുകളിൽ–താഴെ (${posY.toInt()}%)")
+                Slider(
+                    value = posY, onValueChange = { posY = it },
+                    valueRange = 0f..100f
+                )
+                OutlinedButton(onClick = {
+                    zoom = 1f; posX = 50f; posY = 50f
+                }) { Text("Reset") }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val aspect = 16f / 7f
+                    val baseW = minOf(bitmap.width, (bitmap.height * aspect).toInt())
+                    val cropW = (baseW / zoom).toInt().coerceAtLeast(1)
+                    val cropH = (cropW / aspect).toInt().coerceAtLeast(1)
+                    val sx = (bitmap.width * posX / 100f - cropW / 2f).toInt()
+                        .coerceIn(0, maxOf(bitmap.width - cropW, 0))
+                    val sy = (bitmap.height * posY / 100f - cropH / 2f).toInt()
+                        .coerceIn(0, maxOf(bitmap.height - cropH, 0))
+                    val cropped = Bitmap.createBitmap(
+                        bitmap, sx, sy,
+                        minOf(cropW, bitmap.width - sx),
+                        minOf(cropH, bitmap.height - sy)
+                    )
+                    onSave(
+                        Bitmap.createScaledBitmap(cropped, 1600, 700, true)
+                    )
+                },
+                enabled = !busy
+            ) { Text(if (busy) "Saving…" else "Save cover · സേവ് ചെയ്യൂ") }
+        },
+        dismissButton = {
+            TextButton(onClick = onClose, enabled = !busy) {
+                Text("Cancel · വേണ്ട")
             }
         }
     )

@@ -117,7 +117,11 @@ data class Room(
     val id: String = "",
     val type: String = "dm", // dm | group | channel | saved | lobby
     val members: List<String> = emptyList(),
+    val admins: List<String> = emptyList(),
     val title: String = "",
+    val description: String = "",
+    val photoURL: String = "",
+    val coverURL: String = "",
     val createdBy: String = "",
     val lastMessage: String = "",
     val lastAtMillis: Long = 0L
@@ -127,11 +131,17 @@ data class Room(
             @Suppress("UNCHECKED_CAST")
             val members = (doc.get("members") as? List<*>)?.filterIsInstance<String>()
                 ?: emptyList()
+            val admins = (doc.get("admins") as? List<*>)?.filterIsInstance<String>()
+                ?: emptyList()
             return Room(
                 id = doc.id,
                 type = doc.getString("type") ?: "dm",
                 members = members,
+                admins = admins,
                 title = doc.getString("title") ?: "",
+                description = doc.getString("description") ?: "",
+                photoURL = doc.getString("photoURL") ?: "",
+                coverURL = doc.getString("coverURL") ?: "",
                 createdBy = doc.getString("createdBy") ?: "",
                 lastMessage = doc.getString("lastMessage") ?: "",
                 lastAtMillis = doc.getTimestamp("lastAt")?.toDate()?.time ?: 0L
