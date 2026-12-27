@@ -291,7 +291,9 @@ service cloud.firestore {
           && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
           && request.resource.data.fromAdmin == (isAdmin() && uid != request.auth.uid);
         allow update: if false;
-        allow delete: if isAdmin();
+        // Own message only: nobody (admin included) deletes another
+        // person's support message.
+        allow delete: if signedIn() && resource.data.senderId == request.auth.uid;
       }
     }
     // Admin-blocked leaked media (by mediaUrl hash id): anyone signed in may
@@ -446,7 +448,10 @@ service cloud.firestore {
                 && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
                 && request.resource.data.get('poll', {}).get('votes', {}).diff(resource.data.get('poll', {}).get('votes', {})).affectedKeys().hasOnly([request.auth.uid])
                 && request.resource.data.get('poll', {}).diff(resource.data.get('poll', {})).affectedKeys().hasOnly(['votes'])));
-        allow delete: if signedIn() && (resource.data.senderId == request.auth.uid || isAdmin());
+        // Own message only: nobody (admin included) deletes another
+        // person's message. Delete-for-everyone is the sender update
+        // above; delete-for-me only adds your own uid to deletedFor.
+        allow delete: if signedIn() && resource.data.senderId == request.auth.uid;
       }
     }
     // Admin collection-group message moderation (rooms only, not aiRooms).

@@ -30,8 +30,8 @@ const FAQ: { label: string; Icon: typeof UserIcon; answerMl: string; answerEn: s
   {
     label: "Report / Photo leak",
     Icon: Flag,
-    answerMl: "തെറ്റായ message/photo: message-ന്റെ options menu → Report. Photo leak ആണെങ്കിൽ ആ reason തിരഞ്ഞെടുക്കൂ, Admin എല്ലായിടത്തും delete ചെയ്യും.",
-    answerEn: "Open the message options menu → Report. Choose Photo leak and admin will delete it everywhere in the app.",
+    answerMl: "തെറ്റായ message/photo: message-ന്റെ options menu → Report. മറ്റൊരാളുടെ message Admin-നും delete ചെയ്യാൻ പറ്റില്ല — അയച്ച ആൾക്ക് മാത്രമേ സ്വന്തം message delete ചെയ്യാൻ പറ്റൂ. Admin-ന് story/post copy നീക്കാനും media block ചെയ്യാനും sender-നെ ban ചെയ്യാനും പറ്റും.",
+    answerEn: "Open the message options menu → Report. Nobody, admin included, can delete another person's message; only the sender can delete their own. Admin can remove story/post copies, block the media, and ban the sender.",
   },
   {
     label: "Download app",

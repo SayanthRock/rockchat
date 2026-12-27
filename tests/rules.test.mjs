@@ -27,6 +27,8 @@ before(async () => {
     await setDoc(doc(db, "rooms/chan1/messages/m1"), { text: "hi", senderId: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate"), { type: "dm", members: ["alice", "bob"], createdBy: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate/messages/mReact"), { text: "wave", senderId: "alice", reactions: { bob: "❤️" } });
+    await setDoc(doc(db, "rooms/dmPrivate/messages/mAlice"), { text: "mine", senderId: "alice" });
+    await setDoc(doc(db, "rooms/dmPrivate/messages/mBob"), { text: "bob own", senderId: "bob" });
     await setDoc(doc(db, "statuses/s2"), { uid: "alice", name: "Alice", text: "pub", closeOnly: false, audience: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
     await setDoc(doc(db, "highlights/h1"), { uid: "alice", title: "H", text: "pub", closeOnly: false, audience: [] });
     await setDoc(doc(db, "statuses/s1"), { uid: "alice", name: "Alice", text: "hi", closeOnly: true, audience: ["bob"], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
@@ -291,4 +293,21 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertFails(updateDoc(doc(mallory, message), { "reactions.mallory": "🔥" }));
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
+});
+
+test("message delete: only the sender can delete their own message", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  // Another member cannot delete-for-everyone or delete the doc.
+  await assertFails(updateDoc(doc(bob, "rooms/dmPrivate/messages/mAlice"), { text: "", deletedEveryone: true }));
+  await assertFails(deleteDoc(doc(bob, "rooms/dmPrivate/messages/mAlice")));
+  // Admin cannot delete another person's message either.
+  await assertFails(deleteDoc(doc(root, "rooms/dmPrivate/messages/mAlice")));
+  // Delete-for-me only adds your own uid and stays allowed for a member.
+  await assertSucceeds(updateDoc(doc(bob, "rooms/dmPrivate/messages/mAlice"), { deletedFor: ["bob"] }));
+  // The sender can delete-for-everyone and delete their own message doc.
+  await assertSucceeds(updateDoc(doc(alice, "rooms/dmPrivate/messages/mAlice"), { text: "", deletedEveryone: true }));
+  await assertSucceeds(deleteDoc(doc(alice, "rooms/dmPrivate/messages/mAlice")));
+  await assertSucceeds(deleteDoc(doc(bob, "rooms/dmPrivate/messages/mBob")));
 });

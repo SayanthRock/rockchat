@@ -99,6 +99,7 @@ import GroupCall from "../components/GroupCall";
 import IosCallScreen from "../components/IosCallScreen";
 import RockExtras from "../components/RockExtras";
 import DownloadApp from "../components/DownloadApp";
+import { AnalyticsConsentSetting } from "../components/GoogleAnalytics";
 import RockAiAvatar from "../components/RockAiAvatar";
 import TeamSupport from "../components/TeamSupport";
 import StoryZoom from "../components/StoryZoom";
@@ -127,6 +128,14 @@ const uploadCache = new Map<string, Promise<{ url: string; type: string; name: s
 // chunk twice. Context is part of the key because read permission is tied
 // to the room/story, so the same file in another room still uploads fresh.
 const inFlightUploads = new Map<string, Promise<Attachment>>();
+// Gmail/email must never show in the app UI. A legacy profile or message
+// can still carry an email address as its display name; show a neutral
+// name instead of the address (or its prefix) everywhere this is used.
+function safePublicName(name?: string | null): string {
+  const v = (name || "").trim();
+  if (!v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return "ROCK CHAT user";
+  return v;
+}
 function firestoreUploadId(url?: string) { return url?.startsWith("firestore-upload:") ? url.slice("firestore-upload:".length) : ""; }
 function uploadDayKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 async function resolveUpload(url: string): Promise<{ url: string; type: string; name: string }> {
@@ -732,7 +741,7 @@ export default function Home() {
     const uref = doc(db, "users", user.uid);
     const pref = doc(db, "users", user.uid, "private", "profile");
     getDoc(uref).then(async snap => {
-      if (!snap.exists()) await setDoc(uref, { displayName: user.displayName || user.email?.split("@")[0] || "ROCK CHAT user", photoURL: user.photoURL || "", bio: "", accountPrivacy: "public", profilePicVisibility: "everyone", followers: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      if (!snap.exists()) await setDoc(uref, { displayName: safePublicName(user.displayName), photoURL: user.photoURL || "", bio: "", accountPrivacy: "public", profilePicVisibility: "everyone", followers: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
       // Privacy migration: move legacy private fields out of the public doc.
       const d = snap.data() || {}; const priv: Record<string, unknown> = {};
       for (const k of ["email", "blocked", "fcmTokens", "following", "closeFriends", "wallpaper", "notifPrefs"]) if (k in d) priv[k] = d[k];
@@ -750,14 +759,14 @@ export default function Home() {
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("pagehide", goOffline);
     let pub: Profile = { uid: user.uid }; let priv: Partial<Profile> = {}; let formInit = false;
-    const merge = () => { const p = { ...pub, ...priv, uid: user.uid } as Profile; setMyProfile(p); if (!formInit && (p.displayName || p.username || p.bio || p.coverURL)) { formInit = true; setFormName(p.displayName || ""); setFormPhoto(p.photoURL || ""); setFormBio(p.bio || ""); setFormUsername(p.username || ""); setFormCover(p.coverURL || ""); } };
+    const merge = () => { const p = { ...pub, ...priv, uid: user.uid, displayName: pub.displayName ? safePublicName(pub.displayName) : pub.displayName } as Profile; setMyProfile(p); if (!formInit && (p.displayName || p.username || p.bio || p.coverURL)) { formInit = true; setFormName(p.displayName && p.displayName !== "ROCK CHAT user" ? p.displayName : ""); setFormPhoto(p.photoURL || ""); setFormBio(p.bio || ""); setFormUsername(p.username || ""); setFormCover(p.coverURL || ""); } };
     const unsub = onSnapshot(uref, s => { pub = { uid: user.uid, ...(s.data() || {}) } as Profile; merge(); }, () => {});
     const unsubPriv = onSnapshot(pref, s => { priv = (s.data() || {}) as Partial<Profile>; merge(); }, () => {});
     return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("pagehide", goOffline); goOffline(); unsub(); unsubPriv(); };
   }, [user]);
   useEffect(() => {
     if (!db || !user) { setProfiles([]); return; }
-    return onSnapshot(query(collection(db, "users"), limit(500)), s => { const list = s.docs.map(d => { const x = d.data() as Profile; return { uid: d.id, displayName: x.displayName, username: x.username, photoURL: x.photoURL, coverURL: x.coverURL, bio: x.bio, verified: x.verified, deactivated: x.deactivated, frame: x.frame, callPrivacy: x.callPrivacy, dnd: x.dnd, birthdayPublic: x.birthdayPublic, showBirthday: x.showBirthday, photoPrivacy: x.photoPrivacy, profilePhotoPrivacy: x.profilePhotoPrivacy, photoVisibility: x.photoVisibility, accountPrivacy: x.accountPrivacy, profilePicVisibility: x.profilePicVisibility, followers: x.followers, online: x.online, lastSeen: x.lastSeen, e2eePublicKey: x.e2eePublicKey } as Profile; }); list.forEach(p => { if (p.uid !== user.uid && p.e2eePublicKey) peerPubHistory(user.uid, p.uid, p.e2eePublicKey); }); setProfiles(list.filter(p => p.uid !== user.uid).sort((a, b) => (a.displayName || "").localeCompare(b.displayName || ""))); }, () => {});
+    return onSnapshot(query(collection(db, "users"), limit(500)), s => { const list = s.docs.map(d => { const x = d.data() as Profile; return { uid: d.id, displayName: x.displayName ? safePublicName(x.displayName) : x.displayName, username: x.username, photoURL: x.photoURL, coverURL: x.coverURL, bio: x.bio, verified: x.verified, deactivated: x.deactivated, frame: x.frame, callPrivacy: x.callPrivacy, dnd: x.dnd, birthdayPublic: x.birthdayPublic, showBirthday: x.showBirthday, photoPrivacy: x.photoPrivacy, profilePhotoPrivacy: x.profilePhotoPrivacy, photoVisibility: x.photoVisibility, accountPrivacy: x.accountPrivacy, profilePicVisibility: x.profilePicVisibility, followers: x.followers, online: x.online, lastSeen: x.lastSeen, e2eePublicKey: x.e2eePublicKey } as Profile; }); list.forEach(p => { if (p.uid !== user.uid && p.e2eePublicKey) peerPubHistory(user.uid, p.uid, p.e2eePublicKey); }); setProfiles(list.filter(p => p.uid !== user.uid).sort((a, b) => (a.displayName || "").localeCompare(b.displayName || ""))); }, () => {});
   }, [user]);
 
   // In-app notifications (follow) + own profile-view count. Both are
@@ -798,7 +807,7 @@ export default function Home() {
           getDocs(query(collection(db!, "highlights"), where("uid", "==", profileView), where("closeOnly", "==", false), limit(100))),
         ]);
         if (!live) return;
-        if (profSnap.exists()) { const x = profSnap.data() as Profile; setFetchedProfile({ uid: profileView, displayName: x.displayName, username: x.username, photoURL: x.photoURL, coverURL: x.coverURL, bio: x.bio, verified: x.verified, deactivated: x.deactivated, frame: x.frame, callPrivacy: x.callPrivacy, dnd: x.dnd, birthdayPublic: x.birthdayPublic, showBirthday: x.showBirthday, accountPrivacy: x.accountPrivacy, profilePicVisibility: x.profilePicVisibility, followers: x.followers, online: x.online, lastSeen: x.lastSeen }); }
+        if (profSnap.exists()) { const x = profSnap.data() as Profile; setFetchedProfile({ uid: profileView, displayName: x.displayName ? safePublicName(x.displayName) : x.displayName, username: x.username, photoURL: x.photoURL, coverURL: x.coverURL, bio: x.bio, verified: x.verified, deactivated: x.deactivated, frame: x.frame, callPrivacy: x.callPrivacy, dnd: x.dnd, birthdayPublic: x.birthdayPublic, showBirthday: x.showBirthday, accountPrivacy: x.accountPrivacy, profilePicVisibility: x.profilePicVisibility, followers: x.followers, online: x.online, lastSeen: x.lastSeen }); }
         setProfilePosts(postSnap.docs.map(d => ({ id: d.id, ...d.data() } as Post)).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)));
         setProfileHighlights(hlSnap.docs.map(d => ({ id: d.id, ...d.data() } as Highlight)).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)));
       } catch { /* fall back to the already-loaded lists */ }
@@ -909,7 +918,7 @@ export default function Home() {
     const q = query(collection(db, "rooms", room.id, "messages"), orderBy("createdAt", "desc"), limit(msgLimit));
     // Background listener: a denied room (removed member / deleted room)
     // must not pop an error over Settings/Home — only surface it in Chats.
-    return onSnapshot(q, s => setRawMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg)).reverse()), e => { setRawMsgs([]); if (panelRef.current === "chats") fail(e, "Could not load messages"); });
+    return onSnapshot(q, s => setRawMsgs(s.docs.map(d => { const m = { id: d.id, ...d.data() } as Msg; return { ...m, senderName: m.senderName ? safePublicName(m.senderName) : m.senderName }; }).reverse()), e => { setRawMsgs([]); if (panelRef.current === "chats") fail(e, "Could not load messages"); });
   }, [user, room.id, msgLimit]);
   // Long-term use: reset history window + restore this room draft + mark seen.
   useEffect(() => { setActiveMsgId(""); setComposerMoreOpen(false); setMsgLimit(100); try { setText(localStorage.getItem(`rockchat-draft-${room.id}`) || ""); } catch {} }, [room.id]);
@@ -954,7 +963,7 @@ export default function Home() {
   function onType(v: string) {
     setText(v); try { if (v) localStorage.setItem(`rockchat-draft-${room.id}`, v); else localStorage.removeItem(`rockchat-draft-${room.id}`); } catch {} if (!db || !user) return;
     if (Date.now() - lastTypingWrite.current > 2500) { lastTypingWrite.current = Date.now();
-      setDoc(doc(db, "rooms", room.id, "typing", user.uid), { name: myProfile?.displayName || user.displayName || "User", at: serverTimestamp() }).catch(() => {}); }
+      setDoc(doc(db, "rooms", room.id, "typing", user.uid), { name: myName(), at: serverTimestamp() }).catch(() => {}); }
     if (typingTimer.current) clearTimeout(typingTimer.current);
     typingTimer.current = setTimeout(() => { if (db && user) deleteDoc(doc(db, "rooms", room.id, "typing", user.uid)).catch(() => {}); }, 4000);
   }
@@ -991,7 +1000,7 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  const myName = () => myProfile?.displayName || user?.displayName || "ROCK CHAT user";
+  const myName = () => safePublicName(myProfile?.displayName || user?.displayName);
   async function sendToRoom(roomId: string, payload: DocumentData) {
     if (!db || !user) return;
     const target = room.id === roomId ? room : myRooms.find(r => r.id === roomId);
@@ -1385,9 +1394,10 @@ export default function Home() {
   }
   async function saveSettings() {
     if (!db || !user || !auth?.currentUser) return; setError("");
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formName.trim())) { setError("പേരായി Gmail/email ഉപയോഗിക്കാൻ പറ്റില്ല — നിങ്ങളുടെ പേര് എഴുതൂ / Your Gmail cannot be your display name. Write your name."); return; }
     try {
       await updateProfile(auth.currentUser, { displayName: formName.trim() || null, ...(/^https?:\/\//.test(formPhoto.trim()) || !formPhoto.trim() ? { photoURL: formPhoto.trim() || null } : {}) });
-      await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), coverURL: formCover.trim() ? formCover.trim().slice(0, 500) : (myProfile?.coverURL || ""), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
+      await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), coverURL: formCover.trim().slice(0, 500), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { ...(user.email ? { email: user.email } : {}), uiLanguage: uiLang, bgKind, bgColor1, bgColor2, bgImageUrl: /^https:\/\//.test(bgImageUrl.trim()) ? bgImageUrl.trim().slice(0, 500) : "", updatedAt: serverTimestamp() }, { merge: true });
       setNotice("സെറ്റിംഗ്സ് സേവ് ആയി / Settings saved.");
     } catch (e) { fail(e, "Save failed"); }
@@ -1421,23 +1431,27 @@ export default function Home() {
     } catch (e) { fail(e, "Report failed"); }
   }
   async function adminDeleteEverywhere(r: typeof adminReports[number]) {
-    if (!db || !window.confirm("ഈ content എല്ലായിടത്തും delete ചെയ്യട്ടെ? / Delete this content everywhere in the app?")) return;
+    // Messages are never deleted here: only the sender can delete their
+    // own message. Admin can still remove the reported story/post copies
+    // and block the leaked media URL so it cannot be sent again, and can
+    // ban the sender. The report is kept when a message was reported, so
+    // it stays visible until the sender deletes it or is banned.
+    if (!db || !window.confirm("Story/post copy-കളും media block-ഉം ചെയ്യട്ടെ? Message delete ചെയ്യില്ല — അയച്ച ആൾക്ക് മാത്രമേ സ്വന്തം message delete ചെയ്യാൻ പറ്റൂ. / Remove story/post copies and block the media? The message itself is not deleted; only its sender can delete it.")) return;
     let n = 0; let failed = 0; const del = async (ref: Parameters<typeof deleteDoc>[0]) => { try { await deleteDoc(ref); n++; } catch { failed++; } };
+    const hadMessage = !!(r.roomId && r.messageId);
     try {
-      if (r.roomId && r.messageId) await del(doc(db, "rooms", r.roomId, "messages", r.messageId));
       if (r.storyId) await del(doc(db, "statuses", r.storyId));
       if (r.mediaUrl) {
         const hid = Array.from(r.mediaUrl).reduce((a, c) => ((a * 31 + c.charCodeAt(0)) >>> 0), 7).toString(16);
         await setDoc(doc(db, "blockedMedia", hid), { mediaUrl: r.mediaUrl, by: user?.uid || "", createdAt: serverTimestamp() }).catch(() => {});
-        for (const room of adminRooms) {
-          try { const ms = await getDocs(query(collection(db, "rooms", room.id, "messages"), limit(200))); for (const d of ms.docs) { if ((d.data() as Msg).attachment?.url === r.mediaUrl) await del(d.ref); } } catch {}
-        }
         for (const st of adminStatuses) if (st.mediaUrl === r.mediaUrl) await del(doc(db, "statuses", st.id));
         for (const po of posts) if ((po as { imageUrl?: string }).imageUrl === r.mediaUrl) await del(doc(db, "posts", po.id));
       }
-      if (!failed) await deleteDoc(doc(db, "reports", r.id)).catch(() => {});
-      void logAdmin("delete-everywhere", `${r.kind || "report"} ${n} copies, ${failed} failed`);
-      setNotice(failed ? `${n} delete ചെയ്തു, ${failed} പറ്റിയില്ല — report സൂക്ഷിച്ചു. / Deleted ${n}, ${failed} failed — report kept.` : `Delete ചെയ്തു — ${n} copy എല്ലായിടത്തും നീക്കി. / Deleted everywhere (${n}).`);
+      if (!failed && !hadMessage) await deleteDoc(doc(db, "reports", r.id)).catch(() => {});
+      void logAdmin("delete-everywhere", `${r.kind || "report"} ${n} copies, ${failed} failed, message kept`);
+      setNotice(hadMessage
+        ? `Story/post/media ${n} copy നീക്കി/block ചെയ്തു. Message delete ചെയ്തില്ല — അയച്ച ആൾക്ക് മാത്രമേ അത് delete ചെയ്യാൻ പറ്റൂ; വേണമെങ്കിൽ sender-നെ ban ചെയ്യൂ. Report സൂക്ഷിച്ചു. / Removed/blocked ${n} story/post/media copies. The message was not deleted; only its sender can delete it. Report kept.`
+        : failed ? `${n} delete ചെയ്തു, ${failed} പറ്റിയില്ല — report സൂക്ഷിച്ചു. / Deleted ${n}, ${failed} failed — report kept.` : `Delete ചെയ്തു — ${n} copy നീക്കി. / Deleted (${n}).`);
     } catch (e) { fail(e, "Delete everywhere failed"); }
   }
   async function adminBan(uid: string, ban: boolean) { void logAdmin(ban ? "ban" : "unban", uid);
@@ -1448,8 +1462,11 @@ export default function Home() {
       setNotice(ban ? "User banned. Rules now block them everywhere." : "User unbanned.");
     } catch (e) { fail(e, "Ban failed"); }
   }
-  async function adminDelete(path: string[], label: string) { void logAdmin("delete", `${label}: ${path.join("/")}`);
+  async function adminDelete(path: string[], label: string) {
     if (!db || !isAdmin) return;
+    // Admin included: nobody deletes another person's message.
+    if (path.includes("messages")) { setError("മറ്റൊരാളുടെ message Admin-നും delete ചെയ്യാൻ പറ്റില്ല — സ്വന്തം message മാത്രം. / Nobody, admin included, can delete another person's message."); return; }
+    void logAdmin("delete", `${label}: ${path.join("/")}`);
     try { await deleteDoc(doc(db, path[0], ...path.slice(1))); setNotice(`${label} deleted.`); }
     catch (e) { fail(e, `Delete ${label} failed`); }
   }
@@ -1532,6 +1549,11 @@ export default function Home() {
   }
   async function msgAction(m: Msg, action: string) {
     if (!db || !user) return;
+    // Only your own message can be deleted for everyone. Another person's
+    // message can only be hidden for you (delete-for-me), reported, or
+    // the sender blocked — never deleted. Firestore rules enforce this too.
+    if (action === "deleteEveryone" && m.senderId !== user.uid) { setError("മറ്റൊരാളുടെ message delete ചെയ്യാൻ പറ്റില്ല — സ്വന്തം message മാത്രം delete ചെയ്യാം. / You can only delete your own message."); return; }
+    if (action === "deleteEveryone" && !window.confirm("എല്ലാവർക്കും ഈ message delete ചെയ്യണോ? തിരികെ കിട്ടില്ല. / Delete this message for everyone? This cannot be undone.")) return;
     const mref = doc(db, "rooms", room.id, "messages", m.id);
     try {
       if (action === "deleteMe") await updateDoc(mref, { deletedFor: arrayUnion(user.uid) });
@@ -1830,7 +1852,7 @@ export default function Home() {
     } finally { releaseAction("story-multi"); setUploadStage(""); }
   }
   async function saveHighlight(s: StatusPost) {
-    if (!db || !user || !claimAction(`highlight:${s.id}`)) return;
+    if (!db || !user || s.uid !== user.uid || !claimAction(`highlight:${s.id}`)) return;
     try {
       const existing = highlights.find(h => h.uid === user.uid && (h.sourceStoryId ? h.sourceStoryId === s.id : !!s.mediaUrl && (h.mediaUrl || "") === s.mediaUrl && (h.text || "") === (s.text || "").slice(0, 300)));
       if (existing) { setHighlightView(existing); setNotice("ഈ story ഇതിനകം Highlights-ൽ ഉണ്ട് / Already in your Highlights."); return; }
@@ -2487,7 +2509,7 @@ export default function Home() {
  <span className="message-meta">{fmtTime(post.createdAt)}</span>
             {post.uid === user.uid && <span className="post-menu-wrap"><button type="button" aria-label="Post options" aria-haspopup="menu" aria-expanded={postMenuId === post.id} onClick={() => setPostMenuId(postMenuId === post.id ? "" : post.id)}><MoreHorizontal size={18} aria-hidden="true" /></button>{postMenuId === post.id && <span className="post-menu" role="menu"><button type="button" role="menuitem" className="inline-icon" onClick={() => { setEditingPostId(post.id); setEditPostText(post.text || ""); setPostMenuId(""); }}><Pencil size={14} aria-hidden="true" /> Edit post</button><button type="button" role="menuitem" className="inline-icon post-menu-danger" onClick={() => deleteMyPost(post)}><Trash2 size={14} aria-hidden="true" /> Delete my post</button><button type="button" role="menuitem" onClick={() => setPostMenuId("")}>Cancel</button></span>}</span>}
  </div>
-          {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><button onClick={() => setProfileView(c.uid)} title="Open public profile" aria-label={`Open public profile: ${c.name}`} style={{ fontWeight: 700, padding: 0 }}>{c.name}</button> {c.text} <span className="message-meta">{fmtTime(c.createdAt)}</span></div>)}
+          {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><button onClick={() => setProfileView(c.uid)} title="Open public profile" aria-label={`Open public profile: ${c.name}`} style={{ fontWeight: 700, padding: 0 }}>{safePublicName(c.name)}</button> {c.text} <span className="message-meta">{fmtTime(c.createdAt)}</span>{c.uid === user.uid && <button type="button" aria-label="Delete my comment / എന്റെ comment delete ചെയ്യൂ" title="Delete my comment" onClick={async () => { if (!db || !window.confirm("എന്റെ comment delete ചെയ്യണോ? / Delete my comment?")) return; try { await deleteDoc(doc(db, "posts", post.id, "comments", c.id)); setComments(prev => ({ ...prev, [post.id]: (prev[post.id] || []).filter(x => x.id !== c.id) })); setNotice("Comment delete ചെയ്തു / Comment deleted."); } catch (e) { fail(e, "Delete comment failed"); } }}><Trash2 size={13} aria-hidden="true" /></button>}</div>)}
  <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
  <input value={commentText[post.id] || ""} maxLength={500} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))} placeholder="Add a comment…" aria-label="Add a comment" style={{ flex: 1 }} onFocus={() => loadComments(post.id)} onKeyDown={e => { if (e.key === "Enter") addComment(post.id); }} />
  <button onClick={() => addComment(post.id)}>Comment</button>
@@ -2682,7 +2704,7 @@ export default function Home() {
  <span className="invite-share-row"><button type="button" className="profile-btn inline-icon" onClick={() => coverRef.current?.click()}><Camera size={15} aria-hidden="true" /> Cover photo upload / മാറ്റൂ (free, 5 MB)</button>{(formCover || myProfile?.coverURL) && <button type="button" className="profile-btn" onClick={async () => { if (!db) return; const old = myProfile?.coverURL; try { await updateDoc(doc(db, "users", user.uid), { coverURL: "", updatedAt: serverTimestamp() }); setFormCover(""); if (old) await deleteFirestoreUpload(old); setNotice("Cover photo നീക്കി / Cover removed."); } catch (e) { fail(e, "Remove cover failed"); } }}>Cover നീക്കൂ · Remove cover</button>}</span>
  {uploadProgress}
  <label>{t.bio}<input aria-label="Bio" value={formBio} onChange={e => setFormBio(e.target.value)} maxLength={300} /></label>
- <p className="profile-note">{t.emailPrivate}</p></section>
+ <p className="profile-note">{t.emailPrivate}</p><button className="profile-btn profile-btn-primary" onClick={saveSettings}>{t.saveSettings}</button></section>
   <section className="profile-section" id="settings-privacy" aria-label="Account privacy"><h3 className="inline-icon"><Lock size={16} aria-hidden="true" /> Account privacy · അക്കൗണ്ട് സ്വകാര്യത</h3>
   <p className="profile-note">Public ആണെങ്കിൽ ആർക്കും ഉടൻ follow ചെയ്യാം, profile മുഴുവൻ കാണാം. Private ആണെങ്കിൽ follow request വരും; നിങ്ങൾ accept ചെയ്തവർക്ക് മാത്രമേ posts, photos, stories, bio കാണാൻ പറ്റൂ. / Public: anyone can follow instantly and see your full profile. Private: people send a follow request, and only people you accept can see your posts, photos, stories and bio.</p>
   <label>Account · അക്കൗണ്ട്<span className="theme-mode-row">{([["public", "Public · പൊതു"], ["private", "Private · സ്വകാര്യ"]] as const).map(([k, label]) => <button key={k} type="button" aria-pressed={(myProfile?.accountPrivacy || "public") === k} className={`ai-mode-btn ${(myProfile?.accountPrivacy || "public") === k ? "active" : ""}`} onClick={() => savePrivacy({ accountPrivacy: k })}>{label}</button>)}</span></label>
@@ -2692,6 +2714,8 @@ export default function Home() {
   {incomingFollowReqs.length === 0 && <p className="profile-note">പുതിയ follow requests ഇല്ല. / No pending follow requests.</p>}
   {incomingFollowReqs.map(req => { const rp = profiles.find(x => x.uid === req.requesterUid); return <div key={req.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "6px 0" }}><Avatar name={rp?.displayName || "User"} photo={visiblePhoto(req.requesterUid, rp?.photoURL)} className="avatar tiny blue" /><span style={{ flex: "1 1 140px", minWidth: 0 }}><strong>{rp?.displayName || "ROCK CHAT user"}</strong>{rp?.username ? <small style={{ display: "block", color: "var(--muted)" }}>@{rp.username}</small> : null}</span><button type="button" className="profile-btn profile-btn-primary" onClick={() => respondFollowRequest(req, true)}>{t.accept}</button><button type="button" className="profile-btn" onClick={() => respondFollowRequest(req, false)}>{t.reject}</button></div>; })}
   </div>}
+  <h4 className="inline-icon"><BarChart3 size={15} aria-hidden="true" /> Analytics · സന്ദർശനം എണ്ണൽ</h4>
+  <AnalyticsConsentSetting />
   </section>
  <section className="profile-section" id="settings-appearance"><h3 className="inline-icon"><Palette size={16} aria-hidden="true" /> {t.appearance}</h3>
  <label>{t.themeMode}
@@ -2821,7 +2845,7 @@ export default function Home() {
     {panel === "admin" && isAdmin && <section className="conversation-panel">
  <header className="conversation-header"><div className="contact-heading"><strong>{t.adminPanel}</strong><span>{t.adminOnly}</span></div></header>
 <div className="admin-scroll">
- <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>Admin active ആണ്. Permissions: users ban/reset/delete, reports dismiss, messages/stories/feed delete, rooms delete — private E2EE DM, private profile, ROCK AI history owner-only, Admin-ന് വായിക്കാൻ പറ്റില്ല. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
+ <p style={{ color: "var(--muted)", margin: 0, lineHeight: 1.6 }}>Admin active ആണ്. Permissions: users ban/reset/delete, reports dismiss, stories/feed delete, rooms delete — മറ്റൊരാളുടെ message Admin-നും delete ചെയ്യാൻ പറ്റില്ല, സ്വന്തം message മാത്രം — private E2EE DM, private profile, ROCK AI history owner-only, Admin-ന് വായിക്കാൻ പറ്റില്ല. താഴെ എല്ലാം live ആണ്: ആദ്യം count, പിന്നെ search, പിന്നെ ഓരോ section-ഉം സമയത്തോടെ (IST). Photo/file ഉണ്ടെങ്കിൽ &quot;Open&quot; tap ചെയ്ത് കാണാം.</p>
  <div className="stat-grid">
  <div className="stat-chip"><span><Users size={13} aria-hidden="true" /> Users</span><strong>{profiles.length + 1}</strong></div>
  <div className="stat-chip"><span><MessageCircle size={13} aria-hidden="true" /> Messages</span><strong>{adminMsgs.length}</strong></div>
@@ -2875,7 +2899,7 @@ export default function Home() {
           {r.snapshotText && <span style={{ color: "var(--muted)", fontSize: 13 }}>{r.snapshotText.slice(0, 160)}</span>}
           {r.mediaUrl && !r.mediaUrl.startsWith("firestore-upload:") && <a href={r.mediaUrl} target="_blank" rel="noreferrer" className="inline-icon"><ImageIcon size={13} aria-hidden="true" /> Photo കാണൂ / Open photo</a>}
  <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
- <button className="inline-icon" style={{ minHeight: 40 }} onClick={() => adminDeleteEverywhere(r)}><Trash2 size={14} aria-hidden="true" /> എല്ലായിടത്തും delete · Delete everywhere</button>
+ <button className="inline-icon" style={{ minHeight: 40 }} onClick={() => adminDeleteEverywhere(r)}><Trash2 size={14} aria-hidden="true" /> Story/post/media നീക്കൂ · Remove copies (message അല്ല)</button>
  <button style={{ minHeight: 40 }} onClick={() => adminBan(r.reportedUid, true)}>{t.banUser}</button>
  <button style={{ minHeight: 40 }} onClick={() => adminDelete(["reports", r.id], "Report")}>{t.dismiss}</button></span>
  </div>)}
@@ -2894,14 +2918,14 @@ export default function Home() {
  <strong>{name}{u?.username ? ` @${u.username}` : ""} {isOnline(u, presenceNow) ? "· online" : "· offline"}{adminBans.has(adminDetailUid) ? " · banned" : ""}</strong>
  <span style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.6 }}>Stories: {uStories.length} · Groups/channels: {uRooms.length} ({uRooms.map(r => adminRoomTitle(r)).slice(0, 6).join(", ") || "—"}) · Posts: {uPosts.length} · Reports: {uReports.length} · Recent public/group messages: {uMsgs.length}<br /><Lock size={12} style={{ verticalAlign: -2, marginRight: 4 }} aria-hidden="true" />Private DM എഴുത്ത് encrypted ആണ് — Admin-ന് വായിക്കാൻ പറ്റില്ല. / Private DMs are encrypted; admin cannot read them.</span>
             {uStories.slice(0, 5).map(st => <span key={st.id} style={{ fontSize: 13 }}>{(st.text || "(photo)").slice(0, 80)} <button onClick={() => adminDelete(["statuses", st.id], "Story")}>Delete</button></span>)}
-            {uMsgs.slice(0, 5).map(m => <span key={m.id} style={{ fontSize: 13 }}>{(m.text || "(attachment)").slice(0, 80)} <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>Delete</button></span>)}
+            {uMsgs.slice(0, 5).map(m => <span key={m.id} style={{ fontSize: 13 }}>{(m.text || "(attachment)").slice(0, 80)} <small style={{ color: "var(--muted)" }}>· സ്വന്തം message മാത്രം delete ചെയ്യാം</small></span>)}
             {uReports.slice(0, 5).map(r => <span key={r.id} style={{ fontSize: 13 }}>{r.reason || "report"} — {(r.snapshotText || "").slice(0, 80)}</span>)}
  <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button style={{ minHeight: 40 }} onClick={() => adminBan(adminDetailUid, !adminBans.has(adminDetailUid))}>{adminBans.has(adminDetailUid) ? t.unban : t.ban}</button><button style={{ minHeight: 40 }} onClick={() => setProfileView(adminDetailUid)}>Profile</button><button style={{ minHeight: 40 }} onClick={() => setAdminDetailUid("")}>Close</button></span>
  </section>; })()}
 <h3 style={{ margin: 0 }}>{t.recentMessages}</h3>
         {adminMsgs.filter(m => adminMatch(m.senderName, m.text, adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo)))).slice(0, 20).map(m => <div key={`${m.roomId}_${m.id}`} style={{ display: "flex", gap: 8, alignItems: "center" }}>
  <span style={{ flex: 1 }}><strong>{m.senderName || "User"}</strong> <small>({adminRoomTitle(adminRoomsDeduped.find(r => r.id === m.roomId) || ({ id: m.roomId, title: "", type: "group", members: [] } as RoomInfo))})</small>: {(m.text || "(attachment)").slice(0, 100)} <small>{fmtTime(m.createdAt)} IST</small>{m.attachment?.url ? <> · <a href={m.attachment.url} target="_blank" rel="noreferrer" className="inline-icon"><FileText size={12} aria-hidden="true" /> Open file</a></> : null}</span>
- <button onClick={() => adminDelete(["rooms", m.roomId, "messages", m.id], "Message")}>{t.delete}</button>
+ <small style={{ color: "var(--muted)", flex: "none" }}>സ്വന്തം message മാത്രം delete</small>
  </div>)}
  <h3 style={{ margin: 0 }}>{t.storiesAdmin}</h3>
         {adminStatuses.filter(st => adminMatch(st.name, st.text)).slice(0, 30).map(st => <div key={st.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
