@@ -353,6 +353,34 @@ test("message create: no fake reactions, read receipts, or poll votes", async ()
   await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, poll: { question: "Lunch?", options: ["Yes"], votes: {} } }));
 });
 
+test("message update: sender cannot fake other people's read/viewed/deleted/poll state", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const ref = await assertSucceeds(addDoc(collection(alice, "rooms/lobby/messages"), {
+    text: "Lunch?", senderId: "alice", senderName: "Alice", senderPhoto: "",
+    readBy: ["alice"], viewedBy: [], deletedFor: [], deletedEveryone: false,
+    poll: { question: "Lunch?", options: ["Yes", "No"], votes: {} },
+    createdAt: serverTimestamp(),
+  }));
+  const path = `rooms/lobby/messages/${ref.id}`;
+  // Sender faking bob's state is denied (previously allowed).
+  await assertFails(updateDoc(doc(alice, path), { readBy: ["alice", "bob"] }));
+  await assertFails(updateDoc(doc(alice, path), { viewedBy: ["bob"] }));
+  await assertFails(updateDoc(doc(alice, path), { deletedFor: ["bob"] }));
+  await assertFails(updateDoc(doc(alice, path), { "poll.votes.bob": 0 }));
+  await assertFails(updateDoc(doc(alice, path), { "poll.question": "Changed?" }));
+  await assertFails(updateDoc(doc(alice, path), { "poll.options": ["Only"] }));
+  // Own state and a real vote still work for both sides.
+  await assertSucceeds(updateDoc(doc(bob, path), { "poll.votes.bob": 1 }));
+  await assertSucceeds(updateDoc(doc(alice, path), { "poll.votes.alice": 0 }));
+  await assertSucceeds(updateDoc(doc(alice, path), { deletedFor: ["alice"] }));
+  await assertSucceeds(updateDoc(doc(bob, path), { readBy: ["alice", "bob"], viewedBy: ["bob"] }));
+  // Delete-for-everyone may still remove the whole poll (web shape).
+  await assertSucceeds(updateDoc(doc(alice, path), {
+    text: "", poll: deleteField(), deletedEveryone: true,
+  }));
+});
+
 test("group slow mode: member must stamp, second message too soon denied, admin exempt", async () => {
   const alice = env.authenticatedContext("alice").firestore();
   const bob = env.authenticatedContext("bob").firestore();
