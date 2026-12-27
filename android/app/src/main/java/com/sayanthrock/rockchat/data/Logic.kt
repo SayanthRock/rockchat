@@ -196,6 +196,16 @@ object Logic {
         sources.flatMap { it }.map { it.trim() }
             .filter { it.isNotBlank() }.distinct()
 
+    /** Only the post owner can pin/unpin their own feed post. */
+    fun canPinPost(myUid: String, authorUid: String): Boolean =
+        myUid.isNotBlank() && myUid == authorUid
+
+    /** Pinned first, original (newest-first) order kept inside each group.
+     *  Apply AFTER visibility filtering so pinning never bypasses the
+     *  private/deactivated author gate. */
+    fun <T> pinnedFirst(items: List<T>, isPinned: (T) -> Boolean): List<T> =
+        items.filter(isPinned) + items.filterNot(isPinned)
+
     /** Deterministic DM room id (same pair always maps to one room). */
     fun dmRoomId(a: String, b: String): String =
         listOf(a, b).sorted().joinToString("_")
