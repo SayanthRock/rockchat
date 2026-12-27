@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1222,9 +1223,28 @@ fun ProfileScreen(
     }
 
     val rockPoints = myPosts.size * 10 + myLikes * 2
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // LazyColumn indices: 0 hero, 1 settings categories, 2 posts/photos tabs,
+    // then the dynamic posts (1 empty-message item, or one item per post),
+    // then the fixed sections in their existing order. Category cards only
+    // scroll to a section; every existing option below stays as it was.
+    val shownPosts = if (tab == "photos") myPosts.filter { it.third.isNotBlank() }
+    else myPosts
+    val sectionsStart = 3 + if (shownPosts.isEmpty()) 1 else shownPosts.size
+    val followListsIndex = sectionsStart + 1
+    val framePickerIndex = sectionsStart + 2
+    val privacyIndex = sectionsStart + 5
+    val linkedDevicesIndex = sectionsStart + 13
+    val editProfileIndex = sectionsStart + 14
+    val settingsIndex = sectionsStart + 15
+    fun scrollToSection(index: Int) {
+        scope.launch { listState.animateScrollToItem(index) }
+    }
 
     LazyColumn(
         Modifier.fillMaxSize().padding(18.dp),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
@@ -1292,6 +1312,48 @@ fun ProfileScreen(
             }
         }
         item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Settings ⚙️ · സെറ്റിംഗ്സ്",
+                    fontWeight = FontWeight.Bold, fontSize = 17.sp
+                )
+                SettingsCategoryCard(
+                    "👤", "Profile · പ്രൊഫൈൽ",
+                    if (username.isNotBlank()) "@$username"
+                    else "Username ചേർക്കൂ · Add a username"
+                ) { scrollToSection(editProfileIndex) }
+                SettingsCategoryCard(
+                    "🔒", "Privacy & safety · സ്വകാര്യതയും സുരക്ഷയും",
+                    (if (profile.accountPrivacy == "private")
+                        "Private account · സ്വകാര്യ അക്കൗണ്ട്"
+                    else "Public account · പൊതു അക്കൗണ്ട്") +
+                        " · ${profile.followers.size} followers"
+                ) { scrollToSection(privacyIndex) }
+                SettingsCategoryCard(
+                    "🎨", "Appearance & language · രൂപവും ഭാഷയും",
+                    "Dark theme · മലയാളം" +
+                        if (profile.profileFrame.isNotBlank())
+                            " · Frame: ${profile.profileFrame}"
+                        else " · Frame ഇല്ല"
+                ) { scrollToSection(framePickerIndex) }
+                SettingsCategoryCard(
+                    "🔔", "Notifications · അറിയിപ്പുകൾ",
+                    (if (state.settings.notificationsEnabled) "On · ഓൺ"
+                    else "Off · ഓഫ്") +
+                        " · Message preview " +
+                        if (state.settings.messagePreview) "On" else "Off"
+                ) { scrollToSection(settingsIndex) }
+                SettingsCategoryCard(
+                    "👥", "People & content · ആളുകളും ഉള്ളടക്കവും",
+                    "${friendsCount ?: "—"} $friendsLabel · ${myPosts.size} posts"
+                ) { scrollToSection(followListsIndex) }
+                SettingsCategoryCard(
+                    "📱", "App & account · ആപ്പും അക്കൗണ്ടും",
+                    "Premium free · v3.3.4-native · Linked devices"
+                ) { scrollToSection(linkedDevicesIndex) }
+            }
+        }
+        item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (tab == "posts") {
                     Button(onClick = { tab = "posts" }, shape = RoundedCornerShape(14.dp)) {
@@ -1311,9 +1373,7 @@ fun ProfileScreen(
                 }
             }
         }
-        val shown = if (tab == "photos") myPosts.filter { it.third.isNotBlank() }
-        else myPosts
-        if (shown.isEmpty()) {
+        if (shownPosts.isEmpty()) {
             item {
                 Text(
                     if (tab == "photos") "Photo posts ഇല്ല. Feed-ൽ photo post ചെയ്യൂ."
@@ -1322,7 +1382,7 @@ fun ProfileScreen(
                 )
             }
         }
-        items(shown, key = { it.first }) { post ->
+        items(shownPosts, key = { it.first }) { post ->
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = RockCard),
@@ -1389,7 +1449,8 @@ fun ProfileScreen(
                 modifier = Modifier.fillMaxWidth().height(54.dp),
                 shape = RoundedCornerShape(18.dp)
             ) { Text("പ്രൊഫൈൽ save ചെയ്യൂ", fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.height(20.dp))
+        }
+        item {
             Card(
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = RockCard),
@@ -1448,6 +1509,38 @@ fun ProfileScreen(
     }
     largePhoto?.let { url ->
         LargePhotoDialog(url, name.ifBlank { "ROCK CHAT" }) { largePhoto = null }
+    }
+}
+
+@Composable
+private fun SettingsCategoryCard(
+    icon: String,
+    title: String,
+    preview: String,
+    onClick: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = RockCard),
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(icon, fontSize = 24.sp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    preview, color = RockMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text("›", color = RockMuted, fontSize = 22.sp)
+        }
     }
 }
 
