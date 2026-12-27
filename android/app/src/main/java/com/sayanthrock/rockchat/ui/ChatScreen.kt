@@ -1560,6 +1560,10 @@ private fun GroupCoverEditDialog(
             TextButton(onClick = onClose, enabled = !busy) {
                 Text("Cancel · വേണ്ട")
             }
+        }
+    )
+}
+
 /**
  * Group status: the group admin chooses who may post (Everyone / Only
  * admins). Members can always view and react, even when posting is
