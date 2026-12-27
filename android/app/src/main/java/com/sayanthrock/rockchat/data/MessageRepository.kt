@@ -70,12 +70,11 @@ class MessageRepository @Inject constructor(
         val data = mutableMapOf<String, Any>(
             "text" to text.trim(),
             "senderId" to sender.uid,
-            "senderName" to sender.displayName,
+            "senderName" to Logic.safePublicName(sender.displayName, sender.username),
             "senderPhoto" to sender.photoURL,
             "replyTo" to replyTo,
-            "reactions" to emptyMap<String, List<String>>(),
+            "reactions" to emptyMap<String, String>(),
             "readBy" to listOf(sender.uid),
-            "deliveredBy" to listOf(sender.uid),
             "deletedFor" to emptyList<String>(),
             "deletedEveryone" to false,
             "forwarded" to false,
@@ -83,8 +82,36 @@ class MessageRepository @Inject constructor(
             "createdAt" to FieldValue.serverTimestamp()
         )
         if (attachment != null) data["attachment"] = attachment.toMap()
-        messages(roomId).document(clientMessageId)
-            .set(data, SetOptions.merge()).await()
+        // Slow mode (web parity): a non-admin group member must stamp
+        // rooms/{id}/slowMode/{uid}.lastAt in the SAME batch, or
+        // firestore.rules denies the message create. Creator, group
+        // admins and the global Admin are exempt, exactly as in rules.
+        val roomDoc = if (roomId == "lobby") null else runCatching {
+            db.collection("rooms").document(roomId).get().await()
+        }.getOrNull()
+        val slowSecs = roomDoc?.getLong("slowModeSeconds") ?: 0L
+        val slowExempt = roomDoc == null || roomDoc.getString("type") != "group" ||
+            slowSecs <= 0L || roomDoc.getString("createdBy") == sender.uid ||
+            sender.uid in ((roomDoc.get("admins") as? List<*>)
+                ?.filterIsInstance<String>() ?: emptyList()) ||
+            runCatching {
+                db.collection("admins").document(sender.uid).get().await().exists()
+            }.getOrDefault(false)
+        if (slowExempt) {
+            messages(roomId).document(clientMessageId)
+                .set(data, SetOptions.merge()).await()
+        } else {
+            val batch = db.batch()
+            batch.set(
+                messages(roomId).document(clientMessageId), data, SetOptions.merge()
+            )
+            batch.set(
+                db.collection("rooms").document(roomId)
+                    .collection("slowMode").document(sender.uid),
+                mapOf("lastAt" to FieldValue.serverTimestamp())
+            )
+            batch.commit().await()
+        }
         chats.updateLastMessage(
             roomId,
             text.ifBlank { attachment?.name?.let { "📎 $it" } ?: "" }
@@ -135,32 +162,31 @@ class MessageRepository @Inject constructor(
     suspend fun markRead(roomId: String, messageIds: List<String>, uid: String) {
         messageIds.forEach { id ->
             runCatching {
+                // Rules allow readBy only; a deliveredBy field in the
+                // same update denied the whole read receipt.
                 messages(roomId).document(id).update(
-                    mapOf(
-                        "readBy" to FieldValue.arrayUnion(uid),
-                        "deliveredBy" to FieldValue.arrayUnion(uid)
-                    )
+                    "readBy", FieldValue.arrayUnion(uid)
                 ).await()
             }
         }
     }
 
+    // No deliveredBy in the shared schema/rules: writing it is denied.
+    // Read receipts (readBy) are the delivered/read signal, as on web.
     suspend fun markDelivered(roomId: String, messageIds: List<String>, uid: String) {
-        messageIds.forEach { id ->
-            runCatching {
-                messages(roomId).document(id)
-                    .update("deliveredBy", FieldValue.arrayUnion(uid)).await()
-            }
-        }
+        // Intentionally no write; see above.
     }
 
-    suspend fun setTyping(roomId: String, uid: String, typing: Boolean) {
+    suspend fun setTyping(roomId: String, uid: String, name: String, typing: Boolean) {
         runCatching {
             val ref = db.collection("rooms").document(roomId)
                 .collection("typing").document(uid)
+            // Shared web schema: typing/{uid} = {name, at} only.
             if (typing) ref.set(
-                mapOf("typing" to true, "updatedAt" to FieldValue.serverTimestamp()),
-                SetOptions.merge()
+                mapOf(
+                    "name" to Logic.safePublicName(name).take(80),
+                    "at" to FieldValue.serverTimestamp()
+                )
             ).await()
             else ref.delete().await()
         }
@@ -173,7 +199,11 @@ class MessageRepository @Inject constructor(
                 if (err != null) close(err)
                 else trySend(
                     snap?.documents
-                        ?.filter { it.id != myUid && it.getBoolean("typing") == true }
+                        ?.filter {
+                        it.id != myUid &&
+                            (it.getTimestamp("at")?.toDate()?.time ?: 0L) >
+                            System.currentTimeMillis() - 6_000L
+                    }
                         ?.map { it.id } ?: emptyList()
                 )
             }
