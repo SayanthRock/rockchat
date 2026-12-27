@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -65,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.sayanthrock.rockchat.data.Logic
 import kotlinx.coroutines.tasks.await
+import com.sayanthrock.rockchat.data.GroupTopic
 import com.sayanthrock.rockchat.data.Message
 import com.sayanthrock.rockchat.data.UserProfile
 
@@ -88,6 +91,41 @@ fun ChatScreen(
     var themeImage by remember(roomId) { mutableStateOf("") }
     var showTheme by remember { mutableStateOf(false) }
     var showPoll by remember { mutableStateOf(false) }
+    // Group topics: "general" = messages with no topicId (all old messages).
+    var groupTopics by remember(roomId) { mutableStateOf<List<GroupTopic>>(emptyList()) }
+    var activeTopicId by remember(roomId) { mutableStateOf("general") }
+    var showTopicForm by remember { mutableStateOf(false) }
+    var newTopicName by remember { mutableStateOf("") }
+    var renameTopic by remember { mutableStateOf<GroupTopic?>(null) }
+    var renameTopicName by remember { mutableStateOf("") }
+    var topicBusy by remember { mutableStateOf(false) }
+    val isGroupRoom = state.room?.type == "group"
+    val activeTopic = groupTopics.firstOrNull { it.id == activeTopicId }
+    val canManageActiveTopic = activeTopic != null && (
+        activeTopic.createdBy == me.uid ||
+            state.room?.createdBy == me.uid ||
+            me.uid in (state.room?.admins ?: emptyList())
+        )
+    val visibleMessages = if (!isGroupRoom) state.messages else state.messages.filter {
+        if (activeTopicId == "general") it.topicId.isBlank() || it.topicId == "general"
+        else it.topicId == activeTopicId
+    }
+    DisposableEffect(roomId, isGroupRoom) {
+        if (!isGroupRoom) {
+            groupTopics = emptyList()
+            onDispose { }
+        } else {
+            val reg = FirebaseFirestore.getInstance().collection("rooms")
+                .document(roomId).collection("topics")
+                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING)
+                .limit(50)
+                .addSnapshotListener { snap, _ ->
+                    groupTopics = snap?.documents?.map { GroupTopic.from(it) }
+                        ?: emptyList()
+                }
+            onDispose { reg.remove() }
+        }
+    }
     var themeNote by remember { mutableStateOf<String?>(null) }
     var themeUploading by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -209,7 +247,14 @@ fun ChatScreen(
                     }
                 }
             } else {
-                vm.sendAttachment(roomId, me, uri, draft.trim())
+                if (activeTopic?.closed == true) {
+                    themeNote = "ഈ topic അടച്ചിരിക്കുന്നു."
+                } else {
+                    vm.sendAttachment(
+                        roomId, me, uri, draft.trim(),
+                        if (isGroupRoom && activeTopicId != "general") activeTopicId else ""
+                    )
+                }
                 draft = ""
             }
         }
@@ -345,14 +390,82 @@ fun ChatScreen(
             Text(it, color = RockMuted, style = MaterialTheme.typography.bodySmall)
         }
 
+        if (isGroupRoom) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (activeTopicId == "general") {
+                    Button(onClick = { activeTopicId = "general" }) { Text("# General") }
+                } else {
+                    OutlinedButton(onClick = { activeTopicId = "general" }) {
+                        Text("# General")
+                    }
+                }
+                groupTopics.forEach { topic ->
+                    val label = "# " + topic.title + if (topic.closed) " 🔒" else ""
+                    if (activeTopicId == topic.id) {
+                        Button(onClick = { activeTopicId = topic.id }) { Text(label) }
+                    } else {
+                        OutlinedButton(onClick = { activeTopicId = topic.id }) {
+                            Text(label)
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { showTopicForm = true }) { Text("+ Topic") }
+                if (canManageActiveTopic && activeTopic != null) {
+                    OutlinedButton(onClick = {
+                        renameTopic = activeTopic
+                        renameTopicName = activeTopic.title
+                    }) { Text("✏️ പേര്") }
+                    OutlinedButton(
+                        onClick = {
+                            if (!topicBusy) {
+                                topicBusy = true
+                                scope.launch {
+                                    runCatching {
+                                        FirebaseFirestore.getInstance()
+                                            .collection("rooms").document(roomId)
+                                            .collection("topics")
+                                            .document(activeTopic.id)
+                                            .update("closed", !activeTopic.closed)
+                                            .await()
+                                    }.onSuccess {
+                                        themeNote = if (activeTopic.closed)
+                                            "Topic വീണ്ടും തുറന്നു."
+                                        else "Topic അടച്ചു. Message അയക്കാൻ പറ്റില്ല."
+                                    }.onFailure { themeNote = it.message }
+                                    topicBusy = false
+                                }
+                            }
+                        },
+                        enabled = !topicBusy
+                    ) { Text(if (activeTopic.closed) "തുറക്കൂ" else "അടയ്ക്കൂ") }
+                }
+            }
+            if (activeTopic?.closed == true) {
+                Text(
+                    "ഈ topic അടച്ചിരിക്കുന്നു — message കാണാം, അയക്കാൻ പറ്റില്ല.",
+                    color = RockMuted, style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+
         Box(Modifier.weight(1f)) {
             if (state.loading) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
-            } else if (state.messages.isEmpty()) {
-                Text("No messages yet. Say hello!", Modifier.align(Alignment.Center))
+            } else if (visibleMessages.isEmpty()) {
+                Text(
+                    if (isGroupRoom && activeTopicId != "general")
+                        "ഈ topic-ൽ message ഇല്ല. ആദ്യത്തേത് അയയ്ക്കൂ."
+                    else "No messages yet. Say hello!",
+                    Modifier.align(Alignment.Center)
+                )
             }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                items(state.messages, key = { it.id }) { message ->
+                items(visibleMessages, key = { it.id }) { message ->
                     MessageBubble(
                         message = message,
                         mine = message.senderId == me.uid,
@@ -399,9 +512,18 @@ fun ChatScreen(
             Button(
                 onClick = {
                     if (draft.isNotBlank()) {
-                        vm.send(roomId, me, draft, replyTo?.id ?: "")
-                        draft = ""
-                        replyTo = null
+                        if (activeTopic?.closed == true) {
+                            themeNote = "ഈ topic അടച്ചിരിക്കുന്നു. " +
+                                "General അല്ലെങ്കിൽ വേറെ topic തിരഞ്ഞെടുക്കൂ."
+                        } else {
+                            vm.send(
+                                roomId, me, draft, replyTo?.id ?: "",
+                                if (isGroupRoom && activeTopicId != "general")
+                                    activeTopicId else ""
+                            )
+                            draft = ""
+                            replyTo = null
+                        }
                     }
                 },
                 enabled = !state.sending
@@ -457,7 +579,9 @@ fun ChatScreen(
                                 ),
                                 "createdAt" to com.google.firebase.firestore
                                     .FieldValue.serverTimestamp()
-                            )).await()
+                            ) + if (isGroupRoom && activeTopicId != "general")
+                                mapOf("topicId" to activeTopicId) else emptyMap()
+                            ).await()
                         draft = ""
                         replyTo = null
                         editPhoto = null
@@ -467,6 +591,128 @@ fun ChatScreen(
                         editSending = false
                     }
                 }
+            }
+        )
+    }
+
+    if (showTopicForm) {
+        AlertDialog(
+            onDismissRequest = { if (!topicBusy) showTopicForm = false },
+            title = { Text("പുതിയ topic") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "നിങ്ങൾക്ക് ഇഷ്ടമുള്ള topic പേര് type ചെയ്യൂ. " +
+                            "ആ topic-ലെ messages വേറെ കാണാം.",
+                        color = RockMuted, style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = newTopicName,
+                        onValueChange = { newTopicName = it.take(60) },
+                        label = { Text("Topic പേര്") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val title = newTopicName.trim()
+                        if (title.isNotEmpty() && !topicBusy) {
+                            if (groupTopics.any {
+                                    it.title.trim().equals(title, ignoreCase = true)
+                                }
+                            ) {
+                                themeNote = "ഈ പേരിൽ topic ഇതിനകം ഉണ്ട്."
+                            } else {
+                                topicBusy = true
+                                scope.launch {
+                                    runCatching {
+                                        val ref = FirebaseFirestore.getInstance()
+                                            .collection("rooms").document(roomId)
+                                            .collection("topics").document()
+                                        ref.set(
+                                            mapOf(
+                                                "title" to title,
+                                                "createdBy" to me.uid,
+                                                "closed" to false,
+                                                "lastMessage" to "",
+                                                "createdAt" to com.google.firebase
+                                                    .firestore.FieldValue
+                                                    .serverTimestamp(),
+                                                "lastAt" to com.google.firebase
+                                                    .firestore.FieldValue
+                                                    .serverTimestamp()
+                                            )
+                                        ).await()
+                                        ref.id
+                                    }.onSuccess { id ->
+                                        activeTopicId = id
+                                        newTopicName = ""
+                                        showTopicForm = false
+                                        themeNote = "Topic ഉണ്ടാക്കി: $title"
+                                    }.onFailure { themeNote = it.message }
+                                    topicBusy = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !topicBusy && newTopicName.isNotBlank()
+                ) { Text("ഉണ്ടാക്കൂ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTopicForm = false }) { Text("വേണ്ട") }
+            }
+        )
+    }
+
+    renameTopic?.let { topic ->
+        AlertDialog(
+            onDismissRequest = { if (!topicBusy) renameTopic = null },
+            title = { Text("Topic പേര് മാറ്റൂ") },
+            text = {
+                OutlinedTextField(
+                    value = renameTopicName,
+                    onValueChange = { renameTopicName = it.take(60) },
+                    label = { Text("Topic പേര്") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val title = renameTopicName.trim()
+                        if (title.isNotEmpty() && !topicBusy) {
+                            if (groupTopics.any {
+                                    it.id != topic.id &&
+                                        it.title.trim().equals(title, ignoreCase = true)
+                                }
+                            ) {
+                                themeNote = "ഈ പേരിൽ topic ഇതിനകം ഉണ്ട്."
+                            } else {
+                                topicBusy = true
+                                scope.launch {
+                                    runCatching {
+                                        FirebaseFirestore.getInstance()
+                                            .collection("rooms").document(roomId)
+                                            .collection("topics").document(topic.id)
+                                            .update("title", title).await()
+                                    }.onSuccess {
+                                        renameTopic = null
+                                        themeNote = "Topic പേര് മാറ്റി."
+                                    }.onFailure { themeNote = it.message }
+                                    topicBusy = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !topicBusy && renameTopicName.isNotBlank()
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTopic = null }) { Text("വേണ്ട") }
             }
         )
     }
@@ -563,7 +809,9 @@ fun ChatScreen(
                                 ),
                                 "createdAt" to com.google.firebase.firestore
                                     .FieldValue.serverTimestamp()
-                            )).await()
+                            ) + if (isGroupRoom && activeTopicId != "general")
+                                mapOf("topicId" to activeTopicId) else emptyMap()
+                            ).await()
                     } catch (e: Exception) {
                         themeNote = e.message ?: "Poll create ആയില്ല."
                     }

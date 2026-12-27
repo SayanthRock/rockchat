@@ -62,6 +62,7 @@ class MessageRepository @Inject constructor(
         attachment: Attachment? = null,
         replyTo: String = "",
         silent: Boolean = false,
+        topicId: String = "",
         clientMessageId: String = Logic.newClientMessageId()
     ): Result<String> = runCatching {
         Logic.validateText(text, attachment != null)?.let {
@@ -83,13 +84,76 @@ class MessageRepository @Inject constructor(
             "createdAt" to FieldValue.serverTimestamp()
         )
         if (attachment != null) data["attachment"] = attachment.toMap()
+        if (topicId.isNotBlank()) data["topicId"] = topicId
         messages(roomId).document(clientMessageId)
             .set(data, SetOptions.merge()).await()
         chats.updateLastMessage(
             roomId,
             text.ifBlank { attachment?.name?.let { "📎 $it" } ?: "" }
         )
+        if (topicId.isNotBlank()) runCatching {
+            db.collection("rooms").document(roomId).collection("topics")
+                .document(topicId).update(
+                    mapOf(
+                        "lastMessage" to text.ifBlank {
+                            attachment?.name?.let { "📎 $it" } ?: ""
+                        }.take(120),
+                        "lastAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+        }
         clientMessageId
+    }
+
+    private fun topics(roomId: String) =
+        db.collection("rooms").document(roomId).collection("topics")
+
+    /** Live group topics, oldest first. General is not a document. */
+    fun observeTopics(roomId: String): Flow<List<GroupTopic>> = callbackFlow {
+        val reg = topics(roomId)
+            .orderBy("createdAt", Query.Direction.ASCENDING)
+            .limit(50)
+            .addSnapshotListener { snap, err ->
+                if (err != null) trySend(emptyList())
+                else trySend(
+                    snap?.documents?.map { GroupTopic.from(it) } ?: emptyList()
+                )
+            }
+        awaitClose { reg.remove() }
+    }
+
+    /** Any group member may create a topic with a custom typed name. */
+    suspend fun createTopic(
+        roomId: String, uid: String, title: String
+    ): Result<String> = runCatching {
+        val clean = title.trim().take(60)
+        require(clean.isNotEmpty()) { "Topic പേര് type ചെയ്യൂ." }
+        val ref = topics(roomId).document()
+        ref.set(
+            mapOf(
+                "title" to clean,
+                "createdBy" to uid,
+                "closed" to false,
+                "lastMessage" to "",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "lastAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        ref.id
+    }
+
+    suspend fun renameTopic(
+        roomId: String, topicId: String, title: String
+    ): Result<Unit> = runCatching {
+        val clean = title.trim().take(60)
+        require(clean.isNotEmpty()) { "Topic പേര് type ചെയ്യൂ." }
+        topics(roomId).document(topicId).update("title", clean).await()
+    }
+
+    suspend fun setTopicClosed(
+        roomId: String, topicId: String, closed: Boolean
+    ): Result<Unit> = runCatching {
+        topics(roomId).document(topicId).update("closed", closed).await()
     }
 
     suspend fun edit(roomId: String, messageId: String, newText: String): Result<Unit> =

@@ -1422,7 +1422,7 @@ fun ProfileScreen(
                 ) { scrollToSection(followListsIndex) }
                 SettingsCategoryCard(
                     "📱", "App & account · ആപ്പും അക്കൗണ്ടും",
-                    "Premium free · v3.3.4-native · Linked devices"
+                    "Premium free · v3.3.6-native · Linked devices"
                 ) { scrollToSection(linkedDevicesIndex) }
             }
         }
