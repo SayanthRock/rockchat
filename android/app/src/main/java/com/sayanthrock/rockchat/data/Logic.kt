@@ -225,9 +225,9 @@ object Logic {
         out = out.replace("|", " ")
         out = out.replace(Regex("""<[^>]+>"""), "")
         // Astral emoji (faces, hands, hearts, flags, keycap bases,
-        // skin tones: U+1F000-U+1FBFF as surrogate pairs), then BMP
+        // skin tones: U+1F000-U+1FAFF code points), then BMP
         // symbol/dingbat blocks, variation selectors, ZWJ, keycap mark.
-        out = out.replace(Regex("[\uD83C-\uD83E][\uDC00-\uDFFF]"), "")
+        out = out.replace(Regex("[\\x{1F000}-\\x{1FAFF}]"), "")
         out = out.replace(
             Regex(
                 "[\u2600-\u27BF\u2B00-\u2BFF\u2300-\u23FF\u25A0-\u25FF" +
