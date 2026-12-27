@@ -1101,7 +1101,7 @@ fun AiScreen(me: UserProfile? = null) {
     var reaction by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(18.dp)) {
-        AppHeader("ROCK AI 🤖", "മലയാളത്തിലും ചോദിക്കാം")
+        AppHeader("ROCK AI", "മലയാളത്തിലും ചോദിക്കാം")
         Spacer(Modifier.height(16.dp))
         Card(
             shape = RoundedCornerShape(24.dp),
@@ -1123,11 +1123,11 @@ fun AiScreen(me: UserProfile? = null) {
                         Text("ROCK AI മറുപടി തയ്യാറാക്കുന്നു…", color = RockMuted)
                     }
                     answer.isBlank() -> Text(
-                        "എന്തെങ്കിലും ചോദിക്കൂ ✨\nഉദാ: ഒരു ചെറിയ കഥ പറയൂ",
+                        "എന്തെങ്കിലും ചോദിക്കൂ\nഉദാ: ഒരു ചെറിയ കഥ പറയൂ",
                         color = RockMuted
                     )
                     else -> Text(
-                        answer,
+                        Logic.cleanAiText(answer),
                         Modifier.verticalScroll(rememberScrollState())
                     )
                 }
@@ -1193,14 +1193,18 @@ fun AiScreen(me: UserProfile? = null) {
                                 val url = URL(
                                     "https://text.pollinations.ai/" +
                                         URLEncoder.encode(
-                                            "Reply in Malayalam unless asked otherwise. $q",
+                                            "You are ROCK AI in ROCK CHAT, made by Sayanth Rock. Reply in Malayalam unless asked otherwise. Never use emojis, emoticons or markdown symbols such as **, __, # or backticks; plain text only. $q",
                                             "UTF-8"
                                         ).replace("+", "%20")
                                 )
                                 val conn = url.openConnection() as HttpURLConnection
                                 conn.connectTimeout = 30000
                                 conn.readTimeout = 60000
-                                conn.inputStream.bufferedReader().use { it.readText() }
+                                Logic.cleanAiText(
+                                    conn.inputStream.bufferedReader().use { it.readText() }
+                                ).ifBlank {
+                                    "ക്ഷമിക്കണം, ഇപ്പോൾ മറുപടി കിട്ടിയില്ല. വീണ്ടും ശ്രമിക്കൂ."
+                                }
                             }.getOrElse {
                                 "ക്ഷമിക്കണം, ഇപ്പോൾ മറുപടി കിട്ടിയില്ല. വീണ്ടും ശ്രമിക്കൂ."
                             }

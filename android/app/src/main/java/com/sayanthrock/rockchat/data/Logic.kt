@@ -199,4 +199,52 @@ object Logic {
     /** Deterministic DM room id (same pair always maps to one room). */
     fun dmRoomId(a: String, b: String): String =
         listOf(a, b).sorted().joinToString("_")
+
+    /** ROCK AI replies are plain text only: no emojis, no emoticons, no
+     *  markdown symbols — in display and in any spoken reply. Mirrors
+     *  web lib/ai-text.ts cleanAiText. The user's own emoji reactions
+     *  are not touched. */
+    fun cleanAiText(text: String): String {
+        var out = text
+        out = out.replace(Regex("""!\[([^\]]*)\]\([^)]*\)"""), "$1")
+        out = out.replace(Regex("""\[([^\]]+)\]\([^)]*\)"""), "$1")
+        out = out.replace(Regex("""\[([^\]]+)\]\[[^\]]*\]"""), "$1")
+        out = out.replace(Regex("```[^\n]*\n?"), "")
+        out = out.replace(Regex("`{1,3}([^`]*)`{1,3}"), "$1")
+        out = out.replace(Regex("""\*\*\*([^*]+)\*\*\*"""), "$1")
+        out = out.replace(Regex("""\*\*([^*]+)\*\*"""), "$1")
+        out = out.replace(Regex("""__([^_]+)__"""), "$1")
+        out = out.replace(Regex("""\*([^\n*]+)\*"""), "$1")
+        out = out.replace(Regex("""(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?;:])"""), "$1$2")
+        out = out.replace(Regex("""~~([^~]+)~~"""), "$1")
+        out = out.replace(Regex("""(?m)^\s{0,3}#{1,6}\s+"""), "")
+        out = out.replace(Regex("""(?m)^\s*>\s?"""), "")
+        out = out.replace(Regex("""(?m)^\s*[-*+]\s+"""), "")
+        out = out.replace(Regex("""(?m)^\s*(?:[-*_]\s*){3,}$"""), "")
+        out = out.replace(Regex("""(?m)^\s*\|?[\s:|-]+\|[\s:|-]*$"""), "")
+        out = out.replace("|", " ")
+        out = out.replace(Regex("""<[^>]+>"""), "")
+        // Astral emoji (faces, hands, hearts, flags, keycap bases,
+        // skin tones: U+1F000-U+1FBFF as surrogate pairs), then BMP
+        // symbol/dingbat blocks, variation selectors, ZWJ, keycap mark.
+        out = out.replace(Regex("[\uD83C-\uD83E][\uDC00-\uDFFF]"), "")
+        out = out.replace(
+            Regex(
+                "[\u2600-\u27BF\u2B00-\u2BFF\u2300-\u23FF\u25A0-\u25FF" +
+                    "\u2194-\u2199\u21A9-\u21AA\u2934-\u2935\u3030\u303D" +
+                    "\u3297\u3299\u203C\u2049\u2122\u2139\u24C2" +
+                    "\uFE0E\uFE0F\u200D\u20E3]"
+            ), ""
+        )
+        out = out.replace(
+            Regex("""(^|\s)(?:[:;=8xX][-o^']?[)D(\[|/\\]|[)D(\[][-o^']?[:;=]|<3|\^[_.-]\^|T[_.-]T|;_;)(?=$|[\s.,!?])"""),
+            "$1"
+        )
+        out = out.replace(Regex("[*`]"), "")
+        out = out.replace(Regex("[ \t]{2,}"), " ")
+        out = out.replace(Regex(" +([.,!?;:])"), "$1")
+        out = out.replace(Regex("(?m)^[ \t]+|[ \t]+$"), "")
+        out = out.replace(Regex("\n{3,}"), "\n\n")
+        return out.trim()
+    }
 }

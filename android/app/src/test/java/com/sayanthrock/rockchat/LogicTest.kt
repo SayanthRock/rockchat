@@ -191,4 +191,19 @@ class LogicTest {
         )
         assertEquals(1, Logic.unreadCount(messages, "me"))
     }
+
+    @Test
+    fun cleanAiTextRemovesEmojiAndMarkdown() {
+        assertEquals("ഹായ് സുഖമാണോ", Logic.cleanAiText("ഹായ് 😊 **സുഖമാണോ** ⭐✨"))
+        assertEquals(
+            "one two family flag keycap 1 skin check",
+            Logic.cleanAiText("one 🔥 two ❤️‍🔥 family 👨‍👩‍👧‍👦 flag 🇮🇳 keycap 1️⃣ skin 👍🏽 check ✅")
+        )
+        assertEquals("Hello bold ital", Logic.cleanAiText("Hello :-) <3 **bold** *ital*"))
+        assertEquals("", Logic.cleanAiText("😀😀"))
+        assertEquals(
+            "മലയാളം മറുപടി. രണ്ടാമത്തെ വരി.",
+            Logic.cleanAiText("മലയാളം മറുപടി. രണ്ടാമത്തെ വരി.")
+        )
+    }
 }
