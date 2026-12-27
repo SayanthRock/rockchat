@@ -4198,5 +4198,6 @@ button.story-highlight-chip{cursor:pointer;background:var(--panel2);color:var(--
 .story-header{flex:none;position:relative;z-index:2;margin-bottom:10px}
 .story-chooser{margin-top:2px}
 .story-chooser-card{min-height:112px;align-content:center}
-.story-cards{min-height:182px!important;padding-top:10px!important}
+/* Compact circle rail: height follows the cards, no blank 182px gap. */
+.story-cards{min-height:0!important;height:auto!important;align-items:flex-start!important;padding-top:6px!important}
 .story-highlights{margin-top:4px}

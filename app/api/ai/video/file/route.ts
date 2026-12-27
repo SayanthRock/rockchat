@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { AiError, requireUser, setupError } from "../../../../../lib/ai-server";
+import { AiError, rateLimit, requireUser, setupError } from "../../../../../lib/ai-server";
 
 // Streams a finished Veo file through our server so the API key never reaches the browser.
 export const runtime = "nodejs";
@@ -7,17 +7,24 @@ export const maxDuration = 120;
 
 export async function GET(req: Request) {
   try {
-    await requireUser(req);
+    const uid = await requireUser(req);
+    rateLimit(uid, "video-file", 10);
     const key = process.env.GEMINI_API_KEY;
     if (!key) throw setupError();
     const rawUri = new URL(req.url).searchParams.get("uri") || "";
     let uri: URL;
     try { uri = new URL(rawUri); } catch { return NextResponse.json({ error: "Invalid video file." }, { status: 400 }); }
+    // Only a generated-file download may be proxied. The old check accepted
+    // any /v1beta/ path, so any signed-in user could read e.g. the file or
+    // model list under the owner's server key — an open GET proxy.
+    const fileDownload =
+      /^\/v1beta\/files\/[A-Za-z0-9._-]+:download$/.test(uri.pathname) ||
+      /^\/download\/v1beta\/files\/[A-Za-z0-9._-]+(:download)?$/.test(uri.pathname);
     if (
       uri.protocol !== "https:" ||
       uri.hostname !== "generativelanguage.googleapis.com" ||
       uri.username || uri.password ||
-      !(uri.pathname.startsWith("/v1beta/") || uri.pathname.startsWith("/download/"))
+      !fileDownload
     ) {
       return NextResponse.json({ error: "Invalid video file." }, { status: 400 });
     }

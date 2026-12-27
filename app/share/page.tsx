@@ -11,13 +11,18 @@ export default function SharePage() {
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    const parts = [q.get("title"), q.get("text"), q.get("url")].filter(Boolean);
+    const title = (q.get("title") || "").trim();
+    const text = (q.get("text") || "").trim();
+    const url = (q.get("url") || "").trim();
+    // Many apps put the link inside text and again in url; keep it once.
+    const parts = [title && title !== text ? title : "", text, url && !text.includes(url) ? url : ""].filter(Boolean);
     const value = parts.join("\n").trim();
     setShared(value);
-    try { if (value) localStorage.setItem("rockchat-shared", value); } catch {}
+    try { if (value) localStorage.setItem("rockchat-shared", JSON.stringify({ value, at: Date.now() })); } catch {}
   }, []);
 
   async function copyShared() {
+    if (!shared.trim()) return;
     try {
       await navigator.clipboard.writeText(shared);
       setCopied(true);
@@ -41,7 +46,7 @@ export default function SharePage() {
         </div>
         <textarea
           value={shared}
-          onChange={(e) => setShared(e.target.value)}
+          onChange={(e) => { setShared(e.target.value); try { if (e.target.value.trim()) localStorage.setItem("rockchat-shared", JSON.stringify({ value: e.target.value, at: Date.now() })); else localStorage.removeItem("rockchat-shared"); } catch {} }}
           rows={6}
           aria-label="Shared text"
           placeholder="Nothing shared yet…"

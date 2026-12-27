@@ -13,10 +13,11 @@ function videoModel() {
 }
 
 function safeOperation(value: string): string | null {
-  if (!value || value.length > 500 || value.includes("..") || value.includes("\\")) return null;
-  const parts = value.split("/");
-  if (parts.length < 2 || parts.some((part) => !/^[A-Za-z0-9._-]+$/.test(part))) return null;
-  return parts.map(encodeURIComponent).join("/");
+  // Only a Veo job name (models/<model>/operations/<id>) may be polled.
+  // The old check accepted any path segments, so a signed-in user could
+  // GET arbitrary Gemini API paths under the owner's server key.
+  if (!/^models\/[A-Za-z0-9._-]+\/operations\/[A-Za-z0-9._-]+$/.test(value)) return null;
+  return value.split("/").map(encodeURIComponent).join("/");
 }
 
 export async function POST(req: Request) {
@@ -55,7 +56,8 @@ export async function POST(req: Request) {
 // Poll a video job: GET /api/ai/video?operation=<name from POST>
 export async function GET(req: Request) {
   try {
-    await requireUser(req);
+    const uid = await requireUser(req);
+    rateLimit(uid, "video-poll", 30);
     const key = process.env.GEMINI_API_KEY;
     if (!key) throw setupError();
     const operation = safeOperation(new URL(req.url).searchParams.get("operation") || "");

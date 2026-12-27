@@ -169,10 +169,23 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isAdmin();
     }
-    // Public follow edges (web followingId / native targetId). Only the
-    // follower can create/delete their own edge.
+    // Public follow edges (web followingId / native targetId). The
+    // follower creates/deletes their own edge; the target may also create
+    // it while accepting a pending follow request (so an approved private
+    // follow immediately counts in followers/following lists). The pending
+    // request must still exist, so nobody can invent an edge for someone
+    // who never asked to follow them.
     match /follows/{edgeId} {
       allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['followerId','followingId','createdAt'])
+        && edgeId == request.resource.data.followerId + '_' + request.auth.uid
+        && request.resource.data.followingId == request.auth.uid
+        && request.resource.data.followerId is string
+        && request.resource.data.followerId != request.auth.uid
+        && exists(/databases/$(database)/documents/followRequests/$(request.auth.uid + '_' + request.resource.data.followerId))
+        && get(/databases/$(database)/documents/followRequests/$(request.auth.uid + '_' + request.resource.data.followerId)).data.targetUid == request.auth.uid
+        && get(/databases/$(database)/documents/followRequests/$(request.auth.uid + '_' + request.resource.data.followerId)).data.requesterUid == request.resource.data.followerId;
       allow create: if signedIn() && request.resource.data.followerId == request.auth.uid
         && ((request.resource.data.keys().hasOnly(['followerId','followingId','createdAt'])
              && edgeId == request.auth.uid + '_' + request.resource.data.followingId
@@ -485,13 +498,15 @@ service cloud.firestore {
         && request.resource.data.status == 'ringing'
         && request.resource.data.keys().hasOnly(['caller','callerName','callee','roomId','video','status','offer','createdAt'])
         // Call privacy / do-not-disturb, enforced here (not just UI):
-        // callee DND or 'nobody' blocks everyone; 'following' allows only
-        // people the callee follows (public follows edge callee -> caller).
+        // callee DND or 'nobody' blocks everyone; 'following' allows people
+        // the callee follows (edge callee -> caller) and approved followers
+        // of the callee (caller in callee.followers).
         && (!exists(/databases/$(database)/documents/users/$(request.resource.data.callee))
           || (get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('dnd', false) != true
             && get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('callPrivacy', 'everyone') != 'nobody'
             && (get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('callPrivacy', 'everyone') != 'following'
-              || exists(/databases/$(database)/documents/follows/$(request.resource.data.callee + '_' + request.auth.uid)))));
+              || exists(/databases/$(database)/documents/follows/$(request.resource.data.callee + '_' + request.auth.uid))
+              || request.auth.uid in get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('followers', []))));
       allow update: if signedIn() && (resource.data.caller == request.auth.uid || resource.data.callee == request.auth.uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer','status','video']);
       allow delete: if false;
@@ -545,10 +560,27 @@ service cloud.firestore {
       }
     }
     // Feed posts / reels + comments, highlights.
+    // NOTE (privacy design, not yet enforced here): posts/statuses/
+    // highlights of a PRIVATE account are filtered in the web UI, but a
+    // signed-in client can still read public (closeOnly=false) docs, and
+    // users/{uid} public fields (incl. photoURL) are readable by any
+    // signed-in user. Enforcing account privacy in rules needs a
+    // denormalised author-privacy/audience field on every post/status/
+    // highlight plus matching web+native list queries and indexes —
+    // tightening read here first would deny the whole feed/story list
+    // query (rules are not filters) and break the native app. Do that
+    // migration as one coordinated change; do not just flip read below.
     match /posts/{postId} {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
         && request.resource.data.text is string && request.resource.data.text.size() <= 1000
+        && request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 80
+        && request.resource.data.get('username', '') is string && request.resource.data.get('username', '').size() <= 30
+        && request.resource.data.get('imageUrl', '') is string && request.resource.data.get('imageUrl', '').size() <= 2000
+        // No fake likes: a new post starts with zero likes. Likes only
+        // change one own-uid at a time via the update rule below.
+        && request.resource.data.get('likes', []) is list
+        && request.resource.data.get('likes', []).size() == 0
         && request.resource.data.keys().hasOnly(['uid','name','username','text','imageUrl','likes','createdAt']);
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
@@ -570,9 +602,13 @@ service cloud.firestore {
     match /highlights/{highlightId} {
       allow read: if signedIn() && (isAdmin() || canSeeAudience(resource.data));
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid','title','text','mediaUrl','closeOnly','audience','createdAt'])
+        && request.resource.data.keys().hasOnly(['uid','title','text','mediaUrl','sourceStoryId','closeOnly','audience','createdAt'])
         && request.resource.data.get('title', '') is string && request.resource.data.get('title', '').size() <= 60
         && request.resource.data.get('text', '') is string && request.resource.data.get('text', '').size() <= 300
+        && request.resource.data.get('mediaUrl', '') is string && request.resource.data.get('mediaUrl', '').size() <= 2000
+        && request.resource.data.get('sourceStoryId', '') is string && request.resource.data.get('sourceStoryId', '').size() <= 200
+        && request.resource.data.get('closeOnly', false) is bool
+        && request.resource.data.get('audience', []) is list
         && request.resource.data.get('audience', []).size() <= 500;
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       allow update: if false;
@@ -672,6 +708,11 @@ service cloud.firestore {
     // Free TURN relay usage counters (client-reported relay bytes).
     // Signed-in users may only increment bounded amounts; the server route
     // reads these with the caller's token to enforce monthly/per-user caps.
+    // Per-write cap is 128 MB: clients sample relay stats every 15 s, so a
+    // real delta is far below this. The old 600 MB cap let any signed-in
+    // user fake the 800 GB monthly cap in ~1,334 writes and kill the relay
+    // for everyone; counters are still client-reported (admin can delete
+    // the month doc to reset), this just makes faking ~5x more work.
     function turnIncrementOk() {
       return request.resource.data.keys().hasOnly(['expressBytes','meteredBytes','totalBytes','updatedAt'])
         && request.resource.data.expressBytes is number
@@ -680,9 +721,9 @@ service cloud.firestore {
         && request.resource.data.expressBytes >= resource.data.get('expressBytes', 0)
         && request.resource.data.meteredBytes >= resource.data.get('meteredBytes', 0)
         && request.resource.data.totalBytes >= resource.data.get('totalBytes', 0)
-        && request.resource.data.totalBytes - resource.data.get('totalBytes', 0) <= 629145600
-        && request.resource.data.expressBytes - resource.data.get('expressBytes', 0) <= 629145600
-        && request.resource.data.meteredBytes - resource.data.get('meteredBytes', 0) <= 629145600;
+        && request.resource.data.totalBytes - resource.data.get('totalBytes', 0) <= 134217728
+        && request.resource.data.expressBytes - resource.data.get('expressBytes', 0) <= 134217728
+        && request.resource.data.meteredBytes - resource.data.get('meteredBytes', 0) <= 134217728;
     }
     match /turnUsage/{month} {
       allow read: if signedIn();
@@ -695,12 +736,22 @@ service cloud.firestore {
         && request.resource.data.expressBytes >= 0
         && request.resource.data.meteredBytes >= 0
         && request.resource.data.totalBytes >= 0
-        && request.resource.data.totalBytes <= 629145600 && request.resource.data.expressBytes <= 629145600 && request.resource.data.meteredBytes <= 629145600;
+        && request.resource.data.totalBytes <= 134217728 && request.resource.data.expressBytes <= 134217728 && request.resource.data.meteredBytes <= 134217728;
       allow update: if signedIn() && turnIncrementOk();
       allow delete: if isAdmin();
     }
     match /turnUserUsage/{dayUid} {
-      allow read: if signedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+      // Missing-doc read must be allowed for the owner's own day id: on a
+      // user's first call each day the doc does not exist yet, resource is
+      // null, and reading resource.data denied the get with
+      // permission-denied (not 404). The /api/ice-servers route treats that
+      // as "rules not published" and stays STUN-only, and the usage doc is
+      // only created after relay servers are handed out — so TURN could
+      // never switch on for regular users. (Same null-resource trap as
+      // the rooms rule above.)
+      allow read: if signedIn() && (isAdmin()
+        || (resource == null && dayUid.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}_' + request.auth.uid))
+        || resource.data.uid == request.auth.uid);
       allow create: if signedIn()
         && request.resource.data.uid == request.auth.uid
         && dayUid == request.resource.data.day + '_' + request.auth.uid
@@ -711,13 +762,13 @@ service cloud.firestore {
         && request.resource.data.expressBytes >= 0
         && request.resource.data.meteredBytes >= 0
         && request.resource.data.totalBytes >= 0
-        && request.resource.data.totalBytes <= 629145600;
+        && request.resource.data.totalBytes <= 134217728;
       allow update: if signedIn() && resource.data.uid == request.auth.uid
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.day == resource.data.day
         && request.resource.data.keys().hasOnly(['uid','day','expressBytes','meteredBytes','totalBytes','updatedAt'])
         && request.resource.data.totalBytes >= resource.data.get('totalBytes', 0)
-        && request.resource.data.totalBytes - resource.data.get('totalBytes', 0) <= 629145600;
+        && request.resource.data.totalBytes - resource.data.get('totalBytes', 0) <= 134217728;
       allow delete: if isAdmin();
     }
     match /adminActions/{actionId} {

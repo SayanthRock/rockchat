@@ -39,6 +39,25 @@ export async function requireUser(req: Request): Promise<string> {
   const data = (await res.json()) as { users?: { localId?: string }[] };
   const uid = data.users?.[0]?.localId;
   if (!uid) throw new AiError(401, "Your sign-in expired. Sign in again to use ROCK AI.");
+  // Banned accounts are locked out of Firestore by rules (signedIn()
+  // excludes bannedUsers), but these API routes only checked the token, so
+  // a banned user kept full ROCK AI / music / voice access and could keep
+  // burning the shared free quota. Rules let a user read their own
+  // bannedUsers doc, so check it with the caller's token: 200 = banned,
+  // 404 = not banned. Any other failure keeps the old behaviour (allow)
+  // rather than breaking ROCK AI for everyone on a transient read error.
+  const project = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  if (project) {
+    try {
+      const ban = await fetch(
+        `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/bannedUsers/${encodeURIComponent(uid)}`,
+        { headers: { Authorization: `Bearer ${idToken}` }, signal: AbortSignal.timeout(8_000), cache: "no-store" },
+      );
+      if (ban.ok) throw new AiError(403, "This account is banned from ROCK CHAT.");
+    } catch (e) {
+      if (e instanceof AiError) throw e;
+    }
+  }
   return uid;
 }
 

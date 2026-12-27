@@ -59,7 +59,7 @@ export const viewport: Viewport = {
 // Register before React hydration so install/offline (and PWABuilder
 // detection) do not wait for the full app bundle. An existing push
 // registration (firebase-messaging-sw.js?config) is kept untouched.
-const SW_EARLY = "if('serviceWorker' in navigator){navigator.serviceWorker.getRegistration('/').then(function(r){var s=r&&((r.active&&r.active.scriptURL)||(r.installing&&r.installing.scriptURL)||(r.waiting&&r.waiting.scriptURL)||'');if(!r||(s.indexOf('/sw.js')<0&&s.indexOf('firebase-messaging-sw')<0)){return navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'});}}).catch(function(){});}";
+const SW_EARLY = "if('serviceWorker' in navigator){navigator.serviceWorker.getRegistration('/').then(function(r){var s=r&&((r.active&&r.active.scriptURL)||(r.installing&&r.installing.scriptURL)||(r.waiting&&r.waiting.scriptURL)||'');if(!r||(s&&s.indexOf('/sw.js')<0&&s.indexOf('firebase-messaging-sw')<0)){return navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'});}}).catch(function(){});}";
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="en"><body><script dangerouslySetInnerHTML={{ __html: SW_EARLY }} />{children}<ServiceWorkerRegister /><InstallBanner /><UpdateBanner /><Analytics /><SpeedInsights /></body></html>;
