@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
-import { addDoc, collection, doc, limit, limitToLast, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp } from "firebase/firestore";
+import { collection, doc, limit, limitToLast, onSnapshot, orderBy, query, serverTimestamp, Timestamp, writeBatch } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { Aperture, ArrowLeft, Download, Flag, Inbox, LifeBuoy, Mail, Phone, Send, ShieldCheck, User as UserIcon } from "lucide-react";
 
@@ -70,8 +70,15 @@ export default function TeamSupport({ user, myName, admin = false, lang = "en" }
     if (!db || !t || !threadUid || sending) return;
     setSending(true);
     try {
-      await setDoc(doc(db, "supportThreads", threadUid), { uid: threadUid, name: admin ? (threads.find(x => x.id === threadUid)?.name || "User") : myName, lastText: t.slice(0, 120), lastAt: serverTimestamp() }, { merge: true });
-      await addDoc(collection(db, "supportThreads", threadUid, "messages"), { senderId: user.uid, senderName: admin ? "Team Support" : myName, text: t, fromAdmin: admin, createdAt: serverTimestamp() });
+      // Rules only accept fromAdmin=true in someone else's thread, so an
+      // admin writing in their own thread must send as a normal user.
+      const fromAdmin = admin && threadUid !== user.uid;
+      // One batch: if the message write fails, the inbox preview must
+      // not show text that was never sent.
+      const batch = writeBatch(db);
+      batch.set(doc(db, "supportThreads", threadUid), { uid: threadUid, name: (fromAdmin ? (threads.find(x => x.id === threadUid)?.name || "User") : myName).slice(0, 80), lastText: t.slice(0, 120), lastAt: serverTimestamp() }, { merge: true });
+      batch.set(doc(collection(db, "supportThreads", threadUid, "messages")), { senderId: user.uid, senderName: (fromAdmin ? "Team Support" : myName).slice(0, 80), text: t, fromAdmin, createdAt: serverTimestamp() });
+      await batch.commit();
       setText(""); setErr("");
     } catch { setErr(isMl ? "അയയ്ക്കാൻ പറ്റിയില്ല, വീണ്ടും ശ്രമിക്കൂ" : "Could not send, try again."); } finally { setSending(false); }
   }
