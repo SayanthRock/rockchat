@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1223,10 +1225,7 @@ fun GroupStatusDialog(
         title = { Text("Group status · ഗ്രൂപ്പ് സ്റ്റാറ്റസ്") },
         text = {
             Column(
-                Modifier.height(420.dp)
-                    .androidx.compose.foundation.verticalScroll(
-                        androidx.compose.foundation.rememberScrollState()
-                    )
+Modifier.height(420.dp).verticalScroll(rememberScrollState())
             ) {
                 Text(
                     if (adminOnly)
