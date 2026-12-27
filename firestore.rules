@@ -346,9 +346,21 @@ service cloud.firestore {
         && request.resource.data.read is bool;
     }
     match /reports/{reportId} {
+      // createdAt must be the server time: the admin list is orderBy
+      // createdAt desc limit 50, so a client-chosen future timestamp
+      // would pin a fake report on top and push real reports out.
+      // Every id/name field is type- and size-checked for the same list.
       allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid
         && request.resource.data.keys().hasOnly(['reporterId','reportedUid','roomId','messageId','storyId','kind','reason','note','snapshotText','mediaUrl','reportedName','createdAt'])
+        && request.resource.data.reportedUid is string
+        && request.resource.data.reportedUid.size() >= 1 && request.resource.data.reportedUid.size() <= 128
         && request.resource.data.reason is string && request.resource.data.reason.size() <= 80
+        && request.resource.data.createdAt == request.time
+        && (!('kind' in request.resource.data) || (request.resource.data.kind is string && request.resource.data.kind.size() <= 40))
+        && (!('reportedName' in request.resource.data) || (request.resource.data.reportedName is string && request.resource.data.reportedName.size() <= 80))
+        && (!('roomId' in request.resource.data) || (request.resource.data.roomId is string && request.resource.data.roomId.size() <= 200))
+        && (!('messageId' in request.resource.data) || (request.resource.data.messageId is string && request.resource.data.messageId.size() <= 200))
+        && (!('storyId' in request.resource.data) || (request.resource.data.storyId is string && request.resource.data.storyId.size() <= 200))
         && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 300))
         && (!('snapshotText' in request.resource.data) || (request.resource.data.snapshotText is string && request.resource.data.snapshotText.size() <= 500))
         && (!('mediaUrl' in request.resource.data) || (request.resource.data.mediaUrl is string && request.resource.data.mediaUrl.size() <= 2000));
@@ -358,15 +370,29 @@ service cloud.firestore {
     // Team Support: user own thread, admin inbox/reply
     match /supportThreads/{uid} {
       allow get, list: if signedIn() && (request.auth.uid == uid || isAdmin());
+      // Admin inbox is orderBy lastAt desc limit 50 and renders name +
+      // lastText, so lastAt must be server time (no future pinning that
+      // hides real threads) and the preview fields stay small. Fields
+      // are checked when present so older thread docs still update.
       allow create, update: if signedIn() && (request.auth.uid == uid || isAdmin())
-        && request.resource.data.keys().hasOnly(['uid','name','username','lastText','lastAt']);
+        && request.resource.data.keys().hasOnly(['uid','name','username','lastText','lastAt'])
+        && (!('uid' in request.resource.data) || request.resource.data.uid == uid)
+        && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 80))
+        && (!('username' in request.resource.data) || (request.resource.data.username is string && request.resource.data.username.size() <= 30))
+        && (!('lastText' in request.resource.data) || (request.resource.data.lastText is string && request.resource.data.lastText.size() <= 120))
+        && (!('lastAt' in request.resource.data) || request.resource.data.lastAt == request.time);
       allow delete: if isAdmin();
       match /messages/{msgId} {
         allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+        // createdAt == server time: the thread view is orderBy createdAt
+        // limitToLast 100, so future-dated messages would stay on top
+        // and crowd out real replies.
         allow create: if signedIn() && (request.auth.uid == uid || isAdmin())
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.keys().hasOnly(['senderId','senderName','text','fromAdmin','createdAt'])
           && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
+          && request.resource.data.createdAt == request.time
+          && (!('senderName' in request.resource.data) || (request.resource.data.senderName is string && request.resource.data.senderName.size() <= 80))
           && request.resource.data.fromAdmin == (isAdmin() && uid != request.auth.uid);
         allow update: if false;
         allow delete: if isAdmin();
@@ -388,7 +414,9 @@ service cloud.firestore {
         && request.resource.data.message.size() >= 1
         && request.resource.data.message.size() <= 1000
         && request.resource.data.appVersion is string && request.resource.data.appVersion.size() <= 20
-        && request.resource.data.status == 'new';
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt <= request.time + duration.value(5, 'm');
       allow read, delete: if isAdmin();
       allow update: if false;
     }

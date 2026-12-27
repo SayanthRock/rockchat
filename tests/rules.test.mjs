@@ -666,3 +666,30 @@ test("group status: admin-only posting, members view and react", async () => {
   await assertSucceeds(updateDoc(doc(alice, "rooms/grp2"), { groupStatusPermission: "admins" }));
   await assertFails(updateDoc(doc(alice, "rooms/grp2"), { groupStatusPermission: "nobody" }));
 });
+
+test("reports/support: server time only, no future pinning or giant previews", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const future = Timestamp.fromMillis(Date.now() + 365 * 24 * 3600e3);
+  // Real report shape (web reportContent/reportUser) still works.
+  await assertSucceeds(addDoc(collection(alice, "reports"),
+    { reporterId: "alice", reportedUid: "bob", reportedName: "Bob", kind: "message", reason: "Spam", note: "", snapshotText: "hi", createdAt: serverTimestamp() }));
+  // Future-dated report would pin itself atop the admin list (limit 50).
+  await assertFails(addDoc(collection(alice, "reports"),
+    { reporterId: "alice", reportedUid: "bob", reason: "Spam", createdAt: future }));
+  await assertFails(addDoc(collection(alice, "reports"),
+    { reporterId: "alice", reportedUid: 123, reason: "Spam", createdAt: serverTimestamp() }));
+  // Support thread: real shape works; future lastAt / giant preview do not.
+  await assertSucceeds(setDoc(doc(alice, "supportThreads/alice"),
+    { uid: "alice", name: "Alice", lastText: "help", lastAt: serverTimestamp() }, { merge: true }));
+  await assertFails(setDoc(doc(alice, "supportThreads/alice"),
+    { uid: "alice", name: "Alice", lastText: "help", lastAt: future }, { merge: true }));
+  await assertFails(setDoc(doc(alice, "supportThreads/alice"),
+    { uid: "bob", name: "Alice", lastText: "x".repeat(500), lastAt: serverTimestamp() }, { merge: true }));
+  await assertSucceeds(addDoc(collection(alice, "supportThreads/alice/messages"),
+    { senderId: "alice", senderName: "Alice", text: "help", fromAdmin: false, createdAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "supportThreads/alice/messages"),
+    { senderId: "alice", senderName: "Alice", text: "help", fromAdmin: false, createdAt: future }));
+  // Feedback cannot be future-dated either.
+  await assertFails(addDoc(collection(alice, "feedback"),
+    { uid: "alice", name: "Alice", username: "alice", category: "Other", message: "hi", appVersion: "2.9.60", status: "new", createdAt: future }));
+});
