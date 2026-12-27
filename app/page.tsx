@@ -443,12 +443,18 @@ function isOnline(p?: Profile | null, now: number = Date.now()): boolean {
   const seen = Math.min(p.lastSeen.toMillis(), now);
   return now - seen < PRESENCE_FRESH_MS;
 }
-function lastSeenText(p?: Profile | null) {
+function lastSeenText(p?: Profile | null, now: number = Date.now()) {
   if (!p) return "";
-  if (isOnline(p)) return "online";
+  if (isOnline(p, now)) return "online now";
   if (!p.lastSeen) return "offline";
-  const d = new Date(Math.min(p.lastSeen.toMillis(), Date.now())); const today = istDay(new Date()) === istDay(d);
-  return `last seen ${today ? "today" : istDay(d)} ${fmtTime(p.lastSeen)}`;
+  const seenMs = Math.min(p.lastSeen.toMillis(), now);
+  const mins = Math.floor((now - seenMs) / 60000);
+  if (mins < 1) return "last seen just now";
+  if (mins < 60) return `last seen ${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `last seen ${hours}h ago`;
+  const d = new Date(seenMs);
+  return `last seen ${istDay(d)} ${fmtTime(p.lastSeen)}`;
 }
 
 export default function Home() {
@@ -2364,7 +2370,21 @@ export default function Home() {
     <div className="invite-qr"><img alt="Invite QR code" width={150} height={150} loading="lazy" src={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent(inviteLink)}`} /><small className="inline-icon"><QrCode size={13} aria-hidden="true" /> QR scan ചെയ്താൽ invite link തുറക്കും</small></div>
   </section>;
   const personalRooms = myRooms.filter(r => r.type === "dm");
-  const onlineCount = profiles.filter(x => isOnline(x, presenceNow)).length + 1;
+  const onlinePeople = profiles.filter(x => !x.deactivated && !blocked.has(x.uid) && isOnline(x, presenceNow)).sort((a, b) => (a.displayName || "").localeCompare(b.displayName || ""));
+  const onlineCount = onlinePeople.length + 1;
+  const onlineNowSection = (
+ <section className="online-now" aria-label="Online now">
+ <h2 className="home-title online-now-title"><span className="online-now-dot" aria-hidden="true" /> ഇപ്പോൾ Online · Online now ({onlinePeople.length})</h2>
+ {onlinePeople.length === 0 ? <p className="home-note">ഇപ്പോൾ മറ്റാരും online അല്ല. / Nobody else is online right now.</p> : (
+ <div className="online-now-row">
+ {onlinePeople.map(p => (
+ <button type="button" key={p.uid} className="online-now-person" onClick={() => setProfileView(p.uid)} title={`Online now: ${p.displayName || "User"}`} aria-label={`Online now, open profile: ${p.displayName || "User"}`}>
+ <Avatar name={p.displayName || "U"} photo={visiblePhoto(p.uid, p.photoURL)} className="avatar lavender" online frame={p.frame} />
+ <span className="online-now-name">{p.displayName || "ROCK CHAT user"}<VerifiedBadge verified={p.verified} /></span>
+ <span className="online-now-sub">{p.username ? `@${p.username}` : "online now"}</span>
+ </button>))}
+ </div>)}
+ </section>);
   const storyAllSeen = (uid: string) => { const mine = statuses.filter(x => x.uid === uid && (!x.closeOnly || (x.audience || []).includes(user.uid))); return mine.length > 0 && mine.every(x => seenStories.has(x.id)); };
   const storyPeople = [...new Map(statuses.filter(x => x.uid !== user.uid && !blocked.has(x.uid) && canSeeFullProfile(x.uid) && (!x.closeOnly || (x.audience || []).includes(user.uid))).map(x => [x.uid, x])).values()].sort((a, b) => Number(storyAllSeen(a.uid)) - Number(storyAllSeen(b.uid)));
   const visibleStories = statuses.filter(x => !blocked.has(x.uid)).length;
@@ -2435,6 +2455,7 @@ export default function Home() {
  </div>
  </section>}
         {storyCards(() => myStories > 0 ? openStory(user.uid) : setPanel("status"))}
+        {onlineNowSection}
         {visibleStories === 0 && <p className="home-note">{t.noStories}</p>}
  <h2 className="home-title">{t.personal}</h2>
         {personalRooms.length === 0 && <div className="glass-card home-note"><p style={{margin:"0 0 10px"}}>{t.noPersonal}</p><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}
@@ -2592,6 +2613,7 @@ export default function Home() {
     {panel === "contacts" && <section className="conversation-panel">
  <header className="conversation-header"><div className="contact-heading"><strong>{t.contacts}</strong><span>{visibleProfiles.length} ആളുകൾ · {profiles.filter(p=>isOnline(p, presenceNow)).length} online · ഒരാളെ തൊടൂ = profile</span></div></header>
  <div className="panel-scroll" style={{ padding: 16, display: "grid", gap: 10, overflowY: "auto", alignContent: "start" }}>
+ {onlineNowSection}
  <div className="contacts-quick"><button type="button" className="contacts-quick-btn primary" onClick={() => document.getElementById("create-group")?.scrollIntoView({behavior:"smooth",block:"start"})}><Users size={18} aria-hidden="true" /><span>ഗ്രൂപ്പ് ഉണ്ടാക്കൂ</span><small>New group</small></button><button type="button" className="contacts-quick-btn" onClick={() => document.getElementById("create-channel")?.scrollIntoView({behavior:"smooth",block:"start"})}><Megaphone size={18} aria-hidden="true" /><span>ചാനൽ</span><small>Channel</small></button><button type="button" className="contacts-quick-btn" onClick={() => setPanel("ai")}><Bot size={18} aria-hidden="true" /><span>ROCK AI</span><small>Chat · Image</small></button></div>
  <section className="invite-card" aria-label="Find friends privacy">
  <h3 className="inline-icon"><Lock size={16} aria-hidden="true" /> Find friends · സുഹൃത്തുക്കളെ കണ്ടെത്തൂ</h3>

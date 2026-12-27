@@ -4215,3 +4215,14 @@ button.story-highlight-chip{cursor:pointer;background:var(--panel2);color:var(--
 .profile-section[id^="settings-"]{scroll-margin-top:12px}
 @media(max-width:560px){.settings-categories{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.settings-category-card:active{transform:none}}
+
+/* Online now list (v2.9.41): quick view of everyone currently online */
+.online-now{margin:4px 0 10px}
+.online-now-title{display:flex;align-items:center;gap:8px}
+.online-now-dot{width:10px;height:10px;border-radius:50%;background:#30d158;flex:none;box-shadow:0 0 0 3px rgba(48,209,88,.22)}
+.online-now-row{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;padding:6px 2px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.online-now-row::-webkit-scrollbar{display:none}
+.online-now-person{flex:0 0 auto;width:84px;display:grid;justify-items:center;gap:3px;padding:10px 4px;border-radius:16px;background:transparent;border:0;color:inherit;cursor:pointer;text-align:center}
+.online-now-person:hover{background:rgba(127,127,127,.12)}
+.online-now-name{font-size:12px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.online-now-sub{font-size:11px;color:#30d158;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
