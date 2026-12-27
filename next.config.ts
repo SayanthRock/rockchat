@@ -12,6 +12,9 @@ const securityHeaders = [
 ];
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Dev-only: the v0 preview panel proxies the dev server from a *.v0.build
+  // hostname (e.g. <chat>-<hash>.v0.build). Ignored by production builds.
+  allowedDevOrigins: ["**.v0.build"],
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

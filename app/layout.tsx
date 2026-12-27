@@ -9,7 +9,10 @@ import GoogleAnalytics from "../components/GoogleAnalytics";
 import { APP_VERSION } from "../lib/version";
 import { APP_DESCRIPTION, APP_NAME, APP_TITLE } from "../lib/brand";
 
+const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+
 export const metadata: Metadata = {
+  metadataBase: productionHost ? new URL(`https://${productionHost}`) : undefined,
   applicationName: APP_NAME,
   title: APP_TITLE,
   description: APP_DESCRIPTION,
