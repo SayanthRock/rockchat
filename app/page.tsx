@@ -399,9 +399,9 @@ type Highlight = { id: string; uid: string; title: string; text: string; mediaUr
 type AppNotification = { id: string; type?: string; actorId?: string; actorName?: string; actorUsername?: string; read?: boolean; createdAt?: Timestamp | null };
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; coverURL?: string; bio?: string; verified?: boolean; deactivated?: boolean; frame?: string; callPrivacy?: string; dnd?: boolean; birthday?: string; birthdayPublic?: string; showBirthday?: boolean; photoPrivacy?: string; profilePhotoPrivacy?: string; photoVisibility?: string; accountPrivacy?: "public" | "private"; profilePicVisibility?: "everyone" | "friends"; followers?: string[]; blocked?: string[]; mutedUsers?: string[]; savedPosts?: SavedPost[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type FollowRequest = { id: string; targetUid: string; requesterUid: string; status?: string; createdAt?: Timestamp | null };
-type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; description?: string; photoURL?: string; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
+type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; description?: string; photoURL?: string; createdBy?: string; groupStatusPermission?: "everyone" | "admins"; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string; bgImage?: string; bgColor?: string };
-type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; music?: StoryMusic; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
+type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; groupId?: string; groupName?: string; reactions?: Record<string, string>; music?: StoryMusic; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
 type Post = { id: string; uid: string; name: string; username?: string; text: string; imageUrl?: string; likes?: string[]; editedAt?: Timestamp | null; createdAt?: Timestamp | null };
 type Comment = { id: string; uid: string; name: string; text: string; createdAt?: Timestamp | null };
 // Wallpapers are theme-aware: a dark wallpaper (e.g. sunset maroon) must
@@ -511,7 +511,7 @@ export default function Home() {
   const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
   const [typingNames, setTypingNames] = useState<string[]>([]);
   const [groupTitle, setGroupTitle] = useState(""); const [groupDesc, setGroupDesc] = useState(""); const [groupSel, setGroupSel] = useState<Set<string>>(new Set()); const [groupSearch, setGroupSearch] = useState(""); const [groupPhotoFile, setGroupPhotoFile] = useState<File | null>(null); const [groupPhotoPreview, setGroupPhotoPreview] = useState(""); const [groupInfo, setGroupInfo] = useState(false); const [editGroupName, setEditGroupName] = useState(""); const [editGroupDesc, setEditGroupDesc] = useState(""); const groupPhotoRef = useRef<HTMLInputElement>(null); const changeGroupPhotoRef = useRef<HTMLInputElement>(null);
-  const [addSel, setAddSel] = useState("");
+  const [addSel, setAddSel] = useState(""); const [groupStatusText, setGroupStatusText] = useState(""); const [groupStatusBusy, setGroupStatusBusy] = useState(false);
   const [formUsername, setFormUsername] = useState(""); const [channelTitle, setChannelTitle] = useState("");
   const [folderFilter, setFolderFilter] = useState("All"); const [silent, setSilent] = useState(false);
   const [scheduleAt, setScheduleAt] = useState(""); const [showPoll, setShowPoll] = useState(false);
@@ -1382,6 +1382,32 @@ export default function Home() {
     const nextAdmins = [...new Set([room.createdBy || user.uid, ...(room.admins || []).filter(m => m !== uid), ...(make ? [uid] : [])])];
     try { await updateDoc(doc(db, "rooms", room.id), { admins: nextAdmins }); setRoom(prev => ({ ...prev, admins: nextAdmins })); setNotice(make ? "ഗ്രൂപ്പ് അഡ്മിൻ ആക്കി. / Made group admin." : "അഡ്മിൻ നീക്കി. / Admin removed."); }
     catch (e) { fail(e, "Admin change failed"); }
+  }
+  // Group status: admin chooses who may post (Everyone / Only admins).
+  // Members can always view + react, even when posting is admin-only.
+  // Firestore rules enforce the same split server-side.
+  const groupStatusPerm = room.groupStatusPermission === "admins" ? "admins" : "everyone";
+  const canPostGroupStatus = room.type === "group" && !!user && room.members.includes(user.uid) && (groupStatusPerm === "everyone" || isGroupAdmin);
+  async function setGroupStatusPermission(perm: "everyone" | "admins") {
+    if (!db || !user || room.type !== "group" || !isGroupAdmin) return;
+    try { await updateDoc(doc(db, "rooms", room.id), { groupStatusPermission: perm }); setRoom(prev => ({ ...prev, groupStatusPermission: perm })); setNotice(perm === "admins" ? "Group status: admin-ന് മാത്രം post ചെയ്യാം. / Only admins can post group status." : "Group status: എല്ലാ അംഗങ്ങൾക്കും post ചെയ്യാം. / Everyone can post group status."); }
+    catch (e) { fail(e, "Group status permission failed"); }
+  }
+  async function postGroupStatus() {
+    if (!db || !user || room.type !== "group" || !canPostGroupStatus || groupStatusBusy) return;
+    const text = groupStatusText.trim().slice(0, 300);
+    if (!text) { setError("Group status എഴുതൂ. / Write a group status."); return; }
+    setGroupStatusBusy(true);
+    try {
+      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text, closeOnly: true, audience: room.members, groupId: room.id, groupName: room.title.slice(0, 80), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
+      setGroupStatusText(""); setNotice("Group status post ചെയ്തു — 24 മണിക്കൂർ. / Group status posted for 24 hours.");
+    } catch (e) { fail(e, "Group status post failed"); }
+    finally { setGroupStatusBusy(false); }
+  }
+  async function reactGroupStatus(st: StatusPost, emoji: string) {
+    if (!db || !user || room.type !== "group" || !room.members.includes(user.uid)) return;
+    try { await updateDoc(doc(db, "statuses", st.id), { [`reactions.${user.uid}`]: emoji }); }
+    catch (e) { fail(e, "Reaction failed"); }
   }
   async function saveSettings() {
     if (!db || !user || !auth?.currentUser) return; setError("");
@@ -3224,6 +3250,27 @@ export default function Home() {
  <button className="profile-btn profile-btn-primary inline-icon" style={{minHeight:52,fontWeight:800}} onClick={saveGroupEdit}><Check size={16} aria-hidden="true" /> {t.saveGroup}</button>
  <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><select aria-label={t.addMember} value={addSel} onChange={e => setAddSel(e.target.value)} style={{flex:"1 1 200px",minHeight:48}}><option value="">{t.addMember}…</option>{profiles.filter(p => !room.members.includes(p.uid)).map(p => <option key={p.uid} value={p.uid}>{p.displayName || "User"}</option>)}</select><button className="profile-btn inline-icon" disabled={!addSel} onClick={addMember}><Plus size={15} aria-hidden="true" /> {t.addMember}</button></div>
  </div> : <p style={{color:"var(--muted)",textAlign:"center",maxWidth:520}}>{t.onlyAdminsEdit}</p>}
+ <div style={{display:"grid",gap:10,width:"min(560px,100%)",border:"1px solid var(--line)",borderRadius:16,padding:14}}>
+ <strong>Group status · ഗ്രൂപ്പ് സ്റ്റാറ്റസ്</strong>
+ <span style={{color:"var(--muted)",fontSize:13.5,lineHeight:1.5}}>{groupStatusPerm === "admins" ? "Admin-ന് മാത്രം post ചെയ്യാം. അംഗങ്ങൾക്ക് കാണാനും react ചെയ്യാനും പറ്റും. / Only admins can post. Members can view and react." : "എല്ലാ അംഗങ്ങൾക്കും post ചെയ്യാം. / Everyone in the group can post."}</span>
+ {isGroupAdmin && <div style={{display:"flex",gap:8,flexWrap:"wrap"}} role="group" aria-label="Who can post group status">
+ <button className="profile-btn" aria-pressed={groupStatusPerm === "everyone"} style={groupStatusPerm === "everyone" ? {fontWeight:850,outline:"2px solid var(--accent)"} : undefined} onClick={() => setGroupStatusPermission("everyone")}>Everyone · എല്ലാവരും</button>
+ <button className="profile-btn" aria-pressed={groupStatusPerm === "admins"} style={groupStatusPerm === "admins" ? {fontWeight:850,outline:"2px solid var(--accent)"} : undefined} onClick={() => setGroupStatusPermission("admins")}>Only admins · Admin മാത്രം</button>
+ </div>}
+ {canPostGroupStatus ? <div style={{display:"grid",gap:8}}>
+ <label>Group status<input value={groupStatusText} onChange={e => setGroupStatusText(e.target.value)} maxLength={300} placeholder="Group status എഴുതൂ… / Write a group status…" style={{width:"100%",marginTop:6}} /></label>
+ <button className="profile-btn profile-btn-primary" style={{minHeight:48,fontWeight:800}} disabled={groupStatusBusy || !groupStatusText.trim()} onClick={postGroupStatus}>{groupStatusBusy ? "Posting…" : "Post group status · Post ചെയ്യൂ"}</button>
+ </div> : <span style={{color:"var(--muted)",fontSize:13.5}}>നിങ്ങൾക്ക് post ചെയ്യാൻ പറ്റില്ല, പക്ഷേ കാണാനും react ചെയ്യാനും പറ്റും. / You cannot post, but you can view and react.</span>}
+ {statuses.filter(st => st.groupId === room.id).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)).slice(0, 20).map(st => <div key={st.id} style={{display:"grid",gap:6,borderTop:"1px solid var(--line)",paddingTop:10}}>
+ <span><strong>{st.name}</strong> · <span style={{overflowWrap:"anywhere"}}>{st.text}</span></span>
+ {st.mediaUrl && <ResolvedMedia url={st.mediaUrl} alt={st.text} />}
+ <span style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
+ {["❤️","👍","😂","😮","🙏"].map(emoji => <button key={emoji} className="profile-btn" aria-label={`React ${emoji}`} aria-pressed={st.reactions?.[user.uid] === emoji} style={st.reactions?.[user.uid] === emoji ? {outline:"2px solid var(--accent)"} : undefined} onClick={() => reactGroupStatus(st, emoji)}>{emoji}{Object.values(st.reactions || {}).filter(r => r === emoji).length ? ` ${Object.values(st.reactions || {}).filter(r => r === emoji).length}` : ""}</button>)}
+ {st.uid === user.uid && <button className="profile-btn" onClick={() => deleteStory(st)}>Delete · ഡിലീറ്റ്</button>}
+ </span>
+ </div>)}
+ {statuses.filter(st => st.groupId === room.id).length === 0 && <span style={{color:"var(--muted)",fontSize:13.5}}>Group status ഇല്ല. / No group status yet.</span>}
+ </div>
  <h3 className="inline-icon" style={{margin:"8px 0 0"}}><Users size={16} aria-hidden="true" /> {t.members} ({room.members.length})</h3>
  <div style={{display:"grid",gap:8,width:"min(560px,100%)"}}>
         {room.members.map(m => { const mp = m === user.uid ? myProfile : profiles.find(p => p.uid === m); const mname = m === user.uid ? `${myName()} (${t.you})` : mp?.displayName || "User"; const role = m === room.createdBy ? `${t.creator}` : (room.admins || []).includes(m) ? `${t.groupAdmin}` : t.member; return <div key={m} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",border:"1px solid var(--line)",borderRadius:16,padding:10}}>

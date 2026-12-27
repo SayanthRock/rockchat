@@ -326,7 +326,8 @@ service cloud.firestore {
           || (request.resource.data.type == 'group' && request.resource.data.members.size() >= 2 && request.resource.data.members.size() <= 100)
           || (request.resource.data.type == 'channel' && request.resource.data.members.size() == 1)
           || (request.resource.data.type == 'saved' && request.resource.data.members.size() == 1))
-        && request.resource.data.keys().hasOnly(['type','members','admins','title','description','photoURL','createdBy','createdAt','lastMessage','lastAt'])
+        && request.resource.data.keys().hasOnly(['type','members','admins','title','description','photoURL','createdBy','createdAt','lastMessage','lastAt','groupStatusPermission'])
+        && request.resource.data.get('groupStatusPermission', 'everyone') in ['everyone','admins']
         && request.resource.data.get('admins', [request.auth.uid]).hasOnly(request.resource.data.members)
         && (request.resource.data.type != 'group' || request.auth.uid in request.resource.data.get('admins', []));
       // Group edit/photo/members: creator or group admins only.
@@ -345,8 +346,9 @@ service cloud.firestore {
           && request.resource.data.members.size() <= 100;
       }
       allow update: if isAdmin() && roomImmutable()
+        && request.resource.data.get('groupStatusPermission', 'everyone') in ['everyone','admins']
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['members','admins','title','description','photoURL','createdBy','lastMessage','lastAt']);
+             .hasOnly(['members','admins','title','description','photoURL','createdBy','lastMessage','lastAt','groupStatusPermission']);
       allow update: if signedIn() && roomImmutable() && (
         // Last-message preview by any member (all room types).
         (request.auth.uid in resource.data.members
@@ -364,8 +366,9 @@ service cloud.firestore {
           && resource.data.get('createdBy', '') in request.resource.data.members
           && request.resource.data.get('admins', []).toSet().difference(resource.data.get('admins', []).toSet()).size() == 0
           && request.resource.data.get('admins', []).hasOnly(request.resource.data.members)
+          && request.resource.data.get('groupStatusPermission', 'everyone') in ['everyone','admins']
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['members','admins','title','description','photoURL','lastMessage','lastAt']))
+               .hasOnly(['members','admins','title','description','photoURL','lastMessage','lastAt','groupStatusPermission']))
         // Group creator only: promote/demote group admins (admins must be members).
         || (resource.data.get('type', '') == 'group'
           && request.auth.uid == resource.data.get('createdBy', '')
@@ -462,7 +465,18 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
         && request.resource.data.text is string && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 300
-        && request.resource.data.keys().hasOnly(['uid','name','text','mediaUrl','closeOnly','audience','music','createdAt','expiresAt'])
+        && request.resource.data.keys().hasOnly(['uid','name','text','mediaUrl','closeOnly','audience','music','createdAt','expiresAt','groupId','groupName'])
+        && (!('groupId' in request.resource.data) || (
+          request.resource.data.groupId is string
+          && request.resource.data.get('groupName', '') is string && request.resource.data.get('groupName', '').size() <= 80
+          && request.resource.data.get('closeOnly', false) == true
+          && exists(/databases/$(database)/documents/rooms/$(request.resource.data.groupId))
+          && get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('type', '') == 'group'
+          && request.auth.uid in get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('members', [])
+          && request.resource.data.get('audience', []).hasOnly(get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('members', []))
+          && (get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('groupStatusPermission', 'everyone') != 'admins'
+            || request.auth.uid == get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('createdBy', '')
+            || request.auth.uid in get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('admins', []))))
         && (!('music' in request.resource.data) || (request.resource.data.music is map
           && request.resource.data.music.keys().hasOnly(['title','artist','streamUrl','pageUrl'])
           && request.resource.data.music.title is string && request.resource.data.music.title.size() <= 200
@@ -473,7 +487,13 @@ service cloud.firestore {
         && request.resource.data.get('audience', []) is list
         && request.resource.data.get('audience', []).size() <= 500;
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
-      allow update: if false;
+      // React: a viewer who can see the status may set only their own
+      // reaction entry (members can react even when posting is admin-only).
+      allow update: if signedIn() && canSeeAudience(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+        && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.reactions[request.auth.uid] is string
+        && request.resource.data.reactions[request.auth.uid].size() <= 8;
       // Story viewers: a viewer records only their own view, only on a story
       // they are allowed to see; only the story owner (or admin) can list them.
       match /views/{viewerUid} {

@@ -30,6 +30,8 @@ before(async () => {
     await setDoc(doc(db, "statuses/s2"), { uid: "alice", name: "Alice", text: "pub", closeOnly: false, audience: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
     await setDoc(doc(db, "highlights/h1"), { uid: "alice", title: "H", text: "pub", closeOnly: false, audience: [] });
     await setDoc(doc(db, "statuses/s1"), { uid: "alice", name: "Alice", text: "hi", closeOnly: true, audience: ["bob"], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
+    await setDoc(doc(db, "rooms/grp1"), { type: "group", members: ["alice", "bob"], admins: ["alice"], createdBy: "alice", title: "G", groupStatusPermission: "admins" });
+    await setDoc(doc(db, "rooms/grp2"), { type: "group", members: ["alice", "bob"], admins: ["alice"], createdBy: "alice", title: "G2" });
     await setDoc(doc(db, "uploads/upRoom"), { uid: "alice", name: "a.txt", type: "text/plain", size: 3, chunkCount: 1, context: "room", roomId: "dmPrivate" });
     await setDoc(doc(db, "uploads/upRoom/chunks/00"), { index: 0, data: "aGk=" });
     await setDoc(doc(db, "uploads/upStory"), { uid: "alice", name: "s.jpg", type: "image/jpeg", size: 3, chunkCount: 1, context: "story", closeOnly: true, audience: ["bob"] });
@@ -291,4 +293,21 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertFails(updateDoc(doc(mallory, message), { "reactions.mallory": "🔥" }));
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
+});
+
+test("group status: admin-only posting, members view and react", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const eve = env.authenticatedContext("eve2").firestore();
+  const base = { name: "X", text: "gs", closeOnly: true, audience: ["alice", "bob"], groupId: "grp1", groupName: "G", createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) };
+  await assertFails(addDoc(collection(bob, "statuses"), { ...base, uid: "bob" }));
+  const ref = await assertSucceeds(addDoc(collection(alice, "statuses"), { ...base, uid: "alice" }));
+  await assertSucceeds(getDoc(doc(bob, "statuses", ref.id)));
+  await assertSucceeds(updateDoc(doc(bob, "statuses", ref.id), { "reactions.bob": "❤️" }));
+  await assertFails(updateDoc(doc(bob, "statuses", ref.id), { "reactions.alice": "👍" }));
+  await assertFails(getDoc(doc(eve, "statuses", ref.id)));
+  await assertSucceeds(addDoc(collection(bob, "statuses"), { ...base, uid: "bob", groupId: "grp2", groupName: "G2" }));
+  await assertFails(updateDoc(doc(bob, "rooms/grp2"), { groupStatusPermission: "admins" }));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/grp2"), { groupStatusPermission: "admins" }));
+  await assertFails(updateDoc(doc(alice, "rooms/grp2"), { groupStatusPermission: "nobody" }));
 });
