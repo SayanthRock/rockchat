@@ -155,3 +155,46 @@ export default function GoogleAnalytics() {
     </div>
   );
 }
+
+/**
+ * Settings toggle so consent can be withdrawn (or given) at any time,
+ * not only by clearing site data. Changing it reloads the page so a
+ * withdrawn consent stops Google loading at all on the next load, and a
+ * fresh grant starts from a clean page. With no measurement ID in the
+ * Vercel env this honestly says analytics is not set up yet.
+ */
+export function AnalyticsConsentSetting() {
+  const [choice, setChoice] = useState<"granted" | "denied" | "unknown">("unknown");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(CONSENT_KEY);
+      setChoice(saved === "granted" || saved === "denied" ? saved : "unknown");
+    } catch {}
+  }, []);
+  if (!VALID_ID) {
+    return (
+      <p className="profile-note">
+        Analytics (Google Analytics) ഇപ്പോൾ setup ചെയ്തിട്ടില്ല — ഒന്നും അയക്കുന്നില്ല. /
+        Analytics is not set up yet, so nothing is sent. The owner adds the
+        free GA measurement ID in Vercel env only (never in chat or code).
+      </p>
+    );
+  }
+  const decide = (value: "granted" | "denied") => {
+    try { localStorage.setItem(CONSENT_KEY, value); } catch {}
+    setChoice(value);
+    window.location.reload();
+  };
+  return (
+    <div>
+      <p className="profile-note">
+        Analytics: {choice === "granted" ? "ON — page visits മാത്രം എണ്ണുന്നു, chat/message/email അയക്കില്ല" : choice === "denied" ? "OFF — Google-ലേക്ക് ഒന്നും അയക്കില്ല" : "ഇതുവരെ തിരഞ്ഞെടുത്തിട്ടില്ല"} /
+        Google Analytics counts page visits only; chat, messages and email are never sent.
+      </p>
+      <span className="invite-share-row">
+        <button type="button" className="profile-btn" aria-pressed={choice === "granted"} onClick={() => decide("granted")}>Analytics ON ചെയ്യൂ · Allow</button>
+        <button type="button" className="profile-btn" aria-pressed={choice === "denied"} onClick={() => decide("denied")}>Analytics OFF ചെയ്യൂ · No thanks</button>
+      </span>
+    </div>
+  );
+}

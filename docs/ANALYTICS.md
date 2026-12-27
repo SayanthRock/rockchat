@@ -34,8 +34,10 @@ is sent anywhere. No ID is hard-coded in this repo.
 - **Sanitised page views only:** the pathname is sent, never the query
   string or hash (invite links/usernames can live there). No user id,
   email, chat, message, story, or profile data is ever sent.
-- To withdraw consent, clear the site's data in the browser; the banner
-  will ask again. (A Settings toggle can be added later if wanted.)
+- To withdraw (or give) consent later, use Settings → Privacy & safety →
+  Analytics ON/OFF. Changing it reloads the page, so a withdrawn consent
+  stops Google loading at all. With no measurement ID configured, that
+  setting honestly says analytics is not set up yet and nothing is sent.
 
 Because it is opt-in, GA numbers will undercount total visitors. That is
 expected and honest — do not treat them as exact user counts.

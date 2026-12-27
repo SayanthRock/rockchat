@@ -27,6 +27,17 @@ before(async () => {
     await setDoc(doc(db, "rooms/chan1/messages/m1"), { text: "hi", senderId: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate"), { type: "dm", members: ["alice", "bob"], createdBy: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate/messages/mReact"), { text: "wave", senderId: "alice", reactions: { bob: "❤️" } });
+    await setDoc(doc(db, "rooms/dmPrivate/messages/mAlice"), { text: "mine", senderId: "alice" });
+    await setDoc(doc(db, "rooms/dmPrivate/messages/mBob"), { text: "bob own", senderId: "bob" });
+    await setDoc(doc(db, "rooms/dmPrivate/messages/mAdminDel"), { text: "admin removes", senderId: "alice" });
+    await setDoc(doc(db, "rooms/dmPrivate/messages/mE2ee"), { text: "🔒", senderId: "alice", e2ee: { v: 1, iv: "iv", ct: "ciphertext" } });
+    await setDoc(doc(db, "aiRooms/alice/messages/mSeed"), { text: "ai private", senderId: "rock-ai", mode: "chat" });
+    await setDoc(doc(db, "supportThreads/alice/messages/supAlice"), { senderId: "alice", senderName: "Alice", text: "help", fromAdmin: false });
+    await setDoc(doc(db, "supportThreads/alice/messages/supOwn"), { senderId: "alice", senderName: "Alice", text: "mine", fromAdmin: false });
+    await setDoc(doc(db, "posts/pAdminDel"), { uid: "alice", name: "Alice", text: "post", likes: [] });
+    await setDoc(doc(db, "posts/pAdminDel/comments/cAdminDel"), { uid: "alice", name: "Alice", text: "comment" });
+    await setDoc(doc(db, "posts/pOwnDel"), { uid: "alice", name: "Alice", text: "own post", likes: [] });
+    await setDoc(doc(db, "statuses/sAdminDel"), { uid: "alice", name: "Alice", text: "story", closeOnly: false, audience: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
     await setDoc(doc(db, "statuses/s2"), { uid: "alice", name: "Alice", text: "pub", closeOnly: false, audience: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
     await setDoc(doc(db, "highlights/h1"), { uid: "alice", title: "H", text: "pub", closeOnly: false, audience: [] });
     await setDoc(doc(db, "statuses/s1"), { uid: "alice", name: "Alice", text: "hi", closeOnly: true, audience: ["bob"], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
@@ -291,4 +302,48 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertFails(updateDoc(doc(mallory, message), { "reactions.mallory": "🔥" }));
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
+});
+
+test("message delete: sender own only, admin can delete/moderate any", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  // Normal other member: cannot edit, delete-for-everyone, or delete
+  // another person's message; delete-for-me only adds their own uid.
+  await assertFails(updateDoc(doc(bob, "rooms/dmPrivate/messages/mAlice"), { text: "hacked" }));
+  await assertFails(updateDoc(doc(bob, "rooms/dmPrivate/messages/mAlice"), { text: "", deletedEveryone: true }));
+  await assertFails(deleteDoc(doc(bob, "rooms/dmPrivate/messages/mAlice")));
+  await assertFails(updateDoc(doc(bob, "rooms/dmPrivate/messages/mAlice"), { deletedFor: ["alice"] }));
+  await assertSucceeds(updateDoc(doc(bob, "rooms/dmPrivate/messages/mAlice"), { deletedFor: ["bob"] }));
+  // Sender: delete-for-everyone and delete own message doc succeed.
+  await assertSucceeds(updateDoc(doc(alice, "rooms/dmPrivate/messages/mAlice"), { text: "", deletedEveryone: true }));
+  await assertSucceeds(deleteDoc(doc(alice, "rooms/dmPrivate/messages/mAlice")));
+  // Admin: cannot rewrite another person's text, but can tombstone
+  // (delete-for-everyone) and delete any message doc, E2EE included.
+  // Deleting an E2EE doc grants no read/decrypt of private DM text,
+  // private profile, or ROCK AI history (those stay owner-only).
+  await assertFails(updateDoc(doc(root, "rooms/dmPrivate/messages/mBob"), { text: "hacked", deletedEveryone: true }));
+  await assertSucceeds(updateDoc(doc(root, "rooms/dmPrivate/messages/mBob"), { text: "", deletedEveryone: true }));
+  await assertSucceeds(deleteDoc(doc(root, "rooms/dmPrivate/messages/mAdminDel")));
+  await assertSucceeds(deleteDoc(doc(root, "rooms/dmPrivate/messages/mE2ee")));
+  await assertFails(getDoc(doc(root, "users/alice/private/profile")));
+  await assertFails(getDoc(doc(root, "aiRooms/alice/messages/mSeed")));
+  await assertFails(deleteDoc(doc(root, "aiRooms/alice/messages/mSeed")));
+  // Support messages: other user cannot, sender and admin can.
+  await assertFails(deleteDoc(doc(bob, "supportThreads/alice/messages/supAlice")));
+  await assertSucceeds(deleteDoc(doc(root, "supportThreads/alice/messages/supAlice")));
+  await assertSucceeds(deleteDoc(doc(alice, "supportThreads/alice/messages/supOwn")));
+});
+
+test("post/comment/story delete: owner own only, admin any", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  await assertFails(deleteDoc(doc(bob, "posts/pAdminDel")));
+  await assertFails(deleteDoc(doc(bob, "posts/pAdminDel/comments/cAdminDel")));
+  await assertFails(deleteDoc(doc(bob, "statuses/sAdminDel")));
+  await assertSucceeds(deleteDoc(doc(alice, "posts/pOwnDel")));
+  await assertSucceeds(deleteDoc(doc(root, "posts/pAdminDel/comments/cAdminDel")));
+  await assertSucceeds(deleteDoc(doc(root, "posts/pAdminDel")));
+  await assertSucceeds(deleteDoc(doc(root, "statuses/sAdminDel")));
 });

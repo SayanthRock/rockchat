@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { User } from "firebase/auth";
-import { addDoc, collection, doc, limit, limitToLast, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, limit, limitToLast, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
-import { Aperture, ArrowLeft, Download, Flag, Inbox, LifeBuoy, Mail, Phone, Send, ShieldCheck, User as UserIcon } from "lucide-react";
+import { Aperture, ArrowLeft, Download, Flag, Inbox, LifeBuoy, Mail, Phone, Send, ShieldCheck, Trash2, User as UserIcon } from "lucide-react";
 
 type SMsg = { id: string; senderId: string; senderName?: string; text: string; fromAdmin?: boolean; createdAt?: Timestamp | null };
 type Thread = { id: string; name?: string; username?: string; lastText?: string; lastAt?: Timestamp | null };
@@ -30,8 +30,8 @@ const FAQ: { label: string; Icon: typeof UserIcon; answerMl: string; answerEn: s
   {
     label: "Report / Photo leak",
     Icon: Flag,
-    answerMl: "തെറ്റായ message/photo: message-ന്റെ options menu → Report. Photo leak ആണെങ്കിൽ ആ reason തിരഞ്ഞെടുക്കൂ, Admin എല്ലായിടത്തും delete ചെയ്യും.",
-    answerEn: "Open the message options menu → Report. Choose Photo leak and admin will delete it everywhere in the app.",
+    answerMl: "തെറ്റായ message/photo: message-ന്റെ options menu → Report. Photo leak ആണെങ്കിൽ ആ reason തിരഞ്ഞെടുക്കൂ, Admin message-ഉം copy-കളും എല്ലായിടത്തും delete ചെയ്യും. സ്വന്തം message നിങ്ങൾക്കും delete ചെയ്യാം.",
+    answerEn: "Open the message options menu → Report. Choose Photo leak and admin will delete the message and its copies everywhere in the app. You can also delete your own message.",
   },
   {
     label: "Download app",
@@ -128,6 +128,11 @@ export default function TeamSupport({ user, myName, admin = false, lang = "en" }
               <span>{m.fromAdmin ? "Team Support" : (m.senderName || "You")}</span>
             </small>
             {m.text}
+            {(admin || m.senderId === user.uid) && (
+              <button type="button" aria-label="Delete support message / support message delete ചെയ്യൂ" title="Delete" style={{ marginLeft: 8 }} onClick={async () => { if (!db || !threadUid || !window.confirm(isMl ? "ഈ support message delete ചെയ്യണോ?" : "Delete this support message?")) return; try { await deleteDoc(doc(db, "supportThreads", threadUid, "messages", m.id)); } catch { setErr(isMl ? "Delete ആയില്ല, വീണ്ടും ശ്രമിക്കൂ" : "Delete failed, try again."); } }}>
+                <Trash2 size={13} aria-hidden="true" />
+              </button>
+            )}
           </div>
         ))}
         {err && <p role="alert" className="support-err">{err}</p>}
