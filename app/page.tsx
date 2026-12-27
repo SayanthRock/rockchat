@@ -208,11 +208,11 @@ function PreviewText({ text }: { text: string }) {
   if (/^Encrypted message\b/.test(clean) || text === "🔒") return <span className="preview-lock"><Lock size={12} aria-hidden="true" /> {clean || "Encrypted message"}</span>;
   return <>{text}</>;
 }
-function ResolvedMedia({ url, alt, thumb = false }: { url: string; alt: string; thumb?: boolean }) {
+function ResolvedMedia({ url, alt, thumb = false, cover = false }: { url: string; alt: string; thumb?: boolean; cover?: boolean }) {
   const resolved = useResolvedUpload(url);
   if (resolved === "error") return <span className="inline-icon" style={{ color: "var(--muted)", fontSize: 12 }}><AlertCircle size={13} aria-hidden="true" /> Media unavailable / മീഡിയ ലഭ്യമല്ല</span>;
   if (!resolved) return <span style={{ color: "var(--muted)", fontSize: 12 }}>Loading media…</span>;
-  return resolved.type.startsWith("video/") ? <video src={resolved.url} controls={!thumb} muted={thumb} playsInline preload="metadata" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={resolved.url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} />;
+  return resolved.type.startsWith("video/") ? <video src={resolved.url} controls={!thumb} muted={thumb} playsInline preload="metadata" className={thumb ? "story-thumb-media" : undefined} style={{ maxWidth: "100%", borderRadius: 12 }} /> : <img src={resolved.url} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" className={thumb ? "story-thumb-media" : undefined} style={cover ? { width: "100%", height: "100%", objectFit: "cover", display: "block" } : { maxWidth: "100%", borderRadius: 12 }} />;
 }
 function VoiceBubble({ attachment, senderName, senderPhoto, senderFrame, mine }: { attachment: Attachment; senderName: string; senderPhoto?: string; senderFrame?: string; mine: boolean }) {
   const resolvedRaw = useResolvedUpload(attachment.url);
@@ -399,7 +399,7 @@ type Highlight = { id: string; uid: string; title: string; text: string; mediaUr
 type AppNotification = { id: string; type?: string; actorId?: string; actorName?: string; actorUsername?: string; read?: boolean; createdAt?: Timestamp | null };
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; coverURL?: string; bio?: string; verified?: boolean; deactivated?: boolean; frame?: string; callPrivacy?: string; dnd?: boolean; birthday?: string; birthdayPublic?: string; showBirthday?: boolean; photoPrivacy?: string; profilePhotoPrivacy?: string; photoVisibility?: string; accountPrivacy?: "public" | "private"; profilePicVisibility?: "everyone" | "friends"; followers?: string[]; blocked?: string[]; mutedUsers?: string[]; savedPosts?: SavedPost[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type FollowRequest = { id: string; targetUid: string; requesterUid: string; status?: string; createdAt?: Timestamp | null };
-type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; description?: string; photoURL?: string; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
+type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; description?: string; photoURL?: string; coverURL?: string; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string; bgImage?: string; bgColor?: string };
 type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; music?: StoryMusic; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
 type Post = { id: string; uid: string; name: string; username?: string; text: string; imageUrl?: string; likes?: string[]; editedAt?: Timestamp | null; createdAt?: Timestamp | null };
@@ -510,7 +510,10 @@ export default function Home() {
   const [activeMsgId, setActiveMsgId] = useState(""); const msgPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
   const [typingNames, setTypingNames] = useState<string[]>([]);
-  const [groupTitle, setGroupTitle] = useState(""); const [groupDesc, setGroupDesc] = useState(""); const [groupSel, setGroupSel] = useState<Set<string>>(new Set()); const [groupSearch, setGroupSearch] = useState(""); const [groupPhotoFile, setGroupPhotoFile] = useState<File | null>(null); const [groupPhotoPreview, setGroupPhotoPreview] = useState(""); const [groupInfo, setGroupInfo] = useState(false); const [editGroupName, setEditGroupName] = useState(""); const [editGroupDesc, setEditGroupDesc] = useState(""); const groupPhotoRef = useRef<HTMLInputElement>(null); const changeGroupPhotoRef = useRef<HTMLInputElement>(null);
+  const [groupTitle, setGroupTitle] = useState(""); const [groupDesc, setGroupDesc] = useState(""); const [groupSel, setGroupSel] = useState<Set<string>>(new Set()); const [groupSearch, setGroupSearch] = useState(""); const [groupPhotoFile, setGroupPhotoFile] = useState<File | null>(null); const [groupPhotoPreview, setGroupPhotoPreview] = useState(""); const [groupInfo, setGroupInfo] = useState(false); const [editGroupName, setEditGroupName] = useState(""); const [editGroupDesc, setEditGroupDesc] = useState(""); const groupPhotoRef = useRef<HTMLInputElement>(null); const changeGroupPhotoRef = useRef<HTMLInputElement>(null); const changeGroupCoverRef = useRef<HTMLInputElement>(null);
+  // Group cover editor: crop frame is 16:7; x/y = focal point %, zoom 1-3.
+  const [groupCoverEdit, setGroupCoverEdit] = useState<{ file: File; url: string; zoom: number; x: number; y: number; busy: boolean } | null>(null);
+  const groupCoverDragRef = useRef<{ px: number; py: number; x: number; y: number; w: number; h: number } | null>(null);
   const [addSel, setAddSel] = useState("");
   const [formUsername, setFormUsername] = useState(""); const [channelTitle, setChannelTitle] = useState("");
   const [folderFilter, setFolderFilter] = useState("All"); const [silent, setSilent] = useState(false);
@@ -652,7 +655,7 @@ export default function Home() {
     if (db && !alreadySeen) setDoc(doc(db, "statuses", cur.id, "views", user.uid), { uid: user.uid, name: myName(), seenAt: serverTimestamp() }, { merge: true }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storyView, statuses, blocked, mutedUsers, user]);
-  useEffect(() => { if (room.type !== "group" && room.type !== "channel") return; const fresh = [...myRooms, ...channels].find(r => r.id === room.id); if (fresh && (fresh.title !== room.title || fresh.description !== room.description || fresh.photoURL !== room.photoURL || JSON.stringify(fresh.members) !== JSON.stringify(room.members) || JSON.stringify(fresh.admins || []) !== JSON.stringify(room.admins || []))) setRoom(prev => prev.id === fresh.id ? { ...prev, title: fresh.title || prev.title, description: fresh.description || "", photoURL: fresh.photoURL || "", members: fresh.members, admins: fresh.admins || [], createdBy: fresh.createdBy || prev.createdBy } : prev); }, [myRooms, channels]);
+  useEffect(() => { if (room.type !== "group" && room.type !== "channel") return; const fresh = [...myRooms, ...channels].find(r => r.id === room.id); if (fresh && (fresh.title !== room.title || fresh.description !== room.description || fresh.photoURL !== room.photoURL || fresh.coverURL !== room.coverURL || JSON.stringify(fresh.members) !== JSON.stringify(room.members) || JSON.stringify(fresh.admins || []) !== JSON.stringify(room.admins || []))) setRoom(prev => prev.id === fresh.id ? { ...prev, title: fresh.title || prev.title, description: fresh.description || "", photoURL: fresh.photoURL || "", coverURL: fresh.coverURL || "", members: fresh.members, admins: fresh.admins || [], createdBy: fresh.createdBy || prev.createdBy } : prev); }, [myRooms, channels]);
   const otherUid = room.type === "dm" ? room.members.find(m => m !== user?.uid) : undefined;
   const otherProfile = profiles.find(p => p.uid === otherUid);
   const panelRef = useRef(panel); panelRef.current = panel;
@@ -883,7 +886,7 @@ export default function Home() {
   // My chats (DMs + groups), prefs, starred, status
   useEffect(() => {
     if (!db || !user) return;
-    const u1 = onSnapshot(query(collection(db, "rooms"), where("members", "array-contains", user.uid), limit(100)), s => setMyRooms(s.docs.map(d => { const x = d.data(); return { id: d.id, type: x.type || "dm", members: x.members || [], admins: x.admins || [], description: x.description || "", photoURL: x.photoURL || "", title: x.title || "", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt } as RoomInfo; })), () => {});
+    const u1 = onSnapshot(query(collection(db, "rooms"), where("members", "array-contains", user.uid), limit(100)), s => setMyRooms(s.docs.map(d => { const x = d.data(); return { id: d.id, type: x.type || "dm", members: x.members || [], admins: x.admins || [], description: x.description || "", photoURL: x.photoURL || "", coverURL: x.coverURL || "", title: x.title || "", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt } as RoomInfo; })), () => {});
     const u2 = onSnapshot(collection(db, "users", user.uid, "chatPrefs"), s => { const m: Record<string, Pref> = {}; s.docs.forEach(d => { m[d.id] = d.data() as Pref; }); setPrefs(m); }, () => {});
     const u3 = onSnapshot(collection(db, "users", user.uid, "starred"), s => setStarred(new Set(s.docs.map(d => d.id))), () => {});
     const statusParts: Record<string, StatusPost[]> = {};
@@ -894,7 +897,7 @@ export default function Home() {
     const u4c = statusQuery("close", query(collection(db, "statuses"), where("audience", "array-contains", user.uid), orderBy("createdAt", "desc"), limit(50)));
     const u5 = onSnapshot(collection(db, "users", user.uid, "scheduled"), s2 => setScheduled(s2.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }))), () => {});
     const u6 = onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(100)), s2 => setPosts(s2.docs.map(d => ({ id: d.id, ...d.data() } as Post))), () => {});
-    const u8 = onSnapshot(query(collection(db, "rooms"), where("type", "==", "channel"), limit(50)), s2 => setChannels(s2.docs.map(d => { const x = d.data(); return { id: d.id, type: "channel", members: x.members || [], admins: x.admins || [], description: x.description || "", photoURL: x.photoURL || "", title: x.title || "Channel", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt } as RoomInfo; })), () => {});
+    const u8 = onSnapshot(query(collection(db, "rooms"), where("type", "==", "channel"), limit(50)), s2 => setChannels(s2.docs.map(d => { const x = d.data(); return { id: d.id, type: "channel", members: x.members || [], admins: x.admins || [], description: x.description || "", photoURL: x.photoURL || "", coverURL: x.coverURL || "", title: x.title || "Channel", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt } as RoomInfo; })), () => {});
     // Highlights: split like statuses — an unfiltered query cannot prove the
     // close-friends audience rule, so Firestore denies the whole query.
     const hlParts: Record<string, Highlight[]> = {};
@@ -1360,6 +1363,55 @@ export default function Home() {
       setNotice("ഗ്രൂപ്പ് ഫോട്ടോ മാറ്റി. / Group photo updated.");
     } catch (e) { fail(e, "Group photo change failed"); }
     finally { releaseAction("group-photo"); if (changeGroupPhotoRef.current) changeGroupPhotoRef.current.value = ""; }
+  }
+  function pickGroupCover(file: File | null) {
+    if (!file || room.type !== "group" || !isGroupAdmin) return;
+    const type = fileTypeOf(file);
+    if (!type.startsWith("image/") || type === "image/svg+xml") { setError("Group cover image ആയിരിക്കണം (SVG അല്ല). / Group cover must be an image (not SVG)."); return; }
+    setGroupCoverEdit(prev => { if (prev) URL.revokeObjectURL(prev.url); return { file, url: URL.createObjectURL(file), zoom: 1, x: 50, y: 50, busy: false }; });
+  }
+  function closeGroupCoverEdit() { setGroupCoverEdit(prev => { if (prev) URL.revokeObjectURL(prev.url); return null; }); if (changeGroupCoverRef.current) changeGroupCoverRef.current.value = ""; }
+  // Bake crop/position/zoom into a 1600x700 (16:7) JPEG before upload, so
+  // every client (web + native) shows exactly what the admin framed.
+  async function saveGroupCover() {
+    if (!db || !user || room.type !== "group" || !isGroupAdmin || !groupCoverEdit || groupCoverEdit.busy) return;
+    if (!claimAction("group-cover")) return;
+    setGroupCoverEdit(prev => prev ? { ...prev, busy: true } : prev);
+    try {
+      const bitmap = await createImageBitmap(groupCoverEdit.file);
+      const aspect = 16 / 7;
+      const baseW = Math.min(bitmap.width, bitmap.height * aspect);
+      const cropW = baseW / groupCoverEdit.zoom;
+      const cropH = cropW / aspect;
+      const sx = Math.min(Math.max(bitmap.width * groupCoverEdit.x / 100 - cropW / 2, 0), Math.max(bitmap.width - cropW, 0));
+      const sy = Math.min(Math.max(bitmap.height * groupCoverEdit.y / 100 - cropH / 2, 0), Math.max(bitmap.height - cropH, 0));
+      const canvas = document.createElement("canvas"); canvas.width = 1600; canvas.height = 700;
+      const ctx = canvas.getContext("2d"); if (!ctx) throw new Error("Cover edit failed");
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, 1600, 700);
+      ctx.drawImage(bitmap, sx, sy, cropW, cropH, 0, 0, 1600, 700);
+      bitmap.close();
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error("Cover edit failed")), "image/jpeg", 0.9));
+      const oldCover = room.coverURL;
+      const a = await uploadToStorage(blob, "group-cover.jpg", "image/jpeg", { kind: "profile" });
+      await updateDoc(doc(db, "rooms", room.id), { coverURL: a.url });
+      setRoom(prev => ({ ...prev, coverURL: a.url }));
+      if (oldCover && oldCover !== a.url) await deleteFirestoreUpload(oldCover);
+      closeGroupCoverEdit();
+      setNotice("ഗ്രൂപ്പ് cover സേവ് ചെയ്തു. / Group cover saved.");
+    } catch (e) { setGroupCoverEdit(prev => prev ? { ...prev, busy: false } : prev); fail(e, "Group cover save failed"); }
+    finally { releaseAction("group-cover"); }
+  }
+  async function removeGroupCover() {
+    if (!db || !user || room.type !== "group" || !isGroupAdmin || !room.coverURL) return;
+    if (!claimAction("group-cover-remove")) return;
+    try {
+      const oldCover = room.coverURL;
+      await updateDoc(doc(db, "rooms", room.id), { coverURL: "" });
+      setRoom(prev => ({ ...prev, coverURL: "" }));
+      if (oldCover) await deleteFirestoreUpload(oldCover);
+      setNotice("ഗ്രൂപ്പ് cover നീക്കി. / Group cover removed.");
+    } catch (e) { fail(e, "Group cover remove failed"); }
+    finally { releaseAction("group-cover-remove"); }
   }
   async function saveGroupEdit() {
     if (!db || !user || room.type !== "group" || !isGroupAdmin) return;
@@ -2988,6 +3040,7 @@ export default function Home() {
  </>)}
  </span>
  </header>
+        {room.type === "group" && room.coverURL && <div aria-label="Group cover" style={{ height: 120, overflow: "hidden", borderBottom: "1px solid var(--line)" }}><ResolvedMedia url={room.coverURL} alt={`${room.title} cover`} cover /></div>}
         {room.type === "group" && <div style={{ padding: "8px 16px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
  <button type="button" className="profile-btn inline-icon" style={{ minHeight: 44, fontWeight: 750 }} onClick={() => { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); }}><Users size={15} aria-hidden="true" /> {t.members} ({room.members.length}) · <Settings size={14} aria-hidden="true" /> {t.groupSettings}</button>
  <span style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{room.description || room.members.slice(0, 4).map(m => m === user.uid ? t.you : profiles.find(p => p.uid === m)?.displayName || "User").join(", ")}{room.members.length > 4 ? "…" : ""}</span>
@@ -3211,14 +3264,17 @@ export default function Home() {
   
     {groupInfo && room.type === "group" && <div role="dialog" aria-label={t.groupSettings} className="profile-full">
  <button aria-label={t.close} onClick={() => setGroupInfo(false)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>
+      {room.coverURL && <div aria-label="Group cover" style={{ width: "min(720px,100%)", aspectRatio: "16/7", overflow: "hidden", borderRadius: 18 }}><ResolvedMedia url={room.coverURL} alt={`${room.title} cover`} cover /></div>}
       {room.photoURL ? <ResolvedMedia url={room.photoURL} alt={room.title} /> : <Avatar name={room.title} className="avatar blue" />}
  <div className="inline-icon" style={{fontWeight:800}}><Settings size={15} aria-hidden="true" /> {t.groupSettings} · Group settings</div>
  <h2 style={{margin:0,fontSize:30,textAlign:"center",overflowWrap:"anywhere"}}>{room.title}</h2>
       {room.description && <p style={{margin:0,maxWidth:560,textAlign:"center",lineHeight:1.6}}>{room.description}</p>}
  <div>{room.members.length} {t.members}</div>
  <input ref={changeGroupPhotoRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Change group photo" onChange={e => { const f = e.target.files?.[0]; if (f) changeGroupPhoto(f); }} />
+ <input ref={changeGroupCoverRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Set group cover image" onChange={e => pickGroupCover(e.target.files?.[0] || null)} />
       {isGroupAdmin ? <div style={{display:"grid",gap:10,width:"min(560px,100%)"}}>
  <button className="profile-btn profile-btn-primary inline-icon" style={{minHeight:52,fontSize:16,fontWeight:800}} onClick={() => changeGroupPhotoRef.current?.click()}><Camera size={16} aria-hidden="true" /> {t.changePhoto}</button>
+ <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" className="profile-btn inline-icon" style={{minHeight:52,flex:"1 1 200px",fontWeight:800}} onClick={() => changeGroupCoverRef.current?.click()}><Camera size={16} aria-hidden="true" /> {room.coverURL ? "Cover മാറ്റൂ / Change group cover" : "Cover വെക്കൂ / Set group cover"}</button>{room.coverURL && <button type="button" className="profile-btn inline-icon" style={{minHeight:52}} onClick={removeGroupCover}><Trash2 size={15} aria-hidden="true" /> Cover നീക്കൂ / Remove cover</button>}</div>
  <label>{t.groupName}<input value={editGroupName} onChange={e => setEditGroupName(e.target.value)} maxLength={80} style={{width:"100%",marginTop:6}} /></label>
  <label>{t.groupDesc}<textarea value={editGroupDesc} onChange={e => setEditGroupDesc(e.target.value)} maxLength={300} rows={3} style={{width:"100%",marginTop:6}} /></label>
  <button className="profile-btn profile-btn-primary inline-icon" style={{minHeight:52,fontWeight:800}} onClick={saveGroupEdit}><Check size={16} aria-hidden="true" /> {t.saveGroup}</button>
@@ -3232,6 +3288,27 @@ export default function Home() {
           {isGroupCreator && m !== room.createdBy && ((room.admins || []).includes(m) ? <button className="profile-btn" onClick={() => toggleGroupAdmin(m, false)}>{t.removeAdmin}</button> : <button className="profile-btn inline-icon" onClick={() => toggleGroupAdmin(m, true)}><ShieldCheck size={14} aria-hidden="true" /> {t.makeAdmin}</button>)}
           {isGroupAdmin && m !== room.createdBy && m !== user.uid && <button className="profile-btn inline-icon" onClick={() => removeGroupMember(m)}><Trash2 size={14} aria-hidden="true" /> {t.removeMember}</button>}
  </div>; })}
+ </div>
+ </div>}
+    {groupCoverEdit && room.type === "group" && <div role="dialog" aria-modal="true" aria-label="Edit group cover" className="modal-backdrop" onClick={() => { if (!groupCoverEdit.busy) closeGroupCoverEdit(); }}>
+ <div className="modal-card" style={{ width: "min(640px,100%)" }} onClick={e => e.stopPropagation()}>
+ <h2>Group cover edit · crop / position / zoom</h2>
+ <p style={{ color: "var(--muted)", margin: 0 }}>Photo വലിച്ചിടൂ (drag) അല്ലെങ്കിൽ slider ഉപയോഗിക്കൂ. Save ചെയ്താൽ ഈ frame-ൽ കാണുന്നതുപോലെ cover ആകും. / Drag the photo or use the sliders; what is in the frame becomes the cover.</p>
+ <div role="img" aria-label="Group cover preview" style={{ position: "relative", width: "100%", aspectRatio: "16/7", overflow: "hidden", borderRadius: 16, background: "#000", touchAction: "none", cursor: "grab" }}
+   onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); groupCoverDragRef.current = { px: e.clientX, py: e.clientY, x: groupCoverEdit.x, y: groupCoverEdit.y, w: r.width, h: r.height }; e.currentTarget.setPointerCapture(e.pointerId); }}
+   onPointerMove={e => { const d = groupCoverDragRef.current; if (!d) return; const nx = Math.min(100, Math.max(0, d.x - (e.clientX - d.px) / d.w * 100)); const ny = Math.min(100, Math.max(0, d.y - (e.clientY - d.py) / d.h * 100)); setGroupCoverEdit(prev => prev ? { ...prev, x: nx, y: ny } : prev); }}
+   onPointerUp={() => { groupCoverDragRef.current = null; }} onPointerCancel={() => { groupCoverDragRef.current = null; }}>
+  {/* eslint-disable-next-line @next/next/no-img-element */}
+  <img src={groupCoverEdit.url} alt="Group cover to edit" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: `${groupCoverEdit.x}% ${groupCoverEdit.y}%`, transform: `scale(${groupCoverEdit.zoom})`, transformOrigin: `${groupCoverEdit.x}% ${groupCoverEdit.y}%`, userSelect: "none" }} />
+ </div>
+ <label>Zoom · വലുതാക്കൂ ({groupCoverEdit.zoom.toFixed(1)}×)<input type="range" min={100} max={300} value={Math.round(groupCoverEdit.zoom * 100)} aria-label="Cover zoom" onChange={e => setGroupCoverEdit({ ...groupCoverEdit, zoom: Number(e.target.value) / 100 })} style={{ width: "100%" }} /></label>
+ <label>Left–right · ഇടത്–വലത് ({Math.round(groupCoverEdit.x)}%)<input type="range" min={0} max={100} value={Math.round(groupCoverEdit.x)} aria-label="Cover horizontal position" onChange={e => setGroupCoverEdit({ ...groupCoverEdit, x: Number(e.target.value) })} style={{ width: "100%" }} /></label>
+ <label>Up–down · മുകളിൽ–താഴെ ({Math.round(groupCoverEdit.y)}%)<input type="range" min={0} max={100} value={Math.round(groupCoverEdit.y)} aria-label="Cover vertical position" onChange={e => setGroupCoverEdit({ ...groupCoverEdit, y: Number(e.target.value) })} style={{ width: "100%" }} /></label>
+ <div className="modal-actions">
+ <button type="button" className="profile-btn" disabled={groupCoverEdit.busy} onClick={() => setGroupCoverEdit({ ...groupCoverEdit, zoom: 1, x: 50, y: 50 })}>Reset</button>
+ <button type="button" className="profile-btn" disabled={groupCoverEdit.busy} onClick={closeGroupCoverEdit}>Cancel · വേണ്ട</button>
+ <button type="button" className="profile-btn profile-btn-primary inline-icon" disabled={groupCoverEdit.busy} onClick={saveGroupCover}><Check size={15} aria-hidden="true" /> {groupCoverEdit.busy ? "Saving…" : "Save cover · സേവ് ചെയ്യൂ"}</button>
+ </div>
  </div>
  </div>}
     {profileView && (() => { const isMe = profileView === user.uid; const raw = profiles.find(x => x.uid === profileView) || (isMe ? myProfile : (fetchedProfile?.uid === profileView ? fetchedProfile : otherProfile)); const pp = raw ? { uid: profileView, displayName: raw.displayName, username: raw.username, photoURL: raw.photoURL, coverURL: raw.coverURL, bio: raw.bio, verified: raw.verified, deactivated: raw.deactivated, frame: raw.frame, online: raw.online, lastSeen: raw.lastSeen, accountPrivacy: raw.accountPrivacy, profilePicVisibility: raw.profilePicVisibility, followers: raw.followers } : undefined; const pHighlights = [...new Map([...highlights.filter(h => h.uid === profileView && (!h.closeOnly || isMe || (h.audience || []).includes(user.uid))), ...profileHighlights].map(h => [h.id, h])).values()].sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)); const pfFollowers = [...new Set([...profileFollows.followers, ...(pp?.followers || [])])]; const pfFollowing = [...new Set([...profileFollows.following, ...(isMe ? (myProfile?.following || []) : [])])]; const gone = !!pp?.deactivated && !isMe; const lockedProfile = !isMe && pp?.accountPrivacy === "private" && !isApprovedFollower(profileView); const hidden = gone || lockedProfile; const shownPhoto = gone ? undefined : visiblePhoto(profileView, pp?.photoURL); const pname = pp?.displayName || (isMe ? myName() : "User"); const pPosts = [...new Map([...posts.filter(x => x.uid === profileView), ...profilePosts].map(x => [x.id, x])).values()].sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)); const pPhotos = pPosts.filter(x => !!x.imageUrl); const pStories = statuses.filter(x => x.uid === profileView && (isMe || !x.closeOnly)); const pLikes = pPosts.reduce((n, x) => n + (x.likes || []).length, 0); const pPoints = pPosts.length * 10 + pLikes * 2 + pStories.length * 5;

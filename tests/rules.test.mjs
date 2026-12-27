@@ -27,6 +27,7 @@ before(async () => {
     await setDoc(doc(db, "rooms/chan1/messages/m1"), { text: "hi", senderId: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate"), { type: "dm", members: ["alice", "bob"], createdBy: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate/messages/mReact"), { text: "wave", senderId: "alice", reactions: { bob: "❤️" } });
+    await setDoc(doc(db, "rooms/group1"), { type: "group", members: ["alice", "bob"], admins: ["alice"], createdBy: "alice", title: "G", coverURL: "" });
     await setDoc(doc(db, "statuses/s2"), { uid: "alice", name: "Alice", text: "pub", closeOnly: false, audience: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
     await setDoc(doc(db, "highlights/h1"), { uid: "alice", title: "H", text: "pub", closeOnly: false, audience: [] });
     await setDoc(doc(db, "statuses/s1"), { uid: "alice", name: "Alice", text: "hi", closeOnly: true, audience: ["bob"], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
@@ -291,4 +292,15 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertFails(updateDoc(doc(mallory, message), { "reactions.mallory": "🔥" }));
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
+});
+
+test("group cover: group admin/global admin can set+remove, member cannot", async () => {
+  const alice = env.authenticatedContext("alice").firestore(); // creator/admin
+  const bob = env.authenticatedContext("bob").firestore(); // plain member
+  const root = env.authenticatedContext("root").firestore(); // global admin
+  await assertFails(updateDoc(doc(bob, "rooms/group1"), { coverURL: "firestore-upload:x" }));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/group1"), { coverURL: "firestore-upload:x" }));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/group1"), { coverURL: "" }));
+  await assertSucceeds(updateDoc(doc(root, "rooms/group1"), { coverURL: "firestore-upload:y" }));
+  await assertSucceeds(updateDoc(doc(root, "rooms/group1"), { coverURL: "" }));
 });
