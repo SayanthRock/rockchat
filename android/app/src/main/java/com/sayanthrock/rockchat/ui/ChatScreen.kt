@@ -865,6 +865,7 @@ fun ChatScreen(
                         }
                     }
                 }
+                }
             },
             confirmButton = {
                 Row {
@@ -956,7 +957,6 @@ fun ChatScreen(
             }
         )
     }
-}
 }
 
 @OptIn(ExperimentalFoundationApi::class)
