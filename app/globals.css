@@ -4215,3 +4215,13 @@ button.story-highlight-chip{cursor:pointer;background:var(--panel2);color:var(--
 .profile-section[id^="settings-"]{scroll-margin-top:12px}
 @media(max-width:560px){.settings-categories{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.settings-category-card:active{transform:none}}
+
+.profile-music-bar{display:flex;gap:10px;align-items:center;justify-content:center;margin:10px auto;padding:10px 12px;border:1px solid var(--line);border-radius:16px;max-width:520px}
+.profile-music-play{min-width:44px;min-height:44px;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+.profile-music-credit{display:grid;gap:2px;text-align:left;font-size:13px}
+.profile-music-credit small{color:var(--muted)}
+.profile-music-editor{display:grid;gap:10px;margin:8px 0}
+.profile-music-rights{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5}
+.profile-music-rights input{width:20px;height:20px;flex:none}
+.profile-music-trim{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:14px}
+.profile-music-trim input[type=range]{width:100%;min-height:44px}

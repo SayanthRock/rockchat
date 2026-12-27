@@ -292,3 +292,15 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
 });
+
+test("profile music: owner sets valid trim, bad trim/source and other user denied, remove ok", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const music = { title: "Song", artist: "Artist", streamUrl: "https://example.com/s.mp3", pageUrl: "https://www.jamendo.com/track/1", startSec: 10, endSec: 40, source: "jamendo" };
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"), { profileMusic: music }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { profileMusic: { ...music, endSec: 12 } }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { profileMusic: { ...music, endSec: 100 } }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { profileMusic: { ...music, source: "label" } }));
+  await assertFails(updateDoc(doc(bob, "users/alice"), { profileMusic: music }));
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"), { profileMusic: deleteField() }));
+});
