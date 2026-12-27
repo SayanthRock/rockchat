@@ -1382,7 +1382,9 @@ fun CallPrivacyCard(me: UserProfile) {
                     .set(
                         mapOf(
                             "callWho" to nextWho,
+                            "callPrivacy" to nextWho,
                             "doNotDisturb" to nextDnd,
+                            "dnd" to nextDnd,
                             "updatedAt" to FieldValue.serverTimestamp()
                         ), SetOptions.merge()
                     ).await()

@@ -124,7 +124,9 @@ service cloud.firestore {
         && (!('deactivated' in request.resource.data) || request.resource.data.deactivated is bool)
         && request.resource.data.get('frame', 'none') in ['none','gold','rainbow','neon','rose','ocean']
         && request.resource.data.get('callPrivacy', 'everyone') in ['everyone','following','nobody']
+        && request.resource.data.get('callWho', 'everyone') in ['everyone','following','nobody']
         && (!('dnd' in request.resource.data) || request.resource.data.dnd is bool)
+        && (!('doNotDisturb' in request.resource.data) || request.resource.data.doNotDisturb is bool)
         && (!('showBirthday' in request.resource.data) || request.resource.data.showBirthday is bool)
         && request.resource.data.get('birthdayPublic', '') is string
         && request.resource.data.get('birthdayPublic', '').size() <= 5
@@ -782,10 +784,14 @@ service cloud.firestore {
         // callee DND or 'nobody' blocks everyone; 'following' allows people
         // the callee follows (edge callee -> caller) and approved followers
         // of the callee (caller in callee.followers).
+        && notBlockedWith(request.resource.data.callee)
         && (!exists(/databases/$(database)/documents/users/$(request.resource.data.callee))
           || (get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('dnd', false) != true
+            && get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('doNotDisturb', false) != true
             && get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('callPrivacy', 'everyone') != 'nobody'
-            && (get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('callPrivacy', 'everyone') != 'following'
+            && get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('callWho', 'everyone') != 'nobody'
+            && ((get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('callPrivacy', 'everyone') != 'following'
+              && get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('callWho', 'everyone') != 'following')
               || exists(/databases/$(database)/documents/follows/$(request.resource.data.callee + '_' + request.auth.uid))
               || request.auth.uid in get(/databases/$(database)/documents/users/$(request.resource.data.callee)).data.get('followers', []))));
       allow update: if signedIn() && (resource.data.caller == request.auth.uid || resource.data.callee == request.auth.uid)
