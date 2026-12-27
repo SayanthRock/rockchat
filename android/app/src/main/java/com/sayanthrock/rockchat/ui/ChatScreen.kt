@@ -498,7 +498,7 @@ fun ChatScreen(
                 value = draft,
                 onValueChange = {
                     draft = it
-                    vm.typing(roomId, me.uid, it.isNotBlank())
+                    vm.typing(roomId, me.uid, Logic.safePublicName(me.displayName, me.username), it.isNotBlank())
                 },
                 label = { Text("സന്ദേശം") },
                 modifier = Modifier.weight(1f)
@@ -536,13 +536,13 @@ fun ChatScreen(
                         val stamp = System.currentTimeMillis()
                         val result = FirestoreChunkUpload.uploadBytes(
                             me.uid, bytes, "photo-$stamp.jpg", "image/jpeg",
-                            "profile"
+                            "room", roomId = roomId
                         ) { }
                         FirebaseFirestore.getInstance().collection("rooms")
                             .document(roomId).collection("messages")
                             .document(Logic.newClientMessageId())
                             .set(mapOf(
-                                "text" to draft.trim(),
+                                "text" to if (state.room?.type == "dm") "" else draft.trim(),
                                 "senderId" to me.uid,
                                 "senderName" to Logic.safePublicName(
                                     me.displayName, me.username
@@ -551,7 +551,6 @@ fun ChatScreen(
                                 "replyTo" to (replyTo?.id ?: ""),
                                 "reactions" to emptyMap<String, List<String>>(),
                                 "readBy" to listOf(me.uid),
-                                "deliveredBy" to listOf(me.uid),
                                 "deletedFor" to emptyList<String>(),
                                 "deletedEveryone" to false,
                                 "forwarded" to false,
@@ -695,7 +694,6 @@ fun ChatScreen(
                                 "replyTo" to "",
                                 "reactions" to emptyMap<String, List<String>>(),
                                 "readBy" to listOf(me.uid),
-                                "deliveredBy" to listOf(me.uid),
                                 "deletedFor" to emptyList<String>(),
                                 "deletedEveryone" to false,
                                 "forwarded" to false,

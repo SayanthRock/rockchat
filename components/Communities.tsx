@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   addDoc, arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc,
-  limit, onSnapshot, orderBy, query, serverTimestamp, Timestamp, updateDoc,
+  getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, Timestamp, updateDoc,
 } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import {
@@ -48,6 +48,52 @@ const fmtAt = (ts?: Timestamp | null) => {
   try { return ts.toDate().toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); }
   catch { return ""; }
 };
+
+// Uploaded profile/group photos are stored as "firestore-upload:<id>"
+// (free Firestore-chunk uploads), not a real URL — a raw <img src> of
+// that value is a broken image. Resolve chunks to a blob URL, exactly
+// like the main app Avatar does; fall back to initials on any error.
+const communityUploadCache = new Map<string, Promise<string>>();
+function resolveCommunityPhoto(photo: string): Promise<string> {
+  if (!photo.startsWith("firestore-upload:")) return Promise.resolve(photo);
+  const id = photo.slice("firestore-upload:".length);
+  const cached = communityUploadCache.get(id);
+  if (cached) return cached;
+  const task = (async () => {
+    if (!db) throw new Error("Firebase not configured");
+    const metaSnap = await getDoc(doc(db, "uploads", id));
+    if (!metaSnap.exists()) throw new Error("Upload not found");
+    const meta = metaSnap.data() as { type?: string; chunkCount?: number };
+    const chunkSnap = await getDocs(query(collection(db, "uploads", id, "chunks"), orderBy("index", "asc")));
+    const chunks = chunkSnap.docs.map(d => d.data() as { index: number; data: string }).sort((a, b) => a.index - b.index);
+    if (!chunks.length || chunks.length !== meta.chunkCount) throw new Error("Upload is incomplete");
+    const parts: Uint8Array[] = [];
+    for (const chunk of chunks) { const bin = atob(chunk.data); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); parts.push(bytes); }
+    return URL.createObjectURL(new Blob(parts as BlobPart[], { type: meta.type || "image/jpeg" }));
+  })();
+  communityUploadCache.set(id, task);
+  task.catch(() => communityUploadCache.delete(id));
+  return task;
+}
+function CommunityAvatar({ name, photo, size = 44 }: { name: string; photo?: string; size?: number }) {
+  const [src, setSrc] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true; setFailed(false); setSrc("");
+    if (photo) resolveCommunityPhoto(photo).then(u => { if (live) setSrc(u); }).catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [photo]);
+  return (
+    <span aria-hidden="true" style={{
+      width: size, height: size, flex: "none", display: "grid", placeItems: "center",
+      borderRadius: "50%", overflow: "hidden", background: "var(--accent, #00a884)",
+      color: "#fff", fontWeight: 800, fontSize: Math.round(size * 0.36),
+    }}>
+      {src && !failed ? <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        : (name || "C").slice(0, 2).toUpperCase()}
+    </span>
+  );
+}
 
 export default function Communities({
   user, myName, myPhoto = "", isAdmin, lang = "en", profiles, groups,
@@ -299,14 +345,7 @@ export default function Communities({
   const discover = visible.filter(c => !c.members.includes(user.uid) && !isAdmin);
 
   const avatar = (name: string, photo?: string, size = 44) => (
-    <span aria-hidden="true" style={{
-      width: size, height: size, flex: "none", display: "grid", placeItems: "center",
-      borderRadius: "50%", overflow: "hidden", background: "var(--accent, #00a884)",
-      color: "#fff", fontWeight: 800, fontSize: Math.round(size * 0.36),
-    }}>
-      {photo ? <img src={photo} alt="" referrerPolicy="no-referrer" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-        : (name || "C").slice(0, 2).toUpperCase()}
-    </span>
+    <CommunityAvatar name={name} photo={photo} size={size} />
   );
 
   const communityRow = (c: Community) => {

@@ -768,7 +768,8 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                     uploadLabel = "Checking type & size… (${index + 1}/${uris.size})"
                     uploadPct = 0
                     val result = FirestoreChunkUpload.uploadUri(
-                        context, profile.uid, uri, "story"
+                        context, profile.uid, uri, "story",
+                        closeOnly, if (closeOnly) closeFriends else emptyList()
                     ) { pct ->
                         uploadPct = pct
                         uploadLabel = "Upload ചെയ്യുന്നു ${index + 1}/${uris.size} • $pct%"
@@ -801,7 +802,8 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                 }.toByteArray()
                 val result = FirestoreChunkUpload.uploadBytes(
                     profile.uid, bytes, "camera-${System.currentTimeMillis()}.jpg",
-                    "image/jpeg", "story"
+                    "image/jpeg", "story",
+                    closeOnly, if (closeOnly) closeFriends else emptyList()
                 ) { pct ->
                     uploadPct = pct
                     uploadLabel = "Upload ചെയ്യുന്നു • $pct%"
@@ -1014,6 +1016,10 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                                     viewing = null
                                     scope.launch {
                                         try {
+                                            throw IllegalStateException(
+                                                "Native DM E2EE ready അല്ല — story reply web-ൽ അയക്കൂ. / " +
+                                                    "Native DM encryption is not ready yet; reply on web."
+                                            )
                                             val db = FirebaseFirestore.getInstance()
                                             val roomId = Logic.dmRoomId(
                                                 profile.uid, story.uid
@@ -1053,7 +1059,6 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                                                     "reactions" to
                                                         emptyMap<String, List<String>>(),
                                                     "readBy" to listOf(profile.uid),
-                                                    "deliveredBy" to listOf(profile.uid),
                                                     "deletedFor" to emptyList<String>(),
                                                     "deletedEveryone" to false,
                                                     "forwarded" to false,

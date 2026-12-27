@@ -1485,6 +1485,12 @@ fun SharePostDialog(
                                 sending = true
                                 scope.launch {
                                     try {
+                                        // Plaintext DM share is denied by rules
+                                        // (no native E2EE yet): fail honestly.
+                                        throw IllegalStateException(
+                                            "Native DM E2EE ready അല്ല — post share web-ൽ ചെയ്യൂ. / " +
+                                                "Native DM encryption is not ready yet; share on web."
+                                        )
                                         val db = FirebaseFirestore.getInstance()
                                         val roomId = Logic.dmRoomId(me.uid, user.uid)
                                         db.collection("rooms").document(roomId)
@@ -1517,7 +1523,6 @@ fun SharePostDialog(
                                                 "reactions" to
                                                     emptyMap<String, List<String>>(),
                                                 "readBy" to listOf(me.uid),
-                                                "deliveredBy" to listOf(me.uid),
                                                 "deletedFor" to emptyList<String>(),
                                                 "deletedEveryone" to false,
                                                 "forwarded" to true,

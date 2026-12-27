@@ -298,7 +298,7 @@ class ChatViewModel @Inject constructor(
                     _state.update { it.copy(sending = false, error = e.message) }
                 }
             )
-            messagesRepo.setTyping(roomId, me.uid, false)
+            messagesRepo.setTyping(roomId, me.uid, Logic.safePublicName(me.displayName, me.username), false)
         }
     }
 
@@ -338,8 +338,8 @@ class ChatViewModel @Inject constructor(
         messagesRepo.toggleReaction(roomId, message, uid, emoji)
     }
 
-    fun typing(roomId: String, uid: String, isTyping: Boolean) {
-        viewModelScope.launch { messagesRepo.setTyping(roomId, uid, isTyping) }
+    fun typing(roomId: String, uid: String, name: String, isTyping: Boolean) {
+        viewModelScope.launch { messagesRepo.setTyping(roomId, uid, name, isTyping) }
     }
 
     private fun act(block: suspend () -> Result<Unit>) {

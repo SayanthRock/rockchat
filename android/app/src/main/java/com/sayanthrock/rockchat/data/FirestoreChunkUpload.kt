@@ -30,6 +30,9 @@ object FirestoreChunkUpload {
         uid: String,
         uri: Uri,
         kind: String,
+        closeOnly: Boolean = false,
+        audience: List<String> = emptyList(),
+        roomId: String = "",
         onProgress: (Int) -> Unit
     ): Result {
         val type = context.contentResolver.getType(uri)
@@ -52,7 +55,7 @@ object FirestoreChunkUpload {
         }
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IllegalArgumentException("File വായിക്കാൻ പറ്റിയില്ല / Could not read the file.")
-        return uploadBytes(uid, bytes, name, type, kind, onProgress)
+        return uploadBytes(uid, bytes, name, type, kind, closeOnly, audience, roomId, onProgress)
     }
 
     suspend fun uploadBytes(
@@ -61,6 +64,9 @@ object FirestoreChunkUpload {
         name: String,
         type: String,
         kind: String,
+        closeOnly: Boolean = false,
+        audience: List<String> = emptyList(),
+        roomId: String = "",
         onProgress: (Int) -> Unit
     ): Result {
         checkType(type, kind)
@@ -85,8 +91,16 @@ object FirestoreChunkUpload {
             "createdAt" to FieldValue.serverTimestamp()
         )
         if (kind == "story") {
-            meta["closeOnly"] = false
-            meta["audience"] = emptyList<String>()
+            // Close-friends story media must carry the same audience as
+            // the status doc, or any signed-in user who learns the
+            // upload id can read the chunks (web parity).
+            meta["closeOnly"] = closeOnly
+            meta["audience"] = if (closeOnly) audience.distinct().take(500)
+                else emptyList<String>()
+        }
+        if (kind == "room") {
+            require(roomId.isNotBlank()) { "Room upload needs a room." }
+            meta["roomId"] = roomId
         }
         onProgress(0)
         val metaRef = db.collection("uploads").add(meta).await()
@@ -117,6 +131,10 @@ object FirestoreChunkUpload {
             "profile" -> type.startsWith("audio/") ||
                 (type.startsWith("image/") && type != "image/svg+xml")
             "feed" -> type.startsWith("image/") && type != "image/svg+xml"
+            "room" -> (type.startsWith("image/") || type.startsWith("video/") ||
+                type.startsWith("audio/") || type == "application/pdf" ||
+                type == "text/plain" || type == "application/zip") &&
+                type != "image/svg+xml"
             else -> (type.startsWith("image/") || type.startsWith("video/")) &&
                 type != "image/svg+xml"
         }
