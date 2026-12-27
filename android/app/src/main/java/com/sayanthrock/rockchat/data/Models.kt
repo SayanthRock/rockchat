@@ -172,6 +172,7 @@ data class Room(
     // the group is added to a community; "" = not in a community).
     val communityId: String = "",
     val groupStatusPermission: String = "everyone",
+    val slowModeSeconds: Long = 0L,
     val lastMessage: String = "",
     val lastAtMillis: Long = 0L
 ) {
@@ -198,6 +199,7 @@ data class Room(
                 communityId = doc.getString("communityId") ?: "",
                 groupStatusPermission =
                     doc.getString("groupStatusPermission") ?: "everyone",
+                slowModeSeconds = doc.getLong("slowModeSeconds") ?: 0L,
                 lastMessage = doc.getString("lastMessage") ?: "",
                 lastAtMillis = doc.getTimestamp("lastAt")?.toDate()?.time ?: 0L
             )
