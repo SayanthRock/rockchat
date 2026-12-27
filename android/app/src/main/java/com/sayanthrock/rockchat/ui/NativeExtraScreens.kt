@@ -811,7 +811,7 @@ fun CallsScreen(me: UserProfile) {
 @Composable
 fun AdminScreen(me: UserProfile) {
     var info by remember { mutableStateOf("Checking admin access…") }
-    var reports by remember { mutableStateOf<List<String>>(emptyList()) }
+    var reports by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var users by remember {
         mutableStateOf<List<Triple<String, String, Boolean>>>(emptyList())
     }
@@ -820,6 +820,16 @@ fun AdminScreen(me: UserProfile) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(reload) {
         val db = FirebaseFirestore.getInstance()
+        // Global Admin only: non-admins get no user/report list here
+        // (rules also deny report reads and every admin write).
+        val isAdmin = runCatching {
+            db.collection("admins").document(me.uid).get().await().exists()
+        }.getOrDefault(false)
+        if (!isAdmin) {
+            info = "Admin അല്ല — ഈ screen Admin-ന് മാത്രം. / Admin only."
+            users = emptyList(); reports = emptyList()
+            return@LaunchedEffect
+        }
         try {
             val snap = db.collection("users").limit(200).get().await()
             info = "Users loaded: ${snap.size()}. Private profiles and E2EE DM text are not shown."
@@ -838,7 +848,7 @@ fun AdminScreen(me: UserProfile) {
         }
         try {
             val snap = db.collection("reports").limit(50).get().await()
-            reports = snap.documents.map { it.getString("reason") ?: "Report" }
+            reports = snap.documents.map { it.id to (it.getString("reason") ?: "Report") }
         } catch (e: Exception) {
             // Non-admins simply see no reports (rules deny the read).
         }
@@ -893,6 +903,15 @@ fun AdminScreen(me: UserProfile) {
                                 }
                         }
                     }) { Text(if (verified) "Remove ✓" else "Give ✓") }
+                    if (uid != me.uid) TextButton(onClick = {
+                        scope.launch {
+                            runCatching {
+                                FirebaseFirestore.getInstance().collection("users")
+                                    .document(uid).delete().await()
+                            }.onSuccess { error = "Public profile delete ചെയ്തു."; reload++ }
+                                .onFailure { error = it.message ?: "Delete ആയില്ല." }
+                        }
+                    }) { Text("Delete") }
                 }
             }
             item {
@@ -900,7 +919,20 @@ fun AdminScreen(me: UserProfile) {
                 Text("Reports", fontWeight = FontWeight.Bold)
                 if (reports.isEmpty()) Text("No reports loaded.", color = RockMuted)
             }
-            items(reports) { Text(it, Modifier.padding(8.dp)) }
+            items(reports, key = { it.first }) { (reportId, reason) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(reason, Modifier.weight(1f).padding(8.dp))
+                    TextButton(onClick = {
+                        scope.launch {
+                            runCatching {
+                                FirebaseFirestore.getInstance().collection("reports")
+                                    .document(reportId).delete().await()
+                            }.onSuccess { error = "Report delete ചെയ്തു."; reload++ }
+                                .onFailure { error = it.message ?: "Delete ആയില്ല." }
+                        }
+                    }) { Text("Delete") }
+                }
+            }
         }
     }
 }
