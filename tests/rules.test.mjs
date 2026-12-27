@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test, before, after } from "node:test";
 import assert from "node:assert";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, addDoc, collection, query, where, getDocs, serverTimestamp, Timestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, addDoc, collection, query, where, getDocs, serverTimestamp, Timestamp, writeBatch } from "firebase/firestore";
 
 let env;
 before(async () => {
@@ -291,4 +291,33 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertFails(updateDoc(doc(mallory, message), { "reactions.mallory": "🔥" }));
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
+});
+
+test("group slow mode: member must stamp, second message too soon denied, admin exempt", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "rooms/slow1"), { type: "group", members: ["alice", "bob"], admins: ["alice"], createdBy: "alice", title: "Slow", slowModeSeconds: 60 });
+  });
+  const msg = (uid) => ({ text: "hi", senderId: uid, senderName: uid, senderPhoto: "", readBy: [uid], createdAt: serverTimestamp() });
+  // No stamp in batch -> denied for non-admin member.
+  await assertFails(addDoc(collection(bob, "rooms/slow1/messages"), msg("bob")));
+  // First stamped message ok.
+  const b1 = writeBatch(bob);
+  b1.set(doc(collection(bob, "rooms/slow1/messages")), msg("bob"));
+  b1.set(doc(bob, "rooms/slow1/slowMode/bob"), { lastAt: serverTimestamp() });
+  await assertSucceeds(b1.commit());
+  // Second one immediately -> stamp update denied, whole batch denied.
+  const b2 = writeBatch(bob);
+  b2.set(doc(collection(bob, "rooms/slow1/messages")), msg("bob"));
+  b2.set(doc(bob, "rooms/slow1/slowMode/bob"), { lastAt: serverTimestamp() });
+  await assertFails(b2.commit());
+  // Group admin/creator exempt, no stamp needed, twice in a row.
+  await assertSucceeds(addDoc(collection(alice, "rooms/slow1/messages"), msg("alice")));
+  await assertSucceeds(addDoc(collection(alice, "rooms/slow1/messages"), msg("alice")));
+  // Only group admin can change the setting; member cannot, bad value denied.
+  await assertFails(updateDoc(doc(bob, "rooms/slow1"), { slowModeSeconds: 0 }));
+  await assertFails(updateDoc(doc(alice, "rooms/slow1"), { slowModeSeconds: 99999 }));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/slow1"), { slowModeSeconds: 0 }));
+  await assertSucceeds(addDoc(collection(bob, "rooms/slow1/messages"), msg("bob")));
 });

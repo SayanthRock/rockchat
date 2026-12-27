@@ -4215,3 +4215,7 @@ button.story-highlight-chip{cursor:pointer;background:var(--panel2);color:var(--
 .profile-section[id^="settings-"]{scroll-margin-top:12px}
 @media(max-width:560px){.settings-categories{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.settings-category-card:active{transform:none}}
+.profile-photo-btn{position:relative;padding:0;cursor:pointer;color:#fff;width:100%}
+.profile-photo-viewer{max-width:min(680px,94vw);max-height:92dvh;overflow:auto;display:grid;gap:10px}
+.profile-photo-viewer img,.profile-photo-viewer video{max-width:100%;max-height:58dvh;object-fit:contain;margin:auto}
+.profile-photo-comments{background:rgba(255,255,255,.08);border-radius:14px;padding:10px 12px;color:#fff}
