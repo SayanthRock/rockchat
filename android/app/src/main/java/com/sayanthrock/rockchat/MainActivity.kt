@@ -53,6 +53,7 @@ import com.sayanthrock.rockchat.ui.ProfileViewModel
 import com.sayanthrock.rockchat.ui.RockChatTheme
 import com.sayanthrock.rockchat.ui.RoomsScreen
 import com.sayanthrock.rockchat.ui.RoomsViewModel
+import com.sayanthrock.rockchat.ui.BroadcastScreen
 import com.sayanthrock.rockchat.ui.ContactsScreen
 import com.sayanthrock.rockchat.ui.FeedScreen
 import com.sayanthrock.rockchat.ui.CallsScreen
@@ -72,6 +73,7 @@ sealed interface Destination {
     data object Profile : Destination
     data object Notifications : Destination
     data object Contacts : Destination
+    data object Broadcast : Destination
     data object Feed : Destination
     data object Calls : Destination
     data object Admin : Destination
@@ -184,6 +186,7 @@ private fun RockChatRoot(startRoomId: String?) {
                             )
                         }
                         Destination.Contacts -> ContactsScreen(me, { destination = Destination.Chat(it) }) { openProfile(it) }
+                        Destination.Broadcast -> BroadcastScreen(me)
                         Destination.Feed -> FeedScreen(me) { openProfile(it) }
                         Destination.Calls -> CallsScreen(me)
                         Destination.Admin -> AdminScreen(me)
@@ -260,6 +263,7 @@ private fun BottomNav(current: Destination, onSelect: (Destination) -> Unit) {
         Triple(Destination.Home, "🏠", "Home"),
         Triple(Destination.Rooms, "💬", "Chats"),
         Triple(Destination.Contacts, "👥", "Contacts"),
+        Triple(Destination.Broadcast, "📢", "Broadcast"),
         Triple(Destination.Calls, "📞", "Calls"),
         Triple(Destination.Stories, "📸", "Story"),
         Triple(Destination.Feed, "▦", "Feed"),

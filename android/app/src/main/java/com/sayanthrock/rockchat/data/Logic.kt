@@ -196,6 +196,55 @@ object Logic {
         sources.flatMap { it }.map { it.trim() }
             .filter { it.isNotBlank() }.distinct()
 
+    // ---- Broadcast lists (shared web/native schema) ----
+    // users/{uid}/broadcastLists/{id} {name, memberUids, createdAt, updatedAt}
+    // HONEST E2EE LIMIT: native 1-1 DM text has no E2EE yet and Firestore
+    // rules deny plaintext DM text (PR #232). This stays false until a real
+    // web-compatible native E2EE encryptor is built and wired into the DM
+    // send path; flipping it without that encryptor would send plaintext.
+    const val NATIVE_DM_E2EE_READY = false
+    const val MAX_BROADCAST_NAME = 60
+    const val MAX_BROADCAST_MEMBERS = 256
+
+    fun validateBroadcastList(
+        name: String, memberUids: List<String>, myUid: String
+    ): String? {
+        val members = memberUids.map { it.trim() }
+            .filter { it.isNotBlank() && it != myUid }.distinct()
+        return when {
+            name.isBlank() -> "Broadcast list-ന് പേര് കൊടുക്കൂ."
+            name.trim().length > MAX_BROADCAST_NAME ->
+                "പേര് വളരെ നീളമുണ്ട് (max $MAX_BROADCAST_NAME)."
+            members.isEmpty() -> "കുറഞ്ഞത് ഒരാളെയെങ്കിലും തിരഞ്ഞെടുക്കൂ."
+            members.size > MAX_BROADCAST_MEMBERS ->
+                "ഒരു list-ൽ max $MAX_BROADCAST_MEMBERS പേർ."
+            else -> null
+        }
+    }
+
+    /**
+     * Why a broadcast recipient is skipped, or null when a DM may be sent.
+     * Order matters for an honest summary: missing/self, deactivated,
+     * blocked by me, private account I am not an approved follower of,
+     * then the E2EE limit. A recipient who blocked me cannot be detected
+     * (their private doc is unreadable), so that is never claimed here.
+     */
+    fun broadcastSkipReason(
+        myUid: String, recipient: UserProfile?, blockedByMe: Set<String>
+    ): String? = when {
+        recipient == null -> "Account കണ്ടില്ല."
+        recipient.uid.isBlank() || recipient.uid == myUid ->
+            "സ്വന്തം account-ലേക്ക് broadcast ഇല്ല."
+        recipient.deactivated -> "Account deactivated ആണ്."
+        recipient.uid in blockedByMe -> "നിങ്ങൾ block ചെയ്ത ആളാണ്."
+        isPrivateLocked(myUid, recipient) ->
+            "Private account ആണ്; approved follower അല്ല."
+        !NATIVE_DM_E2EE_READY ->
+            "E2EE ready അല്ല: native DM text encrypt ചെയ്യാൻ ഇതുവരെ " +
+                "പറ്റില്ല, അതുകൊണ്ട് അയച്ചില്ല."
+        else -> null
+    }
+
     /** Deterministic DM room id (same pair always maps to one room). */
     fun dmRoomId(a: String, b: String): String =
         listOf(a, b).sorted().joinToString("_")

@@ -182,6 +182,51 @@ class LogicTest {
     }
 
     @Test
+    fun broadcastListValidationAndSkipReasons() {
+        assertNull(Logic.validateBroadcastList("Family", listOf("a", "b"), "me"))
+        assertTrue(Logic.validateBroadcastList("", listOf("a"), "me") != null)
+        assertTrue(Logic.validateBroadcastList("Family", listOf("me"), "me") != null)
+        assertTrue(
+            Logic.validateBroadcastList("x".repeat(61), listOf("a"), "me") != null
+        )
+        assertTrue(Logic.broadcastSkipReason("me", null, emptySet()) != null)
+        assertTrue(
+            Logic.broadcastSkipReason(
+                "me", UserProfile(uid = "a", deactivated = true), emptySet()
+            )!!.contains("deactivated")
+        )
+        assertTrue(
+            Logic.broadcastSkipReason(
+                "me", UserProfile(uid = "a"), setOf("a")
+            )!!.contains("block")
+        )
+        assertTrue(
+            Logic.broadcastSkipReason(
+                "me",
+                UserProfile(uid = "a", accountPrivacy = "private"),
+                emptySet()
+            )!!.contains("Private")
+        )
+        // HONEST E2EE LIMIT: an otherwise eligible public recipient is still
+        // skipped (never reported sent) until native DM E2EE is real.
+        assertTrue(!Logic.NATIVE_DM_E2EE_READY)
+        assertTrue(
+            Logic.broadcastSkipReason("me", UserProfile(uid = "a"), emptySet())!!
+                .contains("E2EE")
+        )
+        assertTrue(
+            Logic.broadcastSkipReason(
+                "me",
+                UserProfile(
+                    uid = "a", accountPrivacy = "private",
+                    followers = listOf("me")
+                ),
+                emptySet()
+            )!!.contains("E2EE")
+        )
+    }
+
+    @Test
     fun unreadCountIgnoresOwnReadAndDeleted() {
         val messages = listOf(
             Message(id = "1", senderId = "you", readBy = listOf("you")),
