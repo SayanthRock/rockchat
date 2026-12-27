@@ -157,7 +157,7 @@ object Logic {
         return age in -PRESENCE_STALE_MS..PRESENCE_STALE_MS
     }
 
-    /** Short presence label: online now, or relative last seen. */
+    /** Short presence label: online now, or relative last-seen time. */
     fun presenceLabel(
         owner: UserProfile?, nowMillis: Long = System.currentTimeMillis()
     ): String {
