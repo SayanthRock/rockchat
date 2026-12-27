@@ -434,6 +434,22 @@ service cloud.firestore {
               || 'poll' in request.resource.data)
           && (!('viewOnce' in request.resource.data) || request.resource.data.viewOnce is bool)
           && (!('viewedBy' in request.resource.data) || (request.resource.data.viewedBy is list && request.resource.data.viewedBy.size() == 0))
+          // A new message starts clean: nobody has reacted, read (except
+          // the sender), deleted-for-me, edited, or voted yet. Without
+          // this a modified client could create a message with fake
+          // reactions/read receipts/poll votes in other people's names
+          // (the update rule already restricts those to the own uid).
+          && (!('reactions' in request.resource.data) || (request.resource.data.reactions is map && request.resource.data.reactions.size() == 0))
+          && (!('readBy' in request.resource.data) || (request.resource.data.readBy is list && request.resource.data.readBy.hasOnly([request.auth.uid])))
+          && (!('deletedFor' in request.resource.data) || (request.resource.data.deletedFor is list && request.resource.data.deletedFor.size() == 0))
+          && (!('deletedEveryone' in request.resource.data) || request.resource.data.deletedEveryone == false)
+          && (!('editHistory' in request.resource.data) || (request.resource.data.editHistory is list && request.resource.data.editHistory.size() == 0))
+          && (!('poll' in request.resource.data) || (request.resource.data.poll is map
+              && request.resource.data.poll.keys().hasOnly(['question','options','votes'])
+              && request.resource.data.poll.question is string && request.resource.data.poll.question.size() <= 300
+              && request.resource.data.poll.options is list
+              && request.resource.data.poll.options.size() >= 2 && request.resource.data.poll.options.size() <= 10
+              && request.resource.data.poll.get('votes', {}).size() == 0))
           && (!('expiresAtMs' in request.resource.data) || request.resource.data.expiresAtMs is number)
           && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
           && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','viewedBy','expiresAtMs','pinned','createdAt'])

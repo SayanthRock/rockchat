@@ -293,6 +293,20 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
 });
 
+test("message create: no fake reactions, read receipts, or poll votes", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const base = { text: "hi", senderId: "alice", senderName: "Alice", senderPhoto: "", readBy: ["alice"], createdAt: serverTimestamp() };
+  // Clean starts (web shape and native shape) still succeed.
+  await assertSucceeds(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, reactions: {}, deletedFor: [], deletedEveryone: false }));
+  await assertSucceeds(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, poll: { question: "Lunch?", options: ["Yes", "No"], votes: {} } }));
+  // Fake other-person state is denied.
+  await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, reactions: { bob: "🔥" } }));
+  await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, readBy: ["alice", "bob"] }));
+  await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, deletedFor: ["bob"] }));
+  await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, poll: { question: "Lunch?", options: ["Yes", "No"], votes: { bob: 0 } } }));
+  await assertFails(addDoc(collection(alice, "rooms/lobby/messages"), { ...base, poll: { question: "Lunch?", options: ["Yes"], votes: {} } }));
+});
+
 test("group slow mode: member must stamp, second message too soon denied, admin exempt", async () => {
   const alice = env.authenticatedContext("alice").firestore();
   const bob = env.authenticatedContext("bob").firestore();
