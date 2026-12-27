@@ -117,6 +117,7 @@ data class Room(
     val id: String = "",
     val type: String = "dm", // dm | group | channel | saved | lobby
     val members: List<String> = emptyList(),
+    val admins: List<String> = emptyList(),
     val title: String = "",
     val createdBy: String = "",
     val lastMessage: String = "",
@@ -131,6 +132,8 @@ data class Room(
                 id = doc.id,
                 type = doc.getString("type") ?: "dm",
                 members = members,
+                admins = (doc.get("admins") as? List<*>)?.filterIsInstance<String>()
+                    ?: emptyList(),
                 title = doc.getString("title") ?: "",
                 createdBy = doc.getString("createdBy") ?: "",
                 lastMessage = doc.getString("lastMessage") ?: "",
@@ -185,6 +188,7 @@ data class Message(
     val silent: Boolean = false,
     val poll: Map<String, Any?>? = null,
     val pinned: Boolean = false,
+    val topicId: String = "",
     val createdAtMillis: Long = 0L,
     val pending: Boolean = false
 ) {
@@ -233,6 +237,7 @@ data class Message(
                 silent = doc.getBoolean("silent") ?: false,
                 poll = poll,
                 pinned = doc.getBoolean("pinned") ?: false,
+                topicId = doc.getString("topicId") ?: "",
                 // Server timestamp is null until acked; treat as "now" + pending.
                 createdAtMillis = created?.toDate()?.time ?: System.currentTimeMillis(),
                 pending = created == null || doc.metadata.hasPendingWrites()
@@ -284,6 +289,28 @@ data class FollowRequest(
             targetUid = doc.getString("targetUid") ?: "",
             requesterUid = doc.getString("requesterUid") ?: "",
             status = doc.getString("status") ?: "pending",
+            createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+        )
+    }
+}
+
+/** rooms/{roomId}/topics/{topicId} — group topic, shared web/native model.
+ *  Messages with no topicId belong to the built-in General topic. */
+data class GroupTopic(
+    val id: String = "",
+    val title: String = "",
+    val createdBy: String = "",
+    val closed: Boolean = false,
+    val lastMessage: String = "",
+    val createdAtMillis: Long = 0L
+) {
+    companion object {
+        fun from(doc: DocumentSnapshot): GroupTopic = GroupTopic(
+            id = doc.id,
+            title = doc.getString("title") ?: "",
+            createdBy = doc.getString("createdBy") ?: "",
+            closed = doc.getBoolean("closed") ?: false,
+            lastMessage = doc.getString("lastMessage") ?: "",
             createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
         )
     }
