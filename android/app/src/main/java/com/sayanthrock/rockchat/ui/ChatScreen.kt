@@ -1587,17 +1587,22 @@ fun GroupStatusDialog(
     val adminOnly = room.groupStatusPermission == "admins"
     val canPost = me.uid in room.members && (!adminOnly || isGroupAdmin)
 
-    DisposableEffect(room.id) {
+    DisposableEffect(room.id, me.uid) {
+        // Rules are not filters: a groupId-only query cannot prove the
+        // closeOnly audience check, so Firestore denies the whole list.
+        // Query by audience (provable, same as web) and filter groupId
+        // on-device.
         val reg = db.collection("statuses")
-            .whereEqualTo("groupId", room.id)
-            .limit(50)
+            .whereArrayContains("audience", me.uid)
+            .limit(100)
             .addSnapshotListener { snap, e ->
                 if (e != null) {
                     note = e.message
                 } else if (snap != null) {
                     val now = System.currentTimeMillis()
                     items = snap.documents.filter { d ->
-                        (d.getTimestamp("expiresAt")?.toDate()?.time ?: Long.MAX_VALUE) > now
+                        d.getString("groupId") == room.id &&
+                            (d.getTimestamp("expiresAt")?.toDate()?.time ?: Long.MAX_VALUE) > now
                     }.sortedByDescending {
                         it.getTimestamp("createdAt")?.toDate()?.time ?: 0L
                     }.take(20)
