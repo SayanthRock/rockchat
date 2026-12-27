@@ -330,6 +330,8 @@ fun RoomsScreen(
     var dialog by remember { mutableStateOf<String?>(null) }
     var dialogError by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    var inviteGroupId by remember { mutableStateOf("") }
+    var groupNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(uid) { vm.start(uid) }
     val rooms = state.rooms.filter {
         query.isBlank() ||
@@ -391,6 +393,56 @@ fun RoomsScreen(
                 Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Public groups · പൊതു ഗ്രൂപ്പുകൾ (${state.publicGroups.size})",
+                            fontWeight = FontWeight.Bold)
+                        Text("Public: ആർക്കും കണ്ടെത്തി join ചെയ്യാം. Private: invite group id വെച്ച് request അയക്കൂ, admin approve ചെയ്യണം.",
+                            color = RockMuted, style = MaterialTheme.typography.bodySmall)
+                        state.publicGroups.forEach { group ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(group.title.ifBlank { "Group" },
+                                        fontWeight = FontWeight.Bold)
+                                    Text("Public · ${group.members.size} members" +
+                                        if (group.description.isNotBlank())
+                                            " · ${group.description}" else "",
+                                        color = RockMuted,
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (uid in group.members) {
+                                    TextButton(onClick = { onOpenRoom(group.id) }) {
+                                        Text("തുറക്കൂ")
+                                    }
+                                } else {
+                                    Button(onClick = {
+                                        vm.joinPublicGroup(group.id, uid) { err ->
+                                            if (err == null) onOpenRoom(group.id)
+                                            else dialogError = err
+                                        }
+                                    }) { Text("Join") }
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            inviteGroupId, { inviteGroupId = it },
+                            label = { Text("Private group invite id") },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                vm.requestPrivateGroup(
+                                    inviteGroupId, uid, "ROCK CHAT user"
+                                ) { err ->
+                                    groupNote = err ?: "Join request അയച്ചു. Admin approve ചെയ്താൽ group കാണും."
+                                }
+                            },
+                            enabled = inviteGroupId.isNotBlank()
+                        ) { Text("Join request അയക്കൂ") }
+                        groupNote?.let { Text(it, color = RockMuted) }
+                        Text("എന്റെ ചാറ്റുകൾ", fontWeight = FontWeight.Bold)
+                    }
+                }
                 items(rooms, key = { it.id }) { room ->
                     ChatRow(
                         Logic.roomTitle(room, uid, state.memberNames),
@@ -417,6 +469,7 @@ fun RoomsScreen(
     if (dialog != null) {
         var first by remember(dialog) { mutableStateOf("") }
         var second by remember(dialog) { mutableStateOf("") }
+        var visibility by remember(dialog) { mutableStateOf("private") }
         AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text(if (dialog == "dm") "പുതിയ DM" else "പുതിയ ഗ്രൂപ്പ്") },
@@ -436,6 +489,36 @@ fun RoomsScreen(
                             label = { Text("Member uids, comma ഇട്ട്") },
                             singleLine = false
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Text("Group visibility", fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (visibility == "private") {
+                                Button(onClick = { visibility = "private" }) {
+                                    Text("Private")
+                                }
+                            } else {
+                                OutlinedButton(onClick = { visibility = "private" }) {
+                                    Text("Private")
+                                }
+                            }
+                            if (visibility == "public") {
+                                Button(onClick = { visibility = "public" }) {
+                                    Text("Public")
+                                }
+                            } else {
+                                OutlinedButton(onClick = { visibility = "public" }) {
+                                    Text("Public")
+                                }
+                            }
+                        }
+                        Text(
+                            if (visibility == "public")
+                                "ആർക്കും കണ്ടെത്തി നേരിട്ട് join ചെയ്യാം."
+                            else
+                                "Invite + admin approval മാത്രം.",
+                            color = RockMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             },
@@ -446,7 +529,7 @@ fun RoomsScreen(
                         if (id != null) onOpenRoom(id) else dialogError = err
                     }
                     if (dialog == "dm") vm.createDm(uid, first, done)
-                    else vm.createGroup(uid, first, second, done)
+                    else vm.createGroup(uid, first, second, visibility, done)
                 }) { Text("ഉണ്ടാക്കൂ") }
             },
             dismissButton = {

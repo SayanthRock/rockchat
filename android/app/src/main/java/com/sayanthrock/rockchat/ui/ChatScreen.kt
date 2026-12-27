@@ -574,11 +574,121 @@ fun ChatScreen(
 
     if (showMembers) {
         val members = state.room?.members ?: emptyList()
+        val room = state.room
+        val isGroupAdmin = room?.type == "group" &&
+            (room.createdBy == me.uid || me.uid in room.admins)
+        var joinRequests by remember(roomId) {
+            mutableStateOf<List<Pair<String, String>>>(emptyList())
+        }
+        DisposableEffect(roomId, isGroupAdmin) {
+            if (!isGroupAdmin) {
+                joinRequests = emptyList()
+                onDispose { }
+            } else {
+                val reg = FirebaseFirestore.getInstance().collection("rooms")
+                    .document(roomId).collection("joinRequests")
+                    .addSnapshotListener { snap, _ ->
+                        joinRequests = snap?.documents?.map {
+                            it.id to (it.getString("name") ?: "User")
+                        } ?: emptyList()
+                    }
+                onDispose { reg.remove() }
+            }
+        }
         AlertDialog(
             onDismissRequest = { showMembers = false },
             title = { Text("Members (${members.size})") },
             text = {
                 Column {
+                    if (room?.type == "group") {
+                        Text(
+                            if (room.groupVisibility == "public")
+                                "Public group — ആർക്കും കണ്ടെത്തി join ചെയ്യാം"
+                            else
+                                "Private group — invite + admin approval മാത്രം",
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                        )
+                        Text("Invite group id: $roomId",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = RockMuted)
+                        if (isGroupAdmin) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            FirebaseFirestore.getInstance()
+                                                .collection("rooms").document(roomId)
+                                                .update("groupVisibility", "private")
+                                                .await()
+                                        }.onSuccess {
+                                            themeNote = "Private group ആക്കി."
+                                        }.onFailure { themeNote = it.message }
+                                    }
+                                }) { Text("Private ആക്കൂ") }
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            FirebaseFirestore.getInstance()
+                                                .collection("rooms").document(roomId)
+                                                .update("groupVisibility", "public")
+                                                .await()
+                                        }.onSuccess {
+                                            themeNote = "Public group ആക്കി."
+                                        }.onFailure { themeNote = it.message }
+                                    }
+                                }) { Text("Public ആക്കൂ") }
+                            }
+                            if (joinRequests.isNotEmpty()) {
+                                Text("Join requests (${joinRequests.size})",
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                joinRequests.forEach { (requestUid, requestName) ->
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("$requestName\n$requestUid",
+                                            Modifier.weight(1f),
+                                            style = MaterialTheme.typography.bodySmall)
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                runCatching {
+                                                    val db = FirebaseFirestore.getInstance()
+                                                    val batch = db.batch()
+                                                    batch.update(
+                                                        db.collection("rooms").document(roomId),
+                                                        "members",
+                                                        com.google.firebase.firestore.FieldValue
+                                                            .arrayUnion(requestUid)
+                                                    )
+                                                    batch.delete(
+                                                        db.collection("rooms").document(roomId)
+                                                            .collection("joinRequests")
+                                                            .document(requestUid)
+                                                    )
+                                                    batch.commit().await()
+                                                }.onSuccess {
+                                                    themeNote = "Join request approve ചെയ്തു."
+                                                }.onFailure { themeNote = it.message }
+                                            }
+                                        }) { Text("Approve") }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                runCatching {
+                                                    FirebaseFirestore.getInstance()
+                                                        .collection("rooms").document(roomId)
+                                                        .collection("joinRequests")
+                                                        .document(requestUid).delete().await()
+                                                }.onSuccess {
+                                                    themeNote = "Join request reject ചെയ്തു."
+                                                }.onFailure { themeNote = it.message }
+                                            }
+                                        }) { Text("Reject") }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
                     members.forEach { memberUid ->
                         val label = (memberNames[memberUid] ?: "ROCK CHAT") +
                             if (memberUid == me.uid) " (നിങ്ങൾ)" else ""
