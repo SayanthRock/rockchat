@@ -393,12 +393,13 @@ async function importE2eeBackup(uid: string, passphrase: string, code: string): 
   return keys.pub;
 }
 type ReplyRef = { id: string; text: string; senderName: string };
-type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string | string[]>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; viewOnce?: boolean; viewedBy?: string[]; expiresAtMs?: number; pinned?: boolean; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
+type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string | string[]>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; viewOnce?: boolean; viewedBy?: string[]; expiresAtMs?: number; pinned?: boolean; topicId?: string; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
 type SavedPost = { id: string; uid: string; name: string; username?: string; text: string; imageUrl?: string; savedAtMs: number };
 type Highlight = { id: string; uid: string; title: string; text: string; mediaUrl?: string; sourceStoryId?: string; closeOnly?: boolean; audience?: string[]; createdAt?: Timestamp | null };
 type AppNotification = { id: string; type?: string; actorId?: string; actorName?: string; actorUsername?: string; read?: boolean; createdAt?: Timestamp | null };
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; coverURL?: string; bio?: string; verified?: boolean; deactivated?: boolean; frame?: string; callPrivacy?: string; dnd?: boolean; birthday?: string; birthdayPublic?: string; showBirthday?: boolean; photoPrivacy?: string; profilePhotoPrivacy?: string; photoVisibility?: string; accountPrivacy?: "public" | "private"; profilePicVisibility?: "everyone" | "friends"; followers?: string[]; blocked?: string[]; mutedUsers?: string[]; savedPosts?: SavedPost[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type FollowRequest = { id: string; targetUid: string; requesterUid: string; status?: string; createdAt?: Timestamp | null };
+type GroupTopic = { id: string; title: string; createdBy?: string; closed?: boolean; lastMessage?: string; createdAt?: Timestamp | null; lastAt?: Timestamp | null };
 type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; description?: string; photoURL?: string; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null };
 type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string; bgImage?: string; bgColor?: string };
 type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; music?: StoryMusic; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
@@ -485,6 +486,12 @@ export default function Home() {
 
   const [room, setRoom] = useState<RoomInfo>({ id: "lobby", title: "ROCK CHAT Lobby", type: "lobby", members: [] });
   const [myRooms, setMyRooms] = useState<RoomInfo[]>([]);
+  // Group topics: "general" = messages with no topicId (all old messages).
+  const [groupTopics, setGroupTopics] = useState<GroupTopic[]>([]);
+  const [activeTopicId, setActiveTopicId] = useState("general");
+  const [newTopicName, setNewTopicName] = useState(""); const [showTopicForm, setShowTopicForm] = useState(false);
+  const [topicBusy, setTopicBusy] = useState(false);
+  const [renameTopicId, setRenameTopicId] = useState(""); const [renameTopicName, setRenameTopicName] = useState("");
   const [prefs, setPrefs] = useState<Record<string, Pref>>({}); const [clearTarget, setClearTarget] = useState<{ id: string; title: string } | null>(null); const [clearBusy, setClearBusy] = useState(false); const [clearedRooms, setClearedRooms] = useState<Record<string, number>>({});
   const [starred, setStarred] = useState<Set<string>>(new Set());
   const [statuses, setStatuses] = useState<StatusPost[]>([]); const [statusText, setStatusText] = useState("");
@@ -911,6 +918,14 @@ export default function Home() {
     // must not pop an error over Settings/Home — only surface it in Chats.
     return onSnapshot(q, s => setRawMsgs(s.docs.map(d => ({ id: d.id, ...d.data() } as Msg)).reverse()), e => { setRawMsgs([]); if (panelRef.current === "chats") fail(e, "Could not load messages"); });
   }, [user, room.id, msgLimit]);
+  // Group topics live list (group rooms only).
+  useEffect(() => {
+    setActiveTopicId("general"); setShowTopicForm(false); setRenameTopicId("");
+    if (!db || !user || room.type !== "group") { setGroupTopics([]); return; }
+    return onSnapshot(query(collection(db, "rooms", room.id, "topics"), orderBy("createdAt", "asc"), limit(50)),
+      s => setGroupTopics(s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as GroupTopic))),
+      () => setGroupTopics([]));
+  }, [user, room.id, room.type]);
   // Long-term use: reset history window + restore this room draft + mark seen.
   useEffect(() => { setActiveMsgId(""); setComposerMoreOpen(false); setMsgLimit(100); try { setText(localStorage.getItem(`rockchat-draft-${room.id}`) || ""); } catch {} }, [room.id]);
   useEffect(() => { try { const raw = localStorage.getItem("rockchat-seen-rooms"); if (raw) setSeenRooms(JSON.parse(raw)); const cleared = localStorage.getItem("rockchat-cleared-rooms"); if (cleared) setClearedRooms(JSON.parse(cleared)); } catch {} }, []);
@@ -1007,8 +1022,12 @@ export default function Home() {
       finalPayload = { ...payload, text: "🔒", e2ee, ...(safeQuote ? { replyTo: safeQuote } : {}) };
       preview = "Encrypted message";
     }
-    await addDoc(collection(db, "rooms", roomId, "messages"), { senderId: user.uid, senderName: myName(), senderPhoto: myProfile?.photoURL || user.photoURL || "", readBy: [user.uid], createdAt: serverTimestamp(), ...finalPayload });
+    // Group topic: messages sent while a topic is open belong to that topic.
+    const topicId = roomId === room.id && room.type === "group" && activeTopicId !== "general" && !finalPayload.topicId ? activeTopicId : (finalPayload.topicId as string | undefined);
+    if (topicId && groupTopics.find(x => x.id === topicId)?.closed) throw new Error("ഈ topic അടച്ചിരിക്കുന്നു. General അല്ലെങ്കിൽ വേറെ topic തിരഞ്ഞെടുക്കൂ. / This topic is closed. Choose General or another topic.");
+    await addDoc(collection(db, "rooms", roomId, "messages"), { senderId: user.uid, senderName: myName(), senderPhoto: myProfile?.photoURL || user.photoURL || "", readBy: [user.uid], createdAt: serverTimestamp(), ...finalPayload, ...(topicId ? { topicId } : {}) });
     if (roomId !== "lobby") updateDoc(doc(db, "rooms", roomId), { lastMessage: preview.slice(0, 120), lastAt: serverTimestamp() }).catch(() => {});
+    if (topicId) updateDoc(doc(db, "rooms", roomId, "topics", topicId), { lastMessage: preview.slice(0, 120), lastAt: serverTimestamp() }).catch(() => {});
   }
   async function enableNotifications() {
     if (!app || !db || !user) return;
@@ -1571,6 +1590,31 @@ export default function Home() {
     catch (e) { fail(e, storyMusic ? "Music story save ആയില്ല / Music story could not be saved" : "Status failed"); } finally { releaseAction("status"); }
   }
 
+  async function createGroupTopic() {
+    const title = newTopicName.trim().slice(0, 60);
+    if (!db || !user || room.type !== "group" || !title || topicBusy) return;
+    if (groupTopics.some(x => x.title.trim().toLowerCase() === title.toLowerCase())) { setError("ഈ പേരിൽ topic ഇതിനകം ഉണ്ട്. / A topic with this name already exists."); return; }
+    setTopicBusy(true);
+    try {
+      const r = await addDoc(collection(db, "rooms", room.id, "topics"), { title, createdBy: user.uid, closed: false, lastMessage: "", createdAt: serverTimestamp(), lastAt: serverTimestamp() });
+      setNewTopicName(""); setShowTopicForm(false); setActiveTopicId(r.id);
+      setNotice(`Topic ഉണ്ടാക്കി: ${title} / Topic created.`);
+    } catch (e) { fail(e, "Topic create ആയില്ല / Could not create topic"); } finally { setTopicBusy(false); }
+  }
+  async function renameGroupTopic(topic: GroupTopic) {
+    const title = renameTopicName.trim().slice(0, 60);
+    if (!db || !user || !title || topicBusy) return;
+    if (groupTopics.some(x => x.id !== topic.id && x.title.trim().toLowerCase() === title.toLowerCase())) { setError("ഈ പേരിൽ topic ഇതിനകം ഉണ്ട്. / A topic with this name already exists."); return; }
+    setTopicBusy(true);
+    try { await updateDoc(doc(db, "rooms", room.id, "topics", topic.id), { title }); setRenameTopicId(""); setNotice("Topic പേര് മാറ്റി. / Topic renamed."); }
+    catch (e) { fail(e, "Topic rename ആയില്ല / Could not rename topic"); } finally { setTopicBusy(false); }
+  }
+  async function toggleGroupTopicClosed(topic: GroupTopic) {
+    if (!db || !user || topicBusy) return;
+    setTopicBusy(true);
+    try { await updateDoc(doc(db, "rooms", room.id, "topics", topic.id), { closed: !topic.closed }); setNotice(topic.closed ? "Topic വീണ്ടും തുറന്നു. / Topic reopened." : "Topic അടച്ചു. പുതിയ message അയക്കാൻ പറ്റില്ല. / Topic closed."); }
+    catch (e) { fail(e, "Topic close/open ആയില്ല"); } finally { setTopicBusy(false); }
+  }
   async function createChannel() {
     if (!db || !user || !channelTitle.trim()) { setError("Give the channel a name."); return; }
     if (!claimAction("channel")) return;
@@ -2331,7 +2375,8 @@ export default function Home() {
   if (locked) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr", padding: 20 }}><section className="rock-lock-card"><div className="empty-state-icon"><Lock size={24} aria-hidden="true" /></div><h1 style={{ margin: 0, fontSize: 22 }}>ROCK CHAT locked</h1><input type="password" inputMode="numeric" aria-label="Chat lock PIN" value={pinInput} onChange={e => setPinInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { if (btoa(pinInput) === localStorage.getItem("rockchat-lock-pin")) { setLocked(false); setPinInput(""); } else setError("PIN തെറ്റാണ്"); } }} placeholder="PIN" style={{ width: "100%", padding: 14, fontSize: 20, textAlign: "center", letterSpacing: 4 }} /><button className="profile-btn profile-btn-primary inline-icon" style={{ width: "100%", marginTop: 8 }} onClick={() => { if (btoa(pinInput) === localStorage.getItem("rockchat-lock-pin")) { setLocked(false); setPinInput(""); } else setError("PIN തെറ്റാണ്"); }}><Lock size={15} aria-hidden="true" /> Unlock / തുറക്കൂ</button>{error && <p role="alert" className="ai-error-note">{error}</p>}</section></main>;
   const unreadRooms = dedupeSaved([lobby, ...myRooms]).filter(r => !prefs[r.id]?.muted && !prefs[r.id]?.archived && r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0)).length;
   const msgQuery = msgSearch.trim().toLowerCase();
-  const visibleMsgs = msgs.filter(m => !(m.deletedEveryone && msgQuery) && !(m.expiresAtMs && m.expiresAtMs < Date.now()) && !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid) && (!msgQuery || (m.text || "").toLowerCase().includes(msgQuery)));
+  const activeTopic = groupTopics.find(x => x.id === activeTopicId);
+  const visibleMsgs = msgs.filter(m => (room.type !== "group" || (activeTopicId === "general" ? !m.topicId || m.topicId === "general" : m.topicId === activeTopicId)) &&  !(m.deletedEveryone && msgQuery) && !(m.expiresAtMs && m.expiresAtMs < Date.now()) && !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid) && (!msgQuery || (m.text || "").toLowerCase().includes(msgQuery)));
   const headerSub = typingNames.length ? `${typingNames.join(", ")} typing…`
     : room.type === "dm" ? `${lastSeenText(otherProfile)} · സ്വകാര്യ ചാറ്റ്`
     : room.type === "group" ? (room.description || `${room.members.length} ${t.members} · ${t.groupSettings}`)
@@ -2991,6 +3036,27 @@ export default function Home() {
         {room.type === "group" && <div style={{ padding: "8px 16px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
  <button type="button" className="profile-btn inline-icon" style={{ minHeight: 44, fontWeight: 750 }} onClick={() => { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setGroupInfo(true); }}><Users size={15} aria-hidden="true" /> {t.members} ({room.members.length}) · <Settings size={14} aria-hidden="true" /> {t.groupSettings}</button>
  <span style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{room.description || room.members.slice(0, 4).map(m => m === user.uid ? t.you : profiles.find(p => p.uid === m)?.displayName || "User").join(", ")}{room.members.length > 4 ? "…" : ""}</span>
+ </div>}
+        {room.type === "group" && <div aria-label="Group topics" style={{ padding: "8px 16px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
+ <button type="button" className="profile-btn" aria-pressed={activeTopicId === "general"} style={{ minHeight: 40, fontWeight: activeTopicId === "general" ? 800 : 500 }} onClick={() => setActiveTopicId("general")}># General</button>
+ {groupTopics.map(topic => <span key={topic.id} style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+   <button type="button" className="profile-btn" aria-pressed={activeTopicId === topic.id} style={{ minHeight: 40, fontWeight: activeTopicId === topic.id ? 800 : 500, opacity: topic.closed ? .65 : 1 }} onClick={() => setActiveTopicId(topic.id)}># {topic.title}{topic.closed ? " 🔒" : ""}</button>
+   {activeTopicId === topic.id && (topic.createdBy === user.uid || isGroupAdmin) && <>
+     <button type="button" className="profile-btn" aria-label={`Rename topic ${topic.title}`} title="Rename / പേര് മാറ്റൂ" onClick={() => { setRenameTopicId(topic.id); setRenameTopicName(topic.title); }}><Pencil size={14} aria-hidden="true" /></button>
+     <button type="button" className="profile-btn" aria-label={`${topic.closed ? "Reopen" : "Close"} topic ${topic.title}`} title={topic.closed ? "Reopen / വീണ്ടും തുറക്കൂ" : "Close / അടയ്ക്കൂ"} disabled={topicBusy} onClick={() => toggleGroupTopicClosed(topic)}>{topic.closed ? "തുറക്കൂ" : "അടയ്ക്കൂ"}</button>
+   </>}
+ </span>)}
+ <button type="button" className="profile-btn inline-icon" style={{ minHeight: 40 }} aria-expanded={showTopicForm} onClick={() => setShowTopicForm(v => !v)}><Plus size={14} aria-hidden="true" /> Topic</button>
+ {showTopicForm && <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+   <input value={newTopicName} onChange={e => setNewTopicName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") createGroupTopic(); }} placeholder="Topic പേര് type ചെയ്യൂ / Type topic name" aria-label="New topic name" maxLength={60} autoFocus style={{ minHeight: 40, borderRadius: 10, padding: "0 10px" }} />
+   <button type="button" className="profile-btn" style={{ minHeight: 40, fontWeight: 750 }} disabled={topicBusy || !newTopicName.trim()} onClick={createGroupTopic}>{topicBusy ? "…" : "ഉണ്ടാക്കൂ / Create"}</button>
+ </span>}
+ {renameTopicId && <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+   <input value={renameTopicName} onChange={e => setRenameTopicName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { const topic = groupTopics.find(x => x.id === renameTopicId); if (topic) renameGroupTopic(topic); } }} aria-label="Rename topic" maxLength={60} autoFocus style={{ minHeight: 40, borderRadius: 10, padding: "0 10px" }} />
+   <button type="button" className="profile-btn" style={{ minHeight: 40, fontWeight: 750 }} disabled={topicBusy || !renameTopicName.trim()} onClick={() => { const topic = groupTopics.find(x => x.id === renameTopicId); if (topic) renameGroupTopic(topic); }}>Save</button>
+   <button type="button" className="profile-btn" style={{ minHeight: 40 }} onClick={() => setRenameTopicId("")}>വേണ്ട</button>
+ </span>}
+ {activeTopic?.closed && <span role="status" style={{ color: "var(--muted)" }}>ഈ topic അടച്ചിരിക്കുന്നു — message കാണാം, അയക്കാൻ പറ്റില്ല. / Closed topic: read only.</span>}
  </div>}
  {(() => { const pinnedMsgs = msgs.filter(m => m.pinned && !m.deletedEveryone); if (!pinnedMsgs.length) return null; const last = pinnedMsgs[pinnedMsgs.length - 1]; return <button type="button" className="pinned-bar" onClick={() => document.getElementById(`msg-${last.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} aria-label={`Pinned messages (${pinnedMsgs.length}), go to latest pinned`}><Pin size={14} aria-hidden="true" /><span><strong>Pinned ({pinnedMsgs.length})</strong> · {last.e2ee ? "Encrypted message" : (last.text || "Photo/file").slice(0, 90)}</span></button>; })()}
  <div ref={msgAreaRef} className="message-area" style={(() => { const pref = prefs[room.id]; const img = chatBgResolved && chatBgResolved !== "error" ? chatBgResolved.url : ""; if (pref?.bgImage && img) return { backgroundImage: `linear-gradient(rgba(5,8,16,.55),rgba(5,8,16,.55)), url("${img}")`, backgroundSize: "cover", backgroundPosition: "center" }; if (pref?.bgColor) return { background: pref.bgColor }; const wp = WALLPAPERS[myProfile?.wallpaper || "default"]; const bg = wp ? (resolvedTheme === "light" ? wp.light : wp.dark) : ""; return bg ? { background: bg } : undefined; })()} onScroll={e => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 180; if (!nearBottomRef.current) initialScrollUntilRef.current = 0; }} onLoadCapture={() => { const el = msgAreaRef.current; if (el && (nearBottomRef.current || Date.now() <= initialScrollUntilRef.current)) el.scrollTop = el.scrollHeight; }}>
