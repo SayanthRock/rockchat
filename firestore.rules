@@ -326,7 +326,8 @@ service cloud.firestore {
           || (request.resource.data.type == 'group' && request.resource.data.members.size() >= 2 && request.resource.data.members.size() <= 100)
           || (request.resource.data.type == 'channel' && request.resource.data.members.size() == 1)
           || (request.resource.data.type == 'saved' && request.resource.data.members.size() == 1))
-        && request.resource.data.keys().hasOnly(['type','members','admins','title','description','photoURL','createdBy','createdAt','lastMessage','lastAt'])
+        && request.resource.data.keys().hasOnly(['type','members','admins','title','description','photoURL','createdBy','createdAt','lastMessage','lastAt','slowModeSeconds'])
+        && (!('slowModeSeconds' in request.resource.data) || (request.resource.data.slowModeSeconds is int && request.resource.data.slowModeSeconds >= 0 && request.resource.data.slowModeSeconds <= 3600))
         && request.resource.data.get('admins', [request.auth.uid]).hasOnly(request.resource.data.members)
         && (request.resource.data.type != 'group' || request.auth.uid in request.resource.data.get('admins', []));
       // Group edit/photo/members: creator or group admins only.
@@ -346,7 +347,7 @@ service cloud.firestore {
       }
       allow update: if isAdmin() && roomImmutable()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['members','admins','title','description','photoURL','createdBy','lastMessage','lastAt']);
+             .hasOnly(['members','admins','title','description','photoURL','createdBy','lastMessage','lastAt','slowModeSeconds']) && (!('slowModeSeconds' in request.resource.data) || (request.resource.data.slowModeSeconds is int && request.resource.data.slowModeSeconds >= 0 && request.resource.data.slowModeSeconds <= 3600));
       allow update: if signedIn() && roomImmutable() && (
         // Last-message preview by any member (all room types).
         (request.auth.uid in resource.data.members
@@ -365,7 +366,7 @@ service cloud.firestore {
           && request.resource.data.get('admins', []).toSet().difference(resource.data.get('admins', []).toSet()).size() == 0
           && request.resource.data.get('admins', []).hasOnly(request.resource.data.members)
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['members','admins','title','description','photoURL','lastMessage','lastAt']))
+               .hasOnly(['members','admins','title','description','photoURL','lastMessage','lastAt','slowModeSeconds']) && (!('slowModeSeconds' in request.resource.data) || (request.resource.data.slowModeSeconds is int && request.resource.data.slowModeSeconds >= 0 && request.resource.data.slowModeSeconds <= 3600)))
         // Group creator only: promote/demote group admins (admins must be members).
         || (resource.data.get('type', '') == 'group'
           && request.auth.uid == resource.data.get('createdBy', '')
@@ -385,6 +386,19 @@ service cloud.firestore {
         allow create, update: if signedIn() && request.auth.uid == uid && isMember(roomId)
           && request.resource.data.keys().hasOnly(['name','at']);
         allow delete: if signedIn() && request.auth.uid == uid;
+      }
+      // Slow mode stamp: a non-admin group member writes only their own
+      // lastAt == request.time, and only after the interval has passed.
+      // Message create below requires this stamp in the same batch
+      // (getAfter), so a modified client cannot skip the wait.
+      match /slowMode/{uid} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn() && request.auth.uid == uid && isMember(roomId)
+          && request.resource.data.keys().hasOnly(['lastAt'])
+          && request.resource.data.lastAt == request.time
+          && (resource == null
+            || request.time >= resource.data.lastAt + duration.value(get(/databases/$(database)/documents/rooms/$(roomId)).data.get('slowModeSeconds', 0), 's'));
+        allow delete: if false;
       }
       match /messages/{messageId} {
         // Discoverable channels are readable before joining (preview); posting stays admin/member-only below.
@@ -422,7 +436,17 @@ service cloud.firestore {
           && (!('viewedBy' in request.resource.data) || (request.resource.data.viewedBy is list && request.resource.data.viewedBy.size() == 0))
           && (!('expiresAtMs' in request.resource.data) || request.resource.data.expiresAtMs is number)
           && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
-          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','viewedBy','expiresAtMs','pinned','createdAt']);
+          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','viewedBy','expiresAtMs','pinned','createdAt'])
+          // Slow mode: group + interval > 0 + not creator/group-admin/global
+          // admin => the same batch must stamp slowMode/{uid}.lastAt = now.
+          && (roomId == 'lobby'
+              || get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') != 'group'
+              || get(/databases/$(database)/documents/rooms/$(roomId)).data.get('slowModeSeconds', 0) == 0
+              || isAdmin()
+              || request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.get('createdBy', '')
+              || request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('admins', [])
+              || (existsAfter(/databases/$(database)/documents/rooms/$(roomId)/slowMode/$(request.auth.uid))
+                  && getAfter(/databases/$(database)/documents/rooms/$(roomId)/slowMode/$(request.auth.uid)).data.lastAt == request.time));
         // Sender: edit / delete-for-everyone. Any member: read receipts, reactions, delete-for-me.
         allow update: if signedIn() && isMember(roomId)
           && request.resource.data.senderId == resource.data.senderId
