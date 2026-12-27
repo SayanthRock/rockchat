@@ -26,6 +26,7 @@ before(async () => {
     await setDoc(doc(db, "rooms/chan1"), { type: "channel", members: ["alice"], createdBy: "alice", title: "Chan" });
     await setDoc(doc(db, "rooms/chan1/messages/m1"), { text: "hi", senderId: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate"), { type: "dm", members: ["alice", "bob"], createdBy: "alice" });
+    await setDoc(doc(db, "rooms/dmPrivate/messages/mReact"), { text: "wave", senderId: "alice", reactions: { bob: "❤️" } });
     await setDoc(doc(db, "statuses/s2"), { uid: "alice", name: "Alice", text: "pub", closeOnly: false, audience: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
     await setDoc(doc(db, "highlights/h1"), { uid: "alice", title: "H", text: "pub", closeOnly: false, audience: [] });
     await setDoc(doc(db, "statuses/s1"), { uid: "alice", name: "Alice", text: "hi", closeOnly: true, audience: ["bob"], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
@@ -275,4 +276,19 @@ test("private follow accept creates follows edge; approved follower can call", a
   await assertSucceeds(call(carol, "carol"));
   await assertFails(call(mallory, "mallory"));
   await assertSucceeds(updateDoc(doc(priv, "users/priv"), { callPrivacy: "everyone" }));
+});
+
+test("message reactions: members can set or clear only their own reaction", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  const message = "rooms/dmPrivate/messages/mReact";
+
+  await assertFails(updateDoc(doc(alice, message), { "reactions.bob": "🔥" }));
+  await assertFails(updateDoc(doc(bob, message), { "reactions.alice": "🔥" }));
+  await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": "😂" }));
+  await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": "🔥" }));
+  await assertFails(updateDoc(doc(mallory, message), { "reactions.mallory": "🔥" }));
+  await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
+  await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
 });
