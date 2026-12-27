@@ -182,6 +182,14 @@ class LogicTest {
     }
 
     @Test
+    fun profileMusicTrimClampsToFavouritePart() {
+        assertEquals(10 to 40, Logic.clampProfileMusicTrim(10, 40, 180))
+        assertEquals(0 to 3, Logic.clampProfileMusicTrim(0, 1, 180))
+        assertEquals(0 to 60, Logic.clampProfileMusicTrim(0, 300, 180))
+        assertEquals(177 to 180, Logic.clampProfileMusicTrim(179, 200, 180))
+    }
+
+    @Test
     fun unreadCountIgnoresOwnReadAndDeleted() {
         val messages = listOf(
             Message(id = "1", senderId = "you", readBy = listOf("you")),

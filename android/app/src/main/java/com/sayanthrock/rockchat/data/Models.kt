@@ -13,12 +13,49 @@ import com.google.firebase.firestore.DocumentSnapshot
  * Legacy fields (email/fcmTokens on users/{uid}) are tolerated on read.
  */
 
+/** Profile music: owner's favourite part (startSec..endSec, 3-60s) of a
+ *  copyright-safe song — Jamendo Creative Commons or owner's own upload. */
+data class ProfileMusic(
+    val title: String = "",
+    val artist: String = "",
+    val streamUrl: String = "",
+    val pageUrl: String = "",
+    val startSec: Int = 0,
+    val endSec: Int = 30,
+    val source: String = "jamendo" // jamendo | own
+) {
+    fun toMap(): Map<String, Any> = mapOf(
+        "title" to title.take(200), "artist" to artist.take(200),
+        "streamUrl" to streamUrl.take(1000), "pageUrl" to pageUrl.take(1000),
+        "startSec" to startSec, "endSec" to endSec, "source" to source
+    )
+    companion object {
+        fun from(raw: Any?): ProfileMusic? {
+            @Suppress("UNCHECKED_CAST")
+            val m = raw as? Map<String, Any?> ?: return null
+            val url = m["streamUrl"] as? String ?: return null
+            if (url.isBlank()) return null
+            val start = (m["startSec"] as? Number)?.toInt() ?: 0
+            val end = (m["endSec"] as? Number)?.toInt() ?: (start + 30)
+            return ProfileMusic(
+                title = m["title"] as? String ?: "Song",
+                artist = m["artist"] as? String ?: "",
+                streamUrl = url,
+                pageUrl = m["pageUrl"] as? String ?: "",
+                startSec = start, endSec = end,
+                source = if (m["source"] == "own") "own" else "jamendo"
+            )
+        }
+    }
+}
+
 data class UserProfile(
     val uid: String = "",
     val displayName: String = "",
     val username: String = "",
     val photoURL: String = "",
     val coverURL: String = "",
+    val profileMusic: ProfileMusic? = null,
     val bio: String = "",
     // Admin-granted only (rules: owner can never write this).
     val verified: Boolean = false,
@@ -46,6 +83,7 @@ data class UserProfile(
             username = doc.getString("username") ?: "",
             photoURL = doc.getString("photoURL") ?: "",
             coverURL = doc.getString("coverURL") ?: "",
+            profileMusic = ProfileMusic.from(doc.get("profileMusic")),
             bio = doc.getString("bio") ?: "",
             verified = doc.getBoolean("verified") ?: false,
             deactivated = doc.getBoolean("deactivated") ?: false,

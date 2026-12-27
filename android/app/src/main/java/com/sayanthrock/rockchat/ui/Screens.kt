@@ -1478,6 +1478,7 @@ fun ProfileScreen(
         item { FramePickerCard(profile) }
         item { CallPrivacyCard(profile) }
         item { BirthdayCard(profile) }
+        item { ProfileMusicCard(profile) }
         item { PrivacySettingsSection(profile) }
         item { InviteCard(profile) }
         item { UsernameQrCard(profile) }

@@ -50,12 +50,29 @@ service cloud.firestore {
         || (data.context == 'room' && (isMember(data.roomId) || isChannel(data.roomId)))
         || (data.context == 'story' && canSeeAudience(data)));
     }
+    function profileMusicOk() {
+      return !('profileMusic' in request.resource.data)
+        || (request.resource.data.profileMusic is map
+          && request.resource.data.profileMusic.keys().hasOnly(['title','artist','streamUrl','pageUrl','startSec','endSec','source'])
+          && request.resource.data.profileMusic.title is string && request.resource.data.profileMusic.title.size() <= 200
+          && request.resource.data.profileMusic.artist is string && request.resource.data.profileMusic.artist.size() <= 200
+          && request.resource.data.profileMusic.streamUrl is string && request.resource.data.profileMusic.streamUrl.size() <= 1000
+          && (request.resource.data.profileMusic.streamUrl.matches('https://.*')
+              || request.resource.data.profileMusic.streamUrl.matches('firestore-upload:.*'))
+          && request.resource.data.profileMusic.get('pageUrl', '') is string && request.resource.data.profileMusic.get('pageUrl', '').size() <= 1000
+          && request.resource.data.profileMusic.source in ['jamendo','own']
+          && request.resource.data.profileMusic.startSec is number
+          && request.resource.data.profileMusic.endSec is number
+          && request.resource.data.profileMusic.startSec >= 0
+          && request.resource.data.profileMusic.endSec - request.resource.data.profileMusic.startSec >= 3
+          && request.resource.data.profileMusic.endSec - request.resource.data.profileMusic.startSec <= 60);
+    }
     match /users/{uid} {
       allow read: if signedIn();
       // Public profile only. Private fields live in users/{uid}/private/profile.
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers'])
-        && privacyFieldsOk();
+        && request.resource.data.keys().hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers'])
+        && privacyFieldsOk() && profileMusicOk();
       // Update by affected keys, not resulting keys: presence/settings must
       // still work on a legacy doc that still holds private fields, and the
       // migration update (deleting every non-public key) must be allowed.
@@ -66,13 +83,14 @@ service cloud.firestore {
       // update below can never touch 'verified', so no self-verify).
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['displayName','photoURL','coverURL','bio','username','verified','updatedAt'])
+             .hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','username','verified','updatedAt'])
         && (!('verified' in request.resource.data) || request.resource.data.verified is bool);
       allow update: if signedIn() && request.auth.uid == uid && privacyFieldsOk()
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['profileMusic']) || profileMusicOk())
         && (request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','frame','callPrivacy','dnd','birthdayPublic','showBirthday','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers'])
+              .hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','frame','callPrivacy','dnd','birthdayPublic','showBirthday','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers'])
             || request.resource.data.keys()
-              .hasOnly(['displayName','photoURL','coverURL','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','verified','deactivated','frame','callPrivacy','dnd','birthdayPublic','showBirthday','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers']))
+              .hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','verified','deactivated','frame','callPrivacy','dnd','birthdayPublic','showBirthday','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers']))
         && (!('deactivated' in request.resource.data) || request.resource.data.deactivated is bool)
         && request.resource.data.get('frame', 'none') in ['none','gold','rainbow','neon','rose','ocean']
         && request.resource.data.get('callPrivacy', 'everyone') in ['everyone','following','nobody']

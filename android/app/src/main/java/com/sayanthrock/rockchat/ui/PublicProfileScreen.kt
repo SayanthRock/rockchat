@@ -323,6 +323,10 @@ fun PublicProfileScreen(
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
+                            if (!locked && p.profileMusic != null) {
+                                Spacer(Modifier.height(10.dp))
+                                ProfileMusicPlayer(p.profileMusic)
+                            }
                             val safeBio = Logic.redactEmails(p.bio)
                             if (!locked && safeBio.isNotBlank()) {
                                 Spacer(Modifier.height(6.dp))

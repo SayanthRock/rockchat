@@ -196,6 +196,15 @@ object Logic {
         sources.flatMap { it }.map { it.trim() }
             .filter { it.isNotBlank() }.distinct()
 
+    /** Profile-music favourite part: clamp to a real 3-60s segment. */
+    fun clampProfileMusicTrim(start: Int, end: Int, duration: Int): Pair<Int, Int> {
+        val max = if (duration > 0) duration else 3600
+        var s = start.coerceIn(0, maxOf(0, max - 3))
+        var e = end.coerceIn(s + 3, minOf(s + 60, max))
+        if (e - s < 3) s = maxOf(0, e - 3)
+        return s to e
+    }
+
     /** Deterministic DM room id (same pair always maps to one room). */
     fun dmRoomId(a: String, b: String): String =
         listOf(a, b).sorted().joinToString("_")
