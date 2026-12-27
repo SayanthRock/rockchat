@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -63,6 +64,26 @@ private data class Contact(val profile: UserProfile) {
     val online get() = Logic.isOnlineNow(profile)
 }
 private data class PostComment(val id: String, val uid: String, val name: String, val text: String)
+
+/** True only for a global admin (admins/{uid} doc or admin custom claim,
+ *  the same two sources Firestore rules isAdmin() accepts). Used only to
+ *  SHOW moderation delete options; rules are the real gate, so a forged
+ *  local flag still gets permission-denied from the server. */
+@Composable
+fun rememberIsAdmin(uid: String): Boolean {
+    var isAdmin by remember(uid) { mutableStateOf(false) }
+    LaunchedEffect(uid) {
+        if (uid.isBlank()) return@LaunchedEffect
+        isAdmin = runCatching {
+            FirebaseFirestore.getInstance().collection("admins")
+                .document(uid).get().await().exists()
+        }.getOrDefault(false) || runCatching {
+            FirebaseAuth.getInstance().currentUser
+                ?.getIdToken(false)?.await()?.claims?.get("admin") == true
+        }.getOrDefault(false)
+    }
+    return isAdmin
+}
 
 @Composable
 fun ContactsScreen(
@@ -238,6 +259,7 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     var shareFor by remember { mutableStateOf<FeedPost?>(null) }
     var feedNote by remember { mutableStateOf<String?>(null) }
     var hiddenAuthors by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val isAdmin = rememberIsAdmin(me.uid)
 
     // My private lists: saved posts + muted/blocked authors (hidden here).
     LaunchedEffect(me.uid) {
@@ -414,7 +436,7 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                                     style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        if (p.uid == me.uid) {
+                        if (Logic.canDeleteContent(p.uid, me.uid, isAdmin)) {
                             TextButton(onClick = { optionsFor = p }) { Text("⋯", fontSize = 20.sp) }
                         }
                     }
@@ -508,7 +530,7 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                         }
                     }
                     if (commentsFor == p.id) {
-                        PostComments(me, p.id, onOpenProfile) { error = it }
+                        PostComments(me, p.id, isAdmin, onOpenProfile) { error = it }
                     }
                 }
             }
@@ -540,8 +562,16 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             text = { Text("ഈ post-ന് എന്ത് ചെയ്യണം?") },
             confirmButton = {
                 Column {
-                    TextButton(onClick = { editing = p; optionsFor = null }) { Text("Edit") }
-                    TextButton(onClick = { deleting = p; optionsFor = null }) { Text("Delete") }
+                    // Edit is owner-only even for admin; delete is
+                    // owner-or-admin moderation.
+                    if (p.uid == me.uid) {
+                        TextButton(onClick = { editing = p; optionsFor = null }) { Text("Edit") }
+                    }
+                    if (Logic.canDeleteContent(p.uid, me.uid, isAdmin)) {
+                        TextButton(onClick = { deleting = p; optionsFor = null }) {
+                            Text(if (p.uid == me.uid) "Delete" else "Admin delete")
+                        }
+                    }
                 }
             },
             dismissButton = {
@@ -605,7 +635,7 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
 
 @Composable
 private fun PostComments(
-    me: UserProfile, postId: String,
+    me: UserProfile, postId: String, isAdmin: Boolean = false,
     onOpenProfile: (String) -> Unit = {},
     onError: (String) -> Unit
 ) {
@@ -641,8 +671,19 @@ private fun PostComments(
                 )
                 Text(
                     ": ${Logic.redactEmails(c.text)}",
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
                 )
+                if (Logic.canDeleteContent(c.uid, me.uid, isAdmin)) {
+                    TextButton(onClick = {
+                        FirebaseFirestore.getInstance().collection("posts")
+                            .document(postId).collection("comments")
+                            .document(c.id).delete()
+                            .addOnFailureListener {
+                                onError(it.message ?: "Comment delete failed")
+                            }
+                    }) { Text(if (c.uid == me.uid) "Delete" else "Admin delete") }
+                }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -767,6 +808,13 @@ fun AdminScreen(me: UserProfile) {
         Text(
             "Verified badge ✓ admin മാത്രമേ കൊടുക്കൂ. User-ന് സ്വയം " +
                 "verify ചെയ്യാൻ പറ്റില്ല (rules തടയും).",
+            color = RockMuted, style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            "Admin moderation: ഏത് message/post/comment/story-യും " +
+                "അതിന്റെ screen-ൽ നിന്ന് delete ചെയ്യാം (Admin delete). " +
+                "മറ്റൊരാളുടെ private profile, ROCK AI history, E2EE DM " +
+                "text വായിക്കാൻ admin-നും പറ്റില്ല.",
             color = RockMuted, style = MaterialTheme.typography.bodySmall
         )
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

@@ -17,12 +17,18 @@ object Logic {
         else -> null
     }
 
-    /** Delete-for-everyone / edit: only the sender of a message may do it.
-     *  Nobody may delete or edit another person's message (Firestore rules
-     *  enforce the same; this guard stops the attempt before any write).
-     *  Delete-for-me only hides a message in your own view. */
+    /** Edit: only the sender/owner may edit their own message/post.
+     *  Admin moderation is delete-only, never edit-as-someone-else. */
     fun canModifyOwnMessage(senderId: String, myUid: String): Boolean =
         senderId.isNotBlank() && myUid.isNotBlank() && senderId == myUid
+
+    /** Delete-for-everyone / delete post/comment/story: the owner, or a
+     *  global admin moderating anyone's content. A normal user can never
+     *  delete another person's content. Firestore rules enforce the same
+     *  (isAdmin()); this guard stops the attempt before any write.
+     *  Delete-for-me only hides a message in your own view. */
+    fun canDeleteContent(ownerId: String, myUid: String, isAdmin: Boolean): Boolean =
+        myUid.isNotBlank() && ownerId.isNotBlank() && (ownerId == myUid || isAdmin)
 
     /** Display title for a room: explicit title, else other members, else fallback. */
     fun roomTitle(room: Room, myUid: String, memberNames: Map<String, String>): String {

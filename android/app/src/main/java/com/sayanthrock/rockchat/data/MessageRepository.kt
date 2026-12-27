@@ -110,13 +110,18 @@ class MessageRepository @Inject constructor(
             ).await()
         }
 
-    /** Only the sender may delete a message for everyone. Another person's
-     *  message can never be deleted here (rules enforce the same). */
+    /** Sender deletes own message for everyone; a global admin may
+     *  moderation-delete anyone's message (owner rule 2026-12-27).
+     *  A normal user can never delete another person's message.
+     *  Rules enforce the same; [isAdmin] only shows/allows the attempt,
+     *  the server-side isAdmin() check is the real gate. Deleting also
+     *  drops attachment + E2EE ciphertext fields, so an admin tombstoning
+     *  a private E2EE DM removes the doc content without ever reading it. */
     suspend fun deleteForEveryone(
-        roomId: String, message: Message, myUid: String
+        roomId: String, message: Message, myUid: String, isAdmin: Boolean = false
     ): Result<Unit> =
         runCatching {
-            if (!Logic.canModifyOwnMessage(message.senderId, myUid)) {
+            if (!Logic.canDeleteContent(message.senderId, myUid, isAdmin)) {
                 throw IllegalArgumentException(
                     "മറ്റൊരാളുടെ message delete ചെയ്യാൻ പറ്റില്ല. " +
                         "നിങ്ങളുടെ message മാത്രമേ delete ചെയ്യാൻ പറ്റൂ."
@@ -126,6 +131,8 @@ class MessageRepository @Inject constructor(
                 mapOf(
                     "deletedEveryone" to true,
                     "text" to "",
+                    "attachment" to FieldValue.delete(),
+                    "e2ee" to FieldValue.delete(),
                     "editedAt" to FieldValue.serverTimestamp()
                 )
             ).await()

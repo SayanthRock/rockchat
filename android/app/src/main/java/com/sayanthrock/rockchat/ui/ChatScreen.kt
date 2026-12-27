@@ -92,6 +92,7 @@ fun ChatScreen(
     var themeUploading by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val isAdmin = rememberIsAdmin(me.uid)
 
     fun chatPrefsRef() = FirebaseFirestore.getInstance().collection("users")
         .document(me.uid).collection("chatPrefs").document(roomId)
@@ -639,12 +640,24 @@ fun ChatScreen(
                         }
                     }
                     if (message.senderId == me.uid && !message.deletedEveryone) {
+                        // Edit: sender only, even for admin.
                         TextButton(onClick = { editing = message; actionFor = null }) {
                             Text("✏️ Edit")
                         }
+                    }
+                    if (!message.deletedEveryone &&
+                        Logic.canDeleteContent(message.senderId, me.uid, isAdmin)
+                    ) {
                         TextButton(onClick = {
-                            vm.deleteEveryone(roomId, message, me.uid); actionFor = null
-                        }) { Text("എല്ലാവർക്കും delete") }
+                            vm.deleteEveryone(roomId, message, me.uid, isAdmin)
+                            actionFor = null
+                        }) {
+                            Text(
+                                if (message.senderId == me.uid)
+                                    "എല്ലാവർക്കും delete"
+                                else "Admin delete (എല്ലാവർക്കും)"
+                            )
+                        }
                     }
                     TextButton(onClick = {
                         vm.deleteForMe(roomId, message.id, me.uid); actionFor = null

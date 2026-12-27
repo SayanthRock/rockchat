@@ -190,10 +190,20 @@ class LogicTest {
     }
 
     @Test
-    fun onlySenderCanDeleteOrEditMessage() {
+    fun onlySenderCanEditMessage() {
         assertTrue(Logic.canModifyOwnMessage("me", "me"))
         assertTrue(!Logic.canModifyOwnMessage("other", "me"))
         assertTrue(!Logic.canModifyOwnMessage("", "me"))
         assertTrue(!Logic.canModifyOwnMessage("me", ""))
+    }
+
+    @Test
+    fun ownerOrAdminCanDeleteContentNormalUserCannot() {
+        assertTrue(Logic.canDeleteContent("me", "me", isAdmin = false))
+        assertTrue(!Logic.canDeleteContent("other", "me", isAdmin = false))
+        assertTrue(Logic.canDeleteContent("other", "admin", isAdmin = true))
+        assertTrue(Logic.canDeleteContent("admin", "admin", isAdmin = true))
+        assertTrue(!Logic.canDeleteContent("", "admin", isAdmin = true))
+        assertTrue(!Logic.canDeleteContent("other", "", isAdmin = true))
     }
 }

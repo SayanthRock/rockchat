@@ -290,8 +290,10 @@ class ChatViewModel @Inject constructor(
         messagesRepo.edit(roomId, message, myUid, text)
     }
 
-    fun deleteEveryone(roomId: String, message: Message, myUid: String) = act {
-        messagesRepo.deleteForEveryone(roomId, message, myUid)
+    fun deleteEveryone(
+        roomId: String, message: Message, myUid: String, isAdmin: Boolean = false
+    ) = act {
+        messagesRepo.deleteForEveryone(roomId, message, myUid, isAdmin)
     }
 
     fun deleteForMe(roomId: String, messageId: String, uid: String) = act {

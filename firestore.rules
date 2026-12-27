@@ -426,7 +426,9 @@ service cloud.firestore {
           && (!('expiresAtMs' in request.resource.data) || request.resource.data.expiresAtMs is number)
           && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
           && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deliveredBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','viewedBy','expiresAtMs','pinned','createdAt']);
-        // Sender ONLY: edit / delete-for-everyone. A non-sender can never
+        // Edit: sender ONLY. Delete-for-everyone: sender, or global admin
+        // moderation (separate allow below; owner rule 2026-12-27: admin
+        // must be able to do everything). A normal non-sender can never
         // change text/deletedEveryone or hard-delete another person's
         // message; any member: read/delivered receipts, reactions,
         // delete-for-me (own uid toggle only, hides it in own view).
@@ -453,6 +455,18 @@ service cloud.firestore {
                 && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
                 && request.resource.data.get('poll', {}).get('votes', {}).diff(resource.data.get('poll', {}).get('votes', {})).affectedKeys().hasOnly([request.auth.uid])
                 && request.resource.data.get('poll', {}).diff(resource.data.get('poll', {})).affectedKeys().hasOnly(['votes'])));
+        // Admin moderation delete-for-everyone of ANY message (member or
+        // not): tombstone only — deletedEveryone=true, text cleared,
+        // attachment/E2EE ciphertext may be dropped, senderId unchanged.
+        // Admin still cannot edit another person's text, and this grants
+        // no read of private profile / ROCK AI history / E2EE plaintext
+        // (E2EE stays ciphertext; deleting removes it unread).
+        allow update: if isAdmin()
+          && request.resource.data.senderId == resource.data.senderId
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['text','attachment','deletedEveryone','editedAt','e2ee'])
+          && request.resource.data.get('deletedEveryone', false) == true
+          && request.resource.data.text == '';
         allow delete: if signedIn() && (resource.data.senderId == request.auth.uid || isAdmin());
       }
     }

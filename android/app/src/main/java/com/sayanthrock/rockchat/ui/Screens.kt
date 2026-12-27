@@ -484,6 +484,7 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     var showClosePicker by remember { mutableStateOf(false) }
     var highlightNote by remember { mutableStateOf<String?>(null) }
     val textFocus = remember { FocusRequester() }
+    val isAdmin = rememberIsAdmin(profile.uid)
 
     // My private lists: close friends (story audience) + muted/blocked
     // authors whose stories stay hidden.
@@ -948,9 +949,10 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                             }
                         }) { Text("⭐ Highlight") }
                     }
-                    if (s.uid == profile.uid) {
-                        // Own story only: another person's story has no
-                        // delete option (rules: owner/admin only).
+                    if (Logic.canDeleteContent(s.uid, profile.uid, isAdmin)) {
+                        // Own story, or admin moderation delete of any
+                        // story (rules: owner/admin only). Normal users
+                        // never see delete on another person's story.
                         TextButton(onClick = {
                             val story = s
                             viewing = null
@@ -966,7 +968,7 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                                         ?: "Story delete ആയില്ല."
                                 }
                             }
-                        }) { Text("🗑️ Delete") }
+                        }) { Text(if (s.uid == profile.uid) "🗑️ Delete" else "🗑️ Admin delete") }
                     }
                     if (s.uid.isNotBlank()) {
                         TextButton(onClick = {

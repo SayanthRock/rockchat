@@ -293,7 +293,7 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
 });
 
-test("only the sender can delete/edit a message; deliveredBy ticks work", async () => {
+test("sender edits/deletes own, admin moderation-deletes any, normal other member cannot; deliveredBy ticks work", async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await setDoc(doc(db, "rooms/grp1"), { type: "group", members: ["alice", "bob"], createdBy: "alice", title: "G" });
@@ -301,7 +301,9 @@ test("only the sender can delete/edit a message; deliveredBy ticks work", async 
   });
   const alice = env.authenticatedContext("alice").firestore();
   const bob = env.authenticatedContext("bob").firestore();
-  // Another person's message: no delete-for-everyone, no edit, no hard delete.
+  const root = env.authenticatedContext("root").firestore();
+  // Another person's message (normal member): no delete-for-everyone,
+  // no edit, no hard delete.
   await assertFails(updateDoc(doc(bob, "rooms/grp1/messages/g1"), { deletedEveryone: true, text: "" }));
   await assertFails(updateDoc(doc(bob, "rooms/grp1/messages/g1"), { text: "hacked" }));
   await assertFails(deleteDoc(doc(bob, "rooms/grp1/messages/g1")));
@@ -315,6 +317,38 @@ test("only the sender can delete/edit a message; deliveredBy ticks work", async 
   await assertFails(setDoc(doc(alice, "rooms/grp1/messages/g3"), { text: "yo", senderId: "alice", readBy: ["alice"], deliveredBy: ["alice", "bob"], deletedFor: [], deletedEveryone: false, createdAt: Timestamp.now() }));
   // Sender can delete own message for everyone.
   await assertSucceeds(updateDoc(doc(alice, "rooms/grp1/messages/g1"), { deletedEveryone: true, text: "" }));
+  // Admin (not a group member) moderation-deletes another person's
+  // message for everyone, and hard-deletes another message doc.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "rooms/grp1/messages/gAdmin"), { text: "spam", senderId: "alice", readBy: ["alice"], deliveredBy: ["alice"], deletedFor: [], deletedEveryone: false });
+    await setDoc(doc(db, "rooms/grp1/messages/gAdminHard"), { text: "spam2", senderId: "bob", deletedEveryone: false });
+    await setDoc(doc(db, "posts/pAdmin"), { uid: "alice", name: "Alice", text: "spam post", likes: [] });
+    await setDoc(doc(db, "posts/pAdmin/comments/cAdmin"), { uid: "bob", name: "Bob", text: "spam comment" });
+    await setDoc(doc(db, "posts/pOwn"), { uid: "alice", name: "Alice", text: "mine", likes: [] });
+    await setDoc(doc(db, "statuses/sAdmin"), { uid: "alice", name: "Alice", text: "spam story", closeOnly: false, audience: [] });
+    await setDoc(doc(db, "rooms/dmPrivate/messages/eAdmin"), { text: "🔒", senderId: "alice", e2ee: { v: 1, iv: "iv", ct: "ciphertext" }, deletedEveryone: false });
+    await setDoc(doc(db, "aiRooms/alice"), { title: "private ai" });
+  });
+  await assertFails(updateDoc(doc(bob, "rooms/grp1/messages/gAdmin"), { deletedEveryone: true, text: "" }));
+  await assertSucceeds(updateDoc(doc(root, "rooms/grp1/messages/gAdmin"), { deletedEveryone: true, text: "", attachment: deleteField(), e2ee: deleteField() }));
+  // Admin delete is tombstone-only: editing another person's text fails.
+  await assertFails(updateDoc(doc(root, "rooms/grp1/messages/g2"), { text: "hacked by admin" }));
+  await assertSucceeds(deleteDoc(doc(root, "rooms/grp1/messages/gAdminHard")));
+  // Admin deletes any post/comment/story; normal other user cannot;
+  // owner deletes own post.
+  await assertFails(deleteDoc(doc(bob, "posts/pAdmin")));
+  await assertFails(deleteDoc(doc(alice, "posts/pAdmin/comments/cAdmin")));
+  await assertFails(deleteDoc(doc(bob, "statuses/sAdmin")));
+  await assertSucceeds(deleteDoc(doc(root, "posts/pAdmin/comments/cAdmin")));
+  await assertSucceeds(deleteDoc(doc(root, "posts/pAdmin")));
+  await assertSucceeds(deleteDoc(doc(root, "statuses/sAdmin")));
+  await assertSucceeds(deleteDoc(doc(alice, "posts/pOwn")));
+  // E2EE DM: admin can tombstone the doc (ciphertext dropped) but gains
+  // no read of private profile or ROCK AI history.
+  await assertFails(getDoc(doc(root, "users/alice/private/profile")));
+  await assertFails(getDoc(doc(root, "aiRooms/alice")));
+  await assertSucceeds(updateDoc(doc(root, "rooms/dmPrivate/messages/eAdmin"), { deletedEveryone: true, text: "", e2ee: deleteField() }));
   // Typing doc: web/native shape {name, at} only, own doc only.
   await assertSucceeds(setDoc(doc(bob, "rooms/grp1/typing/bob"), { name: "Bob", at: Timestamp.now() }));
   await assertFails(setDoc(doc(bob, "rooms/grp1/typing/bob"), { typing: true, updatedAt: Timestamp.now() }));
