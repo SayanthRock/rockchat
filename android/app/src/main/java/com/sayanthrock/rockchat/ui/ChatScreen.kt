@@ -390,7 +390,7 @@ fun ChatScreen(
                 value = draft,
                 onValueChange = {
                     draft = it
-                    vm.typing(roomId, me.uid, it.isNotBlank())
+                    vm.typing(roomId, me, it.isNotBlank())
                 },
                 label = { Text("സന്ദേശം") },
                 modifier = Modifier.weight(1f)
@@ -643,7 +643,7 @@ fun ChatScreen(
                             Text("✏️ Edit")
                         }
                         TextButton(onClick = {
-                            vm.deleteEveryone(roomId, message.id); actionFor = null
+                            vm.deleteEveryone(roomId, message, me.uid); actionFor = null
                         }) { Text("എല്ലാവർക്കും delete") }
                     }
                     TextButton(onClick = {
@@ -667,7 +667,7 @@ fun ChatScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.edit(roomId, message.id, text); editing = null
+                    vm.edit(roomId, message, me.uid, text); editing = null
                 }) { Text("Save ചെയ്യൂ") }
             },
             dismissButton = {

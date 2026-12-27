@@ -17,7 +17,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Presence in presence/{uid} plus users/{uid}.online/lastSeen for web parity.
+ * Presence on users/{uid}.online/lastSeen only, exactly like the web client.
  *
  * Online is written ONLY while all three hold: a signed-in session is bound,
  * the app is in the foreground, and the account is known not deactivated.
@@ -45,13 +45,10 @@ class PresenceRepository @Inject constructor(private val db: FirebaseFirestore) 
 
     private suspend fun writePresence(uid: String, online: Boolean) {
         runCatching {
-            db.collection("presence").document(uid).set(
-                mapOf(
-                    "online" to online,
-                    "lastSeen" to FieldValue.serverTimestamp(),
-                    "platform" to "android"
-                ), SetOptions.merge()
-            ).await()
+            // Web parity: presence lives only on users/{uid}.online/lastSeen.
+            // There is no presence/{uid} rules match, so writing there was
+            // permission-denied and (same try block) stopped the users write,
+            // leaving native users never online in Contacts.
             db.collection("users").document(uid).set(
                 mapOf(
                     "online" to online,

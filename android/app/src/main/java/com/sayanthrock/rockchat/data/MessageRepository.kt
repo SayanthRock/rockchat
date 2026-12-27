@@ -70,7 +70,7 @@ class MessageRepository @Inject constructor(
         val data = mutableMapOf<String, Any>(
             "text" to text.trim(),
             "senderId" to sender.uid,
-            "senderName" to sender.displayName,
+            "senderName" to Logic.safePublicName(sender.displayName, sender.username),
             "senderPhoto" to sender.photoURL,
             "replyTo" to replyTo,
             "reactions" to emptyMap<String, List<String>>(),
@@ -92,10 +92,17 @@ class MessageRepository @Inject constructor(
         clientMessageId
     }
 
-    suspend fun edit(roomId: String, messageId: String, newText: String): Result<Unit> =
+    suspend fun edit(
+        roomId: String, message: Message, myUid: String, newText: String
+    ): Result<Unit> =
         runCatching {
+            if (!Logic.canModifyOwnMessage(message.senderId, myUid)) {
+                throw IllegalArgumentException(
+                    "മറ്റൊരാളുടെ message edit ചെയ്യാൻ പറ്റില്ല."
+                )
+            }
             Logic.validateText(newText, false)?.let { throw IllegalArgumentException(it) }
-            messages(roomId).document(messageId).update(
+            messages(roomId).document(message.id).update(
                 mapOf(
                     "text" to newText.trim(),
                     "editedAt" to FieldValue.serverTimestamp()
@@ -103,9 +110,19 @@ class MessageRepository @Inject constructor(
             ).await()
         }
 
-    suspend fun deleteForEveryone(roomId: String, messageId: String): Result<Unit> =
+    /** Only the sender may delete a message for everyone. Another person's
+     *  message can never be deleted here (rules enforce the same). */
+    suspend fun deleteForEveryone(
+        roomId: String, message: Message, myUid: String
+    ): Result<Unit> =
         runCatching {
-            messages(roomId).document(messageId).update(
+            if (!Logic.canModifyOwnMessage(message.senderId, myUid)) {
+                throw IllegalArgumentException(
+                    "മറ്റൊരാളുടെ message delete ചെയ്യാൻ പറ്റില്ല. " +
+                        "നിങ്ങളുടെ message മാത്രമേ delete ചെയ്യാൻ പറ്റൂ."
+                )
+            }
+            messages(roomId).document(message.id).update(
                 mapOf(
                     "deletedEveryone" to true,
                     "text" to "",
@@ -154,13 +171,18 @@ class MessageRepository @Inject constructor(
         }
     }
 
-    suspend fun setTyping(roomId: String, uid: String, typing: Boolean) {
+    suspend fun setTyping(roomId: String, uid: String, name: String, typing: Boolean) {
         runCatching {
             val ref = db.collection("rooms").document(roomId)
                 .collection("typing").document(uid)
+            // Web/rules shape is exactly {name, at}. The old native shape
+            // {typing, updatedAt} was permission-denied by the rules, so
+            // native typing never reached anyone.
             if (typing) ref.set(
-                mapOf("typing" to true, "updatedAt" to FieldValue.serverTimestamp()),
-                SetOptions.merge()
+                mapOf(
+                    "name" to name.ifBlank { "ROCK CHAT" },
+                    "at" to FieldValue.serverTimestamp()
+                )
             ).await()
             else ref.delete().await()
         }
@@ -172,8 +194,14 @@ class MessageRepository @Inject constructor(
             .addSnapshotListener { snap, err ->
                 if (err != null) close(err)
                 else trySend(
+                    // Web shape {name, at}; fresh only, so a killed app's
+                    // leftover typing doc does not show typing forever.
                     snap?.documents
-                        ?.filter { it.id != myUid && it.getBoolean("typing") == true }
+                        ?.filter {
+                            val at = it.getTimestamp("at")?.toDate()?.time ?: 0L
+                            it.id != myUid &&
+                                System.currentTimeMillis() - at in 0..7_000L
+                        }
                         ?.map { it.id } ?: emptyList()
                 )
             }

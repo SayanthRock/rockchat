@@ -178,7 +178,7 @@ fun HomeScreen(
 ) {
     val state by vm.state.collectAsState()
     LaunchedEffect(profile.uid) { vm.start(profile.uid) }
-    val name = profile.displayName.ifBlank { "സുഹൃത്തേ" }
+    val name = Logic.safePublicName(profile.displayName, profile.username)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)
     ) {
@@ -581,7 +581,7 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     fun postStory(text: String, mediaUrl: String?) {
         val data = mutableMapOf<String, Any>(
             "uid" to profile.uid,
-            "name" to profile.displayName.ifBlank { "ROCK CHAT" },
+            "name" to Logic.safePublicName(profile.displayName, profile.username),
             "text" to text.trim().take(300).ifBlank { "Story" },
             // Close-friends story: audience is a snapshot of my close
             // friends list; rules let only them (and me) read it.
@@ -947,6 +947,26 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                                 }
                             }
                         }) { Text("⭐ Highlight") }
+                    }
+                    if (s.uid == profile.uid) {
+                        // Own story only: another person's story has no
+                        // delete option (rules: owner/admin only).
+                        TextButton(onClick = {
+                            val story = s
+                            viewing = null
+                            scope.launch {
+                                runCatching {
+                                    FirebaseFirestore.getInstance()
+                                        .collection("statuses")
+                                        .document(story.id).delete().await()
+                                }.onSuccess {
+                                    highlightNote = "Story delete ആയി 🗑️"
+                                }.onFailure {
+                                    highlightNote = it.message
+                                        ?: "Story delete ആയില്ല."
+                                }
+                            }
+                        }) { Text("🗑️ Delete") }
                     }
                     if (s.uid.isNotBlank()) {
                         TextButton(onClick = {
@@ -1355,13 +1375,17 @@ fun ProfileScreen(
                             if (photo.isNotBlank()) largePhoto = photo
                         }
                         Spacer(Modifier.height(12.dp))
-                        NameWithBadge(name.ifBlank { "ROCK CHAT" }, profile.verified)
-                        if (username.isNotBlank()) {
-                            Text("@$username", color = RockAccent)
+                        NameWithBadge(
+                            Logic.safePublicName(name, username), profile.verified
+                        )
+                        val safeHandle = Logic.safePublicUsername(username)
+                        if (safeHandle.isNotBlank()) {
+                            Text("@$safeHandle", color = RockAccent)
                         }
-                        if (bio.isNotBlank()) {
+                        val safeBio = Logic.redactEmails(bio)
+                        if (safeBio.isNotBlank()) {
                             Spacer(Modifier.height(6.dp))
-                            Text(bio, color = RockMuted)
+                            Text(safeBio, color = RockMuted)
                         }
                         Spacer(Modifier.height(16.dp))
                         Row(
@@ -1422,7 +1446,7 @@ fun ProfileScreen(
                 ) { scrollToSection(followListsIndex) }
                 SettingsCategoryCard(
                     "📱", "App & account · ആപ്പും അക്കൗണ്ടും",
-                    "Premium free · v3.3.4-native · Linked devices"
+                    "Premium free · v3.3.5-native · Linked devices"
                 ) { scrollToSection(linkedDevicesIndex) }
             }
         }

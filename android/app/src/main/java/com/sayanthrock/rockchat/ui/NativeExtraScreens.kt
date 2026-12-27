@@ -350,7 +350,9 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                                         }
                                         val data = mutableMapOf<String, Any>(
                                             "uid" to me.uid,
-                                            "name" to me.displayName.ifBlank { "ROCK CHAT" },
+                                            "name" to Logic.safePublicName(
+                                                me.displayName, me.username
+                                            ),
                                             "username" to me.username,
                                             "text" to text.trim().take(1000),
                                             "likes" to emptyList<String>(),
@@ -657,7 +659,9 @@ private fun PostComments(
                     .add(
                         mapOf(
                             "uid" to me.uid,
-                            "name" to me.displayName.ifBlank { "ROCK CHAT" },
+                            "name" to Logic.safePublicName(
+                                me.displayName, me.username
+                            ),
                             "text" to t,
                             "createdAt" to FieldValue.serverTimestamp()
                         )

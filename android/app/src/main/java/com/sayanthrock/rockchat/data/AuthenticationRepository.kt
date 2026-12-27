@@ -23,39 +23,13 @@ class AuthenticationRepository @Inject constructor(
     private val auth: FirebaseAuth,
     @ApplicationContext private val context: Context
 ) {
+    // Google sign-in only (owner rule): no email/password login anywhere.
     val currentUser: FirebaseUser? get() = auth.currentUser
 
     fun authState(): Flow<FirebaseUser?> = callbackFlow {
         val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser) }
         auth.addAuthStateListener(listener)
         awaitClose { auth.removeAuthStateListener(listener) }
-    }
-
-    suspend fun signInWithEmail(email: String, password: String): Result<FirebaseUser> =
-        runCatching {
-            Logic.validateEmail(email)?.let { throw IllegalArgumentException(it) }
-            auth.signInWithEmailAndPassword(email.trim(), password).await().user
-                ?: throw IllegalStateException("Sign-in returned no user.")
-        }
-
-    suspend fun signUpWithEmail(
-        email: String, password: String, displayName: String
-    ): Result<FirebaseUser> = runCatching {
-        Logic.validateEmail(email)?.let { throw IllegalArgumentException(it) }
-        Logic.validatePassword(password)?.let { throw IllegalArgumentException(it) }
-        val user = auth.createUserWithEmailAndPassword(email.trim(), password).await().user
-            ?: throw IllegalStateException("Sign-up returned no user.")
-        if (displayName.isNotBlank()) {
-            val update = com.google.firebase.auth.UserProfileChangeRequest.Builder()
-                .setDisplayName(displayName.trim()).build()
-            user.updateProfile(update).await()
-        }
-        user
-    }
-
-    suspend fun sendPasswordReset(email: String): Result<Unit> = runCatching {
-        Logic.validateEmail(email)?.let { throw IllegalArgumentException(it) }
-        auth.sendPasswordResetEmail(email.trim()).await()
     }
 
     /**

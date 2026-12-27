@@ -17,12 +17,12 @@ object Logic {
         else -> null
     }
 
-    fun validateEmail(email: String): String? =
-        if (email.contains("@") && email.substringAfter("@").contains(".")) null
-        else "Enter a valid email address."
-
-    fun validatePassword(password: String): String? =
-        if (password.length >= 6) null else "Password must be at least 6 characters."
+    /** Delete-for-everyone / edit: only the sender of a message may do it.
+     *  Nobody may delete or edit another person's message (Firestore rules
+     *  enforce the same; this guard stops the attempt before any write).
+     *  Delete-for-me only hides a message in your own view. */
+    fun canModifyOwnMessage(senderId: String, myUid: String): Boolean =
+        senderId.isNotBlank() && myUid.isNotBlank() && senderId == myUid
 
     /** Display title for a room: explicit title, else other members, else fallback. */
     fun roomTitle(room: Room, myUid: String, memberNames: Map<String, String>): String {

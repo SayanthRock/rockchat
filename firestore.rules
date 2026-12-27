@@ -418,16 +418,22 @@ service cloud.firestore {
               || ('e2ee' in request.resource.data && request.resource.data.text == '🔒')
               || request.resource.data.text == ''
               || 'poll' in request.resource.data)
+          && (!('deliveredBy' in request.resource.data)
+              || (request.resource.data.deliveredBy is list
+                  && request.resource.data.deliveredBy.hasOnly([request.auth.uid])))
           && (!('viewOnce' in request.resource.data) || request.resource.data.viewOnce is bool)
           && (!('viewedBy' in request.resource.data) || (request.resource.data.viewedBy is list && request.resource.data.viewedBy.size() == 0))
           && (!('expiresAtMs' in request.resource.data) || request.resource.data.expiresAtMs is number)
           && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
-          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','viewedBy','expiresAtMs','pinned','createdAt']);
-        // Sender: edit / delete-for-everyone. Any member: read receipts, reactions, delete-for-me.
+          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deliveredBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','viewedBy','expiresAtMs','pinned','createdAt']);
+        // Sender ONLY: edit / delete-for-everyone. A non-sender can never
+        // change text/deletedEveryone or hard-delete another person's
+        // message; any member: read/delivered receipts, reactions,
+        // delete-for-me (own uid toggle only, hides it in own view).
         allow update: if signedIn() && isMember(roomId)
           && request.resource.data.senderId == resource.data.senderId
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['text','attachment','deletedEveryone','editedAt','editHistory','readBy','reactions','deletedFor','poll','e2ee','pinned','viewedBy'])
+               .hasOnly(['text','attachment','deletedEveryone','editedAt','editHistory','readBy','deliveredBy','reactions','deletedFor','poll','e2ee','pinned','viewedBy'])
           && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {}))
                .affectedKeys().hasOnly([request.auth.uid])
           && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
@@ -439,8 +445,9 @@ service cloud.firestore {
               || ('e2ee' in request.resource.data && request.resource.data.text == '🔒')
               || request.resource.data.text == '')
           && (resource.data.senderId == request.auth.uid
-              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy','reactions','deletedFor','poll','pinned','viewedBy'])
+              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy','deliveredBy','reactions','deletedFor','poll','pinned','viewedBy'])
                 && ownListToggle(resource.data.get('readBy', []), request.resource.data.get('readBy', []))
+                && ownListToggle(resource.data.get('deliveredBy', []), request.resource.data.get('deliveredBy', []))
                 && ownListToggle(resource.data.get('viewedBy', []), request.resource.data.get('viewedBy', []))
                 && ownListToggle(resource.data.get('deletedFor', []), request.resource.data.get('deletedFor', []))
                 && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])

@@ -292,3 +292,31 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
 });
+
+test("only the sender can delete/edit a message; deliveredBy ticks work", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "rooms/grp1"), { type: "group", members: ["alice", "bob"], createdBy: "alice", title: "G" });
+    await setDoc(doc(db, "rooms/grp1/messages/g1"), { text: "hi", senderId: "alice", readBy: ["alice"], deliveredBy: ["alice"], deletedFor: [], deletedEveryone: false });
+  });
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  // Another person's message: no delete-for-everyone, no edit, no hard delete.
+  await assertFails(updateDoc(doc(bob, "rooms/grp1/messages/g1"), { deletedEveryone: true, text: "" }));
+  await assertFails(updateDoc(doc(bob, "rooms/grp1/messages/g1"), { text: "hacked" }));
+  await assertFails(deleteDoc(doc(bob, "rooms/grp1/messages/g1")));
+  // Delete-for-me: own uid only (hides in own view, message stays for others).
+  await assertFails(updateDoc(doc(bob, "rooms/grp1/messages/g1"), { deletedFor: ["alice"] }));
+  await assertSucceeds(updateDoc(doc(bob, "rooms/grp1/messages/g1"), { deletedFor: ["bob"] }));
+  // Delivered/read receipts: own uid toggle only.
+  await assertSucceeds(updateDoc(doc(bob, "rooms/grp1/messages/g1"), { deliveredBy: ["alice", "bob"], readBy: ["alice", "bob"] }));
+  // Native send shape with deliveredBy=[sender] is accepted; spoofing is not.
+  await assertSucceeds(setDoc(doc(alice, "rooms/grp1/messages/g2"), { text: "yo", senderId: "alice", senderName: "Alice", senderPhoto: "", replyTo: "", reactions: {}, readBy: ["alice"], deliveredBy: ["alice"], deletedFor: [], deletedEveryone: false, forwarded: false, silent: false, createdAt: Timestamp.now() }));
+  await assertFails(setDoc(doc(alice, "rooms/grp1/messages/g3"), { text: "yo", senderId: "alice", readBy: ["alice"], deliveredBy: ["alice", "bob"], deletedFor: [], deletedEveryone: false, createdAt: Timestamp.now() }));
+  // Sender can delete own message for everyone.
+  await assertSucceeds(updateDoc(doc(alice, "rooms/grp1/messages/g1"), { deletedEveryone: true, text: "" }));
+  // Typing doc: web/native shape {name, at} only, own doc only.
+  await assertSucceeds(setDoc(doc(bob, "rooms/grp1/typing/bob"), { name: "Bob", at: Timestamp.now() }));
+  await assertFails(setDoc(doc(bob, "rooms/grp1/typing/bob"), { typing: true, updatedAt: Timestamp.now() }));
+  await assertFails(setDoc(doc(bob, "rooms/grp1/typing/alice"), { name: "Bob", at: Timestamp.now() }));
+});
