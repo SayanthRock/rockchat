@@ -38,6 +38,15 @@ service cloud.firestore {
       return roomId == 'lobby' || (exists(/databases/$(database)/documents/rooms/$(roomId))
         && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('members', []));
     }
+    function isGroupRoom(roomId) {
+      return roomId != 'lobby' && exists(/databases/$(database)/documents/rooms/$(roomId))
+        && get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') == 'group';
+    }
+    function isGroupAdminOf(roomId) {
+      return isGroupRoom(roomId)
+        && (request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.get('createdBy', '')
+            || request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('admins', []));
+    }
     function canUploadRoom(roomId) {
       return isMember(roomId)
         && (roomId == 'lobby'
@@ -380,6 +389,62 @@ service cloud.firestore {
                .hasOnly(['members','title','description','photoURL','lastMessage','lastAt']))
       );
       allow delete: if isAdmin() && roomId != 'lobby';
+      // Group events: members create/read/RSVP; a member may change only
+      // their own RSVP entry; creator, group admins and the app Admin can
+      // edit/cancel/delete any event (Admin moderation). No event data is
+      // readable outside the group.
+      match /events/{eventId} {
+        allow read: if signedIn() && isGroupRoom(roomId) && (isAdmin() || isMember(roomId));
+        allow create: if signedIn() && isGroupRoom(roomId) && isMember(roomId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.get('description', '') is string
+          && request.resource.data.get('description', '').size() <= 500
+          && request.resource.data.get('place', '') is string
+          && request.resource.data.get('place', '').size() <= 200
+          && request.resource.data.startsAtMs is number
+          && request.resource.data.get('endsAtMs', 0) is number
+          && (request.resource.data.get('endsAtMs', 0) == 0
+              || request.resource.data.endsAtMs > request.resource.data.startsAtMs)
+          && request.resource.data.get('reminderMins', 0) in [0, 15, 60, 1440]
+          && request.resource.data.get('cancelled', false) == false
+          && request.resource.data.get('rsvps', {}).keys().hasOnly([request.auth.uid])
+          && request.resource.data.get('rsvpNames', {}).keys().hasOnly([request.auth.uid])
+          && request.resource.data.keys().hasOnly(['title','description','place','startsAtMs','endsAtMs','reminderMins','createdBy','createdByName','cancelled','rsvps','rsvpNames','createdAt','updatedAt']);
+        allow update: if signedIn() && isGroupRoom(roomId) && (isMember(roomId) || isAdmin())
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.get('description', '') is string
+          && request.resource.data.get('description', '').size() <= 500
+          && request.resource.data.get('place', '') is string
+          && request.resource.data.get('place', '').size() <= 200
+          && request.resource.data.startsAtMs is number
+          && request.resource.data.get('endsAtMs', 0) is number
+          && request.resource.data.get('reminderMins', 0) in [0, 15, 60, 1440]
+          && request.resource.data.keys().hasOnly(['title','description','place','startsAtMs','endsAtMs','reminderMins','createdBy','createdByName','cancelled','rsvps','rsvpNames','createdAt','updatedAt'])
+          && (
+            // Creator / group admin / app Admin: full edit incl. cancel.
+            resource.data.createdBy == request.auth.uid
+            || isGroupAdminOf(roomId)
+            || isAdmin()
+            // Any other member: RSVP only, and only their own entry.
+            || (request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(['rsvps','rsvpNames','updatedAt'])
+                && request.resource.data.get('rsvps', {}).diff(resource.data.get('rsvps', {}))
+                     .affectedKeys().hasOnly([request.auth.uid])
+                && request.resource.data.get('rsvpNames', {}).diff(resource.data.get('rsvpNames', {}))
+                     .affectedKeys().hasOnly([request.auth.uid])
+                && request.resource.data.get('rsvps', {}).get(request.auth.uid, 'going')
+                     in ['going','maybe','no'])
+          );
+        allow delete: if signedIn() && isGroupRoom(roomId)
+          && (resource.data.createdBy == request.auth.uid
+              || isGroupAdminOf(roomId) || isAdmin());
+      }
       match /typing/{uid} {
         allow read: if signedIn() && (isMember(roomId) || isChannel(roomId));
         allow create, update: if signedIn() && request.auth.uid == uid && isMember(roomId)

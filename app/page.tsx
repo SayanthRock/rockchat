@@ -96,6 +96,7 @@ import {
 import RockAi from "../components/RockAi";
 import { applyUiLanguage } from "../lib/ui-language";
 import GroupCall from "../components/GroupCall";
+import GroupEvents from "../components/GroupEvents";
 import IosCallScreen from "../components/IosCallScreen";
 import RockExtras from "../components/RockExtras";
 import DownloadApp from "../components/DownloadApp";
@@ -516,6 +517,7 @@ export default function Home() {
   const [folderFilter, setFolderFilter] = useState("All"); const [silent, setSilent] = useState(false);
   const [scheduleAt, setScheduleAt] = useState(""); const [showPoll, setShowPoll] = useState(false);
   const [pollQ, setPollQ] = useState(""); const [pollOpts, setPollOpts] = useState("Yes\nNo");
+  const [showEvents, setShowEvents] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]); const [postText, setPostText] = useState("");
   const [comments, setComments] = useState<Record<string, Comment[]>>({}); const [commentText, setCommentText] = useState<Record<string, string>>({});
   const [highlights, setHighlights] = useState<Highlight[]>([]); const [archivedStories, setArchivedStories] = useState<StatusPost[]>([]); const [highlightPickerOpen, setHighlightPickerOpen] = useState(false);
@@ -3084,6 +3086,7 @@ export default function Home() {
           {storageDown && <div role="status" className="storage-note inline-icon" style={{ flexWrap: "wrap" }}><AlertCircle size={14} aria-hidden="true" /> {uiLang === "ml" ? "Free upload 5 MB വരെ work ചെയ്യും. 5–25 MB file-ന് Storage (Blaze) വേണം, പരമാവധി 25 MB." : "Free uploads work up to 5 MB. Files from 5–25 MB need Storage (Blaze), max 25 MB."} <button onClick={() => setStorageDown(false)}>OK</button></div>}
           {composerMoreOpen && <div className="composer-more-body" role="group" aria-label="കൂടുതൽ ഓപ്ഷനുകൾ / More options">
  <button type="button" aria-pressed={showPoll} onClick={() => { setShowPoll(!showPoll); setComposerMoreOpen(false); }}><BarChart3 size={15} aria-hidden="true" /> Poll</button>
+            {room.type === "group" && <button type="button" onClick={() => { setShowEvents(true); setComposerMoreOpen(false); }}><CalendarClock size={15} aria-hidden="true" /> Event · പരിപാടി</button>}
  <button type="button" onClick={() => { shareLocation(); setComposerMoreOpen(false); }}><MapPin size={15} aria-hidden="true" /> Location</button>
  <button type="button" onClick={() => { sendDice(); setComposerMoreOpen(false); }}><Dices size={15} aria-hidden="true" /> Dice</button>
  <button type="button" aria-pressed={viewOnceNext} onClick={() => { setViewOnceNext(!viewOnceNext); setNotice(!viewOnceNext ? "View once ON — ഇനി photo attach ചെയ്യൂ" : "View once OFF"); setComposerMoreOpen(false); }}><Eye size={15} aria-hidden="true" /> View once</button>
@@ -3209,6 +3212,11 @@ export default function Home() {
  </div>
  </div>}
   
+    {showEvents && room.type === "group" && db && <div role="dialog" aria-label="Group events" className="profile-full">
+ <button aria-label={t.close} onClick={() => setShowEvents(false)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>
+ <h2 style={{margin:0,fontSize:26,textAlign:"center",overflowWrap:"anywhere"}}>{room.title} · Events</h2>
+ <GroupEvents db={db} roomId={room.id} roomTitle={room.title} uid={user.uid} myName={myName()} canModerate={isGroupAdmin} onNotice={setNotice} onError={setError} announce={async (text) => { await sendToRoom(room.id, { text }); }} />
+ </div>}
     {groupInfo && room.type === "group" && <div role="dialog" aria-label={t.groupSettings} className="profile-full">
  <button aria-label={t.close} onClick={() => setGroupInfo(false)} style={{justifySelf:"end",minWidth:48,minHeight:48}}><X size={24} /></button>
       {room.photoURL ? <ResolvedMedia url={room.photoURL} alt={room.title} /> : <Avatar name={room.title} className="avatar blue" />}
@@ -3224,6 +3232,7 @@ export default function Home() {
  <button className="profile-btn profile-btn-primary inline-icon" style={{minHeight:52,fontWeight:800}} onClick={saveGroupEdit}><Check size={16} aria-hidden="true" /> {t.saveGroup}</button>
  <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><select aria-label={t.addMember} value={addSel} onChange={e => setAddSel(e.target.value)} style={{flex:"1 1 200px",minHeight:48}}><option value="">{t.addMember}…</option>{profiles.filter(p => !room.members.includes(p.uid)).map(p => <option key={p.uid} value={p.uid}>{p.displayName || "User"}</option>)}</select><button className="profile-btn inline-icon" disabled={!addSel} onClick={addMember}><Plus size={15} aria-hidden="true" /> {t.addMember}</button></div>
  </div> : <p style={{color:"var(--muted)",textAlign:"center",maxWidth:520}}>{t.onlyAdminsEdit}</p>}
+      {db && <GroupEvents db={db} roomId={room.id} roomTitle={room.title} uid={user.uid} myName={myName()} canModerate={isGroupAdmin} onNotice={setNotice} onError={setError} announce={async (text) => { await sendToRoom(room.id, { text }); }} />}
  <h3 className="inline-icon" style={{margin:"8px 0 0"}}><Users size={16} aria-hidden="true" /> {t.members} ({room.members.length})</h3>
  <div style={{display:"grid",gap:8,width:"min(560px,100%)"}}>
         {room.members.map(m => { const mp = m === user.uid ? myProfile : profiles.find(p => p.uid === m); const mname = m === user.uid ? `${myName()} (${t.you})` : mp?.displayName || "User"; const role = m === room.createdBy ? `${t.creator}` : (room.admins || []).includes(m) ? `${t.groupAdmin}` : t.member; return <div key={m} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",border:"1px solid var(--line)",borderRadius:16,padding:10}}>

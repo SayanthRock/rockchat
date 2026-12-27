@@ -27,6 +27,7 @@ before(async () => {
     await setDoc(doc(db, "rooms/chan1/messages/m1"), { text: "hi", senderId: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate"), { type: "dm", members: ["alice", "bob"], createdBy: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate/messages/mReact"), { text: "wave", senderId: "alice", reactions: { bob: "❤️" } });
+    await setDoc(doc(db, "rooms/grp1"), { type: "group", title: "Team", members: ["alice", "bob", "carol"], admins: ["alice"], createdBy: "alice" });
     await setDoc(doc(db, "statuses/s2"), { uid: "alice", name: "Alice", text: "pub", closeOnly: false, audience: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
     await setDoc(doc(db, "highlights/h1"), { uid: "alice", title: "H", text: "pub", closeOnly: false, audience: [] });
     await setDoc(doc(db, "statuses/s1"), { uid: "alice", name: "Alice", text: "hi", closeOnly: true, audience: ["bob"], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
@@ -220,6 +221,40 @@ test("highlight + poll + pin logic in rules", async () => {
   await assertSucceeds(updateDoc(doc(bob, "rooms/dm1/messages", pollRef.id), { "poll.votes.bob": 0 }));
   await assertSucceeds(updateDoc(doc(bob, "rooms/dm1/messages", pollRef.id), { pinned: true }));
   await assertFails(updateDoc(doc(mallory, "rooms/dm1/messages", pollRef.id), { pinned: true }));
+});
+
+test("group events: member create/RSVP own only, outsider denied, admin moderates", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const carol = env.authenticatedContext("carol").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  const startsAtMs = Date.now() + 86400000;
+  const ev = await assertSucceeds(addDoc(collection(bob, "rooms/grp1/events"), {
+    title: "Team meet", description: "Bring notes", place: "Kochi",
+    startsAtMs, endsAtMs: startsAtMs + 3600000, reminderMins: 60,
+    createdBy: "bob", createdByName: "Bob", cancelled: false,
+    rsvps: { bob: "going" }, rsvpNames: { bob: "Bob" },
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  }));
+  // Member RSVPs own entry only; cannot forge another member's RSVP or edit title.
+  await assertSucceeds(updateDoc(doc(carol, "rooms/grp1/events", ev.id), { "rsvps.carol": "maybe", "rsvpNames.carol": "Carol" }));
+  await assertFails(updateDoc(doc(carol, "rooms/grp1/events", ev.id), { "rsvps.alice": "going" }));
+  await assertFails(updateDoc(doc(carol, "rooms/grp1/events", ev.id), { title: "Hijacked" }));
+  await assertFails(updateDoc(doc(carol, "rooms/grp1/events", ev.id), { "rsvps.carol": "surely" }));
+  // Outsider cannot read or create; DM room cannot hold group events.
+  await assertFails(getDoc(doc(mallory, "rooms/grp1/events", ev.id)));
+  await assertFails(addDoc(collection(mallory, "rooms/grp1/events"), {
+    title: "Spam", startsAtMs, createdBy: "mallory", cancelled: false, rsvps: {}, rsvpNames: {},
+  }));
+  await assertFails(addDoc(collection(alice, "rooms/dmPrivate/events"), {
+    title: "Nope", startsAtMs, createdBy: "alice", cancelled: false, rsvps: {}, rsvpNames: {},
+  }));
+  // Group admin (alice) and app Admin (root) can moderate; plain member cannot delete.
+  await assertSucceeds(updateDoc(doc(alice, "rooms/grp1/events", ev.id), { place: "Ernakulam" }));
+  await assertFails(deleteDoc(doc(carol, "rooms/grp1/events", ev.id)));
+  await assertSucceeds(updateDoc(doc(root, "rooms/grp1/events", ev.id), { cancelled: true }));
+  await assertSucceeds(deleteDoc(doc(root, "rooms/grp1/events", ev.id)));
 });
 
 test("account privacy: follow requests and followers guard", async () => {
