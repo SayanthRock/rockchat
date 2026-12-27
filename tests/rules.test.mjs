@@ -27,6 +27,11 @@ before(async () => {
     await setDoc(doc(db, "rooms/chan1/messages/m1"), { text: "hi", senderId: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate"), { type: "dm", members: ["alice", "bob"], createdBy: "alice" });
     await setDoc(doc(db, "rooms/dmPrivate/messages/mReact"), { text: "wave", senderId: "alice", reactions: { bob: "❤️" } });
+    await setDoc(doc(db, "rooms/pubGroup"), { type: "group", groupVisibility: "public", members: ["alice","bob"], admins: ["alice"], createdBy: "alice", title: "Public" });
+    await setDoc(doc(db, "rooms/pubGroup/messages/m1"), { text: "secret", senderId: "alice" });
+    await setDoc(doc(db, "rooms/privGroup"), { type: "group", groupVisibility: "private", members: ["alice","bob"], admins: ["alice"], createdBy: "alice", title: "Private" });
+    await setDoc(doc(db, "rooms/privGroup/messages/m1"), { text: "secret", senderId: "alice" });
+    await setDoc(doc(db, "rooms/legacyGroup"), { type: "group", members: ["alice","bob"], admins: ["alice"], createdBy: "alice", title: "Legacy" });
     await setDoc(doc(db, "statuses/s2"), { uid: "alice", name: "Alice", text: "pub", closeOnly: false, audience: [], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
     await setDoc(doc(db, "highlights/h1"), { uid: "alice", title: "H", text: "pub", closeOnly: false, audience: [] });
     await setDoc(doc(db, "statuses/s1"), { uid: "alice", name: "Alice", text: "hi", closeOnly: true, audience: ["bob"], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
@@ -291,4 +296,39 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertFails(updateDoc(doc(mallory, message), { "reactions.mallory": "🔥" }));
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
+});
+
+test("group public/private: discover+join public, private invite request + admin approve only", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const carol = env.authenticatedContext("carol").firestore();
+  const dave = env.authenticatedContext("dave").firestore();
+  // Public metadata is discoverable/listable; messages stay member-only.
+  await assertSucceeds(getDoc(doc(carol, "rooms/pubGroup")));
+  await assertSucceeds(getDocs(query(collection(carol, "rooms"), where("type", "==", "group"), where("groupVisibility", "==", "public"))));
+  await assertFails(getDoc(doc(carol, "rooms/pubGroup/messages/m1")));
+  // Public self-join appends only self; then messages open.
+  await assertFails(updateDoc(doc(carol, "rooms/pubGroup"), { members: ["alice", "bob", "carol", "dave"] }));
+  await assertSucceeds(updateDoc(doc(carol, "rooms/pubGroup"), { members: ["alice", "bob", "carol"] }));
+  await assertSucceeds(getDoc(doc(carol, "rooms/pubGroup/messages/m1")));
+  // Private + legacy (no field = private): no read, no self-join, no messages.
+  await assertFails(getDoc(doc(dave, "rooms/privGroup")));
+  await assertFails(getDoc(doc(dave, "rooms/legacyGroup")));
+  await assertFails(updateDoc(doc(dave, "rooms/privGroup"), { members: ["alice", "bob", "dave"] }));
+  await assertFails(getDoc(doc(dave, "rooms/privGroup/messages/m1")));
+  // Invite request: own only, cannot list others or request for someone else.
+  await assertSucceeds(setDoc(doc(dave, "rooms/privGroup/joinRequests/dave"), { uid: "dave", name: "Dave", createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(dave, "rooms/privGroup/joinRequests/carol"), { uid: "carol", name: "Carol", createdAt: serverTimestamp() }));
+  await assertFails(getDocs(collection(dave, "rooms/privGroup/joinRequests")));
+  await assertFails(getDoc(doc(carol, "rooms/privGroup/joinRequests/dave")));
+  // Non-admin member cannot approve; group admin can list + approve.
+  const bob = env.authenticatedContext("bob").firestore();
+  await assertFails(getDocs(collection(bob, "rooms/privGroup/joinRequests")));
+  await assertSucceeds(getDocs(collection(alice, "rooms/privGroup/joinRequests")));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/privGroup"), { members: ["alice", "bob", "dave"] }));
+  await assertSucceeds(deleteDoc(doc(alice, "rooms/privGroup/joinRequests/dave")));
+  await assertSucceeds(getDoc(doc(dave, "rooms/privGroup/messages/m1")));
+  // Visibility change is group-admin only and value-validated.
+  await assertFails(updateDoc(doc(bob, "rooms/privGroup"), { groupVisibility: "public" }));
+  await assertFails(updateDoc(doc(alice, "rooms/privGroup"), { groupVisibility: "hidden" }));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/privGroup"), { groupVisibility: "public" }));
 });
