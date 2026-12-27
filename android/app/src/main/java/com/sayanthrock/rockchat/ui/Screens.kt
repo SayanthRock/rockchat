@@ -222,6 +222,12 @@ fun HomeScreen(
             QuickCard("📸", "സ്റ്റോറി", "24 മണിക്കൂർ", Modifier.weight(1f)) { onTab("stories") }
             QuickCard("👤", "പ്രൊഫൈൽ", "Settings", Modifier.weight(1f)) { onTab("profile") }
         }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuickCard("🏘️", "Community", "Groups + announcements", Modifier.weight(1f)) {
+                onTab("community")
+            }
+        }
         Spacer(Modifier.height(24.dp))
         Text("സമീപകാല ചാറ്റുകൾ", style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold)
@@ -1422,7 +1428,7 @@ fun ProfileScreen(
                 ) { scrollToSection(followListsIndex) }
                 SettingsCategoryCard(
                     "📱", "App & account · ആപ്പും അക്കൗണ്ടും",
-                    "Premium free · v3.3.4-native · Linked devices"
+                    "Premium free · v3.3.6-native · Linked devices"
                 ) { scrollToSection(linkedDevicesIndex) }
             }
         }

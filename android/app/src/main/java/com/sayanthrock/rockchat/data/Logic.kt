@@ -199,4 +199,85 @@ object Logic {
     /** Deterministic DM room id (same pair always maps to one room). */
     fun dmRoomId(a: String, b: String): String =
         listOf(a, b).sorted().joinToString("_")
+
+    // ---- Communities (shared web/native model) ----
+    // Roles: owner (creator) > community admin (adminIds) > member.
+    // The global Admin (admins/{uid} doc / admin claim, checked in rules)
+    // can do everything in every community; a normal user only their own.
+    // These helpers mirror firestore.rules so the UI never offers an
+    // action the rules would deny.
+    const val MAX_COMMUNITY_NAME = 80
+    const val MAX_COMMUNITY_DESCRIPTION = 500
+    const val MAX_ANNOUNCEMENT = 2000
+
+    fun validateCommunity(name: String, description: String): String? = when {
+        name.trim().isEmpty() -> "Community name cannot be empty."
+        name.trim().length > MAX_COMMUNITY_NAME ->
+            "Community name is too long (max $MAX_COMMUNITY_NAME characters)."
+        looksLikeEmail(name) || emailPattern.containsMatchIn(name) ->
+            "Community name cannot be an email address."
+        description.trim().length > MAX_COMMUNITY_DESCRIPTION ->
+            "Description is too long (max $MAX_COMMUNITY_DESCRIPTION characters)."
+        else -> null
+    }
+
+    fun validateAnnouncement(text: String): String? = when {
+        text.trim().isEmpty() -> "Announcement cannot be empty."
+        text.trim().length > MAX_ANNOUNCEMENT ->
+            "Announcement is too long (max $MAX_ANNOUNCEMENT characters)."
+        else -> null
+    }
+
+    fun isCommunityOwner(uid: String, community: Community): Boolean =
+        uid.isNotBlank() && uid == community.ownerId
+
+    fun isCommunityAdmin(uid: String, community: Community): Boolean =
+        uid.isNotBlank() && uid in community.adminIds
+
+    fun isCommunityMember(uid: String, community: Community): Boolean =
+        uid.isNotBlank() &&
+            (uid in community.memberIds || isCommunityOwner(uid, community))
+
+    /** Add/remove members and groups, make/remove community admins,
+     *  post announcements: community admin, owner, or global Admin. */
+    fun canManageCommunity(
+        uid: String, community: Community, isGlobalAdmin: Boolean
+    ): Boolean = isGlobalAdmin || isCommunityOwner(uid, community) ||
+        isCommunityAdmin(uid, community)
+
+    /** Edit name/description and delete the community: owner or global
+     *  Admin only (a community admin cannot). */
+    fun canEditCommunity(
+        uid: String, community: Community, isGlobalAdmin: Boolean
+    ): Boolean = isGlobalAdmin || isCommunityOwner(uid, community)
+
+    fun canSeeCommunityContent(
+        uid: String, community: Community, isGlobalAdmin: Boolean
+    ): Boolean = isGlobalAdmin || isCommunityMember(uid, community)
+
+    fun canPostAnnouncement(
+        uid: String, community: Community, isGlobalAdmin: Boolean
+    ): Boolean = canManageCommunity(uid, community, isGlobalAdmin)
+
+    /** Delete an announcement: its author, a community admin/owner, or
+     *  the global Admin. Never another normal member's announcement. */
+    fun canDeleteAnnouncement(
+        uid: String, community: Community,
+        announcement: CommunityAnnouncement, isGlobalAdmin: Boolean
+    ): Boolean = uid.isNotBlank() &&
+        (uid == announcement.authorId ||
+            canManageCommunity(uid, community, isGlobalAdmin))
+
+    /** The owner cannot leave (delete the community instead); a member or
+     *  community admin can. The global Admin need not join to manage. */
+    fun canLeaveCommunity(uid: String, community: Community): Boolean =
+        isCommunityMember(uid, community) &&
+            !isCommunityOwner(uid, community)
+
+    /** Role label for a member row; "" for a plain member. */
+    fun communityRoleLabel(uid: String, community: Community): String = when {
+        isCommunityOwner(uid, community) -> "Owner"
+        isCommunityAdmin(uid, community) -> "Admin"
+        else -> ""
+    }
 }

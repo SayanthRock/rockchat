@@ -53,6 +53,8 @@ import com.sayanthrock.rockchat.ui.ProfileViewModel
 import com.sayanthrock.rockchat.ui.RockChatTheme
 import com.sayanthrock.rockchat.ui.RoomsScreen
 import com.sayanthrock.rockchat.ui.RoomsViewModel
+import com.sayanthrock.rockchat.ui.CommunitiesScreen
+import com.sayanthrock.rockchat.ui.CommunityDetailScreen
 import com.sayanthrock.rockchat.ui.ContactsScreen
 import com.sayanthrock.rockchat.ui.FeedScreen
 import com.sayanthrock.rockchat.ui.CallsScreen
@@ -72,6 +74,8 @@ sealed interface Destination {
     data object Profile : Destination
     data object Notifications : Destination
     data object Contacts : Destination
+    data object Communities : Destination
+    data class CommunityDetail(val communityId: String) : Destination
     data object Feed : Destination
     data object Calls : Destination
     data object Admin : Destination
@@ -166,6 +170,7 @@ private fun RockChatRoot(startRoomId: String?) {
                                 onTab = { tab ->
                                     destination = when (tab) {
                                         "chats" -> Destination.Rooms
+                                        "community" -> Destination.Communities
                                         "stories" -> Destination.Stories
                                         "ai" -> Destination.Ai
                                         else -> Destination.Profile
@@ -184,6 +189,15 @@ private fun RockChatRoot(startRoomId: String?) {
                             )
                         }
                         Destination.Contacts -> ContactsScreen(me, { destination = Destination.Chat(it) }) { openProfile(it) }
+                        Destination.Communities -> CommunitiesScreen(me) {
+                            destination = Destination.CommunityDetail(it)
+                        }
+                        is Destination.CommunityDetail -> CommunityDetailScreen(
+                            me = me, communityId = dest.communityId,
+                            onBack = { destination = Destination.Communities },
+                            onOpenRoom = { destination = Destination.Chat(it) },
+                            onOpenProfile = { openProfile(it) }
+                        )
                         Destination.Feed -> FeedScreen(me) { openProfile(it) }
                         Destination.Calls -> CallsScreen(me)
                         Destination.Admin -> AdminScreen(me)
@@ -260,6 +274,7 @@ private fun BottomNav(current: Destination, onSelect: (Destination) -> Unit) {
         Triple(Destination.Home, "🏠", "Home"),
         Triple(Destination.Rooms, "💬", "Chats"),
         Triple(Destination.Contacts, "👥", "Contacts"),
+        Triple(Destination.Communities, "🏘️", "Community"),
         Triple(Destination.Calls, "📞", "Calls"),
         Triple(Destination.Stories, "📸", "Story"),
         Triple(Destination.Feed, "▦", "Feed"),
@@ -276,7 +291,9 @@ private fun BottomNav(current: Destination, onSelect: (Destination) -> Unit) {
     ) {
         tabs.forEach { (dest, emoji, label) ->
             val selected = current == dest ||
-                (dest == Destination.Rooms && current == Destination.Notifications)
+                (dest == Destination.Rooms && current == Destination.Notifications) ||
+                (dest == Destination.Communities &&
+                    current is Destination.CommunityDetail)
             Column(
                 Modifier.width(76.dp).clip(RoundedCornerShape(20.dp))
                     .background(if (selected) Color(0xFF2E7CF6) else Color.Transparent)

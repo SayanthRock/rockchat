@@ -1,5 +1,7 @@
 package com.sayanthrock.rockchat
 
+import com.sayanthrock.rockchat.data.Community
+import com.sayanthrock.rockchat.data.CommunityAnnouncement
 import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.Message
 import com.sayanthrock.rockchat.data.Room
@@ -190,5 +192,60 @@ class LogicTest {
             Message(id = "4", senderId = "you", deletedEveryone = true)
         )
         assertEquals(1, Logic.unreadCount(messages, "me"))
+    }
+
+    @Test
+    fun communityRolesOwnerAdminMemberGlobalAdmin() {
+        val community = Community(
+            id = "c1", name = "Family", ownerId = "owner",
+            memberIds = listOf("owner", "admin", "member"),
+            adminIds = listOf("owner", "admin"),
+            groupIds = listOf("g1")
+        )
+        // Owner and community admin manage; plain member and outsider do not.
+        assertTrue(Logic.canManageCommunity("owner", community, false))
+        assertTrue(Logic.canManageCommunity("admin", community, false))
+        assertTrue(!Logic.canManageCommunity("member", community, false))
+        assertTrue(!Logic.canManageCommunity("outsider", community, false))
+        // Global Admin can do everything, even without joining.
+        assertTrue(Logic.canManageCommunity("boss", community, true))
+        assertTrue(Logic.canEditCommunity("boss", community, true))
+        assertTrue(Logic.canSeeCommunityContent("boss", community, true))
+        // Edit/delete: owner or global Admin only, not community admin.
+        assertTrue(Logic.canEditCommunity("owner", community, false))
+        assertTrue(!Logic.canEditCommunity("admin", community, false))
+        assertTrue(!Logic.canEditCommunity("member", community, false))
+        // Announcements: admin/owner/global post; member only reads.
+        assertTrue(Logic.canPostAnnouncement("admin", community, false))
+        assertTrue(!Logic.canPostAnnouncement("member", community, false))
+        assertTrue(Logic.canSeeCommunityContent("member", community, false))
+        assertTrue(!Logic.canSeeCommunityContent("outsider", community, false))
+        // Delete announcement: author or manager, never another member.
+        val ann = CommunityAnnouncement(id = "a1", authorId = "admin")
+        assertTrue(Logic.canDeleteAnnouncement("admin", community, ann, false))
+        assertTrue(Logic.canDeleteAnnouncement("owner", community, ann, false))
+        assertTrue(Logic.canDeleteAnnouncement("boss", community, ann, true))
+        assertTrue(!Logic.canDeleteAnnouncement("member", community, ann, false))
+        assertTrue(!Logic.canDeleteAnnouncement("outsider", community, ann, false))
+        // Leave: member/admin yes, owner no, outsider no.
+        assertTrue(Logic.canLeaveCommunity("member", community))
+        assertTrue(Logic.canLeaveCommunity("admin", community))
+        assertTrue(!Logic.canLeaveCommunity("owner", community))
+        assertTrue(!Logic.canLeaveCommunity("outsider", community))
+        assertEquals("Owner", Logic.communityRoleLabel("owner", community))
+        assertEquals("Admin", Logic.communityRoleLabel("admin", community))
+        assertEquals("", Logic.communityRoleLabel("member", community))
+    }
+
+    @Test
+    fun communityValidationNeverEmail() {
+        assertNull(Logic.validateCommunity("Family", "Our people"))
+        assertTrue(Logic.validateCommunity("", "") != null)
+        assertTrue(Logic.validateCommunity("x".repeat(81), "") != null)
+        assertTrue(Logic.validateCommunity("someone@gmail.com", "") != null)
+        assertTrue(Logic.validateCommunity("Family", "x".repeat(501)) != null)
+        assertNull(Logic.validateAnnouncement("Hello everyone"))
+        assertTrue(Logic.validateAnnouncement("  ") != null)
+        assertTrue(Logic.validateAnnouncement("x".repeat(2001)) != null)
     }
 }

@@ -117,26 +117,96 @@ data class Room(
     val id: String = "",
     val type: String = "dm", // dm | group | channel | saved | lobby
     val members: List<String> = emptyList(),
+    val admins: List<String> = emptyList(),
     val title: String = "",
+    val description: String = "",
     val createdBy: String = "",
+    // Community this group/channel belongs to (set by the group admin when
+    // the group is added to a community; "" = not in a community).
+    val communityId: String = "",
     val lastMessage: String = "",
     val lastAtMillis: Long = 0L
 ) {
     companion object {
         fun from(doc: DocumentSnapshot): Room {
-            @Suppress("UNCHECKED_CAST")
-            val members = (doc.get("members") as? List<*>)?.filterIsInstance<String>()
-                ?: emptyList()
+            fun strings(field: String): List<String> =
+                (doc.get(field) as? List<*>)?.filterIsInstance<String>()
+                    ?: emptyList()
             return Room(
                 id = doc.id,
                 type = doc.getString("type") ?: "dm",
-                members = members,
+                members = strings("members"),
+                admins = strings("admins"),
                 title = doc.getString("title") ?: "",
+                description = doc.getString("description") ?: "",
                 createdBy = doc.getString("createdBy") ?: "",
+                communityId = doc.getString("communityId") ?: "",
                 lastMessage = doc.getString("lastMessage") ?: "",
                 lastAtMillis = doc.getTimestamp("lastAt")?.toDate()?.time ?: 0L
             )
         }
+    }
+}
+
+/**
+ * communities/{communityId} — shared web/native community model.
+ * memberIds/adminIds/groupIds are uid / room-id lists; ownerId is the
+ * creator. Announcements live in communities/{id}/announcements.
+ * No email/Gmail is ever stored on a community doc.
+ */
+data class Community(
+    val id: String = "",
+    val name: String = "",
+    val description: String = "",
+    val ownerId: String = "",
+    val memberIds: List<String> = emptyList(),
+    val adminIds: List<String> = emptyList(),
+    val groupIds: List<String> = emptyList(),
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+) {
+    companion object {
+        fun from(doc: DocumentSnapshot): Community {
+            fun strings(field: String): List<String> =
+                (doc.get(field) as? List<*>)?.filterIsInstance<String>()
+                    ?: emptyList()
+            return Community(
+                id = doc.id,
+                name = doc.getString("name") ?: "",
+                description = doc.getString("description") ?: "",
+                ownerId = doc.getString("ownerId") ?: "",
+                memberIds = strings("memberIds"),
+                adminIds = strings("adminIds"),
+                groupIds = strings("groupIds"),
+                createdAtMillis =
+                    doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
+                updatedAtMillis =
+                    doc.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+            )
+        }
+    }
+}
+
+/** communities/{communityId}/announcements/{announcementId} */
+data class CommunityAnnouncement(
+    val id: String = "",
+    val text: String = "",
+    val authorId: String = "",
+    val authorName: String = "",
+    val authorPhoto: String = "",
+    val createdAtMillis: Long = 0L
+) {
+    companion object {
+        fun from(doc: DocumentSnapshot): CommunityAnnouncement =
+            CommunityAnnouncement(
+                id = doc.id,
+                text = doc.getString("text") ?: "",
+                authorId = doc.getString("authorId") ?: "",
+                authorName = doc.getString("authorName") ?: "",
+                authorPhoto = doc.getString("authorPhoto") ?: "",
+                createdAtMillis =
+                    doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+            )
     }
 }
 
