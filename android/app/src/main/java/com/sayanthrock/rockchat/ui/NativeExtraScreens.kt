@@ -53,7 +53,8 @@ import kotlinx.coroutines.tasks.await
 
 private data class FeedPost(
     val id: String, val uid: String, val name: String, val text: String,
-    val imageUrl: String, val likes: List<String>, val edited: Boolean
+    val imageUrl: String, val likes: List<String>, val edited: Boolean,
+    val pinned: Boolean
 )
 private data class Contact(val profile: UserProfile) {
     val uid get() = profile.uid
@@ -62,7 +63,10 @@ private data class Contact(val profile: UserProfile) {
     // Stale-heartbeat aware: a killed app must not stay "online" forever.
     val online get() = Logic.isOnlineNow(profile)
 }
-private data class PostComment(val id: String, val uid: String, val name: String, val text: String)
+private data class PostComment(
+    val id: String, val uid: String, val name: String, val text: String,
+    val likes: List<String>
+)
 
 @Composable
 fun ContactsScreen(
@@ -235,6 +239,7 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     var commentsFor by remember { mutableStateOf<String?>(null) }
     var savedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var likePending by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pinPending by remember { mutableStateOf<Set<String>>(emptySet()) }
     var shareFor by remember { mutableStateOf<FeedPost?>(null) }
     var feedNote by remember { mutableStateOf<String?>(null) }
     var hiddenAuthors by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -267,7 +272,8 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                         it.getString("imageUrl") ?: "",
                         (it.get("likes") as? List<*>)?.filterIsInstance<String>()
                             ?: emptyList(),
-                        it.getTimestamp("editedAt") != null
+                        it.getTimestamp("editedAt") != null,
+                        it.getBoolean("pinned") == true
                     )
                 } ?: emptyList()
             }
@@ -379,10 +385,12 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             }
         }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-        val visiblePosts = posts.filter {
+        // Visibility gate first (private/deactivated/hidden authors stay
+        // hidden), then pinned posts move to the top — pin never bypasses it.
+        val visiblePosts = Logic.pinnedFirst(posts.filter {
             (it.uid == me.uid || it.uid !in hiddenAuthors) &&
                 Logic.canSeeAuthorContent(me.uid, it.uid, authorProfiles[it.uid])
-        }
+        }) { it.pinned }
         if (visiblePosts.isEmpty()) {
             item { Text("Posts ഇല്ല. ആദ്യത്തേത് post ചെയ്യൂ.", color = RockMuted) }
         }
@@ -415,6 +423,13 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                         if (p.uid == me.uid) {
                             TextButton(onClick = { optionsFor = p }) { Text("⋯", fontSize = 20.sp) }
                         }
+                    }
+                    if (p.pinned) {
+                        Text(
+                            "📌 Pinned", color = RockAccent,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                     if (p.text.isNotBlank()) Text(p.text)
                     if (p.imageUrl.isNotBlank()) {
@@ -538,6 +553,31 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             text = { Text("ഈ post-ന് എന്ത് ചെയ്യണം?") },
             confirmButton = {
                 Column {
+                    if (Logic.canPinPost(me.uid, p.uid)) {
+                        TextButton(
+                            onClick = {
+                                if (p.id in pinPending) return@TextButton
+                                pinPending = pinPending + p.id
+                                optionsFor = null
+                                // Owner-only single-field update; rules allow
+                                // only the owner toggling `pinned`.
+                                FirebaseFirestore.getInstance().collection("posts")
+                                    .document(p.id)
+                                    .update("pinned", !p.pinned)
+                                    .addOnSuccessListener {
+                                        pinPending = pinPending - p.id
+                                        feedNote = if (p.pinned) "Pin നീക്കി."
+                                        else "Post pin ചെയ്തു 📌 Feed-ൽ മുകളിൽ നിൽക്കും."
+                                    }
+                                    .addOnFailureListener {
+                                        pinPending = pinPending - p.id
+                                        error = "Pin save ആയില്ല — പുതിയ rules " +
+                                            "publish ആയാൽ work ആകും. (${it.message ?: ""})"
+                                    }
+                            },
+                            enabled = p.id !in pinPending
+                        ) { Text(if (p.pinned) "📌 Unpin post" else "📌 Pin post") }
+                    }
                     TextButton(onClick = { editing = p; optionsFor = null }) { Text("Edit") }
                     TextButton(onClick = { deleting = p; optionsFor = null }) { Text("Delete") }
                 }
@@ -609,6 +649,7 @@ private fun PostComments(
 ) {
     var comments by remember(postId) { mutableStateOf<List<PostComment>>(emptyList()) }
     var draft by remember(postId) { mutableStateOf("") }
+    var commentLikePending by remember(postId) { mutableStateOf<Set<String>>(emptySet()) }
     DisposableEffect(postId) {
         val reg = FirebaseFirestore.getInstance().collection("posts").document(postId)
             .collection("comments")
@@ -619,7 +660,9 @@ private fun PostComments(
                     PostComment(
                         it.id, it.getString("uid") ?: "",
                         it.getString("name") ?: "ROCK CHAT",
-                        it.getString("text") ?: ""
+                        it.getString("text") ?: "",
+                        (it.get("likes") as? List<*>)?.filterIsInstance<String>()
+                            ?: emptyList()
                     )
                 } ?: emptyList()
             }
@@ -629,18 +672,50 @@ private fun PostComments(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (comments.isEmpty()) Text("Comments ഇല്ല.", color = RockMuted)
         comments.forEach { c ->
+            val liked = me.uid in c.likes
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NameWithBadge(
-                    Logic.safePublicName(c.name),
-                    commentAuthors[c.uid]?.verified == true,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = if (c.uid.isNotBlank())
-                        Modifier.clickable { onOpenProfile(c.uid) } else Modifier
-                )
-                Text(
-                    ": ${Logic.redactEmails(c.text)}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                Column(Modifier.weight(1f)) {
+                    NameWithBadge(
+                        Logic.safePublicName(c.name),
+                        commentAuthors[c.uid]?.verified == true,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = if (c.uid.isNotBlank())
+                            Modifier.clickable { onOpenProfile(c.uid) } else Modifier
+                    )
+                    Text(
+                        Logic.redactEmails(c.text),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                // Comment like: toggle ONLY my own uid in likes[].
+                TextButton(
+                    onClick = {
+                        if (c.id in commentLikePending) return@TextButton
+                        commentLikePending = commentLikePending + c.id
+                        val ref = FirebaseFirestore.getInstance()
+                            .collection("posts").document(postId)
+                            .collection("comments").document(c.id)
+                        val op = if (liked)
+                            ref.update("likes", FieldValue.arrayRemove(me.uid))
+                        else ref.update("likes", FieldValue.arrayUnion(me.uid))
+                        op.addOnSuccessListener {
+                            commentLikePending = commentLikePending - c.id
+                        }.addOnFailureListener {
+                            commentLikePending = commentLikePending - c.id
+                            onError(
+                                "Comment like save ആയില്ല — പുതിയ rules " +
+                                    "publish ആയാൽ work ആകും. (${it.message ?: ""})"
+                            )
+                        }
+                    },
+                    enabled = c.id !in commentLikePending
+                ) {
+                    Text(
+                        (if (liked) "❤️ " else "🤍 ") + "${c.likes.size}",
+                        color = if (liked) MaterialTheme.colorScheme.error
+                        else RockMuted
+                    )
+                }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -659,6 +734,7 @@ private fun PostComments(
                             "uid" to me.uid,
                             "name" to me.displayName.ifBlank { "ROCK CHAT" },
                             "text" to t,
+                            "likes" to emptyList<String>(),
                             "createdAt" to FieldValue.serverTimestamp()
                         )
                     )

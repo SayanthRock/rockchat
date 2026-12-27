@@ -191,4 +191,16 @@ class LogicTest {
         )
         assertEquals(1, Logic.unreadCount(messages, "me"))
     }
+
+    @Test
+    fun pinnedPostsFirstAndOwnerOnlyPin() {
+        val posts = listOf("new" to false, "old-pinned" to true, "mid" to false, "newer-pinned" to true)
+        assertEquals(
+            listOf("old-pinned", "newer-pinned", "new", "mid"),
+            Logic.pinnedFirst(posts) { it.second }.map { it.first }
+        )
+        assertTrue(Logic.canPinPost("me", "me"))
+        assertTrue(!Logic.canPinPost("me", "other"))
+        assertTrue(!Logic.canPinPost("", ""))
+    }
 }
