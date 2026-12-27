@@ -678,6 +678,22 @@ service cloud.firestore {
                .affectedKeys().hasOnly([request.auth.uid])
           && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
           && (!('viewedBy' in request.resource.data) || request.resource.data.viewedBy is list)
+          // Other people's state is own-uid only for EVERY updater, sender
+          // included: without this the sender could fake read receipts /
+          // Zap opens, hide the message for someone else via deletedFor,
+          // rewrite poll votes, or change the poll question/options after
+          // votes were cast. Removing the whole poll stays allowed only
+          // as part of delete-for-everyone (web shape).
+          && ownListToggle(resource.data.get('readBy', []), request.resource.data.get('readBy', []))
+          && ownListToggle(resource.data.get('viewedBy', []), request.resource.data.get('viewedBy', []))
+          && ownListToggle(resource.data.get('deletedFor', []), request.resource.data.get('deletedFor', []))
+          && ((!('poll' in request.resource.data)
+                && request.resource.data.get('deletedEveryone', false) == true)
+              || (request.resource.data.get('poll', {}).diff(resource.data.get('poll', {}))
+                    .affectedKeys().hasOnly(['votes'])
+                  && request.resource.data.get('poll', {}).get('votes', {})
+                       .diff(resource.data.get('poll', {}).get('votes', {}))
+                       .affectedKeys().hasOnly([request.auth.uid])))
           // DM edit safety: edited DM text stays E2EE (or empty on delete).
           && (roomId == 'lobby'
               || get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') != 'dm'
