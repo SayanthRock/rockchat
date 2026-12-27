@@ -23,23 +23,11 @@ import {
 import type { User } from "firebase/auth";
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, type Timestamp } from "firebase/firestore";
 import { db } from "../lib/firebase";
+import { cleanAiText } from "../lib/ai-text";
+
+export { cleanAiText };
 import RockAiAvatar from "./RockAiAvatar";
 
-// AI replies must read like a real chat message: no emojis, no markdown stars.
-export function cleanAiText(text: string): string {
-  return (text || "")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/__([^_]+)__/g, "$1")
-    .replace(/\*([^*\n]+)\*/g, "$1")
-    .replace(/`{1,3}([^`]*)`{1,3}/g, "$1")
-    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
-    .replace(/^\s*>\s?/gm, "")
-    .replace(/^\s*[-*+]\s+/gm, "")
-    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "")
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
 type AiMsg = { id: string; text: string; senderId: string; imageUrl?: string; mode?: Mode; reactions?: string; createdAt?: Timestamp | null };
 type Mode = "chat" | "image";
 
@@ -269,7 +257,7 @@ export default function RockAi({ user }: { user: User }) {
   }
 
   async function speak(msgText: string, id: string) {
-    const clean = msgText.replace(/[*_#>`~]/g, "").slice(0, 1200);
+    const clean = cleanAiText(msgText).slice(0, 1200);
     if (speakingId === id) {
       try { window.speechSynthesis?.cancel(); } catch {}
       stopAudio(); setSpeakingId(""); return;
@@ -429,13 +417,15 @@ export default function RockAi({ user }: { user: User }) {
     try {
       if (reqMode === "chat") {
         setBusy("ROCK AI ആലോചിക്കുന്നു… / Thinking…");
-        const history = [...msgs.filter((m) => msgMode(m) === "chat").slice(-10).map((m) => ({ role: m.senderId === "rock-ai" ? "assistant" : "user", text: m.text })), { role: "user", text: prompt }];
+        const history = [...msgs.filter((m) => msgMode(m) === "chat").slice(-10).map((m) => ({ role: m.senderId === "rock-ai" ? "assistant" : "user", text: m.senderId === "rock-ai" ? cleanAiText(m.text) : m.text })), { role: "user", text: prompt }];
         const data = await api("/api/ai", { method: "POST", body: JSON.stringify({ messages: history, language, model: chatModel }) });
         if (!data?.text) throw new Error("ROCK AI മറുപടി തന്നില്ല — വീണ്ടും try ചെയ്യൂ / ROCK AI returned no reply, please try again.");
+        const replyText = cleanAiText(data.text);
+        if (!replyText) throw new Error("ROCK AI മറുപടി തന്നില്ല — വീണ്ടും try ചെയ്യൂ / ROCK AI returned no reply, please try again.");
         const replyId = `local-${Date.now()}-a`;
-        setMsgs((m) => [...m, { id: replyId, text: data.text, senderId: "rock-ai", mode: "chat" as Mode }]);
-        void save("rock-ai", data.text, "chat");
-        if (voiceReply) void speak(cleanAiText(data.text), replyId);
+        setMsgs((m) => [...m, { id: replyId, text: replyText, senderId: "rock-ai", mode: "chat" as Mode }]);
+        void save("rock-ai", replyText, "chat");
+        if (voiceReply) void speak(replyText, replyId);
       } else if (reqMode === "image") {
         setBusy("ചിത്രം ഉണ്ടാക്കുന്നു… / Creating your image…");
         setCountdown(20);
