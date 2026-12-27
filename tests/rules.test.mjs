@@ -292,3 +292,62 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
 });
+
+test("broadcast lists are owner-only with name/member caps", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  const listRef = await assertSucceeds(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "Family", memberUids: ["bob", "carol"], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertSucceeds(getDoc(doc(alice, "users/alice/broadcastLists", listRef.id)));
+  await assertSucceeds(getDocs(collection(alice, "users/alice/broadcastLists")));
+  await assertFails(getDoc(doc(bob, "users/alice/broadcastLists", listRef.id)));
+  await assertFails(getDocs(collection(bob, "users/alice/broadcastLists")));
+  await assertFails(getDoc(doc(root, "users/alice/broadcastLists", listRef.id)));
+  await assertFails(updateDoc(doc(bob, "users/alice/broadcastLists", listRef.id), { name: "Hacked" }));
+  await assertFails(deleteDoc(doc(bob, "users/alice/broadcastLists", listRef.id)));
+  await assertFails(addDoc(collection(bob, "users/alice/broadcastLists"),
+    { name: "Forged", memberUids: ["bob"], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(alice, "users/alice/broadcastLists", listRef.id),
+    { name: "Family and class", memberUids: ["bob"], updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(alice, "users/alice/broadcastLists", listRef.id), { memberUids: [] }));
+  await assertFails(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "", memberUids: ["bob"], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "x".repeat(61), memberUids: ["bob"], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "Too many", memberUids: Array.from({ length: 51 }, (_, i) => `u${i}`), createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "Dupes", memberUids: ["bob", "bob"], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "Self", memberUids: ["alice"], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "users/alice/broadcastLists"),
+    { name: "Extra", memberUids: ["bob"], message: "stored text", createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertSucceeds(deleteDoc(doc(alice, "users/alice/broadcastLists", listRef.id)));
+});
+
+test("DM block works in either direction (broadcast uses the same DM path)", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "users/frank"), { displayName: "Frank" });
+    await setDoc(doc(db, "users/grace"), { displayName: "Grace" });
+    await setDoc(doc(db, "users/frank/private/profile"), { blocked: ["grace"] });
+    await setDoc(doc(db, "rooms/frank_grace"), { type: "dm", members: ["frank", "grace"], createdBy: "frank" });
+  });
+  const frank = env.authenticatedContext("frank").firestore();
+  const grace = env.authenticatedContext("grace").firestore();
+  const e2eeMsg = (senderId) => ({ text: "🔒", e2ee: { v: 1, iv: "aXY=", ct: "Y2lwaGVy" }, senderId, senderName: senderId, senderPhoto: "", readBy: [senderId], createdAt: serverTimestamp() });
+  await assertFails(addDoc(collection(grace, "rooms/frank_grace/messages"), e2eeMsg("grace")));
+  await assertFails(getDoc(doc(grace, "users/frank/private/profile")));
+  await assertFails(addDoc(collection(frank, "rooms/frank_grace/messages"), e2eeMsg("frank")));
+  await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore(), "rooms/frank_grace")); });
+  await assertFails(setDoc(doc(grace, "rooms/frank_grace"), { type: "dm", members: ["frank", "grace"], createdBy: "grace", createdAt: serverTimestamp() }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "users/frank/private/profile"), { blocked: [] });
+    await setDoc(doc(db, "rooms/frank_grace"), { type: "dm", members: ["frank", "grace"], createdBy: "frank" });
+  });
+  await assertSucceeds(addDoc(collection(grace, "rooms/frank_grace/messages"), e2eeMsg("grace")));
+  await assertFails(addDoc(collection(grace, "rooms/frank_grace/messages"),
+    { text: "plaintext", senderId: "grace", senderName: "Grace", senderPhoto: "", readBy: ["grace"], createdAt: serverTimestamp() }));
+});
