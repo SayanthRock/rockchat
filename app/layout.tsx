@@ -5,6 +5,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import UpdateBanner from "../components/UpdateBanner";
 import InstallBanner from "../components/InstallBanner";
 import ServiceWorkerRegister from "../components/ServiceWorkerRegister";
+import GoogleAnalytics from "../components/GoogleAnalytics";
 import { APP_VERSION } from "../lib/version";
 import { APP_DESCRIPTION, APP_NAME, APP_TITLE } from "../lib/brand";
 
@@ -62,5 +63,5 @@ export const viewport: Viewport = {
 const SW_EARLY = "if('serviceWorker' in navigator){navigator.serviceWorker.getRegistration('/').then(function(r){var s=r&&((r.active&&r.active.scriptURL)||(r.installing&&r.installing.scriptURL)||(r.waiting&&r.waiting.scriptURL)||'');if(!r||(s&&s.indexOf('/sw.js')<0&&s.indexOf('firebase-messaging-sw')<0)){return navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'});}}).catch(function(){});}";
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body><script dangerouslySetInnerHTML={{ __html: SW_EARLY }} />{children}<ServiceWorkerRegister /><InstallBanner /><UpdateBanner /><Analytics /><SpeedInsights /></body></html>;
+  return <html lang="en"><body><script dangerouslySetInnerHTML={{ __html: SW_EARLY }} />{children}<ServiceWorkerRegister /><InstallBanner /><UpdateBanner /><Analytics /><SpeedInsights /><GoogleAnalytics /></body></html>;
 }
