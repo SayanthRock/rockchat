@@ -21,7 +21,7 @@ import {
   Sliders,
 } from "lucide-react";
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
-import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, type Timestamp } from "firebase/firestore";
+import { addDoc, collection, doc, getCountFromServer, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, type Timestamp } from "firebase/firestore";
 import { auth, db, googleProvider } from "../../lib/firebase";
 
 type AppConfig = { announcement?: string; maintenance?: boolean; aiEnabled?: boolean; feedEnabled?: boolean; storiesEnabled?: boolean; turnEnabled?: boolean; updateNotice?: string; appVersion?: string };
@@ -38,6 +38,8 @@ export default function AdminControl() {
   const [config, setConfig] = useState<AppConfig>({});
   const [audit, setAudit] = useState<Audit[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [countsAt, setCountsAt] = useState("");
+  const [countsError, setCountsError] = useState("");
   const [aiStatus, setAiStatus] = useState("");
   const [turnUsage, setTurnUsage] = useState<TurnUsage>({});
   const lastActive = useRef(Date.now());
@@ -63,22 +65,36 @@ export default function AdminControl() {
     if (!db || !unlocked || !isAdmin) return;
     const u1 = onSnapshot(doc(db, "appConfig", "public"), s => setConfig((s.data() || {}) as AppConfig), () => setMsg("appConfig വായിക്കാൻ പറ്റിയില്ല — പുതിയ firestore.rules Firebase Console-ൽ publish ചെയ്യൂ."));
     const u2 = onSnapshot(query(collection(db, "adminActions"), orderBy("createdAt", "desc"), limit(30)), s => setAudit(s.docs.map(d => ({ id: d.id, ...d.data() } as Audit))), () => {});
-    const subs = ["users", "rooms", "statuses", "posts", "reports", "feedback", "bannedUsers"].map(name =>
-      onSnapshot(query(collection(db!, name), limit(200)), s => setCounts(c => ({ ...c, [name]: s.size })), () => {}));
+    void refreshCounts();
     const now = new Date();
     const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
     const u3 = onSnapshot(doc(db, "turnUsage", month), s => setTurnUsage((s.data() || {}) as TurnUsage), () => {});
-    return () => { u1(); u2(); u3(); subs.forEach(u => u()); };
+    return () => { u1(); u2(); u3(); };
   }, [unlocked, isAdmin]);
 
+  async function refreshCounts() {
+    if (!db) return;
+    const names = ["users", "rooms", "communities", "statuses", "posts", "reports", "feedback", "bannedUsers"];
+    const results = await Promise.allSettled(names.map(async name => [name, (await getCountFromServer(collection(db!, name))).data().count] as const));
+    const next: Record<string, number> = {}; let failed = 0;
+    results.forEach(r => { if (r.status === "fulfilled") next[r.value[0]] = r.value[1]; else failed++; });
+    setCounts(c => ({ ...c, ...next }));
+    setCountsAt(new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" }));
+    setCountsError(failed ? `${failed} count വായിക്കാൻ പറ്റിയില്ല — പുതിയ firestore.rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ.` : "");
+  }
   const hasPin = typeof window !== "undefined" && !!(localStorage.getItem("rockchat-admin-pin") || localStorage.getItem("rockchat-lock-pin"));
-  function tryUnlock() {
+  async function pinHash(value: string) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`rockchat-admin:${value}`));
+    return "sha256:" + [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  async function tryUnlock() {
     const saved = localStorage.getItem("rockchat-admin-pin") || localStorage.getItem("rockchat-lock-pin");
     if (!saved) {
       if (pin.length < 4) { setMsg("കുറഞ്ഞത് 4 അക്ക PIN ഉണ്ടാക്കൂ."); return; }
-      localStorage.setItem("rockchat-admin-pin", btoa(pin)); setPin(""); setUnlocked(true); setMsg("Admin PIN ഈ phone/browser-ൽ set ചെയ്തു."); return;
+      localStorage.setItem("rockchat-admin-pin", await pinHash(pin)); setPin(""); setUnlocked(true); setMsg("Admin PIN ഈ phone/browser-ൽ set ചെയ്തു."); return;
     }
-    if (btoa(pin) === saved) { setPin(""); setUnlocked(true); setMsg(""); } else setMsg("PIN തെറ്റാണ്.");
+    const ok = saved.startsWith("sha256:") ? (await pinHash(pin)) === saved : btoa(pin) === saved;
+    if (ok) { if (!saved.startsWith("sha256:")) localStorage.setItem("rockchat-admin-pin", await pinHash(pin)); setPin(""); setUnlocked(true); setMsg(""); } else setMsg("PIN തെറ്റാണ്.");
   }
   async function log(action: string, detail: string) {
     if (!db || !user) return;
@@ -160,8 +176,8 @@ export default function AdminControl() {
     <section className="admin-card">
       <h2 className="inline-icon" style={{ margin: 0 }}><Lock size={19} aria-hidden="true" /> PIN ഇടൂ</h2>
       <p style={{ color: "var(--muted)", lineHeight: 1.65, margin: 0 }}>{hasPin ? "Admin PIN (അല്ലെങ്കിൽ App Lock PIN) ഇടൂ." : "ആദ്യ തവണ: ഈ phone/browser-ന് ഒരു Admin PIN ഉണ്ടാക്കൂ (കുറഞ്ഞത് 4 അക്കം)."}</p>
-      <input type="password" inputMode="numeric" autoComplete="off" aria-label="Admin PIN" value={pin} onChange={e => setPin(e.target.value)} onKeyDown={e => { if (e.key === "Enter") tryUnlock(); }} placeholder="PIN" style={{ minHeight: 54, fontSize: 22, textAlign: "center", letterSpacing: 6 }} />
-      <button className="profile-btn profile-btn-primary" style={{ minHeight: 52, fontWeight: 800 }} onClick={tryUnlock}>
+      <input type="password" inputMode="numeric" autoComplete="off" aria-label="Admin PIN" value={pin} onChange={e => setPin(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void tryUnlock(); }} placeholder="PIN" style={{ minHeight: 54, fontSize: 22, textAlign: "center", letterSpacing: 6 }} />
+      <button className="profile-btn profile-btn-primary" style={{ minHeight: 52, fontWeight: 800 }} onClick={() => void tryUnlock()}>
         <Lock size={17} aria-hidden="true" /> തുറക്കൂ · Unlock
       </button>
     </section>
@@ -183,6 +199,7 @@ export default function AdminControl() {
         {([
           ["Users", counts.users ?? "…"],
           ["Rooms", counts.rooms ?? "…"],
+          ["Communities", counts.communities ?? "…"],
           ["Stories", counts.statuses ?? "…"],
           ["Posts", counts.posts ?? "…"],
           ["Reports", counts.reports ?? "…"],
@@ -195,7 +212,10 @@ export default function AdminControl() {
           </div>
         ))}
       </div>
+      {countsAt && <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>ശരിയായ ആകെ എണ്ണം · Updated {countsAt} IST</p>}
+      {countsError && <p role="alert" style={{ color: "var(--danger, #c0392b)", fontSize: 13, margin: 0 }}>{countsError}</p>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className="profile-btn" onClick={() => void refreshCounts()}>Counts refresh ചെയ്യൂ</button>
         <Link className="profile-btn profile-btn-primary" href="/?panel=admin" style={{ display: "inline-flex", alignItems: "center", minHeight: 48, fontWeight: 800, textDecoration: "none", width: "auto" }}>
           <ShieldCheck size={17} aria-hidden="true" /> Full Admin തുറക്കൂ
         </Link>
