@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.google.firebase.firestore.SetOptions
 import com.sayanthrock.rockchat.data.FirestoreChunkUpload
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -88,6 +89,9 @@ fun ChatScreen(
     val state by vm.state.collectAsState()
     var draft by remember(roomId) { mutableStateOf("") }
     var replyTo by remember(roomId) { mutableStateOf<Message?>(null) }
+    var pinnedCursorId by remember(roomId) { mutableStateOf("") }
+    var flashMessageId by remember(roomId) { mutableStateOf("") }
+    LaunchedEffect(flashMessageId) { if (flashMessageId.isNotBlank()) { delay(1800); flashMessageId = "" } }
     var actionFor by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
     var showMembers by remember { mutableStateOf(false) }
@@ -365,26 +369,75 @@ fun ChatScreen(
             Text("Upload ചെയ്യുന്നു… ${(fraction * 100).toInt()}%")
         }
 
-        val pinnedMessages = state.messages.filter { it.pinned && !it.deletedEveryone }
-        pinnedMessages.forEach { pinned ->
+        // One pinned bar for the whole chat (not one row per pin): shows
+        // position + sender + preview, tap jumps to it and flashes it,
+        // Next cycles to the older pin. Zap/expired/deleted-for-me pins
+        // are hidden, same as web.
+        val pinnedMessages = state.messages.filter {
+            it.pinned && !it.deletedEveryone && !it.zap && me.uid !in it.deletedFor &&
+                (it.expiresAtMillis == 0L || it.expiresAtMillis > System.currentTimeMillis())
+        }
+        if (pinnedMessages.isNotEmpty()) {
+            val cursorIdx = pinnedMessages.indexOfFirst { it.id == pinnedCursorId }
+            val shownIdx = if (cursorIdx >= 0) cursorIdx else pinnedMessages.lastIndex
+            val shown = pinnedMessages[shownIdx]
+            val shownSender = if (shown.senderId == me.uid) "You"
+                else Logic.safePublicName(memberNames[shown.senderId] ?: shown.senderName)
+            val shownPreview = when {
+                shown.hasE2ee -> "Encrypted message"
+                shown.poll?.get("question") is String -> "Poll: " + shown.poll["question"]
+                shown.text.isNotBlank() -> shown.text
+                shown.attachment != null -> {
+                    val kind = when {
+                        shown.attachment.type.startsWith("image/") -> "Photo"
+                        shown.attachment.type.startsWith("video/") -> "Video"
+                        shown.attachment.type.startsWith("audio/") -> "Voice/audio"
+                        else -> "File"
+                    }
+                    "$kind: ${shown.attachment.name}"
+                }
+                else -> "Pinned message"
+            }
+            fun goPinned(target: Message) {
+                pinnedCursorId = target.id
+                flashMessageId = target.id
+                val index = state.messages.indexOfFirst { it.id == target.id }
+                if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
+            }
             Row(
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(RockCard)
+                    .clickable { goPinned(shown) }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "📌 " + pinned.text.ifBlank { "Pinned message" }.take(90),
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "📌 Pinned ${shownIdx + 1}/${pinnedMessages.size} · $shownSender",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    Text(
+                        shownPreview,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+                if (pinnedMessages.size > 1) {
+                    TextButton(onClick = {
+                        goPinned(pinnedMessages[(shownIdx - 1 + pinnedMessages.size) % pinnedMessages.size])
+                    }) { Text("Next ›") }
+                }
                 TextButton(onClick = {
                     scope.launch {
                         runCatching {
                             FirebaseFirestore.getInstance().collection("rooms")
                                 .document(roomId).collection("messages")
-                                .document(pinned.id).update("pinned", false).await()
+                                .document(shown.id).update("pinned", false).await()
                         }.onFailure { themeNote = it.message }
                     }
                 }) { Text("Unpin") }
@@ -412,7 +465,8 @@ fun ChatScreen(
                             .takeIf { it.isNotBlank() && it != me.uid }
                             ?.let { sender -> { onOpenProfile(sender) } },
                         onLongPress = { actionFor = message },
-                        onReact = { emoji -> vm.react(roomId, message, me.uid, emoji) }
+                        onReact = { emoji -> vm.react(roomId, message, me.uid, emoji) },
+                        highlighted = message.id == flashMessageId
                     )
                 }
             }
@@ -968,14 +1022,16 @@ private fun MessageBubble(
     roomId: String = "",
     onSenderClick: (() -> Unit)? = null,
     onLongPress: () -> Unit,
-    onReact: (String) -> Unit
+    onReact: (String) -> Unit,
+    highlighted: Boolean = false
 ) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
     ) {
         Surface(
-            color = if (mine) MaterialTheme.colorScheme.primaryContainer
+            color = if (highlighted) MaterialTheme.colorScheme.tertiaryContainer
+            else if (mine) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surfaceVariant,
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.widthIn(max = 300.dp)
