@@ -47,9 +47,6 @@ class LogicTest {
         assertTrue(Logic.validateText("", false) != null)
         assertNull(Logic.validateText("", true))
         assertTrue(Logic.validateText("x".repeat(2001), false) != null)
-        assertNull(Logic.validateEmail("a@b.com"))
-        assertTrue(Logic.validateEmail("nope") != null)
-        assertTrue(Logic.validatePassword("12345") != null)
         assertNull(Logic.validateAttachment("image/png", 1024))
         assertTrue(Logic.validateAttachment("application/x-msdownload", 1024) != null)
         assertTrue(Logic.validateAttachment("image/png", 26L * 1024 * 1024) != null)
@@ -190,5 +187,23 @@ class LogicTest {
             Message(id = "4", senderId = "you", deletedEveryone = true)
         )
         assertEquals(1, Logic.unreadCount(messages, "me"))
+    }
+
+    @Test
+    fun onlySenderCanEditMessage() {
+        assertTrue(Logic.canModifyOwnMessage("me", "me"))
+        assertTrue(!Logic.canModifyOwnMessage("other", "me"))
+        assertTrue(!Logic.canModifyOwnMessage("", "me"))
+        assertTrue(!Logic.canModifyOwnMessage("me", ""))
+    }
+
+    @Test
+    fun ownerOrAdminCanDeleteContentNormalUserCannot() {
+        assertTrue(Logic.canDeleteContent("me", "me", isAdmin = false))
+        assertTrue(!Logic.canDeleteContent("other", "me", isAdmin = false))
+        assertTrue(Logic.canDeleteContent("other", "admin", isAdmin = true))
+        assertTrue(Logic.canDeleteContent("admin", "admin", isAdmin = true))
+        assertTrue(!Logic.canDeleteContent("", "admin", isAdmin = true))
+        assertTrue(!Logic.canDeleteContent("other", "", isAdmin = true))
     }
 }

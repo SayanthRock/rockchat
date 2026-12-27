@@ -26,8 +26,8 @@ android {
         applicationId = "com.sayanthrock.rockchat"
         minSdk = 26 // adaptive-icon only (mipmap-anydpi-v26); drops Android 5-7 (2014-17)
         targetSdk = 35
-        versionCode = 334
-        versionName = "3.3.4-native"
+        versionCode = 335
+        versionName = "3.3.5-native"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }

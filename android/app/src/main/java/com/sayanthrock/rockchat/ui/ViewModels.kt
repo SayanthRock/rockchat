@@ -97,17 +97,6 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun signIn(email: String, password: String) =
-        run({ auth.signInWithEmail(email, password) })
-
-    fun signUp(email: String, password: String, name: String) =
-        run({ auth.signUpWithEmail(email, password, name) })
-
-    fun reset(email: String) = run(
-        { auth.sendPasswordReset(email) },
-        info = "Password reset email sent. Check your inbox."
-    )
-
     fun signInWithGoogle(context: Context) = run({ auth.signInWithGoogle(context) })
 
     fun signOut() {
@@ -273,7 +262,7 @@ class ChatViewModel @Inject constructor(
                     _state.update { it.copy(sending = false, error = e.message) }
                 }
             )
-            messagesRepo.setTyping(roomId, me.uid, false)
+            messagesRepo.setTyping(roomId, me.uid, "", false)
         }
     }
 
@@ -297,12 +286,14 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    fun edit(roomId: String, messageId: String, text: String) = act {
-        messagesRepo.edit(roomId, messageId, text)
+    fun edit(roomId: String, message: Message, myUid: String, text: String) = act {
+        messagesRepo.edit(roomId, message, myUid, text)
     }
 
-    fun deleteEveryone(roomId: String, messageId: String) = act {
-        messagesRepo.deleteForEveryone(roomId, messageId)
+    fun deleteEveryone(
+        roomId: String, message: Message, myUid: String, isAdmin: Boolean = false
+    ) = act {
+        messagesRepo.deleteForEveryone(roomId, message, myUid, isAdmin)
     }
 
     fun deleteForMe(roomId: String, messageId: String, uid: String) = act {
@@ -313,8 +304,13 @@ class ChatViewModel @Inject constructor(
         messagesRepo.toggleReaction(roomId, message, uid, emoji)
     }
 
-    fun typing(roomId: String, uid: String, isTyping: Boolean) {
-        viewModelScope.launch { messagesRepo.setTyping(roomId, uid, isTyping) }
+    fun typing(roomId: String, me: UserProfile, isTyping: Boolean) {
+        viewModelScope.launch {
+            messagesRepo.setTyping(
+                roomId, me.uid,
+                Logic.safePublicName(me.displayName, me.username), isTyping
+            )
+        }
     }
 
     private fun act(block: suspend () -> Result<Unit>) {

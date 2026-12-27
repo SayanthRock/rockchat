@@ -418,16 +418,24 @@ service cloud.firestore {
               || ('e2ee' in request.resource.data && request.resource.data.text == '🔒')
               || request.resource.data.text == ''
               || 'poll' in request.resource.data)
+          && (!('deliveredBy' in request.resource.data)
+              || (request.resource.data.deliveredBy is list
+                  && request.resource.data.deliveredBy.hasOnly([request.auth.uid])))
           && (!('viewOnce' in request.resource.data) || request.resource.data.viewOnce is bool)
           && (!('viewedBy' in request.resource.data) || (request.resource.data.viewedBy is list && request.resource.data.viewedBy.size() == 0))
           && (!('expiresAtMs' in request.resource.data) || request.resource.data.expiresAtMs is number)
           && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
-          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','viewedBy','expiresAtMs','pinned','createdAt']);
-        // Sender: edit / delete-for-everyone. Any member: read receipts, reactions, delete-for-me.
+          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deliveredBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','viewedBy','expiresAtMs','pinned','createdAt']);
+        // Edit: sender ONLY. Delete-for-everyone: sender, or global admin
+        // moderation (separate allow below; owner rule 2026-12-27: admin
+        // must be able to do everything). A normal non-sender can never
+        // change text/deletedEveryone or hard-delete another person's
+        // message; any member: read/delivered receipts, reactions,
+        // delete-for-me (own uid toggle only, hides it in own view).
         allow update: if signedIn() && isMember(roomId)
           && request.resource.data.senderId == resource.data.senderId
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['text','attachment','deletedEveryone','editedAt','editHistory','readBy','reactions','deletedFor','poll','e2ee','pinned','viewedBy'])
+               .hasOnly(['text','attachment','deletedEveryone','editedAt','editHistory','readBy','deliveredBy','reactions','deletedFor','poll','e2ee','pinned','viewedBy'])
           && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {}))
                .affectedKeys().hasOnly([request.auth.uid])
           && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
@@ -439,13 +447,26 @@ service cloud.firestore {
               || ('e2ee' in request.resource.data && request.resource.data.text == '🔒')
               || request.resource.data.text == '')
           && (resource.data.senderId == request.auth.uid
-              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy','reactions','deletedFor','poll','pinned','viewedBy'])
+              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy','deliveredBy','reactions','deletedFor','poll','pinned','viewedBy'])
                 && ownListToggle(resource.data.get('readBy', []), request.resource.data.get('readBy', []))
+                && ownListToggle(resource.data.get('deliveredBy', []), request.resource.data.get('deliveredBy', []))
                 && ownListToggle(resource.data.get('viewedBy', []), request.resource.data.get('viewedBy', []))
                 && ownListToggle(resource.data.get('deletedFor', []), request.resource.data.get('deletedFor', []))
                 && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
                 && request.resource.data.get('poll', {}).get('votes', {}).diff(resource.data.get('poll', {}).get('votes', {})).affectedKeys().hasOnly([request.auth.uid])
                 && request.resource.data.get('poll', {}).diff(resource.data.get('poll', {})).affectedKeys().hasOnly(['votes'])));
+        // Admin moderation delete-for-everyone of ANY message (member or
+        // not): tombstone only — deletedEveryone=true, text cleared,
+        // attachment/E2EE ciphertext may be dropped, senderId unchanged.
+        // Admin still cannot edit another person's text, and this grants
+        // no read of private profile / ROCK AI history / E2EE plaintext
+        // (E2EE stays ciphertext; deleting removes it unread).
+        allow update: if isAdmin()
+          && request.resource.data.senderId == resource.data.senderId
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['text','attachment','deletedEveryone','editedAt','e2ee'])
+          && request.resource.data.get('deletedEveryone', false) == true
+          && request.resource.data.text == '';
         allow delete: if signedIn() && (resource.data.senderId == request.auth.uid || isAdmin());
       }
     }
