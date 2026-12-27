@@ -95,6 +95,29 @@ function voiceLangFor(language: string): string {
   if (VOICE_LANG[language]) return VOICE_LANG[language];
   try { return navigator.language || "ml-IN"; } catch { return "ml-IN"; }
 }
+
+// ROCK AI voice choice. Default is the free server Malayalam voice (a natural
+// Malayalam girl voice, same on every phone, needs internet). Device voices
+// are the real voices installed on this phone/browser — the picker lists
+// them by their real name, nothing is faked or pitch-shifted.
+export const SERVER_ML_GIRL_VOICE = "server-ml-girl";
+export const DEVICE_AUTO_VOICE = "device-auto";
+const FEMALE_VOICE_HINT = /sobhana|meera|female|woman|girl|veena|priya|ananya|kavya|aria|jenny|zira|sonia|nila|thara|anjali/i;
+const MALE_VOICE_HINT = /midhun|arjun|male|\bman\b|david|george|ravi/i;
+export function scoreDeviceVoice(v: { name: string; lang: string; localService?: boolean }, lang: string): number {
+  const vlang = v.lang.toLowerCase().replace("_", "-");
+  const want = lang.toLowerCase();
+  let score = vlang === want ? 40 : vlang.startsWith(want.slice(0, 2)) ? 28 : vlang === "en-in" ? 10 : vlang.startsWith("en") ? 4 : 0;
+  if (FEMALE_VOICE_HINT.test(v.name)) score += 18;
+  if (MALE_VOICE_HINT.test(v.name)) score -= 18;
+  if (/natural|neural|premium|enhanced/i.test(v.name)) score += 6;
+  if (/google|microsoft/i.test(v.name)) score += 3;
+  if (v.localService === false) score += 1;
+  return score;
+}
+export function hasMalayalamScript(text: string): boolean {
+  return /[\u0D00-\u0D7F]/.test(text);
+}
 type SpeechRec = {
   lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
@@ -128,6 +151,8 @@ export default function RockAi({ user }: { user: User }) {
   const recStreamRef = useRef<MediaStream | null>(null);
   const recTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [voiceReply, setVoiceReply] = useState(() => { try { return localStorage.getItem("rock-ai-voice-reply") === "1"; } catch { return false; } });
+  const [voiceChoice, setVoiceChoice] = useState(() => { try { return localStorage.getItem("rock-ai-voice-choice") || SERVER_ML_GIRL_VOICE; } catch { return SERVER_ML_GIRL_VOICE; } });
+  const [deviceVoices, setDeviceVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [speakingId, setSpeakingId] = useState("");
   const [copiedId, setCopiedId] = useState("");
   const [aiReactions, setAiReactions] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem("rock-ai-reactions") || "{}") as Record<string, string>; } catch { return {}; } });
@@ -199,6 +224,16 @@ export default function RockAi({ user }: { user: User }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Real voices installed on this device, for the voice picker.
+  useEffect(() => {
+    const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+    if (!synth) return;
+    const load = () => setDeviceVoices(synth.getVoices());
+    load();
+    synth.addEventListener?.("voiceschanged", load);
+    return () => synth.removeEventListener?.("voiceschanged", load);
+  }, []);
+
   function makeTimeout(ms: number): { signal: AbortSignal; clear: () => void } {
     if (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal) {
       return { signal: AbortSignal.timeout(ms), clear: () => {} };
@@ -239,7 +274,7 @@ export default function RockAi({ user }: { user: User }) {
     }
   }
 
-  async function speakServer(clean: string, id: string) {
+  async function speakServer(clean: string, id: string, langOverride?: string) {
     setSpeakingId(id); setError("");
     const { signal, clear } = makeTimeout(35_000);
     try {
@@ -247,7 +282,7 @@ export default function RockAi({ user }: { user: User }) {
       const res = await fetch("/api/ai/tts", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-        body: JSON.stringify({ text: clean, lang: voiceLangFor(language) }),
+        body: JSON.stringify({ text: clean, lang: langOverride || voiceLangFor(language) }),
         signal,
       });
       if (!res.ok) throw new Error("tts");
@@ -275,13 +310,18 @@ export default function RockAi({ user }: { user: User }) {
       stopAudio(); setSpeakingId(""); return;
     }
     try {
+      const lang = voiceLangFor(language);
+      const malayalam = lang.toLowerCase().startsWith("ml") || hasMalayalamScript(clean);
+      // Default: free server Malayalam girl voice for Malayalam replies —
+      // natural and the same on every phone. Other languages, or a device
+      // voice picked below, use the phone/browser voice.
+      if (voiceChoice === SERVER_ML_GIRL_VOICE && malayalam) { await speakServer(clean, id, "ml-IN"); return; }
       const synth = window.speechSynthesis;
       if (!synth || typeof SpeechSynthesisUtterance === "undefined") { await speakServer(clean, id); return; }
       stopAudio();
       synth.cancel();
       const utter = new SpeechSynthesisUtterance(clean);
-      const lang = voiceLangFor(language);
-      utter.lang = lang;
+      utter.lang = malayalam ? "ml-IN" : lang;
       let voices = synth.getVoices();
       if (!voices.length) {
         voices = await new Promise<SpeechSynthesisVoice[]>((resolve) => {
@@ -290,10 +330,14 @@ export default function RockAi({ user }: { user: User }) {
           synth.addEventListener?.("voiceschanged", () => { clearTimeout(timer); done(); }, { once: true });
         });
       }
-      const score = (v: SpeechSynthesisVoice) => (v.lang.toLowerCase() === lang.toLowerCase() ? 8 : v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()) ? 5 : v.lang.toLowerCase() === "en-in" ? 3 : v.lang.toLowerCase().startsWith("en") ? 1 : 0) + (/google|natural|neural|premium|enhanced/i.test(v.name) ? 2 : 0) + (v.localService ? 0 : 1);
-      const voice = [...voices].sort((a, b) => score(b) - score(a))[0];
-      if (voice && score(voice) > 0) { utter.voice = voice; if (!voice.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase())) utter.lang = voice.lang; }
-      utter.rate = 0.95; utter.pitch = 1.02; utter.volume = 1;
+      const wantLang = malayalam ? "ml-IN" : lang;
+      const picked = voiceChoice.startsWith("device:")
+        ? voices.find((v) => `device:${v.name}|${v.lang}` === voiceChoice)
+        : undefined;
+      const voice = picked || [...voices].sort((a, b) => scoreDeviceVoice(b, wantLang) - scoreDeviceVoice(a, wantLang))[0];
+      if (voice && (picked || scoreDeviceVoice(voice, wantLang) > 0)) { utter.voice = voice; utter.lang = voice.lang; }
+      // Natural pace/pitch — no pitch-shifting a male voice to fake a girl.
+      utter.rate = 0.96; utter.pitch = 1; utter.volume = 1;
       utter.onend = () => setSpeakingId("");
       utter.onerror = (e) => { if (e.error !== "canceled" && e.error !== "interrupted") void speakServer(clean, id); else setSpeakingId(""); };
       setSpeakingId(id);
@@ -518,6 +562,38 @@ export default function RockAi({ user }: { user: User }) {
                   .map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
               </select>
             </label>
+          </div>
+          <div className="ai-setting-row">
+            <label>
+              <Volume2 size={14} aria-hidden="true" /> ROCK AI voice / ശബ്ദം
+              <select
+                aria-label="ROCK AI voice"
+                value={voiceChoice}
+                onChange={(e) => { const v = e.target.value; setVoiceChoice(v); try { localStorage.setItem("rock-ai-voice-choice", v); } catch {} }}
+              >
+                <option value={SERVER_ML_GIRL_VOICE}>മലയാളം girl voice — natural (free, internet വേണം)</option>
+                <option value={DEVICE_AUTO_VOICE}>Phone voice — Malayalam girl first (free)</option>
+                {deviceVoices
+                  .filter((v) => /^(ml|en)/i.test(v.lang))
+                  .sort((a, b) => scoreDeviceVoice(b, "ml-IN") - scoreDeviceVoice(a, "ml-IN"))
+                  .slice(0, 24)
+                  .map((v) => (
+                    <option key={`${v.name}|${v.lang}`} value={`device:${v.name}|${v.lang}`}>{v.name} ({v.lang})</option>
+                  ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="ai-mode-btn"
+              onClick={() => void speak("ഹലോ, ഞാൻ ROCK AI ആണ്. ഈ ശബ്ദം എങ്ങനെയുണ്ട്?", "voice-test")}
+            >
+              {speakingId === "voice-test" ? <Square size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />} Test voice / കേട്ടുനോക്കൂ
+            </button>
+          </div>
+          <div className="ai-setting-row">
+            <span style={{ fontSize: 12, color: "var(--muted)" }}>
+              Server voice free ആണ്, internet വേണം, മറുപടി text മാത്രം അയക്കും. Phone voice ഈ phone-ൽ ഉള്ള യഥാർത്ഥ voice ആണ് — Malayalam voice ഇല്ലെങ്കിൽ server voice തന്നെ നല്ലത്.
+            </span>
           </div>
           {status?.chat && (
             <div className="ai-status-line">
