@@ -437,17 +437,14 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['lastMessage','lastAt','createdBy']))
         // Self-join a discoverable channel or PUBLIC group: only append own uid.
-        // Private/legacy groups have no self-join; admin approval is required.
+        // A public group needs no community link. Private/legacy groups have
+        // no self-join here; admin approval is required (community-member
+        // self-join to a listed private group is the separate branch below).
         || ((resource.data.type == 'channel' || (resource.data.type == 'group' && resource.data.get('groupVisibility','private') == 'public')) && !(request.auth.uid in resource.data.members)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
           && request.resource.data.members.size() == resource.data.members.size() + 1
           && request.auth.uid in request.resource.data.members
-          && resource.data.members.toSet().difference(request.resource.data.members.toSet()).size() == 0
-          && (resource.data.type == 'channel'
-            || (resource.data.get('communityId', '') != ''
-              && exists(/databases/$(database)/documents/communities/$(resource.data.communityId))
-              && request.auth.uid in get(/databases/$(database)/documents/communities/$(resource.data.communityId)).data.get('members', [])
-              && roomId in get(/databases/$(database)/documents/communities/$(resource.data.communityId)).data.get('groupIds', []))))
+          && resource.data.members.toSet().difference(request.resource.data.members.toSet()).size() == 0)
         // Group creator/admins: edit name/description/photo, add/remove members.
         // Creator cannot be removed; admins list unchanged here.
         || (isGroupAdmin()

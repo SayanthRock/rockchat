@@ -203,8 +203,11 @@ data class Room(
 
 /**
  * communities/{communityId} — shared web/native community model.
- * memberIds/adminIds/groupIds are uid / room-id lists; ownerId is the
- * creator. Announcements live in communities/{id}/announcements.
+ * Firestore fields (web + firestore.rules): createdBy, members, admins,
+ * groupIds, groupRefs, photoURL. The ownerId/memberIds/adminIds property
+ * names below are native-only; from() maps the shared field names (with
+ * the old native-only names as a read fallback). Announcements live in
+ * communities/{id}/announcements with senderId/senderName/senderPhoto.
  * No email/Gmail is ever stored on a community doc.
  */
 data class Community(
@@ -227,9 +230,10 @@ data class Community(
                 id = doc.id,
                 name = doc.getString("name") ?: "",
                 description = doc.getString("description") ?: "",
-                ownerId = doc.getString("ownerId") ?: "",
-                memberIds = strings("memberIds"),
-                adminIds = strings("adminIds"),
+                ownerId = doc.getString("createdBy")
+                    ?: doc.getString("ownerId") ?: "",
+                memberIds = strings("members").ifEmpty { strings("memberIds") },
+                adminIds = strings("admins").ifEmpty { strings("adminIds") },
                 groupIds = strings("groupIds"),
                 createdAtMillis =
                     doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
@@ -254,9 +258,12 @@ data class CommunityAnnouncement(
             CommunityAnnouncement(
                 id = doc.id,
                 text = doc.getString("text") ?: "",
-                authorId = doc.getString("authorId") ?: "",
-                authorName = doc.getString("authorName") ?: "",
-                authorPhoto = doc.getString("authorPhoto") ?: "",
+                authorId = doc.getString("senderId")
+                    ?: doc.getString("authorId") ?: "",
+                authorName = doc.getString("senderName")
+                    ?: doc.getString("authorName") ?: "",
+                authorPhoto = doc.getString("senderPhoto")
+                    ?: doc.getString("authorPhoto") ?: "",
                 createdAtMillis =
                     doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
             )

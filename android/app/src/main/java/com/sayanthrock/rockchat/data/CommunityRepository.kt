@@ -11,11 +11,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Communities (shared web/native model):
- *  - communities/{id}: name, description, ownerId, memberIds, adminIds,
- *    groupIds, createdAt, updatedAt
- *  - communities/{id}/announcements/{aid}: text, authorId, authorName,
- *    authorPhoto, createdAt
+ * Communities (shared web/native model — field names must match web and
+ * firestore.rules exactly, or every native write is permission-denied):
+ *  - communities/{id}: name, description, photoURL, createdBy, members,
+ *    admins, groupIds, groupRefs, createdAt, updatedAt
+ *  - communities/{id}/announcements/{aid}: text, senderId, senderName,
+ *    senderPhoto, createdAt
  *  - rooms/{groupId}.communityId is set by the group admin when a group
  *    joins a community, so community members may self-join that group
  *    (rules check both sides: groupIds on the community AND communityId
@@ -137,10 +138,12 @@ class CommunityRepository @Inject constructor(private val db: FirebaseFirestore)
             mapOf(
                 "name" to name.trim(),
                 "description" to description.trim(),
-                "ownerId" to myUid,
-                "memberIds" to listOf(myUid),
-                "adminIds" to listOf(myUid),
+                "photoURL" to "",
+                "createdBy" to myUid,
+                "members" to listOf(myUid),
+                "admins" to listOf(myUid),
                 "groupIds" to emptyList<String>(),
+                "groupRefs" to emptyList<Map<String, String>>(),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -187,7 +190,7 @@ class CommunityRepository @Inject constructor(private val db: FirebaseFirestore)
         runCatching {
             community(id).update(
                 mapOf(
-                    "memberIds" to FieldValue.arrayUnion(myUid),
+                    "members" to FieldValue.arrayUnion(myUid),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -198,8 +201,8 @@ class CommunityRepository @Inject constructor(private val db: FirebaseFirestore)
         runCatching {
             community(id).update(
                 mapOf(
-                    "memberIds" to FieldValue.arrayRemove(myUid),
-                    "adminIds" to FieldValue.arrayRemove(myUid),
+                    "members" to FieldValue.arrayRemove(myUid),
+                    "admins" to FieldValue.arrayRemove(myUid),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -211,20 +214,20 @@ class CommunityRepository @Inject constructor(private val db: FirebaseFirestore)
             require(uid.isNotBlank()) { "Member is empty." }
             community(id).update(
                 mapOf(
-                    "memberIds" to FieldValue.arrayUnion(uid),
+                    "members" to FieldValue.arrayUnion(uid),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
         }
 
     /** Removing a member also removes their community-admin rights.
-     *  The owner can never be removed (rules keep owner in memberIds). */
+     *  The owner can never be removed (rules keep owner in members). */
     suspend fun removeMember(id: String, uid: String): Result<Unit> =
         runCatching {
             community(id).update(
                 mapOf(
-                    "memberIds" to FieldValue.arrayRemove(uid),
-                    "adminIds" to FieldValue.arrayRemove(uid),
+                    "members" to FieldValue.arrayRemove(uid),
+                    "admins" to FieldValue.arrayRemove(uid),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -236,7 +239,7 @@ class CommunityRepository @Inject constructor(private val db: FirebaseFirestore)
     ): Result<Unit> = runCatching {
         community(id).update(
             mapOf(
-                "adminIds" to if (makeAdmin) FieldValue.arrayUnion(uid)
+                "admins" to if (makeAdmin) FieldValue.arrayUnion(uid)
                 else FieldValue.arrayRemove(uid),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -252,9 +255,21 @@ class CommunityRepository @Inject constructor(private val db: FirebaseFirestore)
     suspend fun addGroup(
         communityId: String, groupId: String
     ): Result<String?> = runCatching {
+        // groupRefs is what the web UI lists; write it alongside groupIds
+        // (title/photo from the room doc when readable) or a group added
+        // from native is invisible on web.
+        val roomDoc = runCatching {
+            db.collection("rooms").document(groupId).get().await()
+        }.getOrNull()
+        val ref = mapOf(
+            "id" to groupId,
+            "title" to (roomDoc?.getString("title") ?: "Group").take(80),
+            "photoURL" to (roomDoc?.getString("photoURL") ?: "")
+        )
         community(communityId).update(
             mapOf(
                 "groupIds" to FieldValue.arrayUnion(groupId),
+                "groupRefs" to FieldValue.arrayUnion(ref),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
         ).await()
@@ -270,9 +285,16 @@ class CommunityRepository @Inject constructor(private val db: FirebaseFirestore)
     suspend fun removeGroup(
         communityId: String, groupId: String
     ): Result<Unit> = runCatching {
+        // Drop the matching groupRefs entry too (web lists groups from
+        // groupRefs; a stale ref would keep showing a removed group).
+        val current = community(communityId).get().await()
+        @Suppress("UNCHECKED_CAST")
+        val refs = (current.get("groupRefs") as? List<Map<String, Any?>>)
+            ?.filter { it["id"] != groupId } ?: emptyList()
         community(communityId).update(
             mapOf(
                 "groupIds" to FieldValue.arrayRemove(groupId),
+                "groupRefs" to refs,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
         ).await()
@@ -288,7 +310,7 @@ class CommunityRepository @Inject constructor(private val db: FirebaseFirestore)
     }
 
     /** Self-join a group that belongs to a community I am a member of
-     *  (rules verify community memberIds + groupIds + room.communityId).
+     *  (rules verify community members + groupIds + room.communityId).
      *  Channels keep their existing self-join. */
     suspend fun joinGroupRoom(roomId: String, myUid: String): Result<Unit> =
         runCatching {
@@ -306,13 +328,12 @@ class CommunityRepository @Inject constructor(private val db: FirebaseFirestore)
         ref.set(
             mapOf(
                 "text" to text.trim(),
-                "authorId" to me.uid,
-                "authorName" to Logic.safePublicName(
+                "senderId" to me.uid,
+                "senderName" to Logic.safePublicName(
                     me.displayName, me.username
-                ),
-                "authorPhoto" to me.photoURL,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
+                ).take(80),
+                "senderPhoto" to me.photoURL.take(500),
+                "createdAt" to FieldValue.serverTimestamp()
             )
         ).await()
         ref.id
