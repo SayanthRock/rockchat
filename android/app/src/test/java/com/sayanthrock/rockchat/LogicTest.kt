@@ -126,7 +126,7 @@ class LogicTest {
 
     @Test
     fun presenceNeedsFreshHeartbeatAndActiveAccount() {
-        val now = 1_000_000L
+        val now = 100_000_000L
         val online = UserProfile(
             uid = "u", online = true, lastSeenMillis = now - 30_000
         )
