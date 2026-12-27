@@ -35,6 +35,9 @@ before(async () => {
     await setDoc(doc(db, "uploads/upStory"), { uid: "alice", name: "s.jpg", type: "image/jpeg", size: 3, chunkCount: 1, context: "story", closeOnly: true, audience: ["bob"] });
     await setDoc(doc(db, "uploads/upStory/chunks/00"), { index: 0, data: "aGk=" });
     await setDoc(doc(db, "uploads/upProfile"), { uid: "alice", name: "p.jpg", type: "image/jpeg", size: 3, chunkCount: 1, context: "profile" });
+    await setDoc(doc(db, "communities/c1"), { name: "Town", description: "Our town", photoURL: "", createdBy: "alice", members: ["alice", "bob"], admins: ["alice"], groupIds: ["g1"], groupRefs: [{ id: "g1", title: "G1", photoURL: "" }], createdAt: Timestamp.now(), updatedAt: Timestamp.now() });
+    await setDoc(doc(db, "communities/c1/announcements/a1"), { text: "Hello all", senderId: "alice", senderName: "Alice", senderPhoto: "", createdAt: Timestamp.now() });
+    await setDoc(doc(db, "rooms/g1"), { type: "group", title: "G1", members: ["alice"], admins: ["alice"], createdBy: "alice", communityId: "c1" });
   });
 });
 after(async () => { await env.cleanup(); });
@@ -291,4 +294,84 @@ test("message reactions: members can set or clear only their own reaction", asyn
   await assertFails(updateDoc(doc(mallory, message), { "reactions.mallory": "🔥" }));
   await assertSucceeds(updateDoc(doc(alice, message), { "reactions.alice": deleteField() }));
   await assertSucceeds(updateDoc(doc(bob, message), { "reactions.bob": deleteField() }));
+});
+
+test("community: create own, join/leave self only, owner cannot leave", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  await assertSucceeds(setDoc(doc(alice, "communities/cNew"), { name: "New", description: "", photoURL: "", createdBy: "alice", members: ["alice"], admins: ["alice"], groupIds: [], groupRefs: [], createdAt: Timestamp.now(), updatedAt: Timestamp.now() }));
+  // Cannot create a community owned by / pre-filled with someone else.
+  await assertFails(setDoc(doc(mallory, "communities/cFake"), { name: "Fake", description: "", photoURL: "", createdBy: "alice", members: ["alice"], admins: ["alice"], groupIds: [], groupRefs: [] }));
+  await assertFails(setDoc(doc(mallory, "communities/cFake2"), { name: "Fake", description: "", photoURL: "", createdBy: "mallory", members: ["mallory", "alice"], admins: ["mallory"], groupIds: [], groupRefs: [] }));
+  // Discoverable: signed-in non-member can read the community doc.
+  await assertSucceeds(getDoc(doc(mallory, "communities/c1")));
+  // Join self ok; adding someone else or self-promoting to admin denied.
+  await assertSucceeds(updateDoc(doc(bob, "communities/cNew"), { members: ["alice", "bob"] }));
+  await assertFails(updateDoc(doc(mallory, "communities/cNew"), { members: ["alice", "bob", "carol"] }));
+  await assertFails(updateDoc(doc(mallory, "communities/cNew"), { members: ["alice", "bob", "mallory"], admins: ["alice", "mallory"] }));
+  // Leave self ok; owner cannot leave.
+  await assertSucceeds(updateDoc(doc(bob, "communities/cNew"), { members: ["alice"] }));
+  await assertFails(updateDoc(doc(alice, "communities/cNew"), { members: ["bob"], admins: ["bob"] }));
+});
+
+test("community announcements: member read, admin-only post, own/admin delete", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  await assertSucceeds(getDoc(doc(bob, "communities/c1/announcements/a1")));
+  await assertFails(getDoc(doc(mallory, "communities/c1/announcements/a1")));
+  // Plain member cannot post; owner and global Admin can.
+  await assertFails(addDoc(collection(bob, "communities/c1/announcements"), { text: "hi", senderId: "bob", senderName: "Bob", senderPhoto: "", createdAt: Timestamp.now() }));
+  await assertSucceeds(addDoc(collection(alice, "communities/c1/announcements"), { text: "owner post", senderId: "alice", senderName: "Alice", senderPhoto: "", createdAt: Timestamp.now() }));
+  const rootPost = await assertSucceeds(addDoc(collection(root, "communities/c1/announcements"), { text: "admin post", senderId: "root", senderName: "Admin", senderPhoto: "", createdAt: Timestamp.now() }));
+  // Member cannot delete another's announcement; global Admin can.
+  await assertFails(deleteDoc(doc(bob, "communities/c1/announcements/a1")));
+  await assertSucceeds(deleteDoc(doc(root, `communities/c1/announcements/${rootPost.id}`)));
+});
+
+test("community manage: owner/admin/global Admin only, owner protected", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  // Plain member cannot edit or manage.
+  await assertFails(updateDoc(doc(bob, "communities/c1"), { name: "Hacked" }));
+  await assertFails(updateDoc(doc(bob, "communities/c1"), { admins: ["alice", "bob"] }));
+  // Owner makes bob a community admin; then bob can post announcements.
+  await assertSucceeds(updateDoc(doc(alice, "communities/c1"), { admins: ["alice", "bob"] }));
+  await assertSucceeds(addDoc(collection(bob, "communities/c1/announcements"), { text: "bob admin post", senderId: "bob", senderName: "Bob", senderPhoto: "", createdAt: Timestamp.now() }));
+  // Even a community admin cannot remove the owner.
+  await assertFails(updateDoc(doc(bob, "communities/c1"), { members: ["bob"], admins: ["bob"] }));
+  // Global Admin can do everything: edit + add a member.
+  await assertSucceeds(updateDoc(doc(root, "communities/c1"), { name: "Town (admin edit)", members: ["alice", "bob", "mallory"] }));
+});
+
+test("community group: member self-joins listed group only", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  const carol = env.authenticatedContext("carol").firestore();
+  // carol is not a community member: cannot self-join the group.
+  await assertFails(updateDoc(doc(carol, "rooms/g1"), { members: ["alice", "carol"] }));
+  // bob is a community member: self-join succeeds, adding others fails.
+  await assertFails(updateDoc(doc(bob, "rooms/g1"), { members: ["alice", "bob", "carol"] }));
+  await assertSucceeds(updateDoc(doc(bob, "rooms/g1"), { members: ["alice", "bob"] }));
+  // Group owner links/unlinks the group (communityId) — plain member cannot.
+  await assertFails(updateDoc(doc(bob, "rooms/g1"), { communityId: "cNew" }));
+  // After the group is removed from the community, self-join is revoked
+  // even though communityId is still on the room.
+  await assertSucceeds(updateDoc(doc(alice, "communities/c1"), { groupIds: [], groupRefs: [] }));
+  await assertFails(updateDoc(doc(mallory, "rooms/g1"), { members: ["alice", "bob", "mallory"] }));
+});
+
+test("community delete: owner or global Admin only", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  await assertFails(deleteDoc(doc(bob, "communities/c1")));
+  await assertSucceeds(setDoc(doc(alice, "communities/cDel"), { name: "Del", description: "", photoURL: "", createdBy: "alice", members: ["alice"], admins: ["alice"], groupIds: [], groupRefs: [] }));
+  await assertSucceeds(deleteDoc(doc(alice, "communities/cDel")));
+  await assertSucceeds(setDoc(doc(alice, "communities/cRoot"), { name: "RootDel", description: "", photoURL: "", createdBy: "alice", members: ["alice"], admins: ["alice"], groupIds: [], groupRefs: [] }));
+  await assertSucceeds(deleteDoc(doc(root, "communities/cRoot")));
 });
