@@ -352,6 +352,9 @@ test("private follow accept creates follows edge; approved follower can call", a
   await assertFails(setDoc(doc(priv, "follows/erin_priv"), { followerId: "erin", followingId: "priv", createdAt: serverTimestamp() }));
   await assertFails(setDoc(doc(mallory, "follows/dave_priv"), { followerId: "dave", followingId: "priv", createdAt: serverTimestamp() }));
   // Owner accept: followers array + follows edge, then delete the request.
+  // (One added follower per accept, matching web/native; bulk-adding
+  // followers with no pending request is denied below.)
+  await assertFails(updateDoc(doc(priv, "users/priv"), { followers: ["carol", "dave", "mallory"] }));
   await assertSucceeds(updateDoc(doc(priv, "users/priv"), { followers: ["carol", "dave"] }));
   await assertSucceeds(setDoc(doc(priv, "follows/dave_priv"), { followerId: "dave", followingId: "priv", createdAt: serverTimestamp() }));
   await assertSucceeds(deleteDoc(doc(priv, "followRequests/priv_dave")));
@@ -686,4 +689,69 @@ test("group status: admin-only posting, members view and react", async () => {
   await assertFails(updateDoc(doc(bob, "rooms/grp2"), { groupStatusPermission: "admins" }));
   await assertSucceeds(updateDoc(doc(alice, "rooms/grp2"), { groupStatusPermission: "admins" }));
   await assertFails(updateDoc(doc(alice, "rooms/grp2"), { groupStatusPermission: "nobody" }));
+});
+
+test("profile identity: username must be an owned claim; fields typed; no fake followers", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  await assertSucceeds(setDoc(doc(bob, "users/bob"), { displayName: "Bob", followers: [] }));
+  // alice_rock was claimed by alice in the registry test above.
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"), { username: "alice_rock" }));
+  // Impersonation: bob cannot put alice's handle, a reserved handle, an
+  // uppercase lookalike, or a non-string on his own profile.
+  await assertFails(updateDoc(doc(bob, "users/bob"), { username: "alice_rock" }));
+  await assertFails(updateDoc(doc(bob, "users/bob"), { username: "admin" }));
+  await assertFails(updateDoc(doc(bob, "users/bob"), { username: "Alice_Rock" }));
+  await assertFails(updateDoc(doc(bob, "users/bob"), { username: { x: 1 } }));
+  // Claim first (web order) or in the same batch (native transaction), then set.
+  await assertSucceeds(setDoc(doc(bob, "usernames/bob_rock"), { uid: "bob", createdAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(bob, "users/bob"), { username: "bob_rock" }));
+  const batch = writeBatch(mallory);
+  batch.set(doc(mallory, "usernames/mallory_rock"), { uid: "mallory", createdAt: serverTimestamp() });
+  batch.set(doc(mallory, "users/mallory"), { displayName: "Mallory", username: "mallory_rock", followers: [] });
+  await assertSucceeds(batch.commit());
+  // Typed/bounded identity fields; future lastSeen cannot fake online.
+  await assertFails(updateDoc(doc(alice, "users/alice"), { displayName: { x: 1 } }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { bio: "x".repeat(1001) }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { online: "yes" }));
+  await assertFails(updateDoc(doc(alice, "users/alice"),
+    { online: true, lastSeen: Timestamp.fromMillis(Date.now() + 86400e3) }));
+  await assertSucceeds(updateDoc(doc(alice, "users/alice"),
+    { online: true, lastSeen: serverTimestamp() }));
+  // No minting followers: bulk add, add-without-request, and a new profile
+  // born with followers are all denied; removals stay free.
+  await assertFails(updateDoc(doc(alice, "users/alice"), { followers: ["fan1", "fan2"] }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { followers: ["fan1"] }));
+  const newbie = env.authenticatedContext("newbie").firestore();
+  await assertFails(setDoc(doc(newbie, "users/newbie"), { displayName: "N", followers: ["fan1"] }));
+  await assertSucceeds(setDoc(doc(newbie, "users/newbie"), { displayName: "N", followers: [] }));
+});
+
+test("profileViewsCount: +1 only with own view stamp, once per 24h", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  // Bare increment (the old loop) and self-increment are denied.
+  await assertFails(updateDoc(doc(bob, "users/alice"), { profileViewsCount: 1 }));
+  await assertFails(updateDoc(doc(alice, "users/alice"), { profileViewsCount: 1 }));
+  // Paired batch: stamp own view doc + increment. bob already has a view
+  // doc from the earlier test with a fresh seenAt, so use mallory first.
+  const ok = writeBatch(mallory);
+  ok.set(doc(mallory, "users/alice/profileViews/mallory"),
+    { viewerId: "mallory", seenAt: serverTimestamp() });
+  ok.update(doc(mallory, "users/alice"), { profileViewsCount: 1 });
+  await assertSucceeds(ok.commit());
+  // Immediate repeat (same viewer, <24h) is denied even paired.
+  const again = writeBatch(mallory);
+  again.set(doc(mallory, "users/alice/profileViews/mallory"),
+    { viewerId: "mallory", seenAt: serverTimestamp() });
+  again.update(doc(mallory, "users/alice"), { profileViewsCount: 2 });
+  await assertFails(again.commit());
+  // Viewer cannot delete their stamp to reset the gate; owner can.
+  await assertFails(deleteDoc(doc(mallory, "users/alice/profileViews/mallory")));
+  await assertSucceeds(deleteDoc(doc(alice, "users/alice/profileViews/mallory")));
+  // Backdated/future seenAt stamps are denied.
+  await assertFails(setDoc(doc(bob, "users/alice/profileViews/bob"),
+    { viewerId: "bob", seenAt: Timestamp.fromMillis(Date.now() - 86400e3) }, { merge: true }));
 });

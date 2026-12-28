@@ -131,24 +131,37 @@ fun LargePhotoDialog(url: String, title: String, onClose: () -> Unit) {
 }
 
 /**
- * Privacy-safe profile view count: only the counter on the public doc is
- * incremented (+1, rules-enforced). Viewer identity is never stored in
- * Firestore; repeat views are deduped on this device per day, so the same
- * person viewing again today does not inflate the count. Honest limit:
- * another device / reinstall can count once more.
+ * Profile view count: the counter on the public doc is incremented (+1)
+ * in the same batch that stamps users/{target}/profileViews/{me}.seenAt.
+ * Firestore rules require that pairing and a 24h gap since the last stamp,
+ * so a modified client cannot loop the counter. Repeat views are also
+ * deduped on this device per day. Honest limits: the viewer doc means the
+ * profile owner could read who viewed (rules allow owner read; no UI shows
+ * a viewer list), and a view <24h after yesterday's counted view is denied
+ * until the 24h gap passes.
  */
 fun recordProfileView(context: Context, myUid: String, targetUid: String) {
     if (myUid.isBlank() || targetUid.isBlank() || myUid == targetUid) return
     val prefs = context.getSharedPreferences("profile_views", Context.MODE_PRIVATE)
     val today = System.currentTimeMillis() / 86_400_000L
     if (!Logic.shouldCountProfileView(prefs.getLong(targetUid, -1L), today)) return
-    FirebaseFirestore.getInstance().collection("users").document(targetUid)
-        .update("profileViewsCount", FieldValue.increment(1))
+    val db = FirebaseFirestore.getInstance()
+    val targetRef = db.collection("users").document(targetUid)
+    val batch = db.batch()
+    batch.set(
+        targetRef.collection("profileViews").document(myUid),
+        mapOf(
+            "viewerId" to myUid,
+            "seenAt" to FieldValue.serverTimestamp()
+        )
+    )
+    batch.update(targetRef, "profileViewsCount", FieldValue.increment(1))
+    batch.commit()
         .addOnSuccessListener {
             prefs.edit().putLong(targetUid, today).apply()
         }
-    // On failure (e.g. new rules not published yet) nothing is stored, so a
-    // later view can still count once the rules are live.
+    // On failure (e.g. new rules not published yet, or <24h since the last
+    // counted view) nothing is stored, so a later view can still count.
 }
 
 private fun qrBitmap(text: String, sizePx: Int = 512): Bitmap? = runCatching {
