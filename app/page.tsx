@@ -541,6 +541,7 @@ export default function Home() {
   useEffect(() => { const params = new URLSearchParams(window.location.search); const q = params.get("panel"); if (q && ["home","chats","community","contacts","calls","settings","ai","status","feed","admin","support"].includes(q)) setPanel(q as typeof panel); const invite = (params.get("invite") || params.get("user") || "").replace(/^@/, "").trim(); if (invite) { setSearch(invite); setPanel("contacts"); setNotice(`@${invite} — Contacts-ൽ തിരയുന്നു / Find @${invite} in Contacts below.`); } }, []);
   useEffect(() => { document.querySelectorAll(".home-scroll,.profile-page,.status-scroll,.admin-scroll,.panel-scroll").forEach(el => { (el as HTMLElement).scrollTop = 0; }); }, [panel]);
   const [mobileList, setMobileList] = useState(false); const [search, setSearch] = useState(""); const [msgSearch, setMsgSearch] = useState(""); const [showMsgSearch, setShowMsgSearch] = useState(false); const [showArchived, setShowArchived] = useState(false); const [recentMediaOpen, setRecentMediaOpen] = useState(false);
+  const [bulkSelect, setBulkSelect] = useState(false); const [selectedChats, setSelectedChats] = useState<string[]>([]); const [bulkBusy, setBulkBusy] = useState(false); const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
   const [formName, setFormName] = useState(""); const [formPhoto, setFormPhoto] = useState(""); const [formBio, setFormBio] = useState(""); const [formCover, setFormCover] = useState(""); const coverRef = useRef<HTMLInputElement>(null); 
   const [activeMsgId, setActiveMsgId] = useState(""); const msgPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
@@ -1749,6 +1750,47 @@ export default function Home() {
     if (!db || !user) return;
     const full: Pref = { ...patch, ...("bgImage" in patch ? { themeImageUrl: patch.bgImage } : {}), ...("bgColor" in patch ? { themeColor: patch.bgColor } : {}) };
     try { await setDoc(doc(db, "users", user.uid, "chatPrefs", roomId), full, { merge: true }); } catch (e) { fail(e, "Could not save chat option — new Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
+  }
+  function exitBulkSelect() { setBulkSelect(false); setSelectedChats([]); setBulkDeleteConfirm(false); }
+  function toggleChatSelected(roomId: string) { setSelectedChats(prev => prev.includes(roomId) ? prev.filter(id => id !== roomId) : [...prev, roomId]); }
+  // Bulk archive/mute: same per-user chatPrefs as the single-chat options,
+  // written for every selected chat in batches.
+  async function bulkApplyPref(patch: Pref, doneNotice: string) {
+    if (!db || !user || bulkBusy || selectedChats.length === 0) return;
+    const firestore = db; const uid = user.uid;
+    setBulkBusy(true);
+    try {
+      for (let i = 0; i < selectedChats.length; i += 400) {
+        const batch = writeBatch(firestore);
+        selectedChats.slice(i, i + 400).forEach(id => batch.set(doc(firestore, "users", uid, "chatPrefs", id), patch, { merge: true }));
+        await batch.commit();
+      }
+      setNotice(doneNotice);
+      exitBulkSelect();
+    } catch (e) { fail(e, "Bulk chat option failed — new Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); } finally { setBulkBusy(false); }
+  }
+  // Bulk delete: same "clear chat for me only" as the single-chat option —
+  // every message in each selected chat is marked deletedFor me. Other
+  // people keep their copy. Only runs after the confirmation dialog.
+  async function bulkDeleteChats() {
+    if (!db || !user || bulkBusy || selectedChats.length === 0) return;
+    setBulkBusy(true);
+    try {
+      for (const roomId of selectedChats) {
+        const snap = await getDocs(collection(db, "rooms", roomId, "messages"));
+        const docs = snap.docs.filter(d => !(((d.data().deletedFor || []) as string[]).includes(user.uid)));
+        for (let i = 0; i < docs.length; i += 400) {
+          const batch = writeBatch(db);
+          docs.slice(i, i + 400).forEach(d => batch.update(d.ref, { deletedFor: arrayUnion(user.uid) }));
+          await batch.commit();
+        }
+      }
+      const now = Date.now();
+      setClearedRooms(prev => { const next = { ...prev }; selectedChats.forEach(id => { next[id] = now; }); try { localStorage.setItem("rockchat-cleared-rooms", JSON.stringify(next)); } catch {} return next; });
+      setSeenRooms(prev => { const next = { ...prev }; selectedChats.forEach(id => { next[id] = now; }); try { localStorage.setItem("rockchat-seen-rooms", JSON.stringify(next)); } catch {} return next; });
+      setNotice(`${selectedChats.length} chat delete ചെയ്തു — നിങ്ങൾക്ക് മാത്രം; മറ്റുള്ളവർക്ക് അവരുടെ copy ഉണ്ടാകും. / Deleted for you only.`);
+      exitBulkSelect();
+    } catch (e) { fail(e, "Bulk delete failed"); } finally { setBulkBusy(false); }
   }
   async function setChatThemeImage(file: File) {
     if (!db || !user) return;
@@ -3313,7 +3355,14 @@ export default function Home() {
  </div>
  <div className="search-box" style={{ margin: 0 }}><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t.searchChats} aria-label={t.searchChats} />{search && <button type="button" aria-label="Clear search / തിരച്ചിൽ മായ്ക്കൂ" onClick={() => setSearch("")}><X size={16} /></button>}</div>
  <div className="chats-filters">{[["All","All"],["Unread",`Unread${unreadRooms ? ` (${unreadRooms})` : ""}`],["Personal","Personal"],["Groups","Groups"],["Channels","Channels"],["Work","Work"],["Family","Family"]].map(([f, flabel]) =>
- <button key={f} type="button" aria-pressed={folderFilter === f} className="filter-chip" onClick={() => setFolderFilter(f)} style={{ borderRadius: 999, padding: "4px 12px", fontSize: 12, minHeight: 36, fontWeight: 700, whiteSpace: "nowrap" }}>{flabel}</button>)}</div><div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}><button onClick={() => setShowArchived(!showArchived)} style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)", fontSize: 12.5, padding: "2px 2px", minHeight: 32 }}><Archive size={14} /> {showArchived ? t.backToChats : t.archivedChats}</button><button type="button" onClick={() => setRecentMediaOpen(true)} aria-label="Recent media — received photos, videos and files" style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)", fontSize: 12.5, padding: "2px 2px", minHeight: 32 }}><ImageIcon size={14} /> Recent media</button></div>
+ <button key={f} type="button" aria-pressed={folderFilter === f} className="filter-chip" onClick={() => setFolderFilter(f)} style={{ borderRadius: 999, padding: "4px 12px", fontSize: 12, minHeight: 36, fontWeight: 700, whiteSpace: "nowrap" }}>{flabel}</button>)}</div><div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}><button onClick={() => setShowArchived(!showArchived)} style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)", fontSize: 12.5, padding: "2px 2px", minHeight: 32 }}><Archive size={14} /> {showArchived ? t.backToChats : t.archivedChats}</button><button type="button" onClick={() => setRecentMediaOpen(true)} aria-label="Recent media — received photos, videos and files" style={{ textAlign: "left", background: "none", border: 0, color: "var(--muted)", fontSize: 12.5, padding: "2px 2px", minHeight: 32 }}><ImageIcon size={14} /> Recent media</button><button type="button" aria-pressed={bulkSelect} onClick={() => bulkSelect ? exitBulkSelect() : setBulkSelect(true)} style={{ textAlign: "left", background: "none", border: 0, color: bulkSelect ? "var(--accent)" : "var(--muted)", fontSize: 12.5, padding: "2px 2px", minHeight: 32, fontWeight: bulkSelect ? 800 : undefined }}><Check size={14} /> {bulkSelect ? "Cancel select" : "Select chats"}</button></div>
+ {bulkSelect && <div role="toolbar" aria-label="Bulk chat actions" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", paddingTop: 4 }}>
+ <strong style={{ fontSize: 12.5 }}>{selectedChats.length} selected</strong>
+ <button type="button" className="profile-btn inline-icon" disabled={bulkBusy || selectedChats.length === 0} onClick={() => bulkApplyPref({ archived: !showArchived }, showArchived ? `${selectedChats.length} chat archive-ൽ നിന്ന് എടുത്തു / Unarchived.` : `${selectedChats.length} chat archive ചെയ്തു — Archived-ൽ കാണാം / Archived.`)}><Archive size={14} aria-hidden="true" /> {showArchived ? "Unarchive" : "Archive"}</button>
+ <button type="button" className="profile-btn inline-icon" disabled={bulkBusy || selectedChats.length === 0} onClick={() => bulkApplyPref({ muted: true }, `${selectedChats.length} chat mute ചെയ്തു / Muted.`)}><VolumeX size={14} aria-hidden="true" /> Mute</button>
+ <button type="button" className="profile-btn inline-icon" disabled={bulkBusy || selectedChats.length === 0} onClick={() => setBulkDeleteConfirm(true)}><Trash2 size={14} aria-hidden="true" /> Delete</button>
+ <button type="button" className="profile-btn" disabled={bulkBusy} onClick={exitBulkSelect}>Cancel</button>
+ </div>}
  </div>
  <div className="chats-scroll" style={{ overflowY: "auto", flex: 1, minHeight: 0 }}>
  <button type="button" className="conversation" style={{ minHeight: 52 }} onClick={() => setPanel("support")}><span aria-hidden style={{ width: 44, height: 44, flex: "none", display: "grid", placeItems: "center", borderRadius: "50%", background: "var(--accent)", fontSize: 20 }}><LifeBuoy size={22} /></span><span className="conversation-copy"><strong>Team Support</strong><span>{uiLang === "ml" ? "സഹായം ചോദിക്കൂ" : "Ask for help"}</span></span></button>
@@ -3321,8 +3370,9 @@ export default function Home() {
           {chatList.map(r => <div key={r.id} className="chat-row"
             onTouchStart={e => { const t0 = e.touches[0]; swipeRef.current = { id: r.id, x: t0.clientX, y: t0.clientY, t: Date.now() }; }}
             onTouchMove={e => { const st = swipeRef.current; if (st && Math.hypot(e.touches[0].clientX - st.x, e.touches[0].clientY - st.y) > 12 && longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; } }}
-            onTouchEnd={e => { if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; } const st = swipeRef.current; swipeRef.current = null; if (!st || st.id !== r.id) return; const dx = e.changedTouches[0].clientX - st.x; const dy = e.changedTouches[0].clientY - st.y; if (Math.abs(dx) > 72 && Math.abs(dx) > Math.abs(dy) * 1.6) { suppressChatClickRef.current = Date.now(); if (dx > 0) { setPref(r.id, { pinned: !prefs[r.id]?.pinned }); setNotice(prefs[r.id]?.pinned ? "Pin നീക്കി" : "Pin ചെയ്തു — മുകളിൽ നിൽക്കും"); } else { setPref(r.id, { archived: !prefs[r.id]?.archived }); setNotice(prefs[r.id]?.archived ? "Archive-ൽ നിന്ന് എടുത്തു" : "Archive ചെയ്തു — Archived-ൽ കാണാം"); } if (navigator.vibrate) navigator.vibrate(12); } }}>
- <button className={`conversation ${room.id === r.id ? "active" : ""}`} onClick={() => { if (Date.now() - suppressChatClickRef.current < 450) return; setRoom({ ...r, title: roomTitle(r) }); setMobileList(false); }}>
+            onTouchEnd={e => { if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; } const st = swipeRef.current; swipeRef.current = null; if (!st || st.id !== r.id) return; const dx = e.changedTouches[0].clientX - st.x; const dy = e.changedTouches[0].clientY - st.y; if (!bulkSelect && Math.abs(dx) > 72 && Math.abs(dx) > Math.abs(dy) * 1.6) { suppressChatClickRef.current = Date.now(); if (dx > 0) { setPref(r.id, { pinned: !prefs[r.id]?.pinned }); setNotice(prefs[r.id]?.pinned ? "Pin നീക്കി" : "Pin ചെയ്തു — മുകളിൽ നിൽക്കും"); } else { setPref(r.id, { archived: !prefs[r.id]?.archived }); setNotice(prefs[r.id]?.archived ? "Archive-ൽ നിന്ന് എടുത്തു" : "Archive ചെയ്തു — Archived-ൽ കാണാം"); } if (navigator.vibrate) navigator.vibrate(12); } }}>
+ <button className={`conversation ${room.id === r.id ? "active" : ""}`} aria-pressed={bulkSelect ? selectedChats.includes(r.id) : undefined} onClick={() => { if (Date.now() - suppressChatClickRef.current < 450) return; if (bulkSelect) { toggleChatSelected(r.id); return; } setRoom({ ...r, title: roomTitle(r) }); setMobileList(false); }}>
+ {bulkSelect && <span aria-hidden="true" style={{ width: 22, height: 22, flex: "none", display: "grid", placeItems: "center", borderRadius: 6, border: "2px solid var(--accent)", background: selectedChats.includes(r.id) ? "var(--accent)" : "transparent", color: "#fff" }}>{selectedChats.includes(r.id) && <Check size={14} strokeWidth={3} />}</span>}
  <Avatar name={roomTitle(r)} photo={roomPhoto(r)} className="avatar blue" online={isOnline(roomProfile(r), presenceNow)} />
  <span className="conversation-copy">
  <span className="chat-row-top"><strong>{prefs[r.id]?.pinned && <Pin size={12} aria-label="Pinned" />} {roomTitle(r)}<VerifiedBadge verified={r.type === "dm" ? roomProfile(r)?.verified : false} />{prefs[r.id]?.muted && <> <VolumeX size={12} aria-label="Muted" /></>}</strong>
@@ -3579,6 +3629,16 @@ export default function Home() {
  <div className="modal-actions">
  <button type="button" className="profile-btn" disabled={clearBusy} onClick={() => setClearTarget(null)}>Cancel / വേണ്ട</button>
  <button type="button" className="profile-btn btn-danger-solid inline-icon" disabled={clearBusy} onClick={clearChat}><Trash2 size={15} aria-hidden="true" /> {clearBusy ? "Clearing…" : "Clear chat"}</button>
+ </div>
+ </div>
+ </div>}
+    {bulkDeleteConfirm && <div role="dialog" aria-modal="true" aria-label="Delete selected chats" className="modal-backdrop" onClick={() => { if (!bulkBusy) setBulkDeleteConfirm(false); }}>
+ <div className="modal-card" onClick={e => e.stopPropagation()}>
+ <h2><Trash2 size={18} aria-hidden="true" /> {selectedChats.length} chat delete ചെയ്യണോ?</h2>
+ <p>തിരഞ്ഞെടുത്ത {selectedChats.length} chat-ലെയും എല്ലാ സന്ദേശങ്ങളും നിങ്ങളുടെ ഫോണിൽ നിന്ന് delete ആകും. മറ്റുള്ളവർക്ക് അവരുടെ copy ഉണ്ടാകും. ഇത് തിരികെ എടുക്കാൻ പറ്റില്ല. / All messages in the {selectedChats.length} selected chats will be deleted for you only. Other people keep their copy. This cannot be undone.</p>
+ <div className="modal-actions">
+ <button type="button" className="profile-btn" disabled={bulkBusy} onClick={() => setBulkDeleteConfirm(false)}>Cancel / വേണ്ട</button>
+ <button type="button" className="profile-btn btn-danger-solid inline-icon" disabled={bulkBusy || selectedChats.length === 0} onClick={bulkDeleteChats}><Trash2 size={15} aria-hidden="true" /> {bulkBusy ? "Deleting…" : `Delete ${selectedChats.length} chats`}</button>
  </div>
  </div>
  </div>}
