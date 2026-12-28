@@ -30,6 +30,17 @@ service cloud.firestore {
             || (request.resource.data.followers is list
                 && request.resource.data.followers.size() <= 10000));
     }
+    // A follower may only create their own follows edge to a public
+    // account, or to a private account whose owner already approved them
+    // (uid in the owner's followers list, e.g. backfilling the edge after
+    // an accepted request). Without this, anyone could mint an edge to a
+    // private account and appear in its followers list/count (both are
+    // derived from follows edges) without ever being accepted.
+    function canFollowTarget(targetUid) {
+      return exists(/databases/$(database)/documents/users/$(targetUid))
+        && (get(/databases/$(database)/documents/users/$(targetUid)).data.get('accountPrivacy', 'public') != 'private'
+            || request.auth.uid in get(/databases/$(database)/documents/users/$(targetUid)).data.get('followers', []));
+    }
     function isChannel(roomId) {
       return roomId != 'lobby' && exists(/databases/$(database)/documents/rooms/$(roomId))
         && get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') == 'channel';
@@ -268,10 +279,13 @@ service cloud.firestore {
         && ((request.resource.data.keys().hasOnly(['followerId','followingId','createdAt'])
              && edgeId == request.auth.uid + '_' + request.resource.data.followingId
              && request.resource.data.followingId is string
-             && request.resource.data.followingId != request.auth.uid)
+             && request.resource.data.followingId != request.auth.uid
+             && canFollowTarget(request.resource.data.followingId))
             || (request.resource.data.keys().hasOnly(['followerId','targetId','createdAt'])
              && edgeId == request.auth.uid + '_' + request.resource.data.targetId
-             && request.resource.data.targetId != request.auth.uid));
+             && request.resource.data.targetId is string
+             && request.resource.data.targetId != request.auth.uid
+             && canFollowTarget(request.resource.data.targetId)));
       allow update: if false;
       allow delete: if signedIn() && resource.data.followerId == request.auth.uid;
     }
@@ -313,17 +327,13 @@ service cloud.firestore {
       allow read, delete: if signedIn() && request.auth.uid == uid;
       allow update: if signedIn() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
-      // Server items stay server-only, except one client type: an in-app
-      // follow notification from the signed-in follower to someone else.
-      allow create: if signedIn() && request.auth.uid != uid
-        && request.resource.data.type == 'follow'
-        && request.resource.data.senderId == request.auth.uid
-        && request.resource.data.read == false
-        && request.resource.data.keys().hasOnly(['type','senderId','title','body','read','createdAt'])
-        && request.resource.data.title is string
-        && request.resource.data.title.size() <= 80
-        && request.resource.data.body is string
-        && request.resource.data.body.size() <= 200;
+      // Server items stay server-only, except one client type below.
+      // (A legacy branch once allowed unlimited addDoc follow items with
+      // client-chosen title/body/createdAt: anyone could spam another
+      // user's inbox with spoofed text, future-dated so it pinned atop
+      // the createdAt-desc list and hid real notifications. No shipped
+      // client needs it — web writes the actor shape below and native
+      // notifyFollow now does the same.)
       // Follow notification: the follower writes exactly one doc about
       // themself (follow_{actorUid}); no other type/sender is possible.
       // Unfollow re-writes it read=true. Owner delete stays owner-only.
@@ -334,7 +344,8 @@ service cloud.firestore {
         && request.resource.data.actorId == request.auth.uid
         && request.resource.data.actorName is string && request.resource.data.actorName.size() <= 80
         && request.resource.data.actorUsername is string && request.resource.data.actorUsername.size() <= 30
-        && request.resource.data.read is bool;
+        && request.resource.data.read is bool
+        && request.resource.data.createdAt == request.time;
       allow update: if signedIn() && request.auth.uid != uid
         && itemId == 'follow_' + request.auth.uid
         && resource.data.actorId == request.auth.uid
@@ -343,7 +354,8 @@ service cloud.firestore {
         && request.resource.data.actorId == request.auth.uid
         && request.resource.data.actorName is string && request.resource.data.actorName.size() <= 80
         && request.resource.data.actorUsername is string && request.resource.data.actorUsername.size() <= 30
-        && request.resource.data.read is bool;
+        && request.resource.data.read is bool
+        && request.resource.data.createdAt == request.time;
     }
     match /reports/{reportId} {
       allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid
@@ -964,7 +976,12 @@ service cloud.firestore {
           && request.resource.data.index is int
           && request.resource.data.index >= 0
           && request.resource.data.index < get(/databases/$(database)/documents/uploads/$(uploadId)).data.chunkCount
-          && chunkId.matches('[0-9][0-9]')
+          // Chunk id must be the zero-padded index ('00'..'09', both
+          // clients write String(i).padStart(2)). Any two-digit id was
+          // accepted before, so one upload could hold 100 chunk docs
+          // (~52 MB) despite chunkCount <= 10 / the 5 MB free cap, and
+          // the extra docs also broke the reader's exact-count check.
+          && chunkId == ['00','01','02','03','04','05','06','07','08','09'][request.resource.data.index]
           && request.resource.data.data is string
           && request.resource.data.data.size() <= 700000;
         allow update: if false;

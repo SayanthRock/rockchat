@@ -134,6 +134,10 @@ test("free Firestore uploads: room/story/profile read scope + create limits", as
   await assertFails(addDoc(collection(alice, "uploads"), { uid: "alice", name: "big.bin", type: "text/plain", size: 5242881, chunkCount: 10, context: "feed", createdAt: serverTimestamp() }));
   await assertFails(addDoc(collection(alice, "uploads"), { uid: "alice", name: "x.svg", type: "image/svg+xml", size: 10, chunkCount: 1, context: "feed", createdAt: serverTimestamp() }));
   await assertFails(setDoc(doc(bob, "uploads/upRoom/chunks/01"), { index: 1, data: "aGk=" }));
+  // Chunk id must be the zero-padded index: extra/mismatched ids would let
+  // one upload hold up to 100 chunk docs despite chunkCount <= 10.
+  await assertFails(setDoc(doc(alice, "uploads/upRoom/chunks/99"), { index: 0, data: "aGk=" }));
+  await assertFails(setDoc(doc(alice, "uploads/upRoom/chunks/01"), { index: 0, data: "aGk=" }));
 });
 
 test("verified badge is admin-only; owner can deactivate but not self-verify", async () => {
@@ -154,6 +158,9 @@ test("follow notification: actor writes only own follow doc", async () => {
   await assertSucceeds(setDoc(doc(bob, "notifications/alice/items/follow_bob"), { type: "follow", actorId: "bob", actorName: "Bob", actorUsername: "bob", read: false, createdAt: serverTimestamp() }));
   await assertFails(setDoc(doc(mallory, "notifications/alice/items/follow_bob"), { type: "follow", actorId: "bob", actorName: "Bob", actorUsername: "", read: false, createdAt: serverTimestamp() }));
   await assertFails(setDoc(doc(bob, "notifications/alice/items/spam1"), { type: "follow", actorId: "bob", actorName: "Bob", actorUsername: "", read: false, createdAt: serverTimestamp() }));
+  // Legacy unlimited title/body shape and future-dated pinning are denied.
+  await assertFails(addDoc(collection(bob, "notifications/alice/items"), { type: "follow", senderId: "bob", title: "Admin", body: "spam", read: false, createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(bob, "notifications/alice/items/follow_bob"), { type: "follow", actorId: "bob", actorName: "Bob", actorUsername: "bob", read: false, createdAt: Timestamp.fromMillis(Date.now() + 86400e3) }, { merge: true }));
   await assertSucceeds(getDoc(doc(alice, "notifications/alice/items/follow_bob")));
   await assertFails(getDoc(doc(mallory, "notifications/alice/items/follow_bob")));
   await assertSucceeds(updateDoc(doc(alice, "notifications/alice/items/follow_bob"), { read: true }));
@@ -186,6 +193,9 @@ test("follows edge: only follower creates/deletes own edge", async () => {
   await assertFails(setDoc(doc(alice, "follows/bob_carol"), { followerId: "bob", followingId: "carol", createdAt: serverTimestamp() }));
   await assertFails(deleteDoc(doc(alice, "follows/bob_alice")));
   await assertSucceeds(getDoc(doc(alice, "follows/bob_alice")));
+  // No self-minted edge to a private account (followers list / call gate).
+  await assertFails(setDoc(doc(bob, "follows/bob_priv"), { followerId: "bob", followingId: "priv", createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(bob, "follows/bob_priv"), { followerId: "bob", targetId: "priv", createdAt: serverTimestamp() }));
 });
 
 test("call privacy gate: dnd/nobody/following enforced in rules", async () => {
