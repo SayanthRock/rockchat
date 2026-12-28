@@ -407,7 +407,7 @@ type Msg = { id: string; text: string; senderId: string; senderName?: string; se
 type SavedPost = { id: string; uid: string; name: string; username?: string; text: string; imageUrl?: string; savedAtMs: number };
 type Highlight = { id: string; uid: string; title: string; text: string; mediaUrl?: string; sourceStoryId?: string; closeOnly?: boolean; audience?: string[]; createdAt?: Timestamp | null };
 type AppNotification = { id: string; type?: string; actorId?: string; actorName?: string; actorUsername?: string; read?: boolean; createdAt?: Timestamp | null };
-type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; coverURL?: string; profileMusic?: ProfileMusic; bio?: string; verified?: boolean; deactivated?: boolean; frame?: string; callPrivacy?: string; dnd?: boolean; callWho?: string; doNotDisturb?: boolean; profileFrame?: string; frameAnimated?: boolean; birthdayMonthDay?: string; birthday?: string; birthdayPublic?: string; showBirthday?: boolean; photoPrivacy?: string; profilePhotoPrivacy?: string; photoVisibility?: string; accountPrivacy?: "public" | "private"; profilePicVisibility?: "everyone" | "friends"; followers?: string[]; blocked?: string[]; mutedUsers?: string[]; savedPosts?: SavedPost[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
+type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; coverURL?: string; profileMusic?: ProfileMusic; bio?: string; verified?: boolean; deactivated?: boolean; frame?: string; callPrivacy?: string; dnd?: boolean; callWho?: string; doNotDisturb?: boolean; profileFrame?: string; frameAnimated?: boolean; birthdayMonthDay?: string; birthday?: string; birthdayPublic?: string; showBirthday?: boolean; photoPrivacy?: string; profilePhotoPrivacy?: string; photoVisibility?: string; accountPrivacy?: "public" | "private"; profilePicVisibility?: "everyone" | "friends"; followers?: string[]; blocked?: string[]; muted?: string[]; mutedUsers?: string[]; savedPosts?: (SavedPost | string)[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type FollowRequest = { id: string; targetUid: string; requesterUid: string; status?: string; createdAt?: Timestamp | null };
 type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; groupVisibility?: "public" | "private"; description?: string; photoURL?: string; coverURL?: string; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null; slowModeSeconds?: number; groupStatusPermission?: "everyone" | "admins" };
 // Broadcast lists (v2.9.41): owner-only users/{uid}/broadcastLists/{id}.
@@ -417,7 +417,18 @@ type BroadcastList = { id: string; name: string; memberUids: string[]; createdAt
 type BroadcastResult = { uid: string; name: string; status: "sent" | "skipped" | "failed"; reason: string };
 const BROADCAST_MAX_MEMBERS = 50; // also enforced in firestore.rules
 const BROADCAST_MAX_LISTS = 20; // client cap, stated in the UI
-type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string; bgImage?: string; bgColor?: string };
+type Pref = { pinned?: boolean; archived?: boolean; muted?: boolean; folder?: string; bgImage?: string; bgColor?: string; themeColor?: string; themeImageUrl?: string };
+// Saved posts are one list with two historical shapes: web writes a
+// snapshot map, older native wrote just the post id string. Read both
+// (deduped by id) so a post saved on either platform shows on both.
+function savedPostsOf(profile: Profile | null | undefined): SavedPost[] {
+  const seen = new Set<string>(); const out: SavedPost[] = [];
+  for (const x of profile?.savedPosts || []) {
+    const sp: SavedPost = typeof x === "string" ? { id: x, uid: "", name: "Saved post", text: "", savedAtMs: 0 } : { ...x, name: x.name || "User", text: x.text || "", savedAtMs: x.savedAtMs || 0 };
+    if (!sp.id || seen.has(sp.id)) continue; seen.add(sp.id); out.push(sp);
+  }
+  return out;
+}
 type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; groupId?: string; groupName?: string; reactions?: Record<string, string>; music?: StoryMusic; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
 type Post = { id: string; uid: string; name: string; username?: string; text: string; imageUrl?: string; likes?: string[]; editedAt?: Timestamp | null; createdAt?: Timestamp | null };
 type Comment = { id: string; uid: string; name: string; text: string; createdAt?: Timestamp | null };
@@ -675,7 +686,7 @@ export default function Home() {
     if (myProfile.uiLanguage || myProfile.bgKind) prefsInitRef.current = true;
   }, [myProfile]);
   const blocked = useMemo(() => new Set(myProfile?.blocked || []), [myProfile]);
-  const mutedUsers = useMemo(() => new Set(myProfile?.mutedUsers || []), [myProfile]);
+  const mutedUsers = useMemo(() => new Set([...(myProfile?.mutedUsers || []), ...(myProfile?.muted || [])]), [myProfile]);
   const chatBgResolved = useResolvedUpload(prefs[room.id]?.bgImage);
   // Story auto-advance: 5s per story, pause on hold / typing reply, stop at last.
   useEffect(() => {
@@ -933,7 +944,7 @@ export default function Home() {
   useEffect(() => {
     if (!db || !user) return;
     const u1 = onSnapshot(query(collection(db, "rooms"), where("members", "array-contains", user.uid), limit(100)), s => setMyRooms(s.docs.map(d => { const x = d.data(); return { id: d.id, type: x.type || "dm", members: x.members || [], admins: x.admins || [], description: x.description || "", photoURL: x.photoURL || "", coverURL: x.coverURL || "", groupVisibility: x.groupVisibility === "public" ? "public" : "private", title: x.title || "", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt, slowModeSeconds: typeof x.slowModeSeconds === "number" ? x.slowModeSeconds : 0, groupStatusPermission: x.groupStatusPermission === "admins" ? "admins" : "everyone" } as RoomInfo; })), () => {});
-    const u2 = onSnapshot(collection(db, "users", user.uid, "chatPrefs"), s => { const m: Record<string, Pref> = {}; s.docs.forEach(d => { m[d.id] = d.data() as Pref; }); setPrefs(m); }, () => {});
+    const u2 = onSnapshot(collection(db, "users", user.uid, "chatPrefs"), s => { const m: Record<string, Pref> = {}; s.docs.forEach(d => { const v = d.data() as Pref; m[d.id] = { ...v, bgImage: v.bgImage || v.themeImageUrl || "", bgColor: v.bgColor || v.themeColor || "" }; }); setPrefs(m); }, () => {});
     const u3 = onSnapshot(collection(db, "users", user.uid, "starred"), s => setStarred(new Set(s.docs.map(d => d.id))), () => {});
     const statusParts: Record<string, StatusPost[]> = {};
     const mergeStatuses = () => { const all = new Map<string, StatusPost>(); Object.values(statusParts).flat().forEach(x => all.set(x.id, x)); setStatuses([...all.values()].filter(x => !x.expiresAt || x.expiresAt.toMillis() > Date.now()).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)).slice(0, 50)); };
@@ -1736,7 +1747,8 @@ export default function Home() {
   }
   async function setPref(roomId: string, patch: Pref) {
     if (!db || !user) return;
-    try { await setDoc(doc(db, "users", user.uid, "chatPrefs", roomId), patch, { merge: true }); } catch (e) { fail(e, "Could not save chat option — new Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
+    const full: Pref = { ...patch, ...("bgImage" in patch ? { themeImageUrl: patch.bgImage } : {}), ...("bgColor" in patch ? { themeColor: patch.bgColor } : {}) };
+    try { await setDoc(doc(db, "users", user.uid, "chatPrefs", roomId), full, { merge: true }); } catch (e) { fail(e, "Could not save chat option — new Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
   }
   async function setChatThemeImage(file: File) {
     if (!db || !user) return;
@@ -1939,16 +1951,16 @@ export default function Home() {
   }
   async function toggleMuteUser(uid: string) {
     if (!db || !user || uid === user.uid) return;
-    const is = (myProfile?.mutedUsers || []).includes(uid);
-    try { await setDoc(doc(db, "users", user.uid, "private", "profile"), { mutedUsers: is ? arrayRemove(uid) : arrayUnion(uid), updatedAt: serverTimestamp() }, { merge: true }); setNotice(is ? "Mute നീക്കി / Unmuted — their posts and stories show again." : "Mute ചെയ്തു / Muted — their posts and stories are hidden for you. They are not told."); } catch (e) { fail(e, "Mute failed"); }
+    const is = mutedUsers.has(uid);
+    try { await setDoc(doc(db, "users", user.uid, "private", "profile"), { mutedUsers: is ? arrayRemove(uid) : arrayUnion(uid), muted: is ? arrayRemove(uid) : arrayUnion(uid), updatedAt: serverTimestamp() }, { merge: true }); setNotice(is ? "Mute നീക്കി / Unmuted — their posts and stories show again." : "Mute ചെയ്തു / Muted — their posts and stories are hidden for you. They are not told."); } catch (e) { fail(e, "Mute failed"); }
   }
   async function toggleSavedPost(post: Post) {
     if (!db || !user) return;
-    const existing = (myProfile?.savedPosts || []).find(x => x.id === post.id);
+    const matching = (myProfile?.savedPosts || []).filter(x => (typeof x === "string" ? x : x.id) === post.id);
     try {
-      if (existing) await setDoc(doc(db, "users", user.uid, "private", "profile"), { savedPosts: arrayRemove(existing), updatedAt: serverTimestamp() }, { merge: true });
+      if (matching.length) await setDoc(doc(db, "users", user.uid, "private", "profile"), { savedPosts: arrayRemove(...matching), updatedAt: serverTimestamp() }, { merge: true });
       else {
-        if ((myProfile?.savedPosts || []).length >= 200) { setError("Saved posts limit 200 ആണ് — പഴയത് നീക്കൂ / Saved-post limit is 200; remove an old one first."); return; }
+        if (savedPostsOf(myProfile).length >= 200) { setError("Saved posts limit 200 ആണ് — പഴയത് നീക്കൂ / Saved-post limit is 200; remove an old one first."); return; }
         const snap: SavedPost = { id: post.id, uid: post.uid, name: (post.name || "User").slice(0, 80), username: (post.username || "").slice(0, 30), text: (post.text || "").slice(0, 1000), ...(post.imageUrl ? { imageUrl: post.imageUrl } : {}), savedAtMs: Date.now() };
         await setDoc(doc(db, "users", user.uid, "private", "profile"), { savedPosts: arrayUnion(snap), updatedAt: serverTimestamp() }, { merge: true });
       }
@@ -1996,7 +2008,7 @@ export default function Home() {
         app: "ROCK CHAT", exportedAt: new Date().toISOString(),
         note: "Your own data only. Email/Gmail is not included. 1-1 DM text is end-to-end encrypted and is not decrypted in this file. Limits: 50 rooms, 200 own messages per room.",
         profile: { uid: user.uid, displayName: myProfile?.displayName || "", username: myProfile?.username || "", bio: myProfile?.bio || "", photoURL: myProfile?.photoURL || "", coverURL: myProfile?.coverURL || "", verified: !!myProfile?.verified, deactivated: !!myProfile?.deactivated },
-        privateLists: { following: myProfile?.following || [], closeFriends: myProfile?.closeFriends || [], blocked: myProfile?.blocked || [], mutedUsers: myProfile?.mutedUsers || [], savedPosts: myProfile?.savedPosts || [] },
+        privateLists: { following: myProfile?.following || [], closeFriends: myProfile?.closeFriends || [], blocked: myProfile?.blocked || [], mutedUsers: [...mutedUsers], savedPosts: myProfile?.savedPosts || [] },
         profileViewsCount: profileViewsCount,
         myPosts: posts.filter(x => x.uid === user.uid).map(x => ({ id: x.id, text: x.text, imageUrl: x.imageUrl || null, likes: (x.likes || []).length, createdAt: ts(x.createdAt) })),
         myStories: statuses.filter(x => x.uid === user.uid).map(x => ({ id: x.id, text: x.text, mediaUrl: x.mediaUrl || null, closeOnly: !!x.closeOnly, audience: x.audience || [], createdAt: ts(x.createdAt) })),
@@ -2777,7 +2789,7 @@ export default function Home() {
  <button aria-label={(post.likes || []).includes(user.uid) ? "Unlike post" : "Like post"} aria-pressed={(post.likes || []).includes(user.uid)} onClick={() => likePost(post)}><Heart size={15} fill={(post.likes || []).includes(user.uid) ? "currentColor" : "none"} /> {(post.likes || []).length}</button>
  <button className="inline-icon" aria-label="Share post to chat" title="Share to chat / ചാറ്റിലേക്ക് share ചെയ്യൂ" onClick={() => setSharePost(post)}><Share2 size={15} aria-hidden="true" /> Share</button>
  <button className="inline-icon" onClick={() => loadComments(post.id)}><MessageSquare size={15} aria-hidden="true" /> Comments</button>
- <button className="inline-icon" aria-pressed={(myProfile?.savedPosts || []).some(x => x.id === post.id)} aria-label={(myProfile?.savedPosts || []).some(x => x.id === post.id) ? "Remove saved post" : "Save post"} title="Save post / സേവ് ചെയ്യൂ" onClick={() => toggleSavedPost(post)}><Bookmark size={15} fill={(myProfile?.savedPosts || []).some(x => x.id === post.id) ? "currentColor" : "none"} aria-hidden="true" /> {(myProfile?.savedPosts || []).some(x => x.id === post.id) ? "Saved" : "Save"}</button>
+ <button className="inline-icon" aria-pressed={savedPostsOf(myProfile).some(x => x.id === post.id)} aria-label={savedPostsOf(myProfile).some(x => x.id === post.id) ? "Remove saved post" : "Save post"} title="Save post / സേവ് ചെയ്യൂ" onClick={() => toggleSavedPost(post)}><Bookmark size={15} fill={savedPostsOf(myProfile).some(x => x.id === post.id) ? "currentColor" : "none"} aria-hidden="true" /> {savedPostsOf(myProfile).some(x => x.id === post.id) ? "Saved" : "Save"}</button>
  <span className="message-meta">{fmtTime(post.createdAt)}</span>
             {post.uid === user.uid && <span className="post-menu-wrap"><button type="button" aria-label="Post options" aria-haspopup="menu" aria-expanded={postMenuId === post.id} onClick={() => setPostMenuId(postMenuId === post.id ? "" : post.id)}><MoreHorizontal size={18} aria-hidden="true" /></button>{postMenuId === post.id && <span className="post-menu" role="menu"><button type="button" role="menuitem" className="inline-icon" onClick={() => { setEditingPostId(post.id); setEditPostText(post.text || ""); setPostMenuId(""); }}><Pencil size={14} aria-hidden="true" /> Edit post</button><button type="button" role="menuitem" className="inline-icon post-menu-danger" onClick={() => deleteMyPost(post)}><Trash2 size={14} aria-hidden="true" /> Delete my post</button><button type="button" role="menuitem" onClick={() => setPostMenuId("")}>Cancel</button></span>}</span>}
  </div>
@@ -3149,18 +3161,18 @@ export default function Home() {
         {!n.read && <button type="button" className="profile-btn" onClick={() => db && updateDoc(doc(db, "notifications", user.uid, "items", n.id), { read: true }).catch(err => fail(err, "Mark read failed"))}>Read</button>}
         <button type="button" className="profile-btn" aria-label="Delete notification" onClick={() => db && deleteDoc(doc(db, "notifications", user.uid, "items", n.id)).catch(err => fail(err, "Delete failed"))}><Trash2 size={14} aria-hidden="true" /></button></div>)}
  </section>
- <section className="profile-section" aria-label="Saved posts"><h3 className="inline-icon"><Bookmark size={16} aria-hidden="true" /> സേവ് ചെയ്ത പോസ്റ്റുകൾ · Saved posts ({(myProfile?.savedPosts || []).length})</h3>
-        {(myProfile?.savedPosts || []).length === 0 && <p className="profile-note">Feed-ൽ post-ന്റെ Save തൊട്ടാൽ ഇവിടെ സൂക്ഷിക്കും, നിങ്ങൾക്ക് മാത്രം. / Tap Save on a feed post; only you see this list.</p>}
-        {[...(myProfile?.savedPosts || [])].sort((a, b) => b.savedAtMs - a.savedAtMs).map(sp => <article key={sp.id} className="my-post-row"><div><strong>{sp.name}</strong>{sp.username ? ` @${sp.username}` : ""}</div>{sp.text && <div>{sp.text}</div>}{sp.imageUrl && <ResolvedMedia url={sp.imageUrl} alt="Saved post" />}<span className="invite-share-row"><button type="button" className="profile-btn" onClick={() => setProfileView(sp.uid)}>Author profile</button><button type="button" className="profile-btn" onClick={() => toggleSavedPost({ id: sp.id, uid: sp.uid, name: sp.name, username: sp.username, text: sp.text, imageUrl: sp.imageUrl } as Post)}>Remove</button></span></article>)}
+ <section className="profile-section" aria-label="Saved posts"><h3 className="inline-icon"><Bookmark size={16} aria-hidden="true" /> സേവ് ചെയ്ത പോസ്റ്റുകൾ · Saved posts ({savedPostsOf(myProfile).length})</h3>
+        {savedPostsOf(myProfile).length === 0 && <p className="profile-note">Feed-ൽ post-ന്റെ Save തൊട്ടാൽ ഇവിടെ സൂക്ഷിക്കും, നിങ്ങൾക്ക് മാത്രം. / Tap Save on a feed post; only you see this list.</p>}
+        {[...savedPostsOf(myProfile)].sort((a, b) => b.savedAtMs - a.savedAtMs).map(sp => <article key={sp.id} className="my-post-row"><div><strong>{sp.name}</strong>{sp.username ? ` @${sp.username}` : ""}</div>{sp.text && <div>{sp.text}</div>}{sp.imageUrl && <ResolvedMedia url={sp.imageUrl} alt="Saved post" />}<span className="invite-share-row"><button type="button" className="profile-btn" onClick={() => setProfileView(sp.uid)}>Author profile</button><button type="button" className="profile-btn" onClick={() => toggleSavedPost({ id: sp.id, uid: sp.uid, name: sp.name, username: sp.username, text: sp.text, imageUrl: sp.imageUrl } as Post)}>Remove</button></span></article>)}
  </section>
  <section className="profile-section" aria-label="Close friends"><h3 className="inline-icon"><Heart size={16} aria-hidden="true" /> അടുത്ത സുഹൃത്തുക്കൾ · Close friends ({(myProfile?.closeFriends || []).length})</h3>
         <p className="profile-note">Story ഇടുമ്പോൾ &quot;Close friends&quot; തിരഞ്ഞെടുത്താൽ ഈ list-ലുള്ളവർക്ക് മാത്രം കാണാം. List മാറ്റിയാൽ പഴയ story-യുടെ audience മാറില്ല. / Close-friends stories go only to this list; changing the list does not change old stories.</p>
         {(myProfile?.closeFriends || []).length === 0 && <p className="profile-note">ആരും ഇല്ല — Contacts-ൽ അടുത്ത സുഹൃത്ത് button തൊടൂ. / None yet — add from Contacts.</p>}
         {(myProfile?.closeFriends || []).map(uid => { const pr = profiles.find(x => x.uid === uid); return <div key={uid} className="manage-row"><span style={{ flex: 1 }}>{pr?.displayName || "User"}{pr?.username ? ` @${pr.username}` : ""}</span><button type="button" className="profile-btn" onClick={() => toggleCloseFriend(uid)}>Remove</button></div>; })}
  </section>
- <section className="profile-section" aria-label="Muted and blocked"><h3 className="inline-icon"><VolumeX size={16} aria-hidden="true" /> Muted ({(myProfile?.mutedUsers || []).length}) · {t.blockedUsers} ({(myProfile?.blocked || []).length})</h3>
+ <section className="profile-section" aria-label="Muted and blocked"><h3 className="inline-icon"><VolumeX size={16} aria-hidden="true" /> Muted ({mutedUsers.size}) · {t.blockedUsers} ({(myProfile?.blocked || []).length})</h3>
         <p className="profile-note">Mute ചെയ്തവരുടെ posts/stories നിങ്ങൾക്ക് കാണില്ല; അവർ അറിയില്ല. Block ചെയ്തവർക്ക് message അയക്കാൻ പറ്റില്ല. / Muted people&apos;s posts and stories hide for you only. Blocked people cannot message you.</p>
-        {(myProfile?.mutedUsers || []).map(uid => { const pr = profiles.find(x => x.uid === uid); return <div key={`m-${uid}`} className="manage-row"><span style={{ flex: 1 }}>{pr?.displayName || "User"}{pr?.username ? ` @${pr.username}` : ""} · muted</span><button type="button" className="profile-btn" onClick={() => toggleMuteUser(uid)}>Unmute</button></div>; })}
+        {[...mutedUsers].map(uid => { const pr = profiles.find(x => x.uid === uid); return <div key={`m-${uid}`} className="manage-row"><span style={{ flex: 1 }}>{pr?.displayName || "User"}{pr?.username ? ` @${pr.username}` : ""} · muted</span><button type="button" className="profile-btn" onClick={() => toggleMuteUser(uid)}>Unmute</button></div>; })}
         {(myProfile?.blocked || []).length === 0 && <p style={{ color: "var(--muted)" }}>{t.noBlocked}</p>}
         {(myProfile?.blocked || []).map(uid => { const pr = profiles.find(x => x.uid === uid); return <div key={`b-${uid}`} className="manage-row"><span style={{ flex: 1 }}>{pr?.displayName || "User"}{pr?.username ? ` @${pr.username}` : ""} · blocked</span><button type="button" className="profile-btn" onClick={() => toggleBlock(uid, false)}>{t.unblock}</button></div>; })}
  </section>
