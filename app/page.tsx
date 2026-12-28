@@ -1964,7 +1964,7 @@ export default function Home() {
         const snap: SavedPost = { id: post.id, uid: post.uid, name: (post.name || "User").slice(0, 80), username: (post.username || "").slice(0, 30), text: (post.text || "").slice(0, 1000), ...(post.imageUrl ? { imageUrl: post.imageUrl } : {}), savedAtMs: Date.now() };
         await setDoc(doc(db, "users", user.uid, "private", "profile"), { savedPosts: arrayUnion(snap), updatedAt: serverTimestamp() }, { merge: true });
       }
-      setNotice(existing ? "Saved post നീക്കി / Removed from saved posts." : "Post save ചെയ്തു / Saved — Settings → Saved posts-ൽ കാണാം.");
+      setNotice(matching.length ? "Saved post നീക്കി / Removed from saved posts." : "Post save ചെയ്തു / Saved — Settings → Saved posts-ൽ കാണാം.");
     } catch (e) { fail(e, "Save post failed"); }
   }
   async function adminSetVerified(uid: string, verified: boolean) {
