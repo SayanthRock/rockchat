@@ -749,7 +749,7 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             // friends list; rules let only them (and me) read it.
             "closeOnly" to closeOnly,
             "audience" to if (closeOnly) closeFriends else emptyList<String>(),
-            "createdAt" to Timestamp.now(),
+            "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
             "expiresAt" to Timestamp(Date(System.currentTimeMillis() + 24 * 3600 * 1000))
         )
         if (!mediaUrl.isNullOrBlank()) data["mediaUrl"] = mediaUrl

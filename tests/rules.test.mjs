@@ -337,7 +337,7 @@ test("post create: fake likes denied, zero likes ok; highlight sourceStoryId", a
   const alice = env.authenticatedContext("alice").firestore();
   await assertFails(addDoc(collection(alice, "posts"), { uid: "alice", name: "Alice", username: "", text: "hi", likes: ["bob", "carol"], createdAt: serverTimestamp() }));
   await assertSucceeds(addDoc(collection(alice, "posts"), { uid: "alice", name: "Alice", username: "", text: "hi", likes: [], createdAt: serverTimestamp() }));
-  await assertSucceeds(addDoc(collection(alice, "highlights"), { uid: "alice", title: "Trip", text: "beach", sourceStoryId: "story1", closeOnly: false, audience: [], createdAt: serverTimestamp() }));
+  await assertSucceeds(addDoc(collection(alice, "highlights"), { uid: "alice", title: "Trip", text: "beach", sourceStoryId: "s1", closeOnly: false, audience: [], createdAt: serverTimestamp() }));
   await assertFails(addDoc(collection(alice, "highlights"), { uid: "alice", title: "Trip", text: "beach", sourceStoryId: 42, closeOnly: false, audience: [], createdAt: serverTimestamp() }));
 });
 
@@ -754,4 +754,41 @@ test("profileViewsCount: +1 only with own view stamp, once per 24h", async () =>
   // Backdated/future seenAt stamps are denied.
   await assertFails(setDoc(doc(bob, "users/alice/profileViews/bob"),
     { viewerId: "bob", seenAt: Timestamp.fromMillis(Date.now() - 86400e3) }, { merge: true }));
+});
+
+test("story/feed times: no permanent or future-pinned story, post, comment, highlight", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const story = { uid: "alice", name: "Alice", text: "hi", closeOnly: false, audience: [], createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600e3) };
+  await assertSucceeds(addDoc(collection(alice, "statuses"), story));
+  const { expiresAt, ...noExpiry } = story;
+  await assertFails(addDoc(collection(alice, "statuses"), noExpiry));
+  await assertFails(addDoc(collection(alice, "statuses"),
+    { ...story, expiresAt: Timestamp.fromMillis(Date.now() + 365 * 86400e3) }));
+  await assertFails(addDoc(collection(alice, "statuses"),
+    { ...story, createdAt: Timestamp.fromMillis(Date.now() + 86400e3) }));
+  await assertFails(addDoc(collection(alice, "statuses"),
+    { ...story, name: "x".repeat(81) }));
+  // Story view stamp must be server time.
+  await assertFails(setDoc(doc(bob, "statuses/s2/views/bob"),
+    { uid: "bob", name: "Bob", seenAt: Timestamp.fromMillis(Date.now() + 86400e3) }));
+  await assertSucceeds(setDoc(doc(bob, "statuses/s2/views/bob"),
+    { uid: "bob", name: "Bob", seenAt: serverTimestamp() }));
+  // Posts/comments/highlights: server createdAt, no blanks, parent exists.
+  await assertFails(addDoc(collection(alice, "posts"),
+    { uid: "alice", name: "Alice", username: "", text: "hi", likes: [], createdAt: Timestamp.fromMillis(Date.now() + 86400e3) }));
+  await assertFails(addDoc(collection(alice, "posts"),
+    { uid: "alice", name: "Alice", username: "", text: "", likes: [], createdAt: serverTimestamp() }));
+  const post = await assertSucceeds(addDoc(collection(alice, "posts"),
+    { uid: "alice", name: "Alice", username: "", text: "hi", likes: [], createdAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(bob, "posts", post.id, "comments"),
+    { uid: "bob", name: "Bob", text: "", createdAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(bob, "posts", "no-such-post", "comments"),
+    { uid: "bob", name: "Bob", text: "hi", createdAt: serverTimestamp() }));
+  await assertSucceeds(addDoc(collection(bob, "posts", post.id, "comments"),
+    { uid: "bob", name: "Bob", text: "hi", createdAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(bob, "highlights"),
+    { uid: "bob", title: "T", text: "x", sourceStoryId: "s1", closeOnly: false, audience: [], createdAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "highlights"),
+    { uid: "alice", title: "T", text: "x", closeOnly: false, audience: [], createdAt: Timestamp.fromMillis(Date.now() + 86400e3) }));
 });
