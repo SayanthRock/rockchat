@@ -846,3 +846,59 @@ test("room preview/typing/join/event times are server time, text bounded", async
     updatedAt: serverTimestamp(),
   }));
 });
+
+test("call signalling: server time, lifecycle, callee-only answer, bounded SDP", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const future = Timestamp.fromMillis(Date.now() + 86400e3);
+  const base = { caller: "alice", callerName: "Alice", callee: "bob", roomId: "dm1",
+    video: false, status: "ringing", offer: { type: "offer", sdp: "x" } };
+  // Future createdAt rang forever and hid real incoming calls (limit 20).
+  await assertFails(addDoc(collection(alice, "calls"), { ...base, createdAt: future }));
+  await assertFails(addDoc(collection(alice, "calls"),
+    { ...base, callerName: "x".repeat(201), createdAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "calls"),
+    { ...base, offer: { type: "offer", sdp: "x".repeat(30001) }, createdAt: serverTimestamp() }));
+  const ref = await assertSucceeds(addDoc(collection(alice, "calls"),
+    { ...base, createdAt: serverTimestamp() }));
+  // Caller cannot fake the callee's answer / acceptance.
+  await assertFails(updateDoc(doc(alice, "calls", ref.id),
+    { answer: { type: "answer", sdp: "x" }, status: "connected" }));
+  await assertSucceeds(updateDoc(doc(bob, "calls", ref.id),
+    { answer: { type: "answer", sdp: "x" }, status: "connected" }));
+  await assertSucceeds(addDoc(collection(alice, "calls", ref.id, "callerCandidates"),
+    { candidate: "candidate:1", sdpMid: "0", sdpMLineIndex: 0 }));
+  await assertFails(addDoc(collection(alice, "calls", ref.id, "callerCandidates"),
+    { candidate: "x".repeat(1001) }));
+  await assertSucceeds(updateDoc(doc(alice, "calls", ref.id), { status: "ended" }));
+  // Ended calls cannot be resurrected to ringing.
+  await assertFails(updateDoc(doc(alice, "calls", ref.id), { status: "ringing" }));
+});
+
+test("group call: room members only, server time, no resurrection", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const future = Timestamp.fromMillis(Date.now() + 86400e3);
+  const base = { roomId: "grp1", title: "G", host: "alice", hostName: "Alice",
+    video: false, status: "active", members: ["alice", "bob"] };
+  await assertFails(addDoc(collection(alice, "groupCalls"), { ...base, createdAt: future }));
+  // mallory is not a grp1 member and cannot be invited into the call.
+  await assertFails(addDoc(collection(alice, "groupCalls"),
+    { ...base, members: ["alice", "mallory"], createdAt: serverTimestamp() }));
+  const ref = await assertSucceeds(addDoc(collection(alice, "groupCalls"),
+    { ...base, createdAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(bob, "groupCalls", ref.id, "participants", "bob"),
+    { name: "Bob", left: false, joinedAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "groupCalls", ref.id, "signals"),
+    { from: "alice", to: "bob", type: "offer",
+      sdp: { type: "offer", sdp: "x".repeat(30001) }, createdAt: serverTimestamp() }));
+  await assertSucceeds(addDoc(collection(alice, "groupCalls", ref.id, "signals"),
+    { from: "alice", to: "bob", type: "offer",
+      sdp: { type: "offer", sdp: "x" }, createdAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(alice, "groupCalls", ref.id), { status: "ended" }));
+  await assertFails(updateDoc(doc(alice, "groupCalls", ref.id), { status: "active" }));
+  // No signalling into an ended call.
+  await assertFails(addDoc(collection(alice, "groupCalls", ref.id, "signals"),
+    { from: "alice", to: "bob", type: "offer",
+      sdp: { type: "offer", sdp: "x" }, createdAt: serverTimestamp() }));
+});
