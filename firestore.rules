@@ -506,6 +506,32 @@ service cloud.firestore {
       allow update: if false;
     }
     match /rooms/{roomId} {
+      // Room text fields are bounded like the writers slice them (title
+      // 80, description 300, preview 120 web / 200 native). Without this a
+      // modified client could store a giant title/preview that every
+      // member's chat list must download and render.
+      function roomTextOk(data) {
+        return strFieldOk(data, 'title', 80)
+          && strFieldOk(data, 'description', 300)
+          && strFieldOk(data, 'photoURL', 2000)
+          && strFieldOk(data, 'coverURL', 2000)
+          && strFieldOk(data, 'lastMessage', 200);
+      }
+      // On update only changed fields are checked, so a legacy room with
+      // an old oversized field can still be joined/edited. lastAt must be
+      // server time when it changes: chat lists sort by lastAt desc and
+      // mark unread by lastAt > seen, so a future lastAt pinned the room
+      // on top of every member's list, unread forever.
+      function roomChangedOk() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return (!('title' in changed) || strFieldOk(request.resource.data, 'title', 80))
+          && (!('description' in changed) || strFieldOk(request.resource.data, 'description', 300))
+          && (!('photoURL' in changed) || strFieldOk(request.resource.data, 'photoURL', 2000))
+          && (!('coverURL' in changed) || strFieldOk(request.resource.data, 'coverURL', 2000))
+          && (!('lastMessage' in changed) || strFieldOk(request.resource.data, 'lastMessage', 200))
+          && (!('lastAt' in changed) || !('lastAt' in request.resource.data)
+              || request.resource.data.lastAt == request.time);
+      }
       // get on a not-yet-created DM/Saved room must succeed (returns
       // not-exists) so the client can create it: resource is null there,
       // and reading resource.data denied the get with permission-denied
@@ -524,7 +550,10 @@ service cloud.firestore {
         && request.resource.data.get('groupStatusPermission', 'everyone') in ['everyone','admins']
         && request.resource.data.get('admins', [request.auth.uid]).hasOnly(request.resource.data.members)
         && (request.resource.data.type != 'dm' || notBlockedWith(dmPeerUid(request.resource.data.members)))
-        && (request.resource.data.type != 'group' || request.auth.uid in request.resource.data.get('admins', []));
+        && (request.resource.data.type != 'group' || request.auth.uid in request.resource.data.get('admins', []))
+        && roomTextOk(request.resource.data)
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time)
+        && (!('lastAt' in request.resource.data) || request.resource.data.lastAt == request.time);
       // Group edit/photo/members: creator or group admins only.
       // Admin roles (admins list): creator only. Global admin: full control.
       // Any member may update last-message preview; channel self-join kept.
@@ -542,11 +571,11 @@ service cloud.firestore {
           && request.resource.data.get('communityId', '') is string
           && request.resource.data.get('communityId', '').size() <= 128;
       }
-      allow update: if isAdmin() && roomImmutable()
+      allow update: if isAdmin() && roomImmutable() && roomChangedOk()
         && request.resource.data.get('groupStatusPermission', 'everyone') in ['everyone','admins']
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['members','admins','groupVisibility','title','description','photoURL','coverURL','createdBy','lastMessage','lastAt','slowModeSeconds','communityId','groupStatusPermission']) && (!('slowModeSeconds' in request.resource.data) || (request.resource.data.slowModeSeconds is int && request.resource.data.slowModeSeconds >= 0 && request.resource.data.slowModeSeconds <= 3600)) && (resource.data.get('type','') == 'group' ? request.resource.data.get('groupVisibility','private') in ['public','private'] : !('groupVisibility' in request.resource.data));
-      allow update: if signedIn() && roomImmutable() && (
+      allow update: if signedIn() && roomImmutable() && roomChangedOk() && (
         // Last-message preview by any member (all room types).
         (request.auth.uid in resource.data.members
           && request.resource.data.diff(resource.data).affectedKeys()
@@ -620,7 +649,12 @@ service cloud.firestore {
           && request.resource.data.get('cancelled', false) == false
           && request.resource.data.get('rsvps', {}).keys().hasOnly([request.auth.uid])
           && request.resource.data.get('rsvpNames', {}).keys().hasOnly([request.auth.uid])
-          && request.resource.data.keys().hasOnly(['title','description','place','startsAtMs','endsAtMs','reminderMins','createdBy','createdByName','cancelled','rsvps','rsvpNames','createdAt','updatedAt']);
+          && request.resource.data.keys().hasOnly(['title','description','place','startsAtMs','endsAtMs','reminderMins','createdBy','createdByName','cancelled','rsvps','rsvpNames','createdAt','updatedAt'])
+          && strFieldOk(request.resource.data, 'createdByName', 80)
+          && request.resource.data.get('rsvps', {}).get(request.auth.uid, 'going') in ['going','maybe','no']
+          && strFieldOk(request.resource.data.get('rsvpNames', {}), request.auth.uid, 80)
+          && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time)
+          && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time);
         allow update: if signedIn() && isGroupRoom(roomId) && (isMember(roomId) || isAdmin())
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.title is string
@@ -634,6 +668,16 @@ service cloud.firestore {
           && request.resource.data.get('endsAtMs', 0) is number
           && request.resource.data.get('reminderMins', 0) in [0, 15, 60, 1440]
           && request.resource.data.keys().hasOnly(['title','description','place','startsAtMs','endsAtMs','reminderMins','createdBy','createdByName','cancelled','rsvps','rsvpNames','createdAt','updatedAt'])
+          && (!('createdByName' in request.resource.data.diff(resource.data).affectedKeys())
+              || strFieldOk(request.resource.data, 'createdByName', 80))
+          && (!('rsvpNames' in request.resource.data.diff(resource.data).affectedKeys())
+              || strFieldOk(request.resource.data.get('rsvpNames', {}), request.auth.uid, 80))
+          && (!('createdAt' in request.resource.data.diff(resource.data).affectedKeys())
+              || !('createdAt' in request.resource.data)
+              || request.resource.data.createdAt == request.time)
+          && (!('updatedAt' in request.resource.data.diff(resource.data).affectedKeys())
+              || !('updatedAt' in request.resource.data)
+              || request.resource.data.updatedAt == request.time)
           && (
             // Creator / group admin / app Admin: full edit incl. cancel.
             resource.data.createdBy == request.auth.uid
@@ -675,14 +719,19 @@ service cloud.firestore {
           && request.resource.data.uid == uid
           && request.resource.data.name is string
           && request.resource.data.name.size() >= 1
-          && request.resource.data.name.size() <= 80;
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.createdAt == request.time;
         allow update: if false;
         allow delete: if signedIn() && (request.auth.uid == uid || canModerateJoin());
       }
       match /typing/{uid} {
         allow read: if signedIn() && (isMember(roomId) || isChannel(roomId));
         allow create, update: if signedIn() && request.auth.uid == uid && isMember(roomId)
-          && request.resource.data.keys().hasOnly(['name','at']);
+          && request.resource.data.keys().hasOnly(['name','at'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1
+          && request.resource.data.name.size() <= 200
+          && request.resource.data.at == request.time;
         allow delete: if signedIn() && request.auth.uid == uid;
       }
       // Slow mode stamp: a non-admin group member writes only their own
