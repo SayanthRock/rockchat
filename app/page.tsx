@@ -125,7 +125,7 @@ import { playEndCallSound, playNetworkPing, startCallingTone, startRingtone, sto
 import { applySpeakerToMedia } from "../lib/call-audio";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string; sticker?: boolean };
-type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
+type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "private" } | { kind: "story"; closeOnly: boolean; audience: string[] };
 // Feed quick emoji reply: one tap posts that emoji as a real comment.
 const FEED_QUICK_EMOJIS = ["❤️", "😂", "🔥", "👏", "😮", "😢", "🙏", "👍"];
 const FREE_UPLOAD_MAX = 5 * 1024 * 1024; // Firestore rules cap for free chunked uploads
@@ -409,7 +409,7 @@ type Highlight = { id: string; uid: string; title: string; text: string; mediaUr
 type AppNotification = { id: string; type?: string; actorId?: string; actorName?: string; actorUsername?: string; read?: boolean; createdAt?: Timestamp | null };
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; coverURL?: string; profileMusic?: ProfileMusic; bio?: string; verified?: boolean; deactivated?: boolean; frame?: string; callPrivacy?: string; dnd?: boolean; callWho?: string; doNotDisturb?: boolean; profileFrame?: string; frameAnimated?: boolean; birthdayMonthDay?: string; birthday?: string; birthdayPublic?: string; showBirthday?: boolean; photoPrivacy?: string; profilePhotoPrivacy?: string; photoVisibility?: string; accountPrivacy?: "public" | "private"; profilePicVisibility?: "everyone" | "friends"; followers?: string[]; blocked?: string[]; muted?: string[]; mutedUsers?: string[]; savedPosts?: (SavedPost | string)[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type FollowRequest = { id: string; targetUid: string; requesterUid: string; status?: string; createdAt?: Timestamp | null };
-type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; groupVisibility?: "public" | "private"; description?: string; photoURL?: string; coverURL?: string; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null; slowModeSeconds?: number; groupStatusPermission?: "everyone" | "admins" };
+type RoomInfo = { id: string; title: string; type: "lobby" | "dm" | "group" | "channel" | "saved"; members: string[]; admins?: string[]; groupVisibility?: "public" | "private"; description?: string; photoURL?: string; coverURL?: string; createdBy?: string; lastMessage?: string; lastAt?: Timestamp | null; slowModeSeconds?: number; groupStatusPermission?: "everyone" | "admins"; sharedThemeColor?: string; sharedThemeImageUrl?: string; sharedThemeBy?: string };
 // Broadcast lists (v2.9.41): owner-only users/{uid}/broadcastLists/{id}.
 // A broadcast is NOT a group: the same text is sent as a separate,
 // per-recipient E2EE 1-1 DM to each member, so replies stay individual.
@@ -562,7 +562,7 @@ export default function Home() {
   const [fetchedProfile, setFetchedProfile] = useState<Profile | null>(null); const [profilePosts, setProfilePosts] = useState<Post[]>([]); const [profileHighlights, setProfileHighlights] = useState<Highlight[]>([]);
   const [myFollowers, setMyFollowers] = useState<string[]>([]); const [profileFollows, setProfileFollows] = useState<{ followers: string[]; following: string[] }>({ followers: [], following: [] }); const [profileList, setProfileList] = useState<"posts" | "followers" | "following" | null>(null);
   const [photoEdit, setPhotoEdit] = useState<{ file: File; url: string; rotate: number; crop: string; filter: string; brightness: number } | null>(null);
-  const [sharePost, setSharePost] = useState<Post | null>(null); const [chatThemeOpen, setChatThemeOpen] = useState(false); const chatThemeFileRef = useRef<HTMLInputElement>(null);
+  const [sharePost, setSharePost] = useState<Post | null>(null); const [chatThemeOpen, setChatThemeOpen] = useState(false); const [chatThemeAudience, setChatThemeAudience] = useState<"only" | "everyone">("only"); const chatThemeFileRef = useRef<HTMLInputElement>(null);
   const [photoView, setPhotoView] = useState<{ url: string; name: string } | null>(null); const [highlightView, setHighlightView] = useState<Highlight | null>(null); const [exportBusy, setExportBusy] = useState(false);
   const [storyAudienceMode, setStoryAudienceMode] = useState<"everyone" | "close" | "selected">("everyone"); const [storySelected, setStorySelected] = useState<Set<string>>(new Set()); const [storyPickSearch, setStoryPickSearch] = useState("");
   const [seenStories, setSeenStories] = useState<Set<string>>(new Set()); const [storyMenuOpen, setStoryMenuOpen] = useState(false);
@@ -687,7 +687,7 @@ export default function Home() {
   }, [myProfile]);
   const blocked = useMemo(() => new Set(myProfile?.blocked || []), [myProfile]);
   const mutedUsers = useMemo(() => new Set([...(myProfile?.mutedUsers || []), ...(myProfile?.muted || [])]), [myProfile]);
-  const chatBgResolved = useResolvedUpload(prefs[room.id]?.bgImage);
+  const chatBgResolved = useResolvedUpload(prefs[room.id]?.bgImage || (prefs[room.id]?.bgColor ? "" : room.sharedThemeImageUrl || ""));
   // Story auto-advance: 5s per story, pause on hold / typing reply, stop at last.
   useEffect(() => {
     if (storyView === null || !user) return;
@@ -712,7 +712,7 @@ export default function Home() {
     if (db && !alreadySeen) setDoc(doc(db, "statuses", cur.id, "views", user.uid), { uid: user.uid, name: myName(), seenAt: serverTimestamp() }, { merge: true }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storyView, statuses, blocked, mutedUsers, user]);
-  useEffect(() => { if (room.type !== "group" && room.type !== "channel") return; const fresh = [...myRooms, ...channels].find(r => r.id === room.id); if (fresh && (fresh.title !== room.title || fresh.description !== room.description || fresh.photoURL !== room.photoURL || fresh.coverURL !== room.coverURL || JSON.stringify(fresh.members) !== JSON.stringify(room.members) || JSON.stringify(fresh.admins || []) !== JSON.stringify(room.admins || []) || fresh.groupStatusPermission !== room.groupStatusPermission || fresh.slowModeSeconds !== room.slowModeSeconds || fresh.groupVisibility !== room.groupVisibility)) setRoom(prev => prev.id === fresh.id ? { ...prev, title: fresh.title || prev.title, description: fresh.description || "", photoURL: fresh.photoURL || "", coverURL: fresh.coverURL || "", members: fresh.members, admins: fresh.admins || [], createdBy: fresh.createdBy || prev.createdBy, groupStatusPermission: fresh.groupStatusPermission === "admins" ? "admins" : "everyone", slowModeSeconds: fresh.slowModeSeconds || 0, groupVisibility: fresh.groupVisibility || prev.groupVisibility } : prev); }, [myRooms, channels]);
+  useEffect(() => { if (room.type !== "group" && room.type !== "channel" && room.type !== "dm") return; const fresh = [...myRooms, ...channels].find(r => r.id === room.id); if (fresh && (fresh.title !== room.title || fresh.description !== room.description || fresh.photoURL !== room.photoURL || fresh.coverURL !== room.coverURL || JSON.stringify(fresh.members) !== JSON.stringify(room.members) || JSON.stringify(fresh.admins || []) !== JSON.stringify(room.admins || []) || fresh.groupStatusPermission !== room.groupStatusPermission || fresh.slowModeSeconds !== room.slowModeSeconds || fresh.groupVisibility !== room.groupVisibility || fresh.sharedThemeColor !== room.sharedThemeColor || fresh.sharedThemeImageUrl !== room.sharedThemeImageUrl || fresh.sharedThemeBy !== room.sharedThemeBy)) setRoom(prev => prev.id === fresh.id ? { ...prev, title: fresh.title || prev.title, description: fresh.description || "", photoURL: fresh.photoURL || "", coverURL: fresh.coverURL || "", members: fresh.members, admins: fresh.admins || [], createdBy: fresh.createdBy || prev.createdBy, groupStatusPermission: fresh.groupStatusPermission === "admins" ? "admins" : "everyone", slowModeSeconds: fresh.slowModeSeconds || 0, groupVisibility: fresh.groupVisibility || prev.groupVisibility, sharedThemeColor: fresh.sharedThemeColor || "", sharedThemeImageUrl: fresh.sharedThemeImageUrl || "", sharedThemeBy: fresh.sharedThemeBy || "" } : prev); }, [myRooms, channels]);
   const otherUid = room.type === "dm" ? room.members.find(m => m !== user?.uid) : undefined;
   const otherProfile = profiles.find(p => p.uid === otherUid);
   const panelRef = useRef(panel); panelRef.current = panel;
@@ -943,7 +943,7 @@ export default function Home() {
   // My chats (DMs + groups), prefs, starred, status
   useEffect(() => {
     if (!db || !user) return;
-    const u1 = onSnapshot(query(collection(db, "rooms"), where("members", "array-contains", user.uid), limit(100)), s => setMyRooms(s.docs.map(d => { const x = d.data(); return { id: d.id, type: x.type || "dm", members: x.members || [], admins: x.admins || [], description: x.description || "", photoURL: x.photoURL || "", coverURL: x.coverURL || "", groupVisibility: x.groupVisibility === "public" ? "public" : "private", title: x.title || "", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt, slowModeSeconds: typeof x.slowModeSeconds === "number" ? x.slowModeSeconds : 0, groupStatusPermission: x.groupStatusPermission === "admins" ? "admins" : "everyone" } as RoomInfo; })), () => {});
+    const u1 = onSnapshot(query(collection(db, "rooms"), where("members", "array-contains", user.uid), limit(100)), s => setMyRooms(s.docs.map(d => { const x = d.data(); return { id: d.id, type: x.type || "dm", members: x.members || [], admins: x.admins || [], description: x.description || "", photoURL: x.photoURL || "", coverURL: x.coverURL || "", groupVisibility: x.groupVisibility === "public" ? "public" : "private", title: x.title || "", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt, slowModeSeconds: typeof x.slowModeSeconds === "number" ? x.slowModeSeconds : 0, groupStatusPermission: x.groupStatusPermission === "admins" ? "admins" : "everyone", sharedThemeColor: x.sharedThemeColor || "", sharedThemeImageUrl: x.sharedThemeImageUrl || "", sharedThemeBy: x.sharedThemeBy || "" } as RoomInfo; })), () => {});
     const u2 = onSnapshot(collection(db, "users", user.uid, "chatPrefs"), s => { const m: Record<string, Pref> = {}; s.docs.forEach(d => { const v = d.data() as Pref; m[d.id] = { ...v, bgImage: v.bgImage || v.themeImageUrl || "", bgColor: v.bgColor || v.themeColor || "" }; }); setPrefs(m); }, () => {});
     const u3 = onSnapshot(collection(db, "users", user.uid, "starred"), s => setStarred(new Set(s.docs.map(d => d.id))), () => {});
     const statusParts: Record<string, StatusPost[]> = {};
@@ -957,8 +957,8 @@ export default function Home() {
     // published this listener errors and the UI says so honestly.
     const u6b = onSnapshot(collection(db, "users", user.uid, "broadcastLists"), s2 => { setBroadcastLoadError(false); setBroadcastLists(s2.docs.map(d => { const x = d.data() as Partial<BroadcastList>; return { id: d.id, name: typeof x.name === "string" ? x.name : "Broadcast list", memberUids: Array.isArray(x.memberUids) ? x.memberUids.filter((u): u is string => typeof u === "string") : [], createdAt: x.createdAt || null, updatedAt: x.updatedAt || null }; }).sort((a, b) => a.name.localeCompare(b.name))); }, () => { setBroadcastLoadError(true); setBroadcastLists([]); });
     const u6 = onSnapshot(query(collection(db, "posts"), orderBy("createdAt", "desc"), limit(100)), s2 => setPosts(s2.docs.map(d => ({ id: d.id, ...d.data() } as Post))), () => {});
-    const u8 = onSnapshot(query(collection(db, "rooms"), where("type", "==", "channel"), limit(50)), s2 => setChannels(s2.docs.map(d => { const x = d.data(); return { id: d.id, type: "channel", members: x.members || [], admins: x.admins || [], description: x.description || "", photoURL: x.photoURL || "", coverURL: x.coverURL || "", title: x.title || "Channel", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt } as RoomInfo; })), () => {});
-    const uPublicGroups = onSnapshot(query(collection(db, "rooms"), where("type", "==", "group"), where("groupVisibility", "==", "public"), limit(50)), s2 => setPublicGroups(s2.docs.map(d => { const x = d.data(); return { id: d.id, type: "group", members: x.members || [], admins: x.admins || [], groupVisibility: "public", description: x.description || "", photoURL: x.photoURL || "", coverURL: x.coverURL || "", title: x.title || "Group", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt, slowModeSeconds: typeof x.slowModeSeconds === "number" ? x.slowModeSeconds : 0, groupStatusPermission: x.groupStatusPermission === "admins" ? "admins" : "everyone" } as RoomInfo; })), () => {});
+    const u8 = onSnapshot(query(collection(db, "rooms"), where("type", "==", "channel"), limit(50)), s2 => setChannels(s2.docs.map(d => { const x = d.data(); return { id: d.id, type: "channel", members: x.members || [], admins: x.admins || [], description: x.description || "", photoURL: x.photoURL || "", coverURL: x.coverURL || "", title: x.title || "Channel", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt, sharedThemeColor: x.sharedThemeColor || "", sharedThemeImageUrl: x.sharedThemeImageUrl || "", sharedThemeBy: x.sharedThemeBy || "" } as RoomInfo; })), () => {});
+    const uPublicGroups = onSnapshot(query(collection(db, "rooms"), where("type", "==", "group"), where("groupVisibility", "==", "public"), limit(50)), s2 => setPublicGroups(s2.docs.map(d => { const x = d.data(); return { id: d.id, type: "group", members: x.members || [], admins: x.admins || [], groupVisibility: "public", description: x.description || "", photoURL: x.photoURL || "", coverURL: x.coverURL || "", title: x.title || "Group", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt, slowModeSeconds: typeof x.slowModeSeconds === "number" ? x.slowModeSeconds : 0, groupStatusPermission: x.groupStatusPermission === "admins" ? "admins" : "everyone", sharedThemeColor: x.sharedThemeColor || "", sharedThemeImageUrl: x.sharedThemeImageUrl || "", sharedThemeBy: x.sharedThemeBy || "" } as RoomInfo; })), () => {});
     // Highlights: split like statuses — an unfiltered query cannot prove the
     // close-friends audience rule, so Firestore denies the whole query.
     const hlParts: Record<string, Highlight[]> = {};
@@ -1754,22 +1754,59 @@ export default function Home() {
     if (!db || !user) return;
     const ft = fileTypeOf(file);
     if (!ft.startsWith("image/") || ft === "image/svg+xml") { setError("Theme photo image ആയിരിക്കണം (SVG പറ്റില്ല) / Choose an image (not SVG)."); return; }
+    // Audience defaults to Only you every time the dialog opens;
+    // Everyone happens only after a deliberate tap on Everyone.
+    const everyone = chatThemeAudience === "everyone" && room.type !== "lobby" && room.type !== "saved";
     try {
-      const old = prefs[room.id]?.bgImage;
+      const old = everyone ? room.sharedThemeImageUrl : prefs[room.id]?.bgImage;
       const prepared = await compressImage(file, 1600);
       if (prepared.size > FREE_UPLOAD_MAX) { setError(`Photo വലുതാണ് (${formatMb(prepared.size)}, free limit 5 MB) / Photo too large.`); return; }
-      const a = await uploadToStorage(prepared, "chat-theme.jpg", prepared.type || "image/jpeg", { kind: "room", roomId: room.id });
-      await setPref(room.id, { bgImage: a.url, bgColor: "" });
-      if (old && old !== a.url) await deleteFirestoreUpload(old);
-      setNotice("ഈ chat-ന് മാത്രം theme photo set ആയി / Theme photo set for this chat only.");
+      // Only-you photo uploads as owner-only "private" so no other
+      // member can read it; Everyone photo is a room upload members read.
+      const a = await uploadToStorage(prepared, "chat-theme.jpg", prepared.type || "image/jpeg", everyone ? { kind: "room", roomId: room.id } : { kind: "private" });
+      if (everyone) {
+        await updateDoc(doc(db, "rooms", room.id), { sharedThemeColor: "", sharedThemeImageUrl: a.url, sharedThemeBy: user.uid, sharedThemeAt: serverTimestamp() });
+        setRoom(prev => prev.id === room.id ? { ...prev, sharedThemeColor: "", sharedThemeImageUrl: a.url, sharedThemeBy: user.uid } : prev);
+      } else await setPref(room.id, { bgImage: a.url, bgColor: "" });
+      if (old && old !== a.url && (!everyone || room.sharedThemeBy === user.uid)) await deleteFirestoreUpload(old);
+      setNotice(everyone ? "Theme photo എല്ലാ അംഗങ്ങൾക്കും set ആയി / Theme photo set for everyone in this chat." : "നിങ്ങൾക്ക് മാത്രം theme photo set ആയി / Theme photo set for you only.");
     } catch (e) { fail(e, "Chat theme photo failed"); }
     finally { if (chatThemeFileRef.current) chatThemeFileRef.current.value = ""; }
   }
+  async function setChatThemeColour(c: string) {
+    if (!db || !user) return;
+    const everyone = chatThemeAudience === "everyone" && room.type !== "lobby" && room.type !== "saved";
+    try {
+      if (everyone) {
+        const old = room.sharedThemeImageUrl;
+        await updateDoc(doc(db, "rooms", room.id), { sharedThemeColor: c, sharedThemeImageUrl: "", sharedThemeBy: user.uid, sharedThemeAt: serverTimestamp() });
+        setRoom(prev => prev.id === room.id ? { ...prev, sharedThemeColor: c, sharedThemeImageUrl: "", sharedThemeBy: user.uid } : prev);
+        if (old && room.sharedThemeBy === user.uid) await deleteFirestoreUpload(old);
+        setNotice("Chat colour എല്ലാ അംഗങ്ങൾക്കും set ആയി.");
+      } else {
+        const old = prefs[room.id]?.bgImage;
+        await setPref(room.id, { bgColor: c, bgImage: "" });
+        if (old) await deleteFirestoreUpload(old);
+        setNotice("Chat colour നിങ്ങൾക്ക് മാത്രം set ആയി.");
+      }
+    } catch (e) { fail(e, "Chat theme colour failed"); }
+  }
   async function resetChatTheme() {
-    const old = prefs[room.id]?.bgImage;
-    await setPref(room.id, { bgImage: "", bgColor: "" });
-    if (old) await deleteFirestoreUpload(old);
-    setNotice("Chat theme reset ആയി / Chat theme removed.");
+    if (!db || !user) return;
+    const everyone = chatThemeAudience === "everyone" && room.type !== "lobby" && room.type !== "saved";
+    try {
+      if (everyone) {
+        const old = room.sharedThemeImageUrl;
+        await updateDoc(doc(db, "rooms", room.id), { sharedThemeColor: "", sharedThemeImageUrl: "", sharedThemeBy: user.uid, sharedThemeAt: serverTimestamp() });
+        setRoom(prev => prev.id === room.id ? { ...prev, sharedThemeColor: "", sharedThemeImageUrl: "", sharedThemeBy: user.uid } : prev);
+        if (old && room.sharedThemeBy === user.uid) await deleteFirestoreUpload(old);
+      } else {
+        const old = prefs[room.id]?.bgImage;
+        await setPref(room.id, { bgImage: "", bgColor: "" });
+        if (old) await deleteFirestoreUpload(old);
+      }
+      setNotice("Chat theme reset ആയി / Chat theme removed.");
+    } catch (e) { fail(e, "Chat theme reset failed"); }
   }
   // Clear chat (for me only): every message in the room is marked deletedFor
   // me, so it disappears from my phone/account. Other people keep their copy.
@@ -3351,7 +3388,7 @@ export default function Home() {
  <button role="menuitem" onClick={() => { setDotsOpen(""); setPref(room.id, { pinned: !prefs[room.id]?.pinned }); }}><Pin size={16} /> {prefs[room.id]?.pinned ? "പിൻ നീക്കൂ / Unpin chat" : "പിൻ ചെയ്യൂ / Pin chat"}</button>
  <button role="menuitem" onClick={() => { setDotsOpen(""); setPref(room.id, { muted: !prefs[room.id]?.muted }); }}><VolumeX size={16} /> {prefs[room.id]?.muted ? "ശബ്ദം ഓൺ / Unmute" : "ശബ്ദം ഓഫ് / Mute"}</button>
  <button role="menuitem" onClick={() => { setDotsOpen(""); setPref(room.id, { archived: !prefs[room.id]?.archived }); }}><Archive size={16} /> {prefs[room.id]?.archived ? "ആർക്കൈവിൽ നിന്ന് എടുക്കൂ / Unarchive" : "ആർക്കൈവ് / Archive chat"}</button>
- <button role="menuitem" onClick={() => { setDotsOpen(""); setChatThemeOpen(true); }}><Palette size={16} /> Chat theme · ഈ chat-ന്റെ നിറം/ഫോട്ടോ</button>
+ <button role="menuitem" onClick={() => { setDotsOpen(""); setChatThemeAudience("only"); setChatThemeOpen(true); }}><Palette size={16} /> Chat theme · ഈ chat-ന്റെ നിറം/ഫോട്ടോ</button>
               <button role="menuitem" onClick={() => { setDotsOpen(""); setClearTarget({ id: room.id, title: room.title }); }}><Trash2 size={16} /> Clear chat / ചാറ്റ് clear ചെയ്യൂ</button>
  <button role="menuitem" onClick={() => { setDotsOpen(""); setMobileList(true); }}><ArrowLeft size={16} /> എല്ലാ ചാറ്റുകളും / All chats</button>
  </>)}
@@ -3363,7 +3400,7 @@ export default function Home() {
  <span style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{room.description || room.members.slice(0, 4).map(m => m === user.uid ? t.you : profiles.find(p => p.uid === m)?.displayName || "User").join(", ")}{room.members.length > 4 ? "…" : ""}</span>
  </div>}
             {(() => { const pinnedMsgs = msgs.filter(m => m.pinned && !m.deletedEveryone && !m.zap && !m.viewOnce && !(m.deletedFor || []).includes(user.uid) && !(m.expiresAtMs && m.expiresAtMs < Date.now())); if (!pinnedMsgs.length) return null; const cursorIdx = pinnedMsgs.findIndex(m => m.id === pinnedCursor); const shownIdx = cursorIdx >= 0 ? cursorIdx : pinnedMsgs.length - 1; const shown = pinnedMsgs[shownIdx]; const rawSender = shown.senderId === user.uid ? "You" : (profiles.find(pr => pr.uid === shown.senderId)?.displayName || shown.senderName || "Member"); const sender = rawSender.includes("@") ? "Member" : rawSender; const preview = shown.e2ee ? "Encrypted message" : shown.poll?.question ? `Poll: ${shown.poll.question}` : shown.text || (shown.attachment ? `${shown.attachment.type.startsWith("image/") ? "Photo" : shown.attachment.type.startsWith("video/") ? "Video" : shown.attachment.type.startsWith("audio/") ? "Voice/audio" : "File"}: ${shown.attachment.name}` : "Pinned message"); const go = (m: Msg) => { setPinnedCursor(m.id); const el = document.getElementById(`msg-${m.id}`); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.remove("msg-flash"); void el.offsetWidth; el.classList.add("msg-flash"); window.setTimeout(() => el.classList.remove("msg-flash"), 1800); } else setNotice("ആ pinned message ഇപ്പോൾ load ആയിട്ടില്ല — പഴയ messages load ചെയ്ത് നോക്കൂ."); }; return <div className="pinned-bar-wrap"><button type="button" className="pinned-bar" onClick={() => go(shown)} aria-label={`Pinned message ${shownIdx + 1} of ${pinnedMsgs.length} from ${sender}, go to it`}><Pin size={14} aria-hidden="true" /><span><strong>Pinned {shownIdx + 1}/{pinnedMsgs.length}</strong> · {sender}: {preview.slice(0, 90)}</span></button>{pinnedMsgs.length > 1 && <button type="button" className="pinned-next" onClick={() => go(pinnedMsgs[(shownIdx - 1 + pinnedMsgs.length) % pinnedMsgs.length])} aria-label="Next pinned message">Next ›</button>}</div>; })()}
- <div ref={msgAreaRef} className="message-area" style={(() => { const pref = prefs[room.id]; const img = chatBgResolved && chatBgResolved !== "error" ? chatBgResolved.url : ""; if (pref?.bgImage && img) return { backgroundImage: `linear-gradient(rgba(5,8,16,.55),rgba(5,8,16,.55)), url("${img}")`, backgroundSize: "cover", backgroundPosition: "center" }; if (pref?.bgColor) return { background: pref.bgColor }; const wp = WALLPAPERS[myProfile?.wallpaper || "default"]; const bg = wp ? (resolvedTheme === "light" ? wp.light : wp.dark) : ""; return bg ? { background: bg } : undefined; })()} onScroll={e => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 180; if (!nearBottomRef.current) initialScrollUntilRef.current = 0; }} onLoadCapture={() => { const el = msgAreaRef.current; if (el && (nearBottomRef.current || Date.now() <= initialScrollUntilRef.current)) el.scrollTop = el.scrollHeight; }}>
+ <div ref={msgAreaRef} className="message-area" style={(() => { const pref = prefs[room.id]; const img = chatBgResolved && chatBgResolved !== "error" ? chatBgResolved.url : ""; if ((pref?.bgImage || room.sharedThemeImageUrl) && img) return { backgroundImage: `linear-gradient(rgba(5,8,16,.55),rgba(5,8,16,.55)), url("${img}")`, backgroundSize: "cover", backgroundPosition: "center" }; if (pref?.bgColor) return { background: pref.bgColor }; if (room.sharedThemeColor) return { background: room.sharedThemeColor }; const wp = WALLPAPERS[myProfile?.wallpaper || "default"]; const bg = wp ? (resolvedTheme === "light" ? wp.light : wp.dark) : ""; return bg ? { background: bg } : undefined; })()} onScroll={e => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 180; if (!nearBottomRef.current) initialScrollUntilRef.current = 0; }} onLoadCapture={() => { const el = msgAreaRef.current; if (el && (nearBottomRef.current || Date.now() <= initialScrollUntilRef.current)) el.scrollTop = el.scrollHeight; }}>
  <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "സ്വകാര്യ ചാറ്റ്: എഴുത്ത് സന്ദേശങ്ങൾ end-to-end encrypted ആണ് — നിങ്ങൾക്കും ഈ ആൾക്കും മാത്രം വായിക്കാം. Photo/file, poll, പഴയ സന്ദേശങ്ങൾ encrypted അല്ല. / Private chat: text is end-to-end encrypted; attachments, polls and old messages are not." : room.type === "group" ? "ഗ്രൂപ്പ് ചാറ്റ്: അംഗങ്ങൾക്ക് എല്ലാവർക്കും സന്ദേശം കാണാം, end-to-end encrypted അല്ല. / Group chat: all members can read messages; not end-to-end encrypted." : "ഈ room-ലെ സന്ദേശങ്ങൾ end-to-end encrypted അല്ല. / Messages here are not end-to-end encrypted."}</div>
           {room.type === "dm" && msgs.some(m => m.text.startsWith("Encrypted message (old key")) && <div className="e2ee-key-note" role="status"><span className="inline-icon" style={{ alignItems: "flex-start" }}><Lock size={14} style={{ marginTop: 3 }} aria-hidden="true" /> <span>ചില പഴയ encrypted messages ഈ device-ൽ തുറക്കില്ല — key മാറി (പുതിയ phone/browser/domain). പഴയ backup code ഉണ്ടെങ്കിൽ Settings → Encryption key backup-ൽ restore ചെയ്യൂ. പുതിയ messages സാധാരണ പോലെ work ചെയ്യും. / Some old encrypted messages cannot open here because the key changed (new phone/browser/domain). Restore your backup code in Settings → Encryption key backup if you have one. New messages work normally.</span></span><button type="button" onClick={() => setPanel("settings")}>Settings</button></div>}
           {rawMsgs.length >= msgLimit && <button type="button" className="profile-btn" style={{ alignSelf: "center", margin: "8px auto" }} onClick={() => setMsgLimit(n => n + 100)}><ChevronUp size={16} /> പഴയ സന്ദേശങ്ങൾ / Load older messages</button>}
@@ -3756,14 +3793,19 @@ export default function Home() {
  </div></div>}
     {chatThemeOpen && <div role="dialog" aria-label="Chat theme" className="photo-lightbox" onClick={() => setChatThemeOpen(false)}>
  <div className="share-sheet" onClick={e => e.stopPropagation()}>
- <strong className="inline-icon"><Palette size={16} aria-hidden="true" /> Chat theme · ഈ chat-ന് മാത്രം</strong>
- <p className="profile-note">Gallery-യിലെ ഇഷ്ട photo അല്ലെങ്കിൽ നിറം ഈ chat-ന് മാത്രം background ആക്കൂ. നിങ്ങൾക്ക് മാത്രം കാണാം, മറ്റേ ആൾക്ക് മാറില്ല. എഴുത്ത് വായിക്കാൻ photo-ക്ക് മുകളിൽ ഇരുണ്ട shade ഉണ്ടാകും.</p>
+ <strong className="inline-icon"><Palette size={16} aria-hidden="true" /> Chat theme · ഈ chat-ന്റെ theme</strong>
+ <p className="profile-note">Gallery photo അല്ലെങ്കിൽ നിറം background ആക്കൂ. Default <strong>Only you</strong> ആണ് — നിങ്ങൾക്ക് മാത്രം കാണാം. <strong>Everyone</strong> പ്രത്യേകം അമർത്തിയാൽ മാത്രം ഈ chat-ലെ എല്ലാ അംഗങ്ങൾക്കും കാണാം. നിങ്ങളുടെ സ്വന്തം theme ഉണ്ടെങ്കിൽ അതാണ് ആദ്യം കാണുക. എഴുത്ത് വായിക്കാൻ photo-ക്ക് മുകളിൽ ഇരുണ്ട shade ഉണ്ടാകും.</p>
+ <span className="theme-mode-row" role="group" aria-label="Theme audience">
+ <button type="button" aria-pressed={chatThemeAudience === "only"} className={`ai-mode-btn ${chatThemeAudience === "only" ? "active" : ""}`} onClick={() => setChatThemeAudience("only")}>Only you · നിങ്ങൾക്ക് മാത്രം</button>
+ {room.type !== "lobby" && room.type !== "saved" && <button type="button" aria-pressed={chatThemeAudience === "everyone"} className={`ai-mode-btn ${chatThemeAudience === "everyone" ? "active" : ""}`} onClick={() => setChatThemeAudience("everyone")}>Everyone · എല്ലാവർക്കും</button>}
+ </span>
+ {chatThemeAudience === "everyone" && <p className="profile-note">⚠️ Everyone തിരഞ്ഞെടുത്തു: ഇനി ഇടുന്ന photo/നിറം ഈ chat-ലെ എല്ലാ അംഗങ്ങൾക്കും കാണാം.</p>}
  <input ref={chatThemeFileRef} type="file" accept="image/*" style={{ display: "none" }} aria-label="Chat theme photo from gallery" onChange={e => { const f = e.target.files?.[0]; if (f) setChatThemeImage(f); }} />
  <button type="button" className="profile-btn profile-btn-primary inline-icon" onClick={() => chatThemeFileRef.current?.click()}><ImageIcon size={15} aria-hidden="true" /> Gallery photo തിരഞ്ഞെടുക്കൂ</button>
  <strong>അല്ലെങ്കിൽ നിറം · Or a colour</strong>
- <span className="theme-mode-row">{["#0b1026", "#071a12", "#2b1020", "#06202e", "#1c1033", "#33240a", "#f2f2f7", "#e8ecfb", "#e6f4ec", "#fdeef2"].map(c => <button key={c} type="button" aria-label={`Chat background colour ${c}`} aria-pressed={prefs[room.id]?.bgColor === c} className="accent-swatch" style={{ background: c }} onClick={() => { const old = prefs[room.id]?.bgImage; void setPref(room.id, { bgColor: c, bgImage: "" }); if (old) void deleteFirestoreUpload(old); setNotice("Chat colour set ആയി."); }} />)}
- <input type="color" aria-label="Custom chat background colour" value={/^#[0-9a-f]{6}$/i.test(prefs[room.id]?.bgColor || "") ? prefs[room.id]?.bgColor : "#0b1026"} onChange={e => void setPref(room.id, { bgColor: e.target.value, bgImage: "" })} /></span>
- {(prefs[room.id]?.bgImage || prefs[room.id]?.bgColor) && <button type="button" className="profile-btn profile-btn-danger" onClick={resetChatTheme}>Theme നീക്കൂ · Remove / reset</button>}
+ <span className="theme-mode-row">{["#0b1026", "#071a12", "#2b1020", "#06202e", "#1c1033", "#33240a", "#f2f2f7", "#e8ecfb", "#e6f4ec", "#fdeef2"].map(c => <button key={c} type="button" aria-label={`Chat background colour ${c}`} aria-pressed={(chatThemeAudience === "everyone" ? room.sharedThemeColor : prefs[room.id]?.bgColor) === c} className="accent-swatch" style={{ background: c }} onClick={() => void setChatThemeColour(c)} />)}
+ <input type="color" aria-label="Custom chat background colour" value={/^#[0-9a-f]{6}$/i.test(prefs[room.id]?.bgColor || "") ? prefs[room.id]?.bgColor : "#0b1026"} onChange={e => void setChatThemeColour(e.target.value)} /></span>
+ {(chatThemeAudience === "everyone" ? (room.sharedThemeImageUrl || room.sharedThemeColor) : (prefs[room.id]?.bgImage || prefs[room.id]?.bgColor)) && <button type="button" className="profile-btn profile-btn-danger" onClick={resetChatTheme}>Theme നീക്കൂ · Remove / reset</button>}
  <button type="button" className="profile-btn" onClick={() => setChatThemeOpen(false)}>Close · അടയ്ക്കൂ</button>
  </div></div>}
     {profilePhotoPostId && (() => { const all = [...new Map([...posts, ...profilePosts].map(x => [x.id, x])).values()]; const post = all.find(x => x.id === profilePhotoPostId); if (!post || !post.imageUrl) return null; if (post.uid !== user.uid && !canSeeFullProfile(post.uid)) return null; const ownerPhotos = all.filter(x => x.uid === post.uid && !!x.imageUrl).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)); const idx = ownerPhotos.findIndex(x => x.id === post.id); const liked = (post.likes || []).includes(user.uid); const authorName = post.uid === user.uid ? myName() : (profiles.find(pr => pr.uid === post.uid)?.displayName || post.name || "User");

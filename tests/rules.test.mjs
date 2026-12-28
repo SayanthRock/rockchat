@@ -140,6 +140,25 @@ test("free Firestore uploads: room/story/profile read scope + create limits", as
   await assertFails(setDoc(doc(alice, "uploads/upRoom/chunks/01"), { index: 0, data: "aGk=" }));
 });
 
+test("chat theme: Only-you photo is owner-only; Everyone theme is member-only", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  // Only-you gallery photo: private upload, owner reads, member cannot.
+  const priv = await assertSucceeds(addDoc(collection(alice, "uploads"), { uid: "alice", name: "chat-theme.jpg", type: "image/jpeg", size: 10, chunkCount: 1, context: "private", createdAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(alice, `uploads/${priv.id}/chunks/00`), { index: 0, data: "aGk=" }));
+  await assertSucceeds(getDoc(doc(alice, `uploads/${priv.id}`)));
+  await assertFails(getDoc(doc(bob, `uploads/${priv.id}`)));
+  await assertFails(getDoc(doc(bob, `uploads/${priv.id}/chunks/00`)));
+  // Everyone theme: a member sets only the shared theme fields, as self.
+  await assertSucceeds(updateDoc(doc(bob, "rooms/grp1"), { sharedThemeColor: "#0b1026", sharedThemeImageUrl: "", sharedThemeBy: "bob", sharedThemeAt: serverTimestamp() }));
+  // Non-member cannot, and a member cannot stamp it as someone else or
+  // smuggle other room fields in the same write.
+  await assertFails(updateDoc(doc(mallory, "rooms/grp1"), { sharedThemeColor: "#000000", sharedThemeImageUrl: "", sharedThemeBy: "mallory", sharedThemeAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(bob, "rooms/grp1"), { sharedThemeColor: "#000000", sharedThemeImageUrl: "", sharedThemeBy: "alice", sharedThemeAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(bob, "rooms/grp1"), { sharedThemeColor: "#000000", sharedThemeImageUrl: "", sharedThemeBy: "bob", sharedThemeAt: serverTimestamp(), title: "Hacked" }));
+});
+
 test("verified badge is admin-only; owner can deactivate but not self-verify", async () => {
   const alice = env.authenticatedContext("alice").firestore();
   const root = env.authenticatedContext("root").firestore();
