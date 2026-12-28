@@ -34,22 +34,25 @@ class NotificationRepository @Inject constructor(private val db: FirebaseFiresto
             .document(notificationId).update("read", true).await()
     }
 
-    /** In-app follow notification for the followed user. Client-created,
-     *  rules-restricted to type=follow with senderId == the signed-in user;
-     *  no email/Gmail is ever included. */
+    /** In-app follow notification for the followed user. Same shape and
+     *  deterministic doc id as web (notifications/{uid}/items/follow_{me}):
+     *  one doc per follower, so re-following can never spam the inbox.
+     *  The old add() title/body shape is no longer allowed by rules and
+     *  showed as "User" on web; no email/Gmail is ever included. */
     suspend fun notifyFollow(
         targetUid: String, sender: UserProfile
     ): Result<Unit> = runCatching {
         val name = Logic.safePublicName(sender.displayName, sender.username)
         db.collection("notifications").document(targetUid).collection("items")
-            .add(mapOf(
+            .document("follow_${sender.uid}")
+            .set(mapOf(
                 "type" to "follow",
-                "senderId" to sender.uid,
-                "title" to name,
-                "body" to "$name നിങ്ങളെ follow ചെയ്തു",
+                "actorId" to sender.uid,
+                "actorName" to name.take(80),
+                "actorUsername" to sender.username.take(30),
                 "read" to false,
                 "createdAt" to FieldValue.serverTimestamp()
-            )).await()
+            ), SetOptions.merge()).await()
     }
 
     /** Registers this device's FCM token in users/{uid}/private/profile only. */

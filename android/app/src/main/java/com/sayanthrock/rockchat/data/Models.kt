@@ -399,12 +399,13 @@ data class AppNotification(
             id = doc.id,
             recipientId = doc.getString("recipientId") ?: "",
             type = doc.getString("type") ?: "",
-            title = doc.getString("title") ?: "",
+            // Follow items (web + native) carry actorName, not title/body.
+            title = doc.getString("title") ?: doc.getString("actorName") ?: "",
             body = doc.getString("body") ?: "",
             // Server items nest roomId under data; client follow items are flat.
             roomId = doc.getString("roomId")
                 ?: (doc.get("data") as? Map<*, *>)?.get("roomId") as? String ?: "",
-            senderId = doc.getString("senderId")
+            senderId = doc.getString("senderId") ?: doc.getString("actorId")
                 ?: (doc.get("data") as? Map<*, *>)?.get("senderId") as? String ?: "",
             read = doc.getBoolean("read") ?: false,
             createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
