@@ -41,6 +41,89 @@ service cloud.firestore {
         && (get(/databases/$(database)/documents/users/$(targetUid)).data.get('accountPrivacy', 'public') != 'private'
             || request.auth.uid in get(/databases/$(database)/documents/users/$(targetUid)).data.get('followers', []));
     }
+    // Public profile identity fields. The usernames/{handle} registry only
+    // proves uniqueness if users/{uid}.username is tied to a claim the same
+    // uid owns: without this, a modified client could write any handle
+    // (another user's, 'admin', uppercase lookalike, or a non-string that
+    // crashes web rendering) straight onto its profile and impersonate.
+    // getAfter() so the native transaction that claims the handle and sets
+    // the profile in one commit also passes. Reserved handles match the
+    // web UI list (native never checked them).
+    function usernameClaimOk(uid) {
+      return !('username' in request.resource.data)
+        || request.resource.data.username == ''
+        || (request.resource.data.username is string
+            && request.resource.data.username.matches('[a-z0-9_]{3,30}')
+            && !(request.resource.data.username
+                 in ['admin', 'rockchat', 'rock_ai', 'support', 'official', 'system'])
+            && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username))
+            && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid);
+    }
+    function strFieldOk(data, field, maxSize) {
+      return !(field in data)
+        || (data[field] is string && data[field].size() <= maxSize);
+    }
+    function boolFieldOk(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+    // Timestamps may not be future-dated: a future lastSeen with
+    // online=true reads as online forever on web (clamped to now).
+    function tsFieldOk(data, field) {
+      return !(field in data)
+        || (data[field] is timestamp && data[field] <= request.time);
+    }
+    function profileFieldsOk(data) {
+      return strFieldOk(data, 'displayName', 200)
+        && strFieldOk(data, 'photoURL', 1000)
+        && strFieldOk(data, 'coverURL', 1000)
+        && strFieldOk(data, 'bio', 1000)
+        && strFieldOk(data, 'profileFrame', 32)
+        && strFieldOk(data, 'birthdayMonthDay', 5)
+        && boolFieldOk(data, 'online')
+        && boolFieldOk(data, 'frameAnimated')
+        && tsFieldOk(data, 'lastSeen')
+        && tsFieldOk(data, 'createdAt')
+        && tsFieldOk(data, 'updatedAt')
+        && (!('e2eePublicKey' in data) || data.e2eePublicKey is map);
+    }
+    // On update only the fields actually changing are type-checked, so a
+    // legacy doc with an old odd value can still heartbeat/migrate; the
+    // bad value just can never be written again. Username is likewise
+    // checked only when it changes (legacy unclaimed handles keep working
+    // until their owner next changes them).
+    function changedProfileFieldsOk(uid) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return (!changed.hasAny(['username']) || usernameClaimOk(uid))
+        && (!changed.hasAny(['displayName']) || strFieldOk(request.resource.data, 'displayName', 200))
+        && (!changed.hasAny(['photoURL']) || strFieldOk(request.resource.data, 'photoURL', 1000))
+        && (!changed.hasAny(['coverURL']) || strFieldOk(request.resource.data, 'coverURL', 1000))
+        && (!changed.hasAny(['bio']) || strFieldOk(request.resource.data, 'bio', 1000))
+        && (!changed.hasAny(['profileFrame']) || strFieldOk(request.resource.data, 'profileFrame', 32))
+        && (!changed.hasAny(['birthdayMonthDay']) || strFieldOk(request.resource.data, 'birthdayMonthDay', 5))
+        && (!changed.hasAny(['online']) || boolFieldOk(request.resource.data, 'online'))
+        && (!changed.hasAny(['frameAnimated']) || boolFieldOk(request.resource.data, 'frameAnimated'))
+        && (!changed.hasAny(['lastSeen']) || tsFieldOk(request.resource.data, 'lastSeen'))
+        && (!changed.hasAny(['createdAt']) || tsFieldOk(request.resource.data, 'createdAt'))
+        && (!changed.hasAny(['updatedAt']) || tsFieldOk(request.resource.data, 'updatedAt'))
+        && (!changed.hasAny(['e2eePublicKey'])
+            || !('e2eePublicKey' in request.resource.data)
+            || request.resource.data.e2eePublicKey is map);
+    }
+    // The owner may only ADD a follower who actually asked: one pending
+    // followRequests/{uid}_{requester} per accept, exactly what the web
+    // (sequential) and native (batch, request still present pre-commit)
+    // accept flows do. Without this the owner could mint up to 10,000
+    // fake followers and inflate the followers list/count both UIs derive
+    // from this array. Removals stay free.
+    function followersAdditionOk(uid) {
+      let added = request.resource.data.get('followers', [])
+        .removeAll(resource.data.get('followers', []));
+      return request.resource.data.get('followers', []).toSet().size()
+               == request.resource.data.get('followers', []).size()
+        && (added.size() == 0
+            || (added.size() == 1 && added[0] is string && added[0] != uid
+                && exists(/databases/$(database)/documents/followRequests/$(uid + '_' + added[0]))));
+    }
     function isChannel(roomId) {
       return roomId != 'lobby' && exists(/databases/$(database)/documents/rooms/$(roomId))
         && get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') == 'channel';
@@ -113,7 +196,9 @@ service cloud.firestore {
       // Public profile only. Private fields live in users/{uid}/private/profile.
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers'])
-        && privacyFieldsOk() && profileMusicOk();
+        && privacyFieldsOk() && profileMusicOk()
+        && profileFieldsOk(request.resource.data) && usernameClaimOk(uid)
+        && request.resource.data.get('followers', []).size() == 0;
       // Update by affected keys, not resulting keys: presence/settings must
       // still work on a legacy doc that still holds private fields, and the
       // migration update (deleting every non-public key) must be allowed.
@@ -125,8 +210,12 @@ service cloud.firestore {
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','username','verified','updatedAt'])
+        && changedProfileFieldsOk(uid)
         && (!('verified' in request.resource.data) || request.resource.data.verified is bool);
       allow update: if signedIn() && request.auth.uid == uid && privacyFieldsOk()
+        && changedProfileFieldsOk(uid)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['followers'])
+            || followersAdditionOk(uid))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['profileMusic']) || profileMusicOk())
         && (request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','frame','callPrivacy','dnd','birthdayPublic','showBirthday','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers'])
@@ -144,13 +233,24 @@ service cloud.firestore {
         && (request.resource.data.get('showBirthday', false) == true
             || request.resource.data.get('birthdayPublic', '') == '')
         && request.resource.data.get('verified', false) == resource.data.get('verified', false);
-      // Privacy-safe profile views (native): viewer bumps counter by exactly 1.
+      // Profile views (native): viewer bumps counter by exactly 1, but
+      // only in the same commit that stamps their own profileViews doc
+      // seenAt=now, and only if that doc is absent or at least 24h old.
+      // The old rule let any non-owner loop +1 forever (the per-day dedupe
+      // was on-device only), inflating anyone's count without limit.
       allow update: if signedIn() && request.auth.uid != uid
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['profileViewsCount'])
         && request.resource.data.profileViewsCount is int
         && request.resource.data.profileViewsCount
-             == resource.data.get('profileViewsCount', 0) + 1;
+             == resource.data.get('profileViewsCount', 0) + 1
+        && existsAfter(/databases/$(database)/documents/users/$(uid)/profileViews/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(uid)/profileViews/$(request.auth.uid)).data.viewerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(uid)/profileViews/$(request.auth.uid)).data.seenAt == request.time
+        && (!exists(/databases/$(database)/documents/users/$(uid)/profileViews/$(request.auth.uid))
+            || (get(/databases/$(database)/documents/users/$(uid)/profileViews/$(request.auth.uid)).data.seenAt is timestamp
+                && get(/databases/$(database)/documents/users/$(uid)/profileViews/$(request.auth.uid)).data.seenAt
+                     <= request.time - duration.value(24, 'h')));
       // Follow/unfollow a public account: a signed-in user may only add or
       // remove their OWN uid in another user's followers list. Adding
       // themself to a PRIVATE account is denied here — that needs the
@@ -207,8 +307,9 @@ service cloud.firestore {
         allow read: if signedIn() && (request.auth.uid == uid || request.auth.uid == viewerUid);
         allow create, update: if signedIn() && request.auth.uid == viewerUid && viewerUid != uid
           && request.resource.data.keys().hasOnly(['viewerId','seenAt'])
-          && request.resource.data.viewerId == request.auth.uid;
-        allow delete: if signedIn() && (request.auth.uid == uid || request.auth.uid == viewerUid);
+          && request.resource.data.viewerId == request.auth.uid
+          && request.resource.data.seenAt == request.time;
+        allow delete: if signedIn() && request.auth.uid == uid;
       }
       match /devices/{deviceId} {
         allow read, delete: if signedIn() && request.auth.uid == uid;

@@ -786,7 +786,7 @@ export default function Home() {
       for (const k of ["email", "blocked", "fcmTokens", "following", "closeFriends", "wallpaper", "notifPrefs"]) if (k in d) priv[k] = d[k];
       if (user.email && !priv.email) priv.email = user.email;
       if (Object.keys(priv).length) await setDoc(pref, priv, { merge: true });
-      const publicKeys = ["displayName", "photoURL", "coverURL", "profileMusic", "bio", "online", "lastSeen", "username", "createdAt", "updatedAt", "e2eePublicKey", "verified", "deactivated", "frame", "callPrivacy", "dnd", "callWho", "doNotDisturb", "profileFrame", "frameAnimated", "birthdayMonthDay", "birthdayPublic", "showBirthday", "accountPrivacy", "profilePicVisibility", "followers"];
+      const publicKeys = ["displayName", "photoURL", "coverURL", "profileMusic", "bio", "online", "lastSeen", "username", "createdAt", "updatedAt", "e2eePublicKey", "verified", "deactivated", "frame", "callPrivacy", "dnd", "callWho", "doNotDisturb", "profileFrame", "frameAnimated", "birthdayMonthDay", "birthdayPublic", "showBirthday", "accountPrivacy", "profilePicVisibility", "followers", "profileViewsCount"];
       const legacy = Object.keys(d).filter(k => !publicKeys.includes(k));
       if (legacy.length) await updateDoc(uref, Object.fromEntries([...legacy.map(k => [k, deleteField()]), ["updatedAt", serverTimestamp()]]));
       try { const own = await ownE2eeKeys(user.uid); const pub = own.pub; const existing = (snap.data() || {}).e2eePublicKey as JsonWebKey | undefined; if (own.persisted && (!existing || existing.x !== pub.x || existing.y !== pub.y)) await updateDoc(uref, { e2eePublicKey: pub, updatedAt: serverTimestamp() }); } catch {}
