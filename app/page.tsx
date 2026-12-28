@@ -1745,11 +1745,12 @@ export default function Home() {
   // written for every selected chat in batches.
   async function bulkApplyPref(patch: Pref, doneNotice: string) {
     if (!db || !user || bulkBusy || selectedChats.length === 0) return;
+    const firestore = db; const uid = user.uid;
     setBulkBusy(true);
     try {
       for (let i = 0; i < selectedChats.length; i += 400) {
-        const batch = writeBatch(db);
-        selectedChats.slice(i, i + 400).forEach(id => batch.set(doc(db, "users", user.uid, "chatPrefs", id), patch, { merge: true }));
+        const batch = writeBatch(firestore);
+        selectedChats.slice(i, i + 400).forEach(id => batch.set(doc(firestore, "users", uid, "chatPrefs", id), patch, { merge: true }));
         await batch.commit();
       }
       setNotice(doneNotice);
