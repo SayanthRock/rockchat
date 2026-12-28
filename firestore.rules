@@ -920,7 +920,21 @@ service cloud.firestore {
           && request.resource.data.music.get('pageUrl', '') is string && request.resource.data.music.get('pageUrl', '').size() <= 1000))
         && request.resource.data.get('closeOnly', false) is bool
         && request.resource.data.get('audience', []) is list
-        && request.resource.data.get('audience', []).size() <= 500;
+        && request.resource.data.get('audience', []).size() <= 500
+        && request.resource.data.get('name', '') is string
+        && request.resource.data.get('name', '').size() <= 80
+        && request.resource.data.get('mediaUrl', '') is string
+        && request.resource.data.get('mediaUrl', '').size() <= 2000
+        // A story must really expire: without expiresAt the web client
+        // kept it forever, and a far-future expiresAt/createdAt pinned
+        // it atop the limit-50 story queries. createdAt may be a device
+        // clock (older native), so allow 5 minutes of skew, no more;
+        // expiresAt must land within 25h (writers use now + 24h).
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt <= request.time + duration.value(5, 'm')
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(25, 'h');
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       // React: a viewer who can see the status may set only their own
       // reaction entry (members can react even when posting is admin-only).
@@ -941,7 +955,8 @@ service cloud.firestore {
           && canSeeAudience(get(/databases/$(database)/documents/statuses/$(statusId)).data)
           && request.resource.data.keys().hasOnly(['uid','name','seenAt'])
           && request.resource.data.uid == request.auth.uid
-          && request.resource.data.name is string && request.resource.data.name.size() <= 80;
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80
+          && request.resource.data.seenAt == request.time;
         allow delete: if signedIn() && (request.auth.uid == viewerUid || isAdmin()
           || (exists(/databases/$(database)/documents/statuses/$(statusId))
             && get(/databases/$(database)/documents/statuses/$(statusId)).data.uid == request.auth.uid));
@@ -1042,20 +1057,34 @@ service cloud.firestore {
         // change one own-uid at a time via the update rule below.
         && request.resource.data.get('likes', []) is list
         && request.resource.data.get('likes', []).size() == 0
-        && request.resource.data.keys().hasOnly(['uid','name','username','text','imageUrl','likes','createdAt']);
+        && request.resource.data.keys().hasOnly(['uid','name','username','text','imageUrl','likes','createdAt'])
+        // Feed is orderBy createdAt desc limit 100: a future createdAt
+        // pinned a post on top and pushed real posts out. Both writers
+        // already use serverTimestamp. Blank posts are not real posts.
+        && request.resource.data.createdAt == request.time
+        && (request.resource.data.text.size() > 0
+            || request.resource.data.get('imageUrl', '').size() > 0);
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
         && ownListToggle(resource.data.get('likes', []), request.resource.data.get('likes', []));
       // Owner edits own post text only (likes/uid/image stay untouched).
       allow update: if signedIn() && resource.data.uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','editedAt'])
-        && request.resource.data.text is string && request.resource.data.text.size() <= 1000;
+        && request.resource.data.text is string && request.resource.data.text.size() <= 1000
+        && request.resource.data.get('editedAt', request.time) == request.time
+        && (request.resource.data.text.size() > 0
+            || resource.data.get('imageUrl', '').size() > 0);
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       match /comments/{commentId} {
         allow read: if signedIn();
         allow create: if signedIn() && request.resource.data.uid == request.auth.uid
-          && request.resource.data.text is string && request.resource.data.text.size() <= 500
-          && request.resource.data.keys().hasOnly(['uid','name','text','createdAt']);
+          && request.resource.data.text is string && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.get('name', '') is string
+          && request.resource.data.get('name', '').size() <= 80
+          && request.resource.data.keys().hasOnly(['uid','name','text','createdAt'])
+          && request.resource.data.createdAt == request.time
+          && exists(/databases/$(database)/documents/posts/$(postId));
         allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
         allow update: if false;
       }
@@ -1070,7 +1099,14 @@ service cloud.firestore {
         && request.resource.data.get('sourceStoryId', '') is string && request.resource.data.get('sourceStoryId', '').size() <= 200
         && request.resource.data.get('closeOnly', false) is bool
         && request.resource.data.get('audience', []) is list
-        && request.resource.data.get('audience', []).size() <= 500;
+        && request.resource.data.get('audience', []).size() <= 500
+        && request.resource.data.createdAt == request.time
+        // A named source story must be the author's own story, so a
+        // close-friends story cannot be re-highlighted as public by
+        // pointing sourceStoryId at someone else's story.
+        && (request.resource.data.get('sourceStoryId', '') == ''
+          || (exists(/databases/$(database)/documents/statuses/$(request.resource.data.sourceStoryId))
+            && get(/databases/$(database)/documents/statuses/$(request.resource.data.sourceStoryId)).data.uid == request.auth.uid));
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       allow update: if false;
     }
