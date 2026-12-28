@@ -123,10 +123,52 @@ class UserRepository @Inject constructor(private val db: FirebaseFirestore) {
     }
 
     suspend fun setMuted(uid: String, otherUid: String, muted: Boolean): Result<Unit> =
-        runCatching { togglePrivateList(uid, "muted", otherUid, muted) }
+        runCatching {
+            // Web reads mutedUsers, native read muted: write both so a
+            // mute set on either platform hides on both.
+            privateDoc(uid).set(
+                mapOf(
+                    "muted" to if (muted) FieldValue.arrayUnion(otherUid)
+                    else FieldValue.arrayRemove(otherUid),
+                    "mutedUsers" to if (muted) FieldValue.arrayUnion(otherUid)
+                    else FieldValue.arrayRemove(otherUid)
+                ),
+                SetOptions.merge()
+            ).await()
+        }
 
     suspend fun setSavedPost(uid: String, postId: String, saved: Boolean): Result<Unit> =
-        runCatching { togglePrivateList(uid, "savedPosts", postId, saved) }
+        runCatching {
+            if (saved) {
+                // Same snapshot-map shape the web writes/reads.
+                privateDoc(uid).set(
+                    mapOf(
+                        "savedPosts" to FieldValue.arrayUnion(
+                            mapOf(
+                                "id" to postId, "uid" to "", "name" to "Saved post",
+                                "username" to "", "text" to "",
+                                "savedAtMs" to System.currentTimeMillis()
+                            )
+                        )
+                    ),
+                    SetOptions.merge()
+                ).await()
+            } else {
+                // Remove both shapes (id string and snapshot map).
+                val current = (privateDoc(uid).get().await().get("savedPosts")
+                    as? List<*>) ?: emptyList<Any>()
+                val kept = current.filter { entry ->
+                    when (entry) {
+                        is String -> entry != postId
+                        is Map<*, *> -> entry["id"] != postId
+                        else -> true
+                    }
+                }
+                privateDoc(uid).set(
+                    mapOf("savedPosts" to kept), SetOptions.merge()
+                ).await()
+            }
+        }
 
     suspend fun setFollowing(uid: String, otherUid: String, following: Boolean): Result<Unit> =
         runCatching { togglePrivateList(uid, "following", otherUid, following) }

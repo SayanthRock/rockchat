@@ -606,8 +606,15 @@ fun SavedPostsSection(me: UserProfile) {
             val db = FirebaseFirestore.getInstance()
             val priv = db.collection("users").document(me.uid)
                 .collection("private").document("profile").get().await()
-            val ids = (priv.get("savedPosts") as? List<*>)
-                ?.filterIsInstance<String>() ?: emptyList()
+            // Web snapshot maps + older native id strings.
+            val ids = ((priv.get("savedPosts") as? List<*>) ?: emptyList<Any>())
+                .mapNotNull { entry ->
+                    when (entry) {
+                        is String -> entry
+                        is Map<*, *> -> entry["id"] as? String
+                        else -> null
+                    }
+                }.distinct()
             val loaded = mutableListOf<SavedPostItem>()
             for (id in ids.take(50)) {
                 val doc = db.collection("posts").document(id).get().await()
@@ -650,13 +657,22 @@ fun SavedPostsSection(me: UserProfile) {
                     TextButton(onClick = {
                         scope.launch {
                             runCatching {
-                                FirebaseFirestore.getInstance().collection("users")
-                                    .document(me.uid).collection("private")
-                                    .document("profile")
-                                    .set(
-                                        mapOf("savedPosts" to FieldValue.arrayRemove(post.id)),
-                                        SetOptions.merge()
-                                    ).await()
+                                // Remove both saved shapes (string + map).
+                                val ref = FirebaseFirestore.getInstance()
+                                    .collection("users").document(me.uid)
+                                    .collection("private").document("profile")
+                                val current = (ref.get().await().get("savedPosts")
+                                    as? List<*>) ?: emptyList<Any>()
+                                val kept = current.filter { entry ->
+                                    when (entry) {
+                                        is String -> entry != post.id
+                                        is Map<*, *> -> entry["id"] != post.id
+                                        else -> true
+                                    }
+                                }
+                                ref.set(
+                                    mapOf("savedPosts" to kept), SetOptions.merge()
+                                ).await()
                             }.onSuccess { reload++ }
                                 .onFailure { error = it.message }
                         }
@@ -698,7 +714,7 @@ fun MuteBlockListSection(me: UserProfile, onOpenProfile: (String) -> Unit = {}) 
                     )
                 }
             }
-            muted = names("muted")
+            muted = (names("muted") + names("mutedUsers")).distinctBy { it.uid }
             blocked = names("blocked")
         } catch (e: Exception) {
             error = e.message
@@ -710,8 +726,14 @@ fun MuteBlockListSection(me: UserProfile, onOpenProfile: (String) -> Unit = {}) 
             runCatching {
                 FirebaseFirestore.getInstance().collection("users").document(me.uid)
                     .collection("private").document("profile")
-                    .set(mapOf(field to FieldValue.arrayRemove(uid)), SetOptions.merge())
-                    .await()
+                    .set(
+                        // Unmute clears both the web and native fields.
+                        if (field == "muted") mapOf(
+                            "muted" to FieldValue.arrayRemove(uid),
+                            "mutedUsers" to FieldValue.arrayRemove(uid)
+                        ) else mapOf(field to FieldValue.arrayRemove(uid)),
+                        SetOptions.merge()
+                    ).await()
             }.onSuccess { reload++ }.onFailure { error = it.message }
         }
     }
@@ -921,11 +943,25 @@ fun DataExportCard(me: UserProfile) {
         val priv = db.collection("users").document(me.uid)
             .collection("private").document("profile").get().await()
         val lists = JSONObject()
-        for (field in listOf("following", "closeFriends", "muted", "blocked", "savedPosts")) {
+        for (field in listOf("following", "closeFriends", "muted", "mutedUsers", "blocked")) {
             val values = (priv.get(field) as? List<*>)
                 ?.filterIsInstance<String>() ?: emptyList()
             lists.put(field, JSONArray(values))
         }
+        // Saved posts may be snapshot maps (web) or id strings (native).
+        lists.put(
+            "savedPosts",
+            JSONArray(
+                ((priv.get("savedPosts") as? List<*>) ?: emptyList<Any>())
+                    .mapNotNull { entry ->
+                        when (entry) {
+                            is String -> entry
+                            is Map<*, *> -> entry["id"] as? String
+                            else -> null
+                        }
+                    }.distinct()
+            )
+        )
         root.put("privateLists", lists)
 
         val settings = db.collection("user_settings").document(me.uid).get().await()

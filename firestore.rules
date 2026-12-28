@@ -72,6 +72,64 @@ service cloud.firestore {
       return !(field in data)
         || (data[field] is timestamp && data[field] <= request.time);
     }
+    function listFieldOk(data, field, maxSize) {
+      return !(field in data)
+        || (data[field] is list && data[field].size() <= maxSize);
+    }
+    // As above, but a legacy over-cap list may always shrink (unsave /
+    // unblock must never be trapped by the new cap).
+    function listFieldOkShrink(data, oldData, field, maxSize) {
+      return !(field in data)
+        || (data[field] is list
+            && (data[field].size() <= maxSize
+                || (field in oldData && oldData[field] is list
+                    && data[field].size() < oldData[field].size())));
+    }
+    // Per-user state (private profile / chatPrefs / user_settings):
+    // only the fields actually changing are type/size-checked, so a
+    // legacy odd value never blocks an unrelated toggle, but a bad
+    // value can never be written again. Before this, e.g. blocked
+    // could be a non-list (the `in` block check then errored and
+    // denied every DM/call involving that user), savedPosts/starred
+    // text/chat theme strings were unbounded (~1 MiB docs), and
+    // pinned/archived/muted accepted any truthy value.
+    function privateFieldsOk(changed, oldData) {
+      let data = request.resource.data;
+      return (!changed.hasAny(['email']) || strFieldOk(data, 'email', 320))
+        && (!changed.hasAny(['blocked']) || listFieldOkShrink(data, oldData, 'blocked', 10000))
+        && (!changed.hasAny(['muted']) || listFieldOkShrink(data, oldData, 'muted', 10000))
+        && (!changed.hasAny(['mutedUsers']) || listFieldOkShrink(data, oldData, 'mutedUsers', 10000))
+        && (!changed.hasAny(['following']) || listFieldOkShrink(data, oldData, 'following', 10000))
+        && (!changed.hasAny(['closeFriends']) || listFieldOkShrink(data, oldData, 'closeFriends', 10000))
+        && (!changed.hasAny(['savedPosts']) || listFieldOkShrink(data, oldData, 'savedPosts', 200))
+        && (!changed.hasAny(['fcmTokens']) || listFieldOkShrink(data, oldData, 'fcmTokens', 50))
+        && (!changed.hasAny(['aiLastReaction']) || strFieldOk(data, 'aiLastReaction', 16))
+        && (!changed.hasAny(['birthday']) || strFieldOk(data, 'birthday', 10))
+        && (!changed.hasAny(['birthdayRemind']) || boolFieldOk(data, 'birthdayRemind'))
+        && (!changed.hasAny(['wallpaper']) || strFieldOk(data, 'wallpaper', 100))
+        && (!changed.hasAny(['uiLanguage']) || strFieldOk(data, 'uiLanguage', 10))
+        && (!changed.hasAny(['bgKind']) || !('bgKind' in data)
+            || data.bgKind in ['default', 'colour', 'gradient', 'image'])
+        && (!changed.hasAny(['bgColor1']) || strFieldOk(data, 'bgColor1', 32))
+        && (!changed.hasAny(['bgColor2']) || strFieldOk(data, 'bgColor2', 32))
+        && (!changed.hasAny(['bgImageUrl']) || strFieldOk(data, 'bgImageUrl', 500))
+        && (!changed.hasAny(['notifPrefs']) || !('notifPrefs' in data)
+            || (data.notifPrefs is map
+                && data.notifPrefs.keys()
+                     .hasOnly(['messages', 'groups', 'status', 'enabled', 'preview'])))
+        && (!changed.hasAny(['updatedAt']) || tsFieldOk(data, 'updatedAt'));
+    }
+    function chatPrefFieldsOk(changed) {
+      let data = request.resource.data;
+      return (!changed.hasAny(['pinned']) || boolFieldOk(data, 'pinned'))
+        && (!changed.hasAny(['archived']) || boolFieldOk(data, 'archived'))
+        && (!changed.hasAny(['muted']) || boolFieldOk(data, 'muted'))
+        && (!changed.hasAny(['folder']) || strFieldOk(data, 'folder', 40))
+        && (!changed.hasAny(['themeColor']) || strFieldOk(data, 'themeColor', 32))
+        && (!changed.hasAny(['bgColor']) || strFieldOk(data, 'bgColor', 32))
+        && (!changed.hasAny(['themeImageUrl']) || strFieldOk(data, 'themeImageUrl', 500))
+        && (!changed.hasAny(['bgImage']) || strFieldOk(data, 'bgImage', 500));
+    }
     function profileFieldsOk(data) {
       return strFieldOk(data, 'displayName', 200)
         && strFieldOk(data, 'photoURL', 1000)
@@ -143,8 +201,13 @@ service cloud.firestore {
     // Block lists live in the owner-only private profile, so the other
     // direction of a block can only be enforced here in rules.
     function blockedUids(uid) {
+      // A legacy/malformed non-list blocked value must not error the
+      // `in` check below (that denied every DM/call for that user).
       return exists(/databases/$(database)/documents/users/$(uid)/private/profile)
-        ? get(/databases/$(database)/documents/users/$(uid)/private/profile).data.get('blocked', [])
+          && get(/databases/$(database)/documents/users/$(uid)/private/profile)
+               .data.get('blocked', []) is list
+        ? get(/databases/$(database)/documents/users/$(uid)/private/profile)
+            .data.get('blocked', [])
         : [];
     }
     function notBlockedWith(peerUid) {
@@ -267,20 +330,25 @@ service cloud.firestore {
       match /private/{docId} {
         allow read, delete: if signedIn() && request.auth.uid == uid && docId == 'profile';
         allow create: if signedIn() && request.auth.uid == uid && docId == 'profile'
-          && request.resource.data.keys().hasOnly(['email','blocked','muted','mutedUsers','savedPosts','aiLastReaction','birthday','birthdayRemind','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
+          && request.resource.data.keys().hasOnly(['email','blocked','muted','mutedUsers','savedPosts','aiLastReaction','birthday','birthdayRemind','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt'])
+          && privateFieldsOk(request.resource.data.keys(), {});
         allow update: if signedIn() && request.auth.uid == uid && docId == 'profile'
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['email','blocked','muted','mutedUsers','savedPosts','aiLastReaction','birthday','birthdayRemind','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt']);
+               .hasOnly(['email','blocked','muted','mutedUsers','savedPosts','aiLastReaction','birthday','birthdayRemind','fcmTokens','following','closeFriends','wallpaper','notifPrefs','uiLanguage','bgKind','bgColor1','bgColor2','bgImageUrl','updatedAt'])
+          && privateFieldsOk(
+               request.resource.data.diff(resource.data).affectedKeys(),
+               resource.data);
       }
       // Per-user chat options + starred messages: owner only.
       match /chatPrefs/{roomId} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
         allow create: if signedIn() && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['pinned','archived','muted','folder','themeColor','themeImageUrl','bgImage','bgColor']);
+          && request.resource.data.keys().hasOnly(['pinned','archived','muted','folder','themeColor','themeImageUrl','bgImage','bgColor'])
+          && chatPrefFieldsOk(request.resource.data.keys());
         allow update: if signedIn() && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned','archived','muted','folder','themeColor','themeImageUrl','bgImage','bgColor'])
-          && request.resource.data.get('bgImage', '') is string && request.resource.data.get('bgImage', '').size() <= 500
-          && request.resource.data.get('bgColor', '') is string && request.resource.data.get('bgColor', '').size() <= 32;
+          && chatPrefFieldsOk(
+               request.resource.data.diff(resource.data).affectedKeys());
       }
       match /scheduled/{schedId} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
@@ -293,10 +361,32 @@ service cloud.firestore {
       }
       match /starred/{starId} {
         allow read, delete: if signedIn() && request.auth.uid == uid;
+        // Web writes {roomId, messageId, text<=500, senderName,
+        // at=serverTimestamp} under id {roomId}_{messageId}. Before
+        // this, text/senderName were unbounded and at was any
+        // client-chosen value.
         allow create: if signedIn() && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['roomId','messageId','text','senderName','at']);
+          && request.resource.data.keys().hasOnly(['roomId','messageId','text','senderName','at'])
+          && request.resource.data.roomId is string
+          && request.resource.data.roomId.size() >= 1
+          && request.resource.data.roomId.size() <= 200
+          && request.resource.data.messageId is string
+          && request.resource.data.messageId.size() >= 1
+          && request.resource.data.messageId.size() <= 200
+          && starId == request.resource.data.roomId + '_'
+               + request.resource.data.messageId
+          && strFieldOk(request.resource.data, 'text', 500)
+          && strFieldOk(request.resource.data, 'senderName', 200)
+          && request.resource.data.at == request.time;
         allow update: if signedIn() && request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['roomId','messageId','text','senderName','at']);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['roomId','messageId','text','senderName','at'])
+          && strFieldOk(request.resource.data, 'roomId', 200)
+          && strFieldOk(request.resource.data, 'messageId', 200)
+          && strFieldOk(request.resource.data, 'text', 500)
+          && strFieldOk(request.resource.data, 'senderName', 200)
+          && (!request.resource.data.diff(resource.data).affectedKeys()
+                .hasAny(['at'])
+              || request.resource.data.at == request.time);
       }
       // Linked devices registry: owner only. Label/platform are coarse
       // browser/platform names; no email or fingerprint is stored.
@@ -421,8 +511,33 @@ service cloud.firestore {
     }
     match /user_settings/{uid} {
       allow read, delete: if signedIn() && request.auth.uid == uid;
-      allow create, update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['wallpaper','notifPrefs','theme','updatedAt']);
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['wallpaper','notifPrefs','theme','updatedAt'])
+        && strFieldOk(request.resource.data, 'wallpaper', 1000)
+        && strFieldOk(request.resource.data, 'theme', 32)
+        && (!('notifPrefs' in request.resource.data)
+            || (request.resource.data.notifPrefs is map
+                && request.resource.data.notifPrefs.keys()
+                     .hasOnly(['messages', 'groups', 'status', 'enabled', 'preview'])))
+        && tsFieldOk(request.resource.data, 'updatedAt');
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['wallpaper','notifPrefs','theme','updatedAt'])
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['wallpaper'])
+            || strFieldOk(request.resource.data, 'wallpaper', 1000))
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['theme'])
+            || strFieldOk(request.resource.data, 'theme', 32))
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['notifPrefs'])
+            || !('notifPrefs' in request.resource.data)
+            || (request.resource.data.notifPrefs is map
+                && request.resource.data.notifPrefs.keys()
+                     .hasOnly(['messages', 'groups', 'status', 'enabled', 'preview'])))
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['updatedAt'])
+            || tsFieldOk(request.resource.data, 'updatedAt'));
     }
     match /notifications/{uid}/items/{itemId} {
       allow read, delete: if signedIn() && request.auth.uid == uid;

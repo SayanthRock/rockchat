@@ -115,8 +115,13 @@ fun ChatScreen(
         themeImage = image
         scope.launch {
             runCatching {
+                // Web reads bgColor/bgImage, native themeColor/themeImageUrl:
+                // write both pairs so the chat theme syncs across platforms.
                 chatPrefsRef().set(
-                    mapOf("themeColor" to color, "themeImageUrl" to image),
+                    mapOf(
+                        "themeColor" to color, "themeImageUrl" to image,
+                        "bgColor" to color, "bgImage" to image
+                    ),
                     SetOptions.merge()
                 ).await()
             }.onFailure { themeNote = it.message ?: "Theme save ആയില്ല." }
@@ -126,8 +131,10 @@ fun ChatScreen(
     LaunchedEffect(roomId, me.uid) {
         runCatching {
             val doc = chatPrefsRef().get().await()
-            themeColor = doc.getString("themeColor") ?: ""
-            themeImage = doc.getString("themeImageUrl") ?: ""
+            themeColor = doc.getString("themeColor")?.ifBlank { null }
+                ?: doc.getString("bgColor") ?: ""
+            themeImage = doc.getString("themeImageUrl")?.ifBlank { null }
+                ?: doc.getString("bgImage") ?: ""
         }
     }
 
