@@ -102,7 +102,7 @@ bound to its SHA fingerprints. Back it up in a password manager + offline.
 minSdk is 26 (adaptive icon only; Android 5-7 dropped). First APK is
 text-chat only: no calls/stories/channels yet.
 
-## Core-Telecom incoming calls (v3.3.30-native)
+## Core-Telecom incoming calls (v3.3.32-native)
 
 Incoming calls are added to Android Telecom with Jetpack Core-Telecom
 (`androidx.core:core-telecom`, self-managed, `MANAGE_OWN_CALLS`) and the
