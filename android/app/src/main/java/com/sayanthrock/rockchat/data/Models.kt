@@ -321,6 +321,9 @@ data class Message(
     val silent: Boolean = false,
     val poll: Map<String, Any?>? = null,
     val pinned: Boolean = false,
+    val zap: Boolean = false,
+    val expiresAtMillis: Long = 0L,
+    val hasE2ee: Boolean = false,
     val createdAtMillis: Long = 0L,
     val pending: Boolean = false
 ) {
@@ -369,6 +372,9 @@ data class Message(
                 silent = doc.getBoolean("silent") ?: false,
                 poll = poll,
                 pinned = doc.getBoolean("pinned") ?: false,
+                zap = doc.getBoolean("zap") ?: false,
+                expiresAtMillis = doc.getLong("expiresAtMs") ?: 0L,
+                hasE2ee = doc.get("e2ee") != null,
                 // Server timestamp is null until acked; treat as "now" + pending.
                 createdAtMillis = created?.toDate()?.time ?: System.currentTimeMillis(),
                 pending = created == null || doc.metadata.hasPendingWrites()
