@@ -101,3 +101,19 @@ bound to its SHA fingerprints. Back it up in a password manager + offline.
 
 minSdk is 26 (adaptive icon only; Android 5-7 dropped). First APK is
 text-chat only: no calls/stories/channels yet.
+
+## Core-Telecom incoming calls (v3.3.32-native)
+
+Incoming calls are added to Android Telecom with Jetpack Core-Telecom
+(`androidx.core:core-telecom`, self-managed, `MANAGE_OWN_CALLS`) and the
+ringtone is played by a `phoneCall`-typed foreground service, so Android 17
+background-audio muting does not silence the ring. An FCM data message with
+`type=call`, `callId`, `callerName`, `caller`, `video` starts the ring;
+Decline writes `status: "rejected"` to the Firestore call doc (same as web),
+Answer opens the app and stops the ring session.
+
+Honest limits: native call media (WebRTC audio/video) is not built yet —
+live calling is on web, native Calls is history + call privacy. The call
+push sender (Cloud Functions) needs Blaze, so until a sender exists the
+ring path is exercised only when such a push arrives. Android 17 device
+test still needed.

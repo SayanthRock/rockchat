@@ -3,6 +3,7 @@ package com.sayanthrock.rockchat
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.sayanthrock.rockchat.call.CoreTelecomCalls
 import com.sayanthrock.rockchat.work.MessageSyncWorker
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -18,5 +19,6 @@ class RockChatApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         MessageSyncWorker.schedule(this)
+        CoreTelecomCalls.register(this)
     }
 }
