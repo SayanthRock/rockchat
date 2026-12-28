@@ -374,7 +374,7 @@ fun ChatScreen(
         // Next cycles to the older pin. Zap/expired/deleted-for-me pins
         // are hidden, same as web.
         val pinnedMessages = state.messages.filter {
-            it.pinned && !it.deletedEveryone && !it.zap && me.uid !in it.deletedFor &&
+            it.pinned && !it.deletedEveryone && !it.zap && !it.viewOnce && me.uid !in it.deletedFor &&
                 (it.expiresAtMillis == 0L || it.expiresAtMillis > System.currentTimeMillis())
         }
         if (pinnedMessages.isNotEmpty()) {
@@ -947,7 +947,9 @@ fun ChatScreen(
                     TextButton(onClick = { replyTo = message; actionFor = null }) {
                         Text("↩ Reply")
                     }
-                    TextButton(onClick = {
+                    // View-once/Zap can never be pinned (pinned bar would
+                    // keep showing caption/file name); unpin stays allowed.
+                    if (message.pinned || (!message.zap && !message.viewOnce)) TextButton(onClick = {
                         val target = message
                         actionFor = null
                         scope.launch {

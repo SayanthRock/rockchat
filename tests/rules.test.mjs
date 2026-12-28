@@ -250,6 +250,17 @@ test("highlight + poll + pin logic in rules", async () => {
   await assertSucceeds(updateDoc(doc(bob, "rooms/dm1/messages", pollRef.id), { "poll.votes.bob": 0 }));
   await assertSucceeds(updateDoc(doc(bob, "rooms/dm1/messages", pollRef.id), { pinned: true }));
   await assertFails(updateDoc(doc(mallory, "rooms/dm1/messages", pollRef.id), { pinned: true }));
+  // Pinned starts clean: no self-pin on send.
+  await assertFails(addDoc(collection(alice, "rooms/dm1/messages"), { text: "pin me", senderId: "alice", senderName: "Alice", pinned: true, createdAt: serverTimestamp() }));
+  // View-once/Zap can never be pinned (pinned bar would leak caption/file
+  // name after the one view); unpinning a legacy pin still works.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "rooms/dm1/messages/vo1"), { text: "secret caption", senderId: "alice", viewOnce: true, viewedBy: [], attachment: { name: "s.jpg", url: "firestore-upload:x", type: "image/jpeg", size: 1, path: "uploads/alice/firestore/x" } });
+    await setDoc(doc(db, "rooms/dm1/messages/zap1"), { text: "", senderId: "alice", zap: true, viewedBy: [], pinned: true, attachment: { name: "z.jpg", url: "firestore-upload:y", type: "image/jpeg", size: 1, path: "uploads/alice/firestore/y" } });
+  });
+  await assertFails(updateDoc(doc(bob, "rooms/dm1/messages/vo1"), { pinned: true }));
+  await assertSucceeds(updateDoc(doc(bob, "rooms/dm1/messages/zap1"), { pinned: false }));
 });
 
 test("group events: member create/RSVP own only, outsider denied, admin moderates", async () => {

@@ -659,7 +659,10 @@ service cloud.firestore {
               && request.resource.data.poll.options.size() >= 2 && request.resource.data.poll.options.size() <= 10
               && request.resource.data.poll.get('votes', {}).size() == 0))
           && (!('expiresAtMs' in request.resource.data) || request.resource.data.expiresAtMs is number)
-          && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
+          // Pinned starts clean too: a sender cannot self-pin on send
+          // (pinning is a later member action), so view-once/Zap media
+          // can never be born pinned into the pinned bar.
+          && request.resource.data.get('pinned', false) == false
           && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','zap','viewedBy','expiresAtMs','pinned','createdAt'])
           // Slow mode: group + interval > 0 + not creator/group-admin/global
           // admin => the same batch must stamp slowMode/{uid}.lastAt = now.
@@ -679,6 +682,15 @@ service cloud.firestore {
           && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {}))
                .affectedKeys().hasOnly([request.auth.uid])
           && (!('pinned' in request.resource.data) || request.resource.data.pinned is bool)
+          // View-once / Zap / deleted-for-everyone messages can never be
+          // pinned: the pinned bar shows caption + file name to every
+          // member, which would outlive the one view / 24h Zap. Unpinning
+          // a legacy pin stays allowed.
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['pinned'])
+              || request.resource.data.get('pinned', false) == false
+              || (resource.data.get('viewOnce', false) != true
+                  && resource.data.get('zap', false) != true
+                  && resource.data.get('deletedEveryone', false) != true))
           && (!('viewedBy' in request.resource.data) || request.resource.data.viewedBy is list)
           // Other people's state is own-uid only for EVERY updater, sender
           // included: without this the sender could fake read receipts /
