@@ -792,3 +792,57 @@ test("story/feed times: no permanent or future-pinned story, post, comment, high
   await assertFails(addDoc(collection(alice, "highlights"),
     { uid: "alice", title: "T", text: "x", closeOnly: false, audience: [], createdAt: Timestamp.fromMillis(Date.now() + 86400e3) }));
 });
+
+test("room preview/typing/join/event times are server time, text bounded", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const carol = env.authenticatedContext("carol").firestore();
+  const future = Timestamp.fromMillis(Date.now() + 86400e3);
+  await assertFails(updateDoc(doc(alice, "rooms/dm1"),
+    { lastMessage: "hi", lastAt: future }));
+  await assertFails(updateDoc(doc(alice, "rooms/dm1"),
+    { lastMessage: "x".repeat(201), lastAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/dm1"),
+    { lastMessage: "hi", lastAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "rooms"), {
+    type: "group", title: "x".repeat(81), members: ["alice", "bob"],
+    admins: ["alice"], groupVisibility: "private", createdBy: "alice",
+    createdAt: serverTimestamp(), lastMessage: "", lastAt: serverTimestamp(),
+  }));
+  await assertFails(addDoc(collection(alice, "rooms"), {
+    type: "group", title: "Ok", members: ["alice", "bob"],
+    admins: ["alice"], groupVisibility: "private", createdBy: "alice",
+    createdAt: serverTimestamp(), lastMessage: "", lastAt: future,
+  }));
+  await assertFails(setDoc(doc(alice, "rooms/dm1/typing/alice"),
+    { name: "Alice", at: future }));
+  await assertFails(setDoc(doc(alice, "rooms/dm1/typing/alice"),
+    { name: "x".repeat(201), at: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(alice, "rooms/dm1/typing/alice"),
+    { name: "Alice", at: serverTimestamp() }));
+  await assertFails(setDoc(doc(carol, "rooms/legacyGroup/joinRequests/carol"),
+    { uid: "carol", name: "Carol", createdAt: future }));
+  await assertSucceeds(setDoc(doc(carol, "rooms/legacyGroup/joinRequests/carol"),
+    { uid: "carol", name: "Carol", createdAt: serverTimestamp() }));
+  const ev = {
+    title: "Meet", description: "", place: "",
+    startsAtMs: Date.now() + 86400e3, endsAtMs: 0, reminderMins: 60,
+    createdBy: "alice", createdByName: "Alice", cancelled: false,
+    rsvps: { alice: "going" }, rsvpNames: { alice: "Alice" },
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  };
+  await assertFails(addDoc(collection(alice, "rooms/grp1/events"),
+    { ...ev, createdAt: future }));
+  await assertFails(addDoc(collection(alice, "rooms/grp1/events"),
+    { ...ev, rsvps: { alice: "definitely" } }));
+  const evRef = await assertSucceeds(
+    addDoc(collection(alice, "rooms/grp1/events"), ev));
+  await assertFails(updateDoc(doc(bob, "rooms/grp1/events", evRef.id), {
+    "rsvps.bob": "going", "rsvpNames.bob": "x".repeat(81),
+    updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(doc(bob, "rooms/grp1/events", evRef.id), {
+    "rsvps.bob": "going", "rsvpNames.bob": "Bob",
+    updatedAt: serverTimestamp(),
+  }));
+});
