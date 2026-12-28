@@ -645,7 +645,15 @@ service cloud.firestore {
           && (!('coverURL' in changed) || strFieldOk(request.resource.data, 'coverURL', 2000))
           && (!('lastMessage' in changed) || strFieldOk(request.resource.data, 'lastMessage', 200))
           && (!('lastAt' in changed) || !('lastAt' in request.resource.data)
-              || request.resource.data.lastAt == request.time);
+              || request.resource.data.lastAt == request.time)
+          && (!('sharedThemeColor' in changed)
+              || strFieldOk(request.resource.data, 'sharedThemeColor', 32))
+          && (!('sharedThemeImageUrl' in changed)
+              || strFieldOk(request.resource.data, 'sharedThemeImageUrl', 500))
+          && (!('sharedThemeBy' in changed)
+              || request.resource.data.sharedThemeBy == request.auth.uid)
+          && (!('sharedThemeAt' in changed)
+              || request.resource.data.sharedThemeAt == request.time);
       }
       // get on a not-yet-created DM/Saved room must succeed (returns
       // not-exists) so the client can create it: resource is null there,
@@ -689,12 +697,21 @@ service cloud.firestore {
       allow update: if isAdmin() && roomImmutable() && roomChangedOk()
         && request.resource.data.get('groupStatusPermission', 'everyone') in ['everyone','admins']
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['members','admins','groupVisibility','title','description','photoURL','coverURL','createdBy','lastMessage','lastAt','slowModeSeconds','communityId','groupStatusPermission']) && (!('slowModeSeconds' in request.resource.data) || (request.resource.data.slowModeSeconds is int && request.resource.data.slowModeSeconds >= 0 && request.resource.data.slowModeSeconds <= 3600)) && (resource.data.get('type','') == 'group' ? request.resource.data.get('groupVisibility','private') in ['public','private'] : !('groupVisibility' in request.resource.data));
+             .hasOnly(['members','admins','groupVisibility','title','description','photoURL','coverURL','createdBy','lastMessage','lastAt','slowModeSeconds','communityId','groupStatusPermission','sharedThemeColor','sharedThemeImageUrl','sharedThemeBy','sharedThemeAt']) && (!('slowModeSeconds' in request.resource.data) || (request.resource.data.slowModeSeconds is int && request.resource.data.slowModeSeconds >= 0 && request.resource.data.slowModeSeconds <= 3600)) && (resource.data.get('type','') == 'group' ? request.resource.data.get('groupVisibility','private') in ['public','private'] : !('groupVisibility' in request.resource.data));
       allow update: if signedIn() && roomImmutable() && roomChangedOk() && (
         // Last-message preview by any member (all room types).
         (request.auth.uid in resource.data.members
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['lastMessage','lastAt','createdBy']))
+        // Shared (Everyone) chat theme: any member may set it, but only
+        // the theme fields, stamped as themselves at server time. The
+        // default Only-you theme lives in owner-only chatPrefs instead
+        // and never touches the room doc.
+        || (request.auth.uid in resource.data.members
+          && resource.data.get('type', '') in ['dm','group','channel']
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['sharedThemeColor','sharedThemeImageUrl','sharedThemeBy','sharedThemeAt'])
+          && request.resource.data.get('sharedThemeBy', '') == request.auth.uid)
         // Self-join a discoverable channel or PUBLIC group: only append own uid.
         // A public group needs no community link. Private/legacy groups have
         // no self-join here; admin approval is required (community-member
@@ -1356,6 +1373,9 @@ service cloud.firestore {
         && ((request.resource.data.context == 'room' && canUploadRoom(request.resource.data.roomId))
           || request.resource.data.context == 'profile'
           || request.resource.data.context == 'feed'
+          // Owner-only upload (Only-you chat theme photo): canReadUpload
+          // grants no one but the owner (and Admin) for this context.
+          || request.resource.data.context == 'private'
           || (request.resource.data.context == 'story'
             && request.resource.data.get('audience', []).size() <= 500));
       allow update: if false;

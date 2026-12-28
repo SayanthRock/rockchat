@@ -96,9 +96,15 @@ fun ChatScreen(
     var editing by remember { mutableStateOf<Message?>(null) }
     var showMembers by remember { mutableStateOf(false) }
     var showGroupStatus by remember { mutableStateOf(false) }
-    // Per-chat theme (this chat only, saved in my chatPrefs for this room).
+    // Per-chat theme. Audience defaults to Only you (my chatPrefs)
+    // every time the dialog opens; Everyone (shared theme on the room
+    // doc) happens only after a deliberate tap on Everyone.
     var themeColor by remember(roomId) { mutableStateOf("") }
     var themeImage by remember(roomId) { mutableStateOf("") }
+    var sharedThemeColor by remember(roomId) { mutableStateOf("") }
+    var sharedThemeImage by remember(roomId) { mutableStateOf("") }
+    var sharedThemeBy by remember(roomId) { mutableStateOf("") }
+    var themeEveryone by remember(roomId) { mutableStateOf(false) }
     var showTheme by remember { mutableStateOf(false) }
     var showPoll by remember { mutableStateOf(false) }
     var showEvents by remember { mutableStateOf(false) }
@@ -111,20 +117,59 @@ fun ChatScreen(
         .document(me.uid).collection("chatPrefs").document(roomId)
 
     fun saveTheme(color: String, image: String) {
-        themeColor = color
-        themeImage = image
+        val everyone = themeEveryone && roomId != "lobby"
         scope.launch {
             runCatching {
-                // Web reads bgColor/bgImage, native themeColor/themeImageUrl:
-                // write both pairs so the chat theme syncs across platforms.
-                chatPrefsRef().set(
-                    mapOf(
-                        "themeColor" to color, "themeImageUrl" to image,
-                        "bgColor" to color, "bgImage" to image
-                    ),
-                    SetOptions.merge()
-                ).await()
+                if (everyone) {
+                    // Deliberate Everyone: shared theme on the room doc,
+                    // visible to all members (personal theme still wins).
+                    FirebaseFirestore.getInstance().collection("rooms")
+                        .document(roomId).update(
+                            mapOf(
+                                "sharedThemeColor" to color,
+                                "sharedThemeImageUrl" to image,
+                                "sharedThemeBy" to me.uid,
+                                "sharedThemeAt" to
+                                    com.google.firebase.firestore.FieldValue
+                                        .serverTimestamp()
+                            )
+                        ).await()
+                    sharedThemeColor = color
+                    sharedThemeImage = image
+                    sharedThemeBy = me.uid
+                } else {
+                    themeColor = color
+                    themeImage = image
+                    // Web reads bgColor/bgImage, native themeColor/
+                    // themeImageUrl: write both pairs so it syncs.
+                    chatPrefsRef().set(
+                        mapOf(
+                            "themeColor" to color, "themeImageUrl" to image,
+                            "bgColor" to color, "bgImage" to image
+                        ),
+                        SetOptions.merge()
+                    ).await()
+                }
             }.onFailure { themeNote = it.message ?: "Theme save ആയില്ല." }
+        }
+    }
+
+    // Shared (Everyone) theme from the room doc, live.
+    DisposableEffect(roomId) {
+        if (roomId == "lobby") {
+            onDispose { }
+        } else {
+            val reg = FirebaseFirestore.getInstance().collection("rooms")
+                .document(roomId)
+                .addSnapshotListener { snap, _ ->
+                    if (snap != null && snap.exists()) {
+                        sharedThemeColor = snap.getString("sharedThemeColor") ?: ""
+                        sharedThemeImage =
+                            snap.getString("sharedThemeImageUrl") ?: ""
+                        sharedThemeBy = snap.getString("sharedThemeBy") ?: ""
+                    }
+                }
+            onDispose { reg.remove() }
         }
     }
 
@@ -146,11 +191,24 @@ fun ChatScreen(
             themeNote = null
             scope.launch {
                 try {
-                    val result = FirestoreChunkUpload.uploadUri(
-                        context, me.uid, uri, "profile"
-                    ) { }
+                    // Only-you photo is owner-only "private" upload;
+                    // Everyone photo is a room upload members can read.
+                    val everyone = themeEveryone && roomId != "lobby"
+                    val result = if (everyone) {
+                        FirestoreChunkUpload.uploadUri(
+                            context, me.uid, uri, "room", roomId = roomId
+                        ) { }
+                    } else {
+                        FirestoreChunkUpload.uploadUri(
+                            context, me.uid, uri, "private"
+                        ) { }
+                    }
                     saveTheme("", result.url)
-                    themeNote = "Chat background set ആയി 🎨"
+                    themeNote = if (everyone) {
+                        "Theme photo എല്ലാ അംഗങ്ങൾക്കും set ആയി 🎨"
+                    } else {
+                        "Theme photo നിങ്ങൾക്ക് മാത്രം set ആയി 🎨"
+                    }
                 } catch (e: Exception) {
                     themeNote = e.message ?: "Photo upload ആയില്ല."
                 } finally {
@@ -276,17 +334,27 @@ fun ChatScreen(
     Box(Modifier.fillMaxSize()) {
         // Per-chat background: colour or gallery image, always under a dark
         // readability overlay so message text stays clear.
-        val bgColor = when (themeColor) {
+        val effThemeColor = themeColor.ifBlank {
+            if (themeImage.isBlank()) sharedThemeColor else ""
+        }
+        val effThemeImage = themeImage.ifBlank {
+            if (themeColor.isBlank()) sharedThemeImage else ""
+        }
+        val bgColor = when (effThemeColor) {
             "navy" -> Color(0xFF12294D)
             "violet" -> Color(0xFF2E1A56)
             "green" -> Color(0xFF123524)
             "maroon" -> Color(0xFF471C26)
             "teal" -> Color(0xFF0F3535)
             "black" -> Color(0xFF05070C)
-            else -> null
+            else -> runCatching {
+                if (effThemeColor.startsWith("#")) {
+                    Color(android.graphics.Color.parseColor(effThemeColor))
+                } else null
+            }.getOrNull()
         }
-        if (themeImage.isNotBlank()) {
-            RemoteImage(themeImage, Modifier.fillMaxSize())
+        if (effThemeImage.isNotBlank()) {
+            RemoteImage(effThemeImage, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
         } else if (bgColor != null) {
             Box(Modifier.fillMaxSize().background(bgColor))
@@ -351,7 +419,7 @@ fun ChatScreen(
                     }
                 }
             }
-            TextButton(onClick = { showTheme = true }) { Text("🎨") }
+            TextButton(onClick = { themeEveryone = false; showTheme = true }) { Text("🎨") }
             TextButton(onClick = { vm.loadOlder(roomId) }) { Text("പഴയത്") }
         }
 
@@ -628,11 +696,43 @@ fun ChatScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Colour അല്ലെങ്കിൽ gallery photo. ഈ chat-ന് മാത്രം, " +
-                            "നിങ്ങൾക്ക് മാത്രം കാണാം. Photo-ക്ക് മുകളിൽ " +
+                        "Colour അല്ലെങ്കിൽ gallery photo. Default Only you " +
+                            "ആണ് — നിങ്ങൾക്ക് മാത്രം കാണാം. Everyone " +
+                            "പ്രത്യേകം അമർത്തിയാൽ മാത്രം എല്ലാ " +
+                            "അംഗങ്ങൾക്കും കാണാം. Photo-ക്ക് മുകളിൽ " +
                             "readability overlay ഉണ്ടാകും.",
                         color = RockMuted, style = MaterialTheme.typography.bodySmall
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!themeEveryone) {
+                            Button(onClick = { themeEveryone = false }) {
+                                Text("Only you")
+                            }
+                        } else {
+                            OutlinedButton(onClick = { themeEveryone = false }) {
+                                Text("Only you")
+                            }
+                        }
+                        if (roomId != "lobby") {
+                            if (themeEveryone) {
+                                Button(onClick = { themeEveryone = true }) {
+                                    Text("Everyone")
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { themeEveryone = true }
+                                ) { Text("Everyone") }
+                            }
+                        }
+                    }
+                    if (themeEveryone) {
+                        Text(
+                            "⚠️ Everyone: ഇനി ഇടുന്ന photo/colour ഈ " +
+                                "chat-ലെ എല്ലാ അംഗങ്ങൾക്കും കാണാം.",
+                            color = RockMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
                             "navy" to "🔵", "violet" to "🟣", "green" to "🟢",

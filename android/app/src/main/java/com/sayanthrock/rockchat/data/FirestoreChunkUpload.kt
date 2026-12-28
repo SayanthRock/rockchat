@@ -131,6 +131,8 @@ object FirestoreChunkUpload {
             "profile" -> type.startsWith("audio/") ||
                 (type.startsWith("image/") && type != "image/svg+xml")
             "feed" -> type.startsWith("image/") && type != "image/svg+xml"
+            // Owner-only upload (e.g. Only-you chat theme photo).
+            "private" -> type.startsWith("image/") && type != "image/svg+xml"
             "room" -> (type.startsWith("image/") || type.startsWith("video/") ||
                 type.startsWith("audio/") || type == "application/pdf" ||
                 type == "text/plain" || type == "application/zip") &&
