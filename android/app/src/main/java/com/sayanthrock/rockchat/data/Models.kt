@@ -127,8 +127,18 @@ data class PrivateProfile(
             return PrivateProfile(
                 email = doc?.getString("email") ?: legacy?.getString("email") ?: "",
                 blocked = list(doc, "blocked"),
-                muted = list(doc, "muted"),
-                savedPosts = list(doc, "savedPosts"),
+                // Web writes mutedUsers, native wrote muted: one mute list.
+                muted = (list(doc, "muted") + list(doc, "mutedUsers")).distinct(),
+                // Web saves a snapshot map, older native saved the id
+                // string: read the id from either shape.
+                savedPosts = ((doc?.get("savedPosts") as? List<*>) ?: emptyList<Any>())
+                    .mapNotNull { entry ->
+                        when (entry) {
+                            is String -> entry
+                            is Map<*, *> -> entry["id"] as? String
+                            else -> null
+                        }
+                    }.distinct(),
                 following = list(doc, "following"),
                 closeFriends = list(doc, "closeFriends"),
                 fcmTokens = list(doc, "fcmTokens").ifEmpty { list(legacy, "fcmTokens") }

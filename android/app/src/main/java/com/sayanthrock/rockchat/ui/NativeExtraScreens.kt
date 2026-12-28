@@ -313,8 +313,16 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                 .get().await()
             fun list(field: String) = (priv.get(field) as? List<*>)
                 ?.filterIsInstance<String>() ?: emptyList()
-            savedIds = list("savedPosts").toSet()
-            hiddenAuthors = (list("muted") + list("blocked")).toSet()
+            // Saved posts: web snapshot maps + older native id strings.
+            savedIds = ((priv.get("savedPosts") as? List<*>) ?: emptyList<Any>())
+                .mapNotNull { entry ->
+                    when (entry) {
+                        is String -> entry
+                        is Map<*, *> -> entry["id"] as? String
+                        else -> null
+                    }
+                }.toSet()
+            hiddenAuthors = (list("muted") + list("mutedUsers") + list("blocked")).toSet()
         } catch (e: Exception) {
             // Lists start empty; feed still works.
         }
@@ -524,21 +532,52 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                         TextButton(onClick = {
                             val next = p.id !in savedIds
                             savedIds = if (next) savedIds + p.id else savedIds - p.id
-                            FirebaseFirestore.getInstance().collection("users")
-                                .document(me.uid).collection("private")
-                                .document("profile")
-                                .set(
-                                    mapOf(
-                                        "savedPosts" to if (next)
-                                            FieldValue.arrayUnion(p.id)
-                                        else FieldValue.arrayRemove(p.id)
-                                    ), SetOptions.merge()
-                                )
-                                .addOnFailureListener {
+                            val privRef = FirebaseFirestore.getInstance()
+                                .collection("users").document(me.uid)
+                                .collection("private").document("profile")
+                            scope.launch {
+                                runCatching {
+                                    if (next) {
+                                        // Same snapshot map the web saves.
+                                        val snap = mutableMapOf<String, Any>(
+                                            "id" to p.id, "uid" to p.uid,
+                                            "name" to p.name.take(80),
+                                            "username" to "",
+                                            "text" to p.text.take(1000),
+                                            "savedAtMs" to System.currentTimeMillis()
+                                        )
+                                        if (p.imageUrl.isNotBlank()) {
+                                            snap["imageUrl"] = p.imageUrl
+                                        }
+                                        privRef.set(
+                                            mapOf(
+                                                "savedPosts" to
+                                                    FieldValue.arrayUnion(snap)
+                                            ), SetOptions.merge()
+                                        ).await()
+                                    } else {
+                                        // Remove both saved shapes.
+                                        val current = (privRef.get().await()
+                                            .get("savedPosts") as? List<*>)
+                                            ?: emptyList<Any>()
+                                        val kept = current.filter { entry ->
+                                            when (entry) {
+                                                is String -> entry != p.id
+                                                is Map<*, *> -> entry["id"] != p.id
+                                                else -> true
+                                            }
+                                        }
+                                        privRef.set(
+                                            mapOf("savedPosts" to kept),
+                                            SetOptions.merge()
+                                        ).await()
+                                    }
+                                }.onFailure {
                                     savedIds = if (next) savedIds - p.id
                                     else savedIds + p.id
                                     error = it.message
                                 }
+                            }
                         }) { Text(if (p.id in savedIds) "🔖 Saved" else "🔖 Save") }
                         TextButton(onClick = { shareFor = p }) {
                             Text("↗️ Share")

@@ -902,3 +902,52 @@ test("group call: room members only, server time, no resurrection", async () => 
     { from: "alice", to: "bob", type: "offer",
       sdp: { type: "offer", sdp: "x" }, createdAt: serverTimestamp() }));
 });
+
+test("per-user state: typed/bounded private, chatPrefs, starred, settings", async () => {
+  const me = env.authenticatedContext("statey").firestore();
+  const priv = doc(me, "users/statey/private/profile");
+  // Honest shapes (web + native fields) still work.
+  await assertSucceeds(setDoc(priv,
+    { blocked: ["bob"], muted: ["carol"], mutedUsers: ["carol"],
+      savedPosts: [{ id: "p1", uid: "bob", name: "Bob", text: "hi", savedAtMs: 1 }, "p2"],
+      updatedAt: serverTimestamp() }, { merge: true }));
+  // Non-list blocked errored the `in` block check and denied every
+  // DM/call involving this user; oversized lists were unbounded.
+  await assertFails(setDoc(priv, { blocked: "bob" }, { merge: true }));
+  await assertFails(setDoc(priv, { mutedUsers: 7 }, { merge: true }));
+  await assertFails(setDoc(priv,
+    { savedPosts: Array.from({ length: 201 }, (_, i) => "p" + i) }, { merge: true }));
+  await assertFails(setDoc(priv, { email: "x".repeat(321) }, { merge: true }));
+  await assertFails(setDoc(priv, { bgKind: "evil" }, { merge: true }));
+  await assertFails(setDoc(priv, { notifPrefs: { evil: true } }, { merge: true }));
+  // chatPrefs: booleans and bounded strings only.
+  const pref = doc(me, "users/statey/chatPrefs/dm1");
+  await assertSucceeds(setDoc(pref,
+    { pinned: true, archived: false, muted: true, folder: "Work",
+      bgColor: "#0b1026", themeColor: "#0b1026", bgImage: "", themeImageUrl: "" },
+    { merge: true }));
+  await assertFails(setDoc(pref, { pinned: "yes" }, { merge: true }));
+  await assertFails(setDoc(pref, { folder: "x".repeat(41) }, { merge: true }));
+  await assertFails(setDoc(pref, { themeImageUrl: "x".repeat(501) }, { merge: true }));
+  // Starred: web shape only, server time, bounded text, matching id.
+  const star = doc(me, "users/statey/starred/dm1_m1");
+  await assertSucceeds(setDoc(star,
+    { roomId: "dm1", messageId: "m1", text: "hi", senderName: "Bob",
+      at: serverTimestamp() }));
+  await assertFails(setDoc(doc(me, "users/statey/starred/dm1_m2"),
+    { roomId: "dm1", messageId: "m2", text: "x".repeat(501), senderName: "Bob",
+      at: serverTimestamp() }));
+  await assertFails(setDoc(doc(me, "users/statey/starred/dm1_m3"),
+    { roomId: "dm1", messageId: "m3", text: "hi", senderName: "Bob",
+      at: Timestamp.fromMillis(Date.now() + 86400e3) }));
+  await assertFails(setDoc(doc(me, "users/statey/starred/other"),
+    { roomId: "dm1", messageId: "m9", text: "hi", senderName: "Bob",
+      at: serverTimestamp() }));
+  // user_settings typing.
+  const settings = doc(me, "user_settings/statey");
+  await assertSucceeds(setDoc(settings,
+    { wallpaper: "sunset", notifPrefs: { enabled: true, preview: false },
+      updatedAt: serverTimestamp() }, { merge: true }));
+  await assertFails(setDoc(settings, { wallpaper: 5 }, { merge: true }));
+  await assertFails(setDoc(settings, { notifPrefs: { evil: true } }, { merge: true }));
+});

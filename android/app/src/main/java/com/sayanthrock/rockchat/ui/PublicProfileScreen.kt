@@ -118,7 +118,7 @@ fun PublicProfileScreen(
                 ((priv.get(field) as? List<*>)?.filterIsInstance<String>()
                     ?: emptyList()).contains(uid)
             following = following || has("following")
-            muted = has("muted")
+            muted = has("muted") || has("mutedUsers")
             blocked = has("blocked")
         } catch (e: Exception) {
             // Buttons still work; state just starts as off.
@@ -131,8 +131,16 @@ fun PublicProfileScreen(
                 FirebaseFirestore.getInstance().collection("users")
                     .document(me.uid).collection("private").document("profile")
                     .set(
-                        mapOf(field to if (on) FieldValue.arrayUnion(uid)
-                        else FieldValue.arrayRemove(uid)),
+                        // Mute is one list: web field mutedUsers + native muted.
+                        if (field == "muted") mapOf(
+                            "muted" to if (on) FieldValue.arrayUnion(uid)
+                            else FieldValue.arrayRemove(uid),
+                            "mutedUsers" to if (on) FieldValue.arrayUnion(uid)
+                            else FieldValue.arrayRemove(uid)
+                        ) else mapOf(
+                            field to if (on) FieldValue.arrayUnion(uid)
+                            else FieldValue.arrayRemove(uid)
+                        ),
                         SetOptions.merge()
                     ).await()
                 after()

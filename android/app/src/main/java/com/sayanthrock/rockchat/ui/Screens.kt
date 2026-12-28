@@ -657,7 +657,7 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             fun list(field: String) = (priv.get(field) as? List<*>)
                 ?.filterIsInstance<String>() ?: emptyList()
             closeFriends = list("closeFriends")
-            hiddenAuthors = (list("muted") + list("blocked")).toSet()
+            hiddenAuthors = (list("muted") + list("mutedUsers") + list("blocked")).toSet()
         } catch (e: Exception) {
             // Lists just start empty; posting still works for everyone.
         }
