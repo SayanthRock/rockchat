@@ -3,6 +3,13 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Core-Telecom self-managed calls: incoming calls are added to
+         Telecom and ring inside a phoneCall foreground service, so
+         Android 17 background-audio muting cannot silence the ring. -->
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- Package visibility so invite buttons can check WhatsApp/Telegram/SMS/Email.
          The app never reads the phone address book. -->
@@ -46,6 +53,20 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".call.IncomingCallForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall" />
+
+        <receiver
+            android:name=".call.CallActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.sayanthrock.rockchat.CALL_ANSWER" />
+                <action android:name="com.sayanthrock.rockchat.CALL_DECLINE" />
+            </intent-filter>
+        </receiver>
 
         <!-- WorkManager default initializer is removed so HiltWorkerFactory
              (provided by RockChatApp : Configuration.Provider) is used. -->

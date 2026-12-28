@@ -10,6 +10,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.sayanthrock.rockchat.MainActivity
+import com.sayanthrock.rockchat.call.CoreTelecomCalls
 import com.sayanthrock.rockchat.R
 import com.sayanthrock.rockchat.data.NotificationRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -31,6 +32,20 @@ class RockChatMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // Incoming call push: route through Core-Telecom so the ring is
+        // played by the phoneCall foreground service (Android 17 does not
+        // mute it), with Answer/Decline on the call notification.
+        if (message.data["type"] == "call") {
+            CoreTelecomCalls.onIncomingCall(
+                context = this,
+                callId = message.data["callId"] ?: return,
+                callerName = message.data["callerName"]
+                    ?: message.notification?.title ?: "ROCK CHAT",
+                callerUid = message.data["caller"] ?: "",
+                video = message.data["video"] == "true",
+            )
+            return
+        }
         val title = message.notification?.title
             ?: message.data["title"] ?: "ROCK CHAT"
         val body = message.notification?.body
