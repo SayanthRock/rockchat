@@ -1779,18 +1779,44 @@ fun ProfileScreen(
                     ) {
                         FramedAvatar(
                             photo, name.ifBlank { "R" }, profile.profileFrame,
-                            profile.frameAnimated, 92
+                            profile.frameAnimated, 140
                         ) {
                             if (photo.isNotBlank()) largePhoto = photo
                         }
                         Spacer(Modifier.height(12.dp))
-                        NameWithBadge(name.ifBlank { "ROCK CHAT" }, profile.verified)
+                        NameWithBadge(name.ifBlank { "ROCK CHAT" }, profile.verified, style = MaterialTheme.typography.headlineMedium)
                         if (username.isNotBlank()) {
                             Text("@$username", color = RockAccent)
                         }
                         if (bio.isNotBlank()) {
                             Spacer(Modifier.height(6.dp))
                             Text(bio, color = RockMuted)
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = { onOpenProfile(profile.uid) },
+                                shape = RoundedCornerShape(20.dp),
+                                modifier = Modifier.weight(1f).height(60.dp)
+                            ) {
+                                Text(
+                                    "Public profile കാണൂ",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { scrollToSection(editProfileIndex) },
+                                shape = RoundedCornerShape(20.dp),
+                                modifier = Modifier.weight(1f).height(60.dp)
+                            ) {
+                                Text(
+                                    "Profile edit ചെയ്യൂ",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                         Spacer(Modifier.height(16.dp))
                         Row(
