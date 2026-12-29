@@ -53,7 +53,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 private data class PublicPost(
-    val id: String, val text: String, val imageUrl: String, val likes: Int
+    val id: String, val text: String, val imageUrl: String, val likes: Int,
+    val likedByMe: Boolean = false
 )
 
 /**
@@ -150,6 +151,30 @@ fun PublicProfileScreen(
         }
     }
 
+    // Easy one-tap post Like from the profile grid/list (own uid only,
+    // same arrayUnion/arrayRemove the web likePost uses).
+    fun togglePostLike(post: PublicPost) {
+        val next = !post.likedByMe
+        posts = posts.map {
+            if (it.id == post.id) it.copy(
+                likedByMe = next,
+                likes = (it.likes + if (next) 1 else -1).coerceAtLeast(0)
+            ) else it
+        }
+        FirebaseFirestore.getInstance().collection("posts").document(post.id)
+            .update(
+                "likes",
+                if (next) FieldValue.arrayUnion(me.uid)
+                else FieldValue.arrayRemove(me.uid)
+            )
+            .addOnFailureListener {
+                posts = posts.map {
+                    if (it.id == post.id) post else it
+                }
+                actionNote = "Like save ആയില്ല. Rules publish ആയോ എന്ന് നോക്കൂ."
+            }
+    }
+
     LaunchedEffect(uid) {
         val db = FirebaseFirestore.getInstance()
         try {
@@ -194,7 +219,9 @@ fun PublicProfileScreen(
                     it.id,
                     Logic.redactEmails(it.getString("text") ?: ""),
                     it.getString("imageUrl") ?: "",
-                    (it.get("likes") as? List<*>)?.size ?: 0
+                    (it.get("likes") as? List<*>)?.size ?: 0,
+                    ((it.get("likes") as? List<*>)?.filterIsInstance<String>()
+                        ?: emptyList()).contains(me.uid)
                 )
             }
         } catch (e: Exception) {
@@ -295,16 +322,16 @@ fun PublicProfileScreen(
                             if (Logic.canSeeProfilePic(me.uid, p)) {
                                 FramedAvatar(
                                     p.photoURL, safeName, p.profileFrame,
-                                    p.frameAnimated, 140
+                                    p.frameAnimated, 152
                                 ) {
                                     if (p.photoURL.isNotBlank())
                                         largePhoto = p.photoURL
                                 }
                             } else {
-                                PrivacyAvatar(me.uid, p, safeName, 140)
+                                PrivacyAvatar(me.uid, p, safeName, 152)
                             }
                             Spacer(Modifier.height(12.dp))
-                            NameWithBadge(safeName, p.verified)
+                            NameWithBadge(safeName, p.verified, style = MaterialTheme.typography.headlineMedium)
                             if (safeUsername.isNotBlank()) {
                                 Text("@$safeUsername", color = RockAccent)
                             }
@@ -517,8 +544,8 @@ fun PublicProfileScreen(
                                         }
                                     },
                                     enabled = !followBusy,
-                                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                                    shape = RoundedCornerShape(18.dp)
+                                    modifier = Modifier.fillMaxWidth().height(60.dp),
+                                    shape = RoundedCornerShape(20.dp)
                                 ) {
                                     Text(
                                         when {
@@ -568,8 +595,8 @@ fun PublicProfileScreen(
                                             }
                                     },
                                     enabled = !openingDm,
-                                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                                    shape = RoundedCornerShape(18.dp)
+                                    modifier = Modifier.fillMaxWidth().height(60.dp),
+                                    shape = RoundedCornerShape(20.dp)
                                 ) {
                                     Text(
                                         if (openingDm) "Chat തുറക്കുന്നു…"
@@ -578,7 +605,10 @@ fun PublicProfileScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(10.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     // Follow is the privacy-aware button above;
                                     // this row is Mute/Block only.
                                     OutlinedButton(
@@ -586,14 +616,16 @@ fun PublicProfileScreen(
                                             val next = !muted
                                             togglePrivate("muted", next) { muted = next }
                                         },
-                                        shape = RoundedCornerShape(14.dp)
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.weight(1f).height(52.dp)
                                     ) { Text(if (muted) "Unmute" else "🔇 Mute") }
                                     OutlinedButton(
                                         onClick = {
                                             val next = !blocked
                                             togglePrivate("blocked", next) { blocked = next }
                                         },
-                                        shape = RoundedCornerShape(14.dp)
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.weight(1f).height(52.dp)
                                     ) { Text(if (blocked) "Unblock" else "🚫 Block") }
                                 }
                                 actionNote?.let {
@@ -619,23 +651,25 @@ fun PublicProfileScreen(
                 HighlightsSection(me, uid, isOwn = uid == me.uid)
             }
             if (!locked) item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (tab == "posts") {
-                        Button(onClick = { tab = "posts" }, shape = RoundedCornerShape(14.dp)) {
+                        Button(onClick = { tab = "posts" }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).height(52.dp)) {
                             Text("Posts")
                         }
                     } else {
                         OutlinedButton(
-                            onClick = { tab = "posts" }, shape = RoundedCornerShape(14.dp)
+                            onClick = { tab = "posts" }, shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f).height(52.dp)
                         ) { Text("Posts") }
                     }
                     if (tab == "photos") {
-                        Button(onClick = { tab = "photos" }, shape = RoundedCornerShape(14.dp)) {
+                        Button(onClick = { tab = "photos" }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).height(52.dp)) {
                             Text("Photos")
                         }
                     } else {
                         OutlinedButton(
-                            onClick = { tab = "photos" }, shape = RoundedCornerShape(14.dp)
+                            onClick = { tab = "photos" }, shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f).height(52.dp)
                         ) { Text("Photos") }
                     }
                 }
@@ -675,13 +709,21 @@ fun PublicProfileScreen(
                                                 maxLines = 5
                                             )
                                         }
-                                        Text(
-                                            "♥ ${post.likes}",
-                                            color = RockMuted,
+                                        Button(
+                                            onClick = { togglePostLike(post) },
+                                            shape = RoundedCornerShape(999.dp),
                                             modifier = Modifier
-                                                .align(Alignment.BottomStart)
+                                                .align(Alignment.BottomEnd)
                                                 .padding(6.dp)
-                                        )
+                                                .height(48.dp)
+                                        ) {
+                                            Text(
+                                                if (post.likedByMe)
+                                                    "♥ ${post.likes}"
+                                                else "♡ ${post.likes} Like",
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
                                 repeat(3 - rowPosts.size) {
@@ -728,7 +770,17 @@ fun PublicProfileScreen(
                                             .clip(RoundedCornerShape(14.dp))
                                     )
                                 }
-                                Text("♥ ${post.likes}", color = RockMuted)
+                                Button(
+                                    onClick = { togglePostLike(post) },
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.height(52.dp)
+                                ) {
+                                    Text(
+                                        if (post.likedByMe) "♥ ${post.likes} Liked"
+                                        else "♡ ${post.likes} Like",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }

@@ -4305,3 +4305,25 @@ html[data-keyboard="1"] .profile-page,html[data-keyboard="1"] .panel-scroll{padd
 @keyframes rock-dialog-fade{from{opacity:0}to{opacity:1}}
 @keyframes rock-dialog-in{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.rock-dialog-backdrop,.rock-dialog-card{animation:none}.rock-dialog-btn{transition:none}}
+
+/* v2.9.82 distinct profile: big photo, name in one place under it,
+   large one-tap Follow/Message/Call, easy post Like. */
+.profile-hero-distinct{gap:10px;padding:28px 18px 22px;border-radius:34px}
+.profile-page .profile-hero-distinct .profile-ring{width:140px;height:140px;font-size:40px}
+.profile-page .profile-hero-distinct .profile-name{font-size:27px;line-height:1.2;overflow-wrap:anywhere}
+.profile-easy-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(560px,100%)}
+.profile-easy-actions .profile-action-big{min-height:60px;font-size:16.5px;font-weight:850;border-radius:20px!important;padding:12px 10px;justify-content:center}
+.profile-easy-actions .profile-action-big:active{transform:scale(.98)}
+.profile-secondary-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.profile-secondary-actions .profile-action-secondary{min-height:52px;font-size:14px;border-radius:16px!important;padding:8px 6px;justify-content:center}
+.profile-easy-actions-own{margin-top:6px}
+.public-profile .profile-pic-large,.public-profile>.avatar{width:152px!important;height:152px!important;margin-top:-76px}
+.public-profile .profile-pic-large img,.public-profile .profile-pic-large video{width:152px!important;height:152px!important;max-width:152px!important;max-height:152px!important}
+.public-profile-name{font-size:30px}
+.profile-post-cell-wrap{position:relative;min-width:0}
+.profile-post-cell-wrap>.my-photo-cell,.profile-post-cell-wrap>.profile-post-cell{width:100%;height:100%}
+.profile-like-btn{min-height:48px;min-width:72px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(10,14,24,.72);color:#fff;font-size:15px;font-weight:850;padding:8px 14px;justify-content:center;cursor:pointer}
+.profile-like-btn[aria-pressed="true"]{color:#ff5c8a;border-color:#ff5c8a}
+.profile-like-btn:active{transform:scale(.96)}
+.profile-like-overlay{position:absolute;right:8px;bottom:8px;z-index:2;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+@media(max-width:380px){.profile-easy-actions{grid-template-columns:1fr 1fr}.profile-secondary-actions{grid-template-columns:1fr 1fr 1fr}.public-profile-name{font-size:26px}}
