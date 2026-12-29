@@ -413,9 +413,15 @@ fun RoomsScreen(
     var groupNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(uid) { vm.start(uid) }
     val rooms = state.rooms.filter {
-        query.isBlank() ||
-            Logic.roomTitle(it, uid, state.memberNames).contains(query, true) ||
-            it.lastMessage.contains(query, true)
+        Logic.matchesSearch(
+            query,
+            Logic.roomTitle(it, uid, state.memberNames),
+            it.description,
+            if (Logic.isGenericPreview(it.lastMessage)) "" else it.lastMessage
+        )
+    }
+    val shownPublicGroups = state.publicGroups.filter {
+        Logic.matchesSearch(query, it.title, it.description)
     }
 
     Column(Modifier.fillMaxSize().padding(18.dp)) {
@@ -465,8 +471,15 @@ fun RoomsScreen(
         Spacer(Modifier.height(14.dp))
         if (state.loading) {
             CircularProgressIndicator()
-        } else if (rooms.isEmpty()) {
-            Text("ചാറ്റുകൾ ഇല്ല. പുതിയ DM തുടങ്ങൂ.", color = RockMuted)
+        } else if (rooms.isEmpty() && shownPublicGroups.isEmpty()) {
+            Text(
+                if (query.isBlank()) "ചാറ്റുകൾ ഇല്ല. പുതിയ DM തുടങ്ങൂ."
+                else "കിട്ടിയില്ല. Search മായ്ക്കൂ അല്ലെങ്കിൽ പേര്/@username നോക്കൂ.",
+                color = RockMuted
+            )
+            if (query.isNotBlank()) {
+                TextButton(onClick = { query = "" }) { Text("Search മായ്ക്കൂ · Clear") }
+            }
         } else {
             LazyColumn(
                 Modifier.fillMaxSize(),
@@ -474,11 +487,11 @@ fun RoomsScreen(
             ) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Public groups · പൊതു ഗ്രൂപ്പുകൾ (${state.publicGroups.size})",
+                        Text("Public groups · പൊതു ഗ്രൂപ്പുകൾ (${shownPublicGroups.size})",
                             fontWeight = FontWeight.Bold)
                         Text("Public: ആർക്കും കണ്ടെത്തി join ചെയ്യാം. Private: invite group id വെച്ച് request അയക്കൂ, admin approve ചെയ്യണം.",
                             color = RockMuted, style = MaterialTheme.typography.bodySmall)
-                        state.publicGroups.forEach { group ->
+                        shownPublicGroups.forEach { group ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(group.title.ifBlank { "Group" },

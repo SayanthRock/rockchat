@@ -380,7 +380,7 @@ private fun BroadcastListEditor(
     var query by remember(initial.id) { mutableStateOf("") }
     val shown = contacts.filter {
         val label = Logic.safePublicName(it.displayName, it.username)
-        label.contains(query, true) || it.username.contains(query, true)
+        Logic.matchesSearch(query, label, it.username)
     }
     val validation = Logic.validateBroadcastList(name, selected.toList(), me.uid)
 

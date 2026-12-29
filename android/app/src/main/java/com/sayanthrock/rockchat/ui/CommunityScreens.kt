@@ -133,9 +133,11 @@ fun CommunitiesScreen(
     }
 
     val shown = communities.filter {
-        query.isBlank() ||
-            Logic.redactEmails(it.name).contains(query, true) ||
-            Logic.redactEmails(it.description).contains(query, true)
+        Logic.matchesSearch(
+            query,
+            Logic.redactEmails(it.name),
+            Logic.redactEmails(it.description)
+        )
     }
     val mine = shown.filter { Logic.isCommunityMember(me.uid, it) }
     val discover = shown.filter { !Logic.isCommunityMember(me.uid, it) }
@@ -1010,14 +1012,22 @@ fun CommunityDetailScreen(
             val candidates = users.filter {
                 it.uid != me.uid && it.uid !in current.memberIds
             }.filter {
-                query.isBlank() ||
-                    Logic.safePublicName(it.displayName, it.username)
-                        .contains(query, true) ||
+                Logic.matchesSearch(
+                    query,
+                    Logic.safePublicName(it.displayName, it.username),
                     Logic.safePublicUsername(it.username)
-                        .contains(query, true)
-            }.sortedBy {
-                Logic.safePublicName(it.displayName, it.username).lowercase()
-            }
+                )
+            }.sortedWith(
+                compareByDescending<com.sayanthrock.rockchat.data.UserProfile> {
+                    Logic.searchScore(
+                        query,
+                        Logic.safePublicName(it.displayName, it.username),
+                        Logic.safePublicUsername(it.username)
+                    )
+                }.thenBy {
+                    Logic.safePublicName(it.displayName, it.username).lowercase()
+                }
+            )
             AlertDialog(
                 onDismissRequest = { if (!busy) showAddMember = false },
                 title = { Text("Member ചേർക്കൂ") },

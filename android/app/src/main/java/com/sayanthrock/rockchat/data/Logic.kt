@@ -1,5 +1,6 @@
 package com.sayanthrock.rockchat.data
 
+import java.text.Normalizer
 import java.util.UUID
 
 /** Pure logic shared by repositories and unit tests (no Android/Firebase types). */
@@ -38,6 +39,54 @@ object Logic {
             else -> "Chat"
         }
     }
+
+    // ---- Search (mirrors web lib/search.ts so app and website match) ----
+    private val chillu = mapOf(
+        "\u0D7A" to "\u0D23\u0D4D", "\u0D7B" to "\u0D28\u0D4D",
+        "\u0D7C" to "\u0D30\u0D4D", "\u0D7D" to "\u0D32\u0D4D",
+        "\u0D7E" to "\u0D33\u0D4D", "\u0D7F" to "\u0D15\u0D4D"
+    )
+
+    fun normalizeSearch(value: String): String {
+        var out = Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase()
+        for ((from, to) in chillu) out = out.replace(from, to)
+        out = out.replace(Regex("[\u200B-\u200D\uFEFF]"), "")
+        out = Normalizer.normalize(out, Normalizer.Form.NFD)
+            .replace(Regex("[\u0300-\u036f]"), "")
+        return out.trim().trimStart('@').replace(Regex("\\s+"), " ")
+    }
+
+    /** Every query word must appear in at least one field. Empty query matches. */
+    fun matchesSearch(query: String, vararg fields: String?): Boolean {
+        val tokens = normalizeSearch(query).split(" ").filter { it.isNotBlank() }
+        if (tokens.isEmpty()) return true
+        val hay = fields.joinToString(" \n ") { normalizeSearch(it ?: "") }
+        return tokens.all { hay.contains(it.trimStart('@')) }
+    }
+
+    fun searchScore(query: String, name: String?, username: String?): Int {
+        val q = normalizeSearch(query).trimStart('@')
+        if (q.isBlank()) return 0
+        val un = normalizeSearch(username ?: "").trimStart('@')
+        val nm = normalizeSearch(name ?: "")
+        return when {
+            un.isNotEmpty() && un == q -> 100
+            un.isNotEmpty() && un.startsWith(q) -> 80
+            nm.startsWith(q) -> 70
+            nm.split(" ").any { it.startsWith(q) } -> 60
+            un.contains(q) -> 50
+            nm.contains(q) -> 40
+            else -> 10
+        }
+    }
+
+    private val genericPreviews = setOf(
+        "zap", "view-once photo", "disappearing message",
+        "encrypted message", "attachment"
+    )
+
+    fun isGenericPreview(text: String?): Boolean =
+        normalizeSearch(text ?: "") in genericPreviews
 
     /** Dedupe by id keeping the newest copy, sorted oldest -> newest. */
     fun dedupeMessages(messages: List<Message>): List<Message> =
