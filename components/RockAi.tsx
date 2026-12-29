@@ -1,4 +1,5 @@
 "use client";
+import { trackEvent } from "@/lib/analytics";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -458,7 +459,7 @@ export default function RockAi({ user }: { user: User }) {
     setSpeakingId("");
     const userLocalId = `local-${Date.now()}-u`;
     setMsgs((m) => [...m, { id: userLocalId, text: prompt, senderId: user.uid, mode: reqMode }]);
-    void save(user.uid, prompt, reqMode);
+    trackEvent("rock_ai_use", reqMode); void save(user.uid, prompt, reqMode);
     try {
       if (reqMode === "chat") {
         setBusy("ROCK AI ആലോചിക്കുന്നു… / Thinking…");

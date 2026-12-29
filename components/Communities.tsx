@@ -1,4 +1,5 @@
 "use client";
+import { trackEvent } from "@/lib/analytics";
 // ROCK CHAT Community (v2.9.41): a community holds existing groups plus an
 // announcement board. Real Firestore data only — `communities/{id}` and
 // `communities/{id}/announcements/{id}`, enforced by firestore.rules:
@@ -205,7 +206,7 @@ export default function Communities({
       createdBy: user.uid, members: [user.uid], admins: [user.uid],
       groupIds: [], groupRefs: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     });
-    setCName(""); setCDesc(""); setCPhoto(""); setShowCreate(false); setOpenId(r.id);
+    trackEvent("community_created"); setCName(""); setCDesc(""); setCPhoto(""); setShowCreate(false); setOpenId(r.id);
   }, L("കമ്മ്യൂണിറ്റി ഉണ്ടാക്കി", "Community created"));
 
   const joinLeave = async (c: Community, join: boolean) => {
