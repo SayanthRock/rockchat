@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AiError, friendlyAiError, rateLimit, requireUser, setupError } from "../../../../lib/ai-server";
+import { geminiApiKey } from "../../../../lib/gemini";
 
 // ROCK AI video via Google Veo (Gemini API). This is a paid/limited feature:
 // without GEMINI_API_KEY (or without Veo access on that key) it returns an
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
   try {
     const uid = await requireUser(req);
     rateLimit(uid, "video", 2);
-    const key = process.env.GEMINI_API_KEY;
+    const key = geminiApiKey();
     if (!key) throw setupError();
     const raw = await req.json().catch(() => ({}));
     const body = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as { prompt?: unknown; aspectRatio?: string };
@@ -58,7 +59,7 @@ export async function GET(req: Request) {
   try {
     const uid = await requireUser(req);
     rateLimit(uid, "video-poll", 30);
-    const key = process.env.GEMINI_API_KEY;
+    const key = geminiApiKey();
     if (!key) throw setupError();
     const operation = safeOperation(new URL(req.url).searchParams.get("operation") || "");
     if (!operation) return NextResponse.json({ error: "Invalid video job." }, { status: 400 });
