@@ -580,6 +580,35 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
                         Spacer(Modifier.height(10.dp))
                     }
                     Text(h.text.ifBlank { "⭐ Highlight" }, fontSize = 18.sp)
+                    val hlIdx = items.indexOfFirst { it.id == h.id }
+                    if (items.size > 1) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    items.getOrNull(hlIdx - 1)
+                                        ?.let { viewing = it }
+                                },
+                                enabled = hlIdx > 0
+                            ) { Text("⬅ മുമ്പത്തെ") }
+                            Text(
+                                "${hlIdx + 1} / ${items.size}",
+                                color = RockMuted
+                            )
+                            TextButton(
+                                onClick = {
+                                    items.getOrNull(hlIdx + 1)
+                                        ?.let { viewing = it }
+                                },
+                                enabled = hlIdx >= 0 &&
+                                    hlIdx < items.lastIndex
+                            ) { Text("അടുത്തത് ➡") }
+                        }
+                    }
                 }
             },
             confirmButton = {

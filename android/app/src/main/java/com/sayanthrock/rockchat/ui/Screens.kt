@@ -734,6 +734,26 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                 profile.uid, story.uid, authorProfiles[story.uid]
             )
     }
+    // Seen state: record a viewer doc (same as web) so the owner can
+    // see who viewed; own stories are not marked.
+    LaunchedEffect(viewing?.id) {
+        val open = viewing ?: return@LaunchedEffect
+        if (open.uid.isBlank() || open.uid == profile.uid) return@LaunchedEffect
+        runCatching {
+            FirebaseFirestore.getInstance().collection("statuses")
+                .document(open.id).collection("views")
+                .document(profile.uid).set(
+                    mapOf(
+                        "uid" to profile.uid,
+                        "name" to profile.displayName.ifBlank { "ROCK CHAT" },
+                        "seenAt" to com.google.firebase.firestore
+                            .FieldValue.serverTimestamp()
+                    ),
+                    com.google.firebase.firestore.SetOptions.merge()
+                ).await()
+        }
+    }
+
     // Close the viewer if its story is deleted/expires/becomes hidden.
     LaunchedEffect(stories.map { it.id }) {
         val open = viewing
@@ -1086,6 +1106,25 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             },
             confirmButton = {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val storyIdx = stories.indexOfFirst { it.id == s.id }
+                    TextButton(
+                        onClick = {
+                            stories.getOrNull(storyIdx - 1)?.let { viewing = it }
+                        },
+                        enabled = storyIdx > 0
+                    ) { Text("⬅ മുമ്പത്തെ") }
+                    Text(
+                        "${storyIdx + 1} / ${stories.size}",
+                        color = RockMuted,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                    TextButton(
+                        onClick = {
+                            stories.getOrNull(storyIdx + 1)?.let { viewing = it }
+                        },
+                        enabled = storyIdx >= 0 &&
+                            storyIdx < stories.lastIndex
+                    ) { Text("അടുത്തത് ➡") }
                     if (s.uid == profile.uid) {
                         TextButton(onClick = {
                             val story = s
