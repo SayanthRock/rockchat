@@ -46,6 +46,8 @@ const CHAT_MODELS: { value: string; label: string; provider: string }[] = [
   { value: "pollinations:openai-fast", label: "Pollinations Nemotron Lightning (no key)", provider: "pollinations" },
   { value: "aihorde:koboldcpp/gemma-4-E4B-it", label: "AI Horde Gemma 4 (free, slow)", provider: "aihorde" },
   { value: "flm:auto", label: "flm Auto (free, slow)", provider: "flm" },
+  { value: "gemini:gemini-2.5-flash", label: "Google Gemini 2.5 Flash (free key)", provider: "gemini" },
+  { value: "gemini:gemini-2.5-flash-lite", label: "Google Gemini 2.5 Flash Lite (free key)", provider: "gemini" },
   { value: "groq:openai/gpt-oss-120b", label: "Groq GPT-OSS 120B (free key)", provider: "groq" },
   { value: "openrouter:openrouter/free", label: "OpenRouter Free router (free key)", provider: "openrouter" },
   { value: "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast", label: "Cloudflare Llama 3.3 70B (free key)", provider: "cloudflare" },
