@@ -42,6 +42,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -411,11 +412,42 @@ fun RoomsScreen(
     var query by remember { mutableStateOf("") }
     var inviteGroupId by remember { mutableStateOf("") }
     var groupNote by remember { mutableStateOf<String?>(null) }
+    // Web parity: Recent media hub + bulk archive/mute/delete + Archived view.
+    var showArchived by remember { mutableStateOf(false) }
+    var recentMediaOpen by remember { mutableStateOf(false) }
+    var bulkSelect by remember { mutableStateOf(false) }
+    var selectedChats by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var bulkBusy by remember { mutableStateOf(false) }
+    var bulkDeleteConfirm by remember { mutableStateOf(false) }
+    var bulkNote by remember { mutableStateOf<String?>(null) }
+    var chatPrefs by remember { mutableStateOf<Map<String, ChatPref>>(emptyMap()) }
+    val bulkScope = rememberCoroutineScope()
+    fun exitBulkSelect() {
+        bulkSelect = false
+        selectedChats = emptySet()
+        bulkDeleteConfirm = false
+    }
     LaunchedEffect(uid) { vm.start(uid) }
-    val rooms = state.rooms.filter {
-        query.isBlank() ||
-            Logic.roomTitle(it, uid, state.memberNames).contains(query, true) ||
-            it.lastMessage.contains(query, true)
+    DisposableEffect(uid) {
+        val reg = FirebaseFirestore.getInstance().collection("users")
+            .document(uid).collection("chatPrefs")
+            .addSnapshotListener { snap, _ ->
+                chatPrefs = snap?.documents?.associate { doc ->
+                    doc.id to ChatPref(
+                        archived = doc.getBoolean("archived") ?: false,
+                        muted = doc.getBoolean("muted") ?: false,
+                        pinned = doc.getBoolean("pinned") ?: false
+                    )
+                } ?: emptyMap()
+            }
+        onDispose { reg.remove() }
+    }
+    val rooms = state.rooms.filter { room ->
+        // Archived chats live in the Archived view, like the website.
+        (chatPrefs[room.id]?.archived ?: false) == showArchived &&
+            (query.isBlank() ||
+                Logic.roomTitle(room, uid, state.memberNames).contains(query, true) ||
+                room.lastMessage.contains(query, true))
     }
 
     Column(Modifier.fillMaxSize().padding(18.dp)) {
@@ -453,6 +485,94 @@ fun RoomsScreen(
                 },
                 shape = RoundedCornerShape(16.dp)
             ) { Text("🔖 Saved") }
+            OutlinedButton(onClick = { recentMediaOpen = true },
+                shape = RoundedCornerShape(16.dp)) {
+                Text("🖼️ Recent media")
+            }
+            OutlinedButton(
+                onClick = {
+                    if (bulkSelect) exitBulkSelect() else bulkSelect = true
+                },
+                shape = RoundedCornerShape(16.dp)
+            ) { Text(if (bulkSelect) "✕ Cancel select" else "☑️ Select chats") }
+            OutlinedButton(
+                onClick = { showArchived = !showArchived; exitBulkSelect() },
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(
+                    if (showArchived) "⬅️ Back to chats"
+                    else "🗄️ Archived chats"
+                )
+            }
+        }
+        if (bulkSelect) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("${selectedChats.size} selected",
+                    fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = {
+                        bulkBusy = true
+                        bulkScope.launch {
+                            bulkSetChatPref(
+                                uid, selectedChats.toList(),
+                                "archived", !showArchived
+                            ).fold(
+                                onSuccess = {
+                                    bulkNote = if (showArchived)
+                                        "Archive-ൽ നിന്ന് എടുത്തു / Unarchived."
+                                    else "Archive ചെയ്തു — Archived-ൽ കാണാം / Archived."
+                                    exitBulkSelect()
+                                },
+                                onFailure = {
+                                    bulkNote = it.message
+                                        ?: "Bulk chat option failed."
+                                }
+                            )
+                            bulkBusy = false
+                        }
+                    },
+                    enabled = !bulkBusy && selectedChats.isNotEmpty(),
+                    shape = RoundedCornerShape(16.dp)
+                ) { Text(if (showArchived) "🗄️ Unarchive" else "🗄️ Archive") }
+                OutlinedButton(
+                    onClick = {
+                        bulkBusy = true
+                        bulkScope.launch {
+                            bulkSetChatPref(
+                                uid, selectedChats.toList(), "muted", true
+                            ).fold(
+                                onSuccess = {
+                                    bulkNote = "Mute ചെയ്തു / Muted."
+                                    exitBulkSelect()
+                                },
+                                onFailure = {
+                                    bulkNote = it.message
+                                        ?: "Bulk chat option failed."
+                                }
+                            )
+                            bulkBusy = false
+                        }
+                    },
+                    enabled = !bulkBusy && selectedChats.isNotEmpty(),
+                    shape = RoundedCornerShape(16.dp)
+                ) { Text("🔇 Mute") }
+                OutlinedButton(
+                    onClick = { bulkDeleteConfirm = true },
+                    enabled = !bulkBusy && selectedChats.isNotEmpty(),
+                    shape = RoundedCornerShape(16.dp)
+                ) { Text("🗑️ Delete") }
+                TextButton(onClick = { exitBulkSelect() },
+                    enabled = !bulkBusy) { Text("Cancel") }
+            }
+        }
+        bulkNote?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, color = RockMuted)
         }
         dialogError?.let {
             Spacer(Modifier.height(8.dp))
@@ -523,26 +643,132 @@ fun RoomsScreen(
                     }
                 }
                 items(rooms, key = { it.id }) { room ->
-                    ChatRow(
-                        Logic.roomTitle(room, uid, state.memberNames),
-                        room.lastMessage.ifBlank {
-                            when (room.type) {
-                                "group" -> "ഗ്രൂപ്പ് ചാറ്റ്"
-                                "channel" -> "ചാനൽ"
-                                "lobby" -> "Lobby"
-                                "saved" -> "Saved messages"
-                                else -> "സന്ദേശം അയക്കൂ"
+                    val title = Logic.roomTitle(room, uid, state.memberNames)
+                    val preview = room.lastMessage.ifBlank {
+                        when (room.type) {
+                            "group" -> "ഗ്രൂപ്പ് ചാറ്റ്"
+                            "channel" -> "ചാനൽ"
+                            "lobby" -> "Lobby"
+                            "saved" -> "Saved messages"
+                            else -> "സന്ദേശം അയക്കൂ"
+                        }
+                    } + when {
+                        chatPrefs[room.id]?.muted == true -> "  🔇"
+                        chatPrefs[room.id]?.pinned == true -> "  📌"
+                        else -> ""
+                    }
+                    // Lobby is never bulk-selected (website parity).
+                    val selectable = bulkSelect && room.id != "lobby" &&
+                        room.type != "lobby"
+                    if (selectable) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = room.id in selectedChats,
+                                onCheckedChange = { checked ->
+                                    selectedChats = if (checked)
+                                        selectedChats + room.id
+                                    else selectedChats - room.id
+                                }
+                            )
+                            Box(Modifier.weight(1f)) {
+                                ChatRow(
+                                    title, preview, room.lastAtMillis,
+                                    viewerUid = uid,
+                                    ownerUid = dmOtherUid(room, uid) ?: ""
+                                ) {
+                                    selectedChats = if (room.id in selectedChats)
+                                        selectedChats - room.id
+                                    else selectedChats + room.id
+                                }
                             }
-                        },
-                        room.lastAtMillis,
-                        onAvatarClick = dmOtherUid(room, uid)
-                            ?.let { other -> { onOpenProfile(other) } },
-                        viewerUid = uid,
-                        ownerUid = dmOtherUid(room, uid) ?: ""
-                    ) { onOpenRoom(room.id) }
+                        }
+                    } else {
+                        ChatRow(
+                            title, preview, room.lastAtMillis,
+                            onAvatarClick = if (bulkSelect) null else
+                                dmOtherUid(room, uid)
+                                    ?.let { other -> { onOpenProfile(other) } },
+                            viewerUid = uid,
+                            ownerUid = dmOtherUid(room, uid) ?: ""
+                        ) { if (!bulkSelect) onOpenRoom(room.id) }
+                    }
                 }
             }
         }
+    }
+
+    if (recentMediaOpen) {
+        RecentMediaDialog(
+            uid = uid,
+            rooms = recentMediaRooms(
+                state.rooms,
+                chatPrefs.filterValues { it.archived }.keys
+            ),
+            titles = state.rooms.associate { room ->
+                room.id to Logic.roomTitle(room, uid, state.memberNames)
+            } + ("lobby" to "Lobby"),
+            onClose = { recentMediaOpen = false },
+            onOpenChat = { roomId ->
+                recentMediaOpen = false
+                onOpenRoom(roomId)
+            }
+        )
+    }
+
+    if (bulkDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!bulkBusy) bulkDeleteConfirm = false },
+            title = { Text("🗑️ ${selectedChats.size} chat delete ചെയ്യണോ?") },
+            text = {
+                Text(
+                    "തിരഞ്ഞെടുത്ത ${selectedChats.size} chat-ലെയും എല്ലാ " +
+                        "സന്ദേശങ്ങളും നിങ്ങളുടെ ഫോണിൽ നിന്ന് delete ആകും. " +
+                        "മറ്റുള്ളവർക്ക് അവരുടെ copy ഉണ്ടാകും. ഇത് തിരികെ " +
+                        "എടുക്കാൻ പറ്റില്ല. / All messages in the " +
+                        "${selectedChats.size} selected chats will be " +
+                        "deleted for you only. Other people keep their " +
+                        "copy. This cannot be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        bulkBusy = true
+                        val count = selectedChats.size
+                        bulkScope.launch {
+                            bulkDeleteChatsForMe(uid, selectedChats.toList())
+                                .fold(
+                                    onSuccess = {
+                                        bulkNote = "$count chat delete ചെയ്തു — " +
+                                            "നിങ്ങൾക്ക് മാത്രം; മറ്റുള്ളവർക്ക് " +
+                                            "അവരുടെ copy ഉണ്ടാകും. / " +
+                                            "Deleted for you only."
+                                        exitBulkSelect()
+                                    },
+                                    onFailure = {
+                                        bulkNote = it.message
+                                            ?: "Bulk delete failed."
+                                        bulkDeleteConfirm = false
+                                    }
+                                )
+                            bulkBusy = false
+                        }
+                    },
+                    enabled = !bulkBusy && selectedChats.isNotEmpty()
+                ) {
+                    Text(
+                        if (bulkBusy) "Deleting…"
+                        else "🗑️ Delete ${selectedChats.size} chats"
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { bulkDeleteConfirm = false },
+                    enabled = !bulkBusy
+                ) { Text("Cancel / വേണ്ട") }
+            }
+        )
     }
 
     if (dialog != null) {
