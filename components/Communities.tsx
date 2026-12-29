@@ -14,6 +14,7 @@ import {
   getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, Timestamp, updateDoc,
 } from "firebase/firestore";
 import { db } from "../lib/firebase";
+import { rockConfirm } from "./RockDialog";
 import {
   ArrowLeft, BadgeCheck, Crown, LogIn, LogOut, Megaphone, Pencil, Plus,
   Search, Send, ShieldCheck, Trash2, UserPlus, Users, X,
@@ -207,8 +208,8 @@ export default function Communities({
     setCName(""); setCDesc(""); setCPhoto(""); setShowCreate(false); setOpenId(r.id);
   }, L("കമ്മ്യൂണിറ്റി ഉണ്ടാക്കി", "Community created"));
 
-  const joinLeave = (c: Community, join: boolean) => {
-    if (!join && !window.confirm(L("ഈ കമ്മ്യൂണിറ്റിയിൽ നിന്ന് പോകണോ?", "Leave this community?"))) return;
+  const joinLeave = async (c: Community, join: boolean) => {
+    if (!join && !(await rockConfirm(L("ഈ കമ്മ്യൂണിറ്റിയിൽ നിന്ന് പോകണോ?", "Leave this community?"), { danger: true }))) return;
     void run(`join-${c.id}`, async () => {
       await updateDoc(doc(db!, "communities", c.id), join
         ? { members: arrayUnion(user.uid), updatedAt: serverTimestamp() }
@@ -230,9 +231,9 @@ export default function Communities({
     }, L("കമ്മ്യൂണിറ്റി സേവ് ചെയ്തു", "Community saved"));
   };
 
-  const deleteCommunity = () => {
+  const deleteCommunity = async () => {
     if (!open) return;
-    if (!window.confirm(L(`"${open.name}" കമ്മ്യൂണിറ്റി delete ചെയ്യണോ? ഗ്രൂപ്പുകൾ delete ആകില്ല.`, `Delete community "${open.name}"? Its groups are not deleted.`))) return;
+    if (!(await rockConfirm(L(`"${open.name}" കമ്മ്യൂണിറ്റി delete ചെയ്യണോ? ഗ്രൂപ്പുകൾ delete ആകില്ല.`, `Delete community "${open.name}"? Its groups are not deleted.`), { danger: true }))) return;
     void run("delete", async () => {
       // Best-effort: unlink groups so members can no longer self-join via it.
       for (const gid of open.groupIds || []) {
@@ -256,8 +257,8 @@ export default function Communities({
     }, L("അറിയിപ്പ് ഇട്ടു", "Announcement posted"));
   };
 
-  const deleteAnnouncement = (a: Announcement) => {
-    if (!open || !window.confirm(L("ഈ അറിയിപ്പ് delete ചെയ്യണോ?", "Delete this announcement?"))) return;
+  const deleteAnnouncement = async (a: Announcement) => {
+    if (!open || !(await rockConfirm(L("ഈ അറിയിപ്പ് delete ചെയ്യണോ?", "Delete this announcement?"), { danger: true }))) return;
     void run(`ann-${a.id}`, async () => {
       await deleteDoc(doc(db!, "communities", open.id, "announcements", a.id));
     }, L("അറിയിപ്പ് delete ചെയ്തു", "Announcement deleted"));
@@ -281,8 +282,8 @@ export default function Communities({
     }, L("ഗ്രൂപ്പ് ചേർത്തു", "Group added"));
   };
 
-  const removeGroup = (ref: GroupRef) => {
-    if (!open || !window.confirm(L(`"${ref.title}" ഈ കമ്മ്യൂണിറ്റിയിൽ നിന്ന് നീക്കണോ?`, `Remove "${ref.title}" from this community?`))) return;
+  const removeGroup = async (ref: GroupRef) => {
+    if (!open || !(await rockConfirm(L(`"${ref.title}" ഈ കമ്മ്യൂണിറ്റിയിൽ നിന്ന് നീക്കണോ?`, `Remove "${ref.title}" from this community?`), { danger: true }))) return;
     void run(`rm-group-${ref.id}`, async () => {
       await updateDoc(doc(db!, "communities", open.id), {
         groupIds: arrayRemove(ref.id),
@@ -321,8 +322,8 @@ export default function Communities({
     }, L("അംഗത്തെ ചേർത്തു", "Member added"));
   };
 
-  const removeMember = (uid: string) => {
-    if (!open || !window.confirm(L(`${nameOf(uid)}-നെ നീക്കണോ?`, `Remove ${nameOf(uid)}?`))) return;
+  const removeMember = async (uid: string) => {
+    if (!open || !(await rockConfirm(L(`${nameOf(uid)}-നെ നീക്കണോ?`, `Remove ${nameOf(uid)}?`), { danger: true }))) return;
     void run(`rm-member-${uid}`, async () => {
       await updateDoc(doc(db!, "communities", open.id), {
         members: arrayRemove(uid), admins: arrayRemove(uid), updatedAt: serverTimestamp(),

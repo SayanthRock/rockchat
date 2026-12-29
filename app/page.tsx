@@ -105,6 +105,7 @@ import DownloadApp from "../components/DownloadApp";
 import RockAiAvatar from "../components/RockAiAvatar";
 import TeamSupport from "../components/TeamSupport";
 import Communities from "../components/Communities";
+import { rockConfirm, rockPrompt } from "../components/RockDialog";
 import StoryZoom from "../components/StoryZoom";
 import ZapCamera from "../components/ZapCamera";
 import RecentMedia from "../components/RecentMedia";
@@ -1521,7 +1522,7 @@ export default function Home() {
   }
   async function deleteBroadcastList(list: BroadcastList) {
     if (!db || !user) return;
-    if (!window.confirm(uiLang === "ml" ? `"${list.name}" ബ്രോഡ്കാസ്റ്റ് ലിസ്റ്റ് ഡിലീറ്റ് ചെയ്യണോ? അയച്ച സന്ദേശങ്ങൾ ഡിലീറ്റ് ആകില്ല.` : `Delete broadcast list "${list.name}"? Messages already sent stay in each DM.`)) return;
+    if (!(await rockConfirm(uiLang === "ml" ? `"${list.name}" ബ്രോഡ്കാസ്റ്റ് ലിസ്റ്റ് ഡിലീറ്റ് ചെയ്യണോ? അയച്ച സന്ദേശങ്ങൾ ഡിലീറ്റ് ആകില്ല.` : `Delete broadcast list "${list.name}"? Messages already sent stay in each DM.`, { danger: true }))) return;
     try {
       await deleteDoc(doc(db, "users", user.uid, "broadcastLists", list.id));
       if (broadcastTargetId === list.id) setBroadcastTargetId("");
@@ -1737,17 +1738,17 @@ export default function Home() {
   }
   async function reportContent(kind: string, reportedUid: string, reportedName: string, extra: { roomId?: string; messageId?: string; storyId?: string; snapshotText?: string; mediaUrl?: string }) {
     if (!db || !user) return;
-    const reason = window.prompt("എന്തുകൊണ്ട് report? നമ്പർ എഴുതൂ / Why? Type a number:\n1 Spam / സ്പാം\n2 Abuse / ചീത്ത വാക്ക്\n3 Photo leak / ഫോട്ടോ leak (private photo)\n4 Other / മറ്റെന്തെങ്കിലും", extra.mediaUrl ? "3" : "2");
+    const reason = await rockPrompt("എന്തുകൊണ്ട് report? നമ്പർ എഴുതൂ / Why? Type a number:\n1 Spam / സ്പാം\n2 Abuse / ചീത്ത വാക്ക്\n3 Photo leak / ഫോട്ടോ leak (private photo)\n4 Other / മറ്റെന്തെങ്കിലും", extra.mediaUrl ? "3" : "2", { inputMode: "numeric", maxLength: 1 });
     if (reason === null) return;
     const reasons: Record<string, string> = { "1": "Spam / സ്പാം", "2": "Abuse / ചീത്ത വാക്ക്", "3": "Photo leak / ഫോട്ടോ leak", "4": "Other / മറ്റെന്തെങ്കിലും" };
-    const note = (window.prompt("കുറിപ്പ് (optional) / Note (optional)", "") || "").slice(0, 300);
+    const note = ((await rockPrompt("കുറിപ്പ് (optional) / Note (optional)", "")) || "").slice(0, 300);
     try {
       await addDoc(collection(db, "reports"), { reporterId: user.uid, reportedUid, reportedName: reportedName.slice(0, 80), kind, reason: reasons[reason.trim()] || reasons["4"], note, snapshotText: (extra.snapshotText || "").slice(0, 500), ...(extra.mediaUrl ? { mediaUrl: extra.mediaUrl.slice(0, 2000) } : {}), ...(extra.roomId ? { roomId: extra.roomId } : {}), ...(extra.messageId ? { messageId: extra.messageId } : {}), ...(extra.storyId ? { storyId: extra.storyId } : {}), createdAt: serverTimestamp() });
       setNotice("Report അയച്ചു — Admin നോക്കും. / Reported. Thank you.");
     } catch (e) { fail(e, "Report failed"); }
   }
   async function adminDeleteEverywhere(r: typeof adminReports[number]) {
-    if (!db || !window.confirm("ഈ content എല്ലായിടത്തും delete ചെയ്യട്ടെ? / Delete this content everywhere in the app?")) return;
+    if (!db || !(await rockConfirm("ഈ content എല്ലായിടത്തും delete ചെയ്യട്ടെ? / Delete this content everywhere in the app?", { danger: true }))) return;
     let n = 0; let failed = 0; const del = async (ref: Parameters<typeof deleteDoc>[0]) => { try { await deleteDoc(ref); n++; } catch { failed++; } };
     try {
       if (r.roomId && r.messageId) await del(doc(db, "rooms", r.roomId, "messages", r.messageId));
@@ -1929,7 +1930,7 @@ export default function Home() {
   }
   async function deleteStory(st: StatusPost) {
     if (!db || !user || st.uid !== user.uid) return;
-    if (!window.confirm("Delete this story? / ഈ story delete ചെയ്യണോ?")) return;
+    if (!(await rockConfirm("Delete this story? / ഈ story delete ചെയ്യണോ?", { danger: true }))) return;
     try { await deleteDoc(doc(db, "statuses", st.id)); setStoryMenuOpen(false); setStoryView(null); setNotice("Story deleted. / Story delete ചെയ്തു."); } catch (e) { fail(e, "Delete failed"); }
   }
   async function postStatus() {
@@ -2085,7 +2086,7 @@ export default function Home() {
   }
   async function setDeactivated(deactivated: boolean) {
     if (!db || !user) return;
-    if (deactivated && !window.confirm("Account deactivate ചെയ്യണോ? നിങ്ങളുടെ profile, posts, stories മറ്റുള്ളവർക്ക് കാണില്ല. എപ്പോൾ വേണമെങ്കിലും login ചെയ്ത് reactivate ചെയ്യാം. / Deactivate? Your profile, posts and stories hide from others. You can reactivate any time.")) return;
+    if (deactivated && !(await rockConfirm("Account deactivate ചെയ്യണോ? നിങ്ങളുടെ profile, posts, stories മറ്റുള്ളവർക്ക് കാണില്ല. എപ്പോൾ വേണമെങ്കിലും login ചെയ്ത് reactivate ചെയ്യാം. / Deactivate? Your profile, posts and stories hide from others. You can reactivate any time.", { danger: true }))) return;
     try { await updateDoc(doc(db, "users", user.uid), { deactivated, online: false, updatedAt: serverTimestamp() }); setNotice(deactivated ? "Account deactivated." : "Account വീണ്ടും active ആയി / Account reactivated. Welcome back!"); }
     catch (e) { fail(e, "Deactivate failed — new Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
   }
@@ -2152,7 +2153,7 @@ export default function Home() {
   }
   async function deleteMyPost(post: Post) {
     if (!db || !user || post.uid !== user.uid) return;
-    if (!window.confirm("Delete my post? / എന്റെ പോസ്റ്റ് delete ചെയ്യണോ?")) return;
+    if (!(await rockConfirm("Delete my post? / എന്റെ പോസ്റ്റ് delete ചെയ്യണോ?", { danger: true }))) return;
     try { await deleteDoc(doc(db, "posts", post.id)); await deleteFirestoreUpload(post.imageUrl); setPostMenuId(""); setNotice("Post deleted. / പോസ്റ്റ് delete ചെയ്തു."); }
     catch (e) { fail(e, "Delete failed"); }
   }
@@ -3209,7 +3210,7 @@ export default function Home() {
  <section className="profile-section" id="settings-app" aria-label="Linked devices"><h3 className="inline-icon"><Smartphone size={16} aria-hidden="true" /> Linked devices · ബന്ധിപ്പിച്ച devices</h3>
  <p className="profile-note">Login ചെയ്ത web browser/device ഇവിടെ list ചെയ്യും. Unlink ചെയ്താൽ ആ record മാത്രം പോകും — ആ device അടുത്ത login-ൽ വീണ്ടും ചേരും. ഇത് force sign-out അല്ല.</p>
  {devices.length === 0 && <p className="profile-note">Devices ഒന്നും list-ൽ ഇല്ല. പുതിയ Firestore rules publish ചെയ്ത ശേഷം login ചെയ്താൽ ഈ device ഇവിടെ വരും.</p>}
- {devices.map(d => <div key={d.id} className="device-row"><span className="device-copy"><strong className="inline-icon"><Smartphone size={15} aria-hidden="true" /> {d.label || d.platform || "Web device"}{d.id === myDeviceId && <em className="device-this">This device · ഈ device</em>}</strong><small>Last active: {d.lastActiveAt ? `${storyAgo(d.lastActiveAt)} · ${fmtTime(d.lastActiveAt)} IST` : "—"}</small></span><button type="button" className="profile-btn" onClick={async () => { if (!db || !window.confirm("Unlink this device record? / ഈ device record നീക്കണോ?")) return; try { await deleteDoc(doc(db, "users", user.uid, "devices", d.id)); setNotice("Device record നീക്കി / Device unlinked. അടുത്ത login-ൽ വീണ്ടും ചേരും."); } catch (e) { fail(e, "Unlink failed"); } }}>Unlink</button></div>)}
+ {devices.map(d => <div key={d.id} className="device-row"><span className="device-copy"><strong className="inline-icon"><Smartphone size={15} aria-hidden="true" /> {d.label || d.platform || "Web device"}{d.id === myDeviceId && <em className="device-this">This device · ഈ device</em>}</strong><small>Last active: {d.lastActiveAt ? `${storyAgo(d.lastActiveAt)} · ${fmtTime(d.lastActiveAt)} IST` : "—"}</small></span><button type="button" className="profile-btn" onClick={async () => { if (!db || !(await rockConfirm("Unlink this device record? / ഈ device record നീക്കണോ?", { danger: true }))) return; try { await deleteDoc(doc(db, "users", user.uid, "devices", d.id)); setNotice("Device record നീക്കി / Device unlinked. അടുത്ത login-ൽ വീണ്ടും ചേരും."); } catch (e) { fail(e, "Unlink failed"); } }}>Unlink</button></div>)}
  <div className="invite-qr"><img alt="Link a browser QR code" width={150} height={150} loading="lazy" src={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent("https://rockchat-app.vercel.app/")}`} /><small>മറ്റൊരു browser/phone-ൽ QR scan ചെയ്ത് Google ഉപയോഗിച്ച് login ചെയ്യൂ — ആ device ഇവിടെ list ആകും.</small></div>
  </section>
  <section className="profile-section"><h3 className="inline-icon"><Download size={16} aria-hidden="true" /> Download App · App download ചെയ്യൂ</h3><DownloadApp /></section>
@@ -3301,7 +3302,7 @@ export default function Home() {
         <button type="button" className="profile-btn profile-btn-danger" onClick={() => setDeactivated(true)}>Account deactivate ചെയ്യൂ</button></span>
         <p className="profile-note">Data file-ൽ നിങ്ങളുടെ profile, posts, stories, saved posts, lists, സ്വന്തം messages, ROCK AI history ഉണ്ടാകും. Gmail ഉണ്ടാകില്ല; encrypted DM text decrypt ചെയ്യില്ല. Deactivate ചെയ്താൽ profile/posts/stories മറ്റുള്ളവർക്ക് കാണില്ല, എപ്പോഴും reactivate ചെയ്യാം.</p>
  </section>
- <section className="profile-section"><h3 className="inline-icon"><ArrowUpCircle size={16} aria-hidden="true" /> Version · Update</h3><SettingsVersion /></section><section className="profile-section"><h3 className="inline-icon"><Info size={16} aria-hidden="true" /> About / ഉണ്ടാക്കിയത്</h3><p style={{ lineHeight: 1.7, margin: 0 }}><strong>Made by Sayanth Rock</strong><br />ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്.</p><a href="https://github.com/SayanthRock" target="_blank" rel="noreferrer" className="profile-btn inline-icon" style={{ textDecoration: "none" }}><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub-ൽ follow ചെയ്യൂ · @SayanthRock</a><p className="inline-icon" style={{ color: "var(--muted)", lineHeight: 1.6, flexWrap: "wrap", gap: 6 }}><Megaphone size={13} aria-hidden="true" /> Broadcast: Channels · <Users size={13} aria-hidden="true" /> Community: Community panel (groups + announcements) · <Clock size={13} aria-hidden="true" /> Scheduled message composer-ൽ ഉണ്ട്.</p><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button type="button" className="profile-btn inline-icon" onClick={() => { const pin = window.prompt("Chat lock PIN (4-8 digits) set ചെയ്യൂ"); if (pin && /^\d{4,8}$/.test(pin)) { localStorage.setItem("rockchat-lock-pin", btoa(pin)); setNotice("Chat lock PIN set ആയി"); } else if (pin) setError("PIN 4-8 digits വേണം"); }}><Lock size={15} aria-hidden="true" /> Chat lock PIN set / മാറ്റൂ</button><button type="button" className="profile-btn inline-icon" onClick={() => { if (localStorage.getItem("rockchat-lock-pin")) setLocked(true); else setNotice("ആദ്യം PIN set ചെയ്യൂ"); }}><Lock size={15} aria-hidden="true" /> ഇപ്പോൾ lock ചെയ്യൂ</button></div></section>{openSourceLink}<button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
+ <section className="profile-section"><h3 className="inline-icon"><ArrowUpCircle size={16} aria-hidden="true" /> Version · Update</h3><SettingsVersion /></section><section className="profile-section"><h3 className="inline-icon"><Info size={16} aria-hidden="true" /> About / ഉണ്ടാക്കിയത്</h3><p style={{ lineHeight: 1.7, margin: 0 }}><strong>Made by Sayanth Rock</strong><br />ROCK CHAT ഉണ്ടാക്കിയത് Sayanth Rock ആണ്.</p><a href="https://github.com/SayanthRock" target="_blank" rel="noreferrer" className="profile-btn inline-icon" style={{ textDecoration: "none" }}><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> GitHub-ൽ follow ചെയ്യൂ · @SayanthRock</a><p className="inline-icon" style={{ color: "var(--muted)", lineHeight: 1.6, flexWrap: "wrap", gap: 6 }}><Megaphone size={13} aria-hidden="true" /> Broadcast: Channels · <Users size={13} aria-hidden="true" /> Community: Community panel (groups + announcements) · <Clock size={13} aria-hidden="true" /> Scheduled message composer-ൽ ഉണ്ട്.</p><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button type="button" className="profile-btn inline-icon" onClick={async () => { const pin = await rockPrompt("Chat lock PIN (4-8 digits) set ചെയ്യൂ", "", { inputType: "password", inputMode: "numeric", maxLength: 8 }); if (pin && /^\d{4,8}$/.test(pin)) { localStorage.setItem("rockchat-lock-pin", btoa(pin)); setNotice("Chat lock PIN set ആയി"); } else if (pin) setError("PIN 4-8 digits വേണം"); }}><Lock size={15} aria-hidden="true" /> Chat lock PIN set / മാറ്റൂ</button><button type="button" className="profile-btn inline-icon" onClick={() => { if (localStorage.getItem("rockchat-lock-pin")) setLocked(true); else setNotice("ആദ്യം PIN set ചെയ്യൂ"); }}><Lock size={15} aria-hidden="true" /> ഇപ്പോൾ lock ചെയ്യൂ</button></div></section>{openSourceLink}<button className="profile-btn profile-btn-danger" onClick={logout}><LogOut size={16} /> {t.logout}</button>
  <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>Blocked users&apos; messages are hidden for you. 1-1 DM text is end-to-end encrypted; Lobby, groups, channels, attachments and old messages are not.</p>
  </div></section>}
 
@@ -3925,7 +3926,7 @@ export default function Home() {
  <button type="button" aria-label="Close highlight" className="photo-lightbox-close" onClick={() => setHighlightView(null)}><X size={26} /></button>
  <figure onClick={e => e.stopPropagation()}>{highlightView.mediaUrl ? <ResolvedMedia url={highlightView.mediaUrl} alt={highlightView.title || "Highlight"} /> : null}
  <figcaption><strong className="inline-icon"><Star size={14} aria-hidden="true" /> {highlightView.title || "Highlights"}</strong>{highlightView.closeOnly ? <> · <Lock size={12} aria-hidden="true" /> Close friends only</> : null}<br />{highlightView.text || ""}<br /><small>{highlightView.uid === user.uid ? "Your highlight" : profiles.find(pr => pr.uid === highlightView.uid)?.displayName || "User"}{highlightView.createdAt ? ` · ${fmtTime(highlightView.createdAt)} IST` : ""}</small></figcaption>
- {highlightView.uid === user.uid && <button type="button" className="profile-btn profile-btn-danger inline-icon" onClick={async () => { if (!db || !window.confirm("Delete this highlight? / ഈ highlight delete ചെയ്യണോ?")) return; try { await deleteDoc(doc(db, "highlights", highlightView.id)); setHighlightView(null); setNotice("Highlight deleted."); } catch (e) { fail(e, "Delete highlight failed"); } }}><Trash2 size={14} aria-hidden="true" /> Delete highlight</button>}
+ {highlightView.uid === user.uid && <button type="button" className="profile-btn profile-btn-danger inline-icon" onClick={async () => { if (!db || !(await rockConfirm("Delete this highlight? / ഈ highlight delete ചെയ്യണോ?", { danger: true }))) return; try { await deleteDoc(doc(db, "highlights", highlightView.id)); setHighlightView(null); setNotice("Highlight deleted."); } catch (e) { fail(e, "Delete highlight failed"); } }}><Trash2 size={14} aria-hidden="true" /> Delete highlight</button>}
  </figure></div>}
 </main>;
 }
