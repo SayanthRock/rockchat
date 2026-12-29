@@ -205,8 +205,10 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
     if (e?.prompt) { await e.prompt(); setInstallEvt(null); setMsg("Install ചോദ്യം കാണിച്ചു. Install അമർത്തൂ."); }
     else setMsg("Install ചെയ്യാൻ: browser menu → Add to Home screen / Install app അമർത്തൂ. APK ഉള്ളവർക്ക് അതും ഉപയോഗിക്കാം.");
   };
-  // Never back up or restore PIN/lock secrets (admin PIN, app-lock PIN, any *pin* key).
-  const isSecretKey = (k: string) => /pin|lock/i.test(k);
+  // Never back up or restore PIN/lock secrets, unsent drafts, device id,
+  // seen/cleared markers, or the DM encryption key (rock-e2ee-* is not a
+  // rockchat- key and stays out; it has its own passphrase backup).
+  const isSecretKey = (k: string) => /pin|lock|draft|device-id|seen-|cleared-|e2ee/i.test(k);
   const backupSettings = () => {
     const out: Record<string, string> = {};
     for (let i = 0; i < localStorage.length; i++) {
@@ -227,8 +229,9 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
   };
   const restoreSettings = async (f: File) => {
     try {
+      if (f.size > 2097152) throw new Error("big");
       const j = JSON.parse(await f.text()) as { settings?: Record<string, string> };
-      if (!j.settings) throw new Error("bad");
+      if (!j.settings || typeof j.settings !== "object") throw new Error("bad");
       Object.entries(j.settings).forEach(([k, v]) => {
         if (k.startsWith("rockchat-") && !isSecretKey(k) && typeof v === "string") localStorage.setItem(k, v);
       });
