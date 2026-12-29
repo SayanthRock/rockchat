@@ -4244,3 +4244,44 @@ button.story-highlight-chip{cursor:pointer;background:var(--panel2);color:var(--
 .online-now-person:hover{background:rgba(127,127,127,.12)}
 .online-now-name{font-size:12px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .online-now-sub{font-size:11px;color:#30d158;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* v2.9.75 screenshot fixes + new iOS 27 Liquid theme surfaces.
+   Root cause (Feed): .bubble sets overflow-wrap:anywhere for long post
+   text; that also shrinks flex buttons' min-content to one letter, so
+   Share/Comments/Saved collapsed into tall letter-by-letter pills.
+   Controls must never inherit anywhere-wrapping. */
+.bubble button,.bubble input{overflow-wrap:normal;word-break:normal}
+.feed-post{width:100%;box-sizing:border-box;border-radius:26px!important;background:var(--glass)!important;border:1px solid var(--glass-line)!important;box-shadow:var(--glass-shadow);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
+.feed-author{max-width:100%;min-height:44px;padding:5px 12px 5px 6px!important;border:1px solid var(--glass-line);border-radius:999px;background:var(--ios-fill);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.feed-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.feed-action-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;flex:1 1 auto;min-width:max-content;min-height:42px;padding:8px 12px!important;border:1px solid var(--glass-line)!important;border-radius:999px!important;background:var(--ios-fill)!important;color:var(--text)!important;font-size:13.5px;font-weight:650;line-height:1;white-space:nowrap;overflow-wrap:normal;word-break:normal}
+.feed-action-btn svg{flex:none}
+.feed-time{flex:none;white-space:nowrap;overflow-wrap:normal;font-size:12px}
+.feed-actions .post-menu-wrap{flex:none}
+.feed-actions .post-menu-wrap>button{min-width:42px;min-height:42px;padding:8px!important;border:1px solid var(--glass-line);border-radius:999px;background:var(--ios-fill);color:var(--text);white-space:nowrap}
+.feed-quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
+.feed-quick .message-meta{white-space:nowrap;overflow-wrap:normal;font-size:12px}
+.feed-quick button{flex:none;min-width:42px;min-height:42px;padding:6px!important;border:1px solid var(--glass-line);border-radius:50%!important;background:var(--ios-fill);line-height:1;white-space:nowrap}
+.feed-comment-row{display:flex;gap:8px;margin-top:10px;align-items:center}
+.feed-comment-input{flex:1 1 auto;min-width:0;min-height:44px}
+.feed-comment-btn{flex:none;min-height:44px;padding:8px 16px!important;border:0;border-radius:999px!important;background:var(--accent)!important;color:#fff!important;font-weight:750;white-space:nowrap;overflow-wrap:normal}
+@media(max-width:380px){.feed-action-btn{padding:8px 9px!important;font-size:12.5px}.feed-comment-btn{padding:8px 12px!important}}
+/* Settings/profile: last content always scrolls clear of floating nav. */
+.profile-page,.panel-scroll,.home-scroll,.status-scroll,.admin-scroll,.calls-scroll{scroll-padding-bottom:calc(var(--nav-h,72px) + 56px + env(safe-area-inset-bottom))}
+@media(max-width:900px){.profile-page,.panel-scroll,.home-scroll,.status-scroll,.admin-scroll{padding-bottom:calc(var(--nav-h,72px) + 52px + env(safe-area-inset-bottom))!important}}
+html[data-keyboard="1"] .profile-page,html[data-keyboard="1"] .panel-scroll{padding-bottom:16px!important}
+.profile-hero,.profile-section{border-radius:26px!important;background:var(--glass)!important;border:1px solid var(--glass-line)!important;box-shadow:var(--glass-shadow);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
+.profile-stats span{border-radius:18px!important;background:var(--ios-fill)!important;border:1px solid var(--glass-line)}
+/* Public profile: normal-size perfect-circle avatar, name fully below it.
+   The button previously had no fixed box, so the frame ring stretched
+   into an ellipse and the 168px photo covered the name. */
+.public-profile .profile-pic-large{width:124px;height:124px;flex:none;margin-top:-62px;padding:0!important;aspect-ratio:1;border-radius:50%!important;display:block}
+.public-profile .profile-pic-large img,.public-profile .profile-pic-large video{width:124px!important;height:124px!important;max-width:124px!important;max-height:124px!important;aspect-ratio:1;object-fit:cover;border-radius:50%!important;border:4px solid rgba(255,255,255,.9);display:block;box-sizing:border-box}
+.public-profile>.avatar{width:124px!important;height:124px!important;flex:none;margin-top:-62px;aspect-ratio:1;border-radius:50%!important;font-size:42px}
+.public-profile-name{margin:2px 0 0;font-size:28px;line-height:1.2;text-align:center;max-width:100%;overflow-wrap:anywhere;position:relative;z-index:2}
+.public-profile-handle{color:#aeb9d4;font-size:14px;text-align:center;max-width:100%;overflow-wrap:anywhere}
+.public-profile-presence{justify-content:center;white-space:nowrap;font-size:13.5px}
+.public-profile-main-stats button,.public-profile-stats span{border-radius:20px!important;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.public-profile-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.public-profile-stats span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:380px){.public-profile-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.public-profile-name{font-size:25px}}

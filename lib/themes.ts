@@ -9,7 +9,8 @@ export type ThemePresetId =
   | "nordic"
   | "sand"
   | "coral"
-  | "lavender";
+  | "lavender"
+  | "ios27";
 
 export type ThemePreset = {
   id: ThemePresetId;
@@ -179,6 +180,24 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
     auroraB: "rgba(125,106,240,0.11)",
     auroraC: "rgba(255,94,126,0.08)",
     swatch: "linear-gradient(145deg, #5856d6 0%, #9b87f5 100%)",
+  },
+  {
+    id: "ios27",
+    name: "iOS 27 Liquid",
+    ml: "ഐഒഎസ് 27",
+    tagline: "New iOS glass · Aurora Blue",
+    mode: "dark",
+    accent: "#0a84ff",
+    accent2: "#64d2ff",
+    bg: "#05070d",
+    canvasBg: "#05070d",
+    panel: "#161c28",
+    panel2: "#202938",
+    bubbleIn: "#232d3f",
+    auroraA: "rgba(10,132,255,0.26)",
+    auroraB: "rgba(100,210,255,0.18)",
+    auroraC: "rgba(191,90,242,0.16)",
+    swatch: "linear-gradient(145deg, #0a84ff 0%, #64d2ff 55%, #bf5af2 100%)",
   },
 ] as const;
 
