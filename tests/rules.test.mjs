@@ -313,10 +313,10 @@ test("account privacy: follow requests and followers guard", async () => {
   const dave = env.authenticatedContext("dave").firestore();
   // Carol can request to follow the private account (own requesterUid, fixed id).
   await assertSucceeds(setDoc(doc(carol, "followRequests/priv_carol"),
-    { targetUid: "priv", requesterUid: "carol", status: "pending", createdAt: Timestamp.now() }));
+    { targetUid: "priv", requesterUid: "carol", status: "pending", createdAt: serverTimestamp() }));
   // She cannot forge a request for someone else, nor read others' requests.
   await assertFails(setDoc(doc(carol, "followRequests/priv_dave"),
-    { targetUid: "priv", requesterUid: "dave", status: "pending", createdAt: Timestamp.now() }));
+    { targetUid: "priv", requesterUid: "dave", status: "pending", createdAt: serverTimestamp() }));
   await assertFails(getDoc(doc(dave, "followRequests/priv_carol")));
   await assertSucceeds(getDoc(doc(priv, "followRequests/priv_carol")));
   // No self-adding to a private account's followers (accept is owner's).
@@ -331,6 +331,31 @@ test("account privacy: follow requests and followers guard", async () => {
   await assertFails(updateDoc(doc(priv, "users/priv"), { accountPrivacy: "hidden" }));
   await assertFails(updateDoc(doc(carol, "users/priv"), { accountPrivacy: "public" }));
   await assertSucceeds(updateDoc(doc(priv, "users/priv"), { profilePicVisibility: "everyone" }));
+  // Future-dated createdAt (pins atop the target's list) is denied, and a
+  // blocked requester cannot re-request after a reject.
+  await assertFails(setDoc(doc(carol, "followRequests/priv_carol"),
+    { targetUid: "priv", requesterUid: "carol", status: "pending", createdAt: Timestamp.fromMillis(Date.now() + 86400e3) }));
+  await assertSucceeds(setDoc(doc(priv, "users/priv/private/profile"), { blocked: ["carol"] }, { merge: true }));
+  await assertFails(setDoc(doc(carol, "followRequests/priv_carol"),
+    { targetUid: "priv", requesterUid: "carol", status: "pending", createdAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(priv, "users/priv/private/profile"), { blocked: [] }, { merge: true }));
+});
+
+test("scheduled messages: typed bounded fields only", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  await assertSucceeds(addDoc(collection(alice, "users/alice/scheduled"),
+    { roomId: "dm1", text: "hi", sendAt: Timestamp.fromMillis(Date.now() + 3600e3) }));
+  // A non-timestamp sendAt used to throw in the web tick filter and stop
+  // every scheduled message of that user from sending.
+  await assertFails(addDoc(collection(alice, "users/alice/scheduled"),
+    { roomId: "dm1", text: "hi", sendAt: "tomorrow" }));
+  await assertFails(addDoc(collection(alice, "users/alice/scheduled"),
+    { roomId: "dm1", text: "x".repeat(2001), sendAt: Timestamp.now() }));
+  await assertFails(addDoc(collection(alice, "users/alice/scheduled"),
+    { roomId: 42, text: "hi", sendAt: Timestamp.now() }));
+  await assertFails(addDoc(collection(bob, "users/alice/scheduled"),
+    { roomId: "dm1", text: "hi", sendAt: Timestamp.now() }));
 });
 
 test("post create: fake likes denied, zero likes ok; highlight sourceStoryId", async () => {
@@ -347,7 +372,7 @@ test("private follow accept creates follows edge; approved follower can call", a
   const carol = env.authenticatedContext("carol").firestore();
   const mallory = env.authenticatedContext("mallory").firestore();
   await assertSucceeds(setDoc(doc(dave, "followRequests/priv_dave"),
-    { targetUid: "priv", requesterUid: "dave", status: "pending", createdAt: Timestamp.now() }));
+    { targetUid: "priv", requesterUid: "dave", status: "pending", createdAt: serverTimestamp() }));
   // Nobody can invent an edge for a person who never requested.
   await assertFails(setDoc(doc(priv, "follows/erin_priv"), { followerId: "erin", followingId: "priv", createdAt: serverTimestamp() }));
   await assertFails(setDoc(doc(mallory, "follows/dave_priv"), { followerId: "dave", followingId: "priv", createdAt: serverTimestamp() }));

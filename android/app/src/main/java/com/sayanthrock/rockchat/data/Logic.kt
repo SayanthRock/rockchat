@@ -229,7 +229,9 @@ object Logic {
     // send path; flipping it without that encryptor would send plaintext.
     const val NATIVE_DM_E2EE_READY = false
     const val MAX_BROADCAST_NAME = 60
-    const val MAX_BROADCAST_MEMBERS = 256
+    // Must match firestore.rules + web cap (50): a larger native list
+    // passed validation here, then was permission-denied on save.
+    const val MAX_BROADCAST_MEMBERS = 50
 
     fun validateBroadcastList(
         name: String, memberUids: List<String>, myUid: String
