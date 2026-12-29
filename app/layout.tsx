@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./ios-theme.css";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import UpdateBanner from "../components/UpdateBanner";
@@ -8,6 +9,7 @@ import ServiceWorkerRegister from "../components/ServiceWorkerRegister";
 import GoogleAnalytics from "../components/GoogleAnalytics";
 import { APP_VERSION } from "../lib/version";
 import { APP_DESCRIPTION, APP_NAME, APP_TITLE } from "../lib/brand";
+import { THEME_INIT_SCRIPT } from "../lib/themes";
 
 const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
 
@@ -57,7 +59,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
-  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#eef2f9" }, { media: "(prefers-color-scheme: dark)", color: "#0b0e14" }]
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f2f2f7" }, { media: "(prefers-color-scheme: dark)", color: "#070b14" }]
 };
 
 // Register before React hydration so install/offline (and PWABuilder
@@ -66,5 +68,22 @@ export const viewport: Viewport = {
 const SW_EARLY = "if('serviceWorker' in navigator){navigator.serviceWorker.getRegistration('/').then(function(r){var s=r&&((r.active&&r.active.scriptURL)||(r.installing&&r.installing.scriptURL)||(r.waiting&&r.waiting.scriptURL)||'');if(!r||(s&&s.indexOf('/sw.js')<0&&s.indexOf('firebase-messaging-sw')<0)){return navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'});}}).catch(function(){});}";
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body><script dangerouslySetInnerHTML={{ __html: SW_EARLY }} />{children}<ServiceWorkerRegister /><InstallBanner /><UpdateBanner /><Analytics /><SpeedInsights /><GoogleAnalytics /></body></html>;
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <meta name="color-scheme" content="light dark" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body>
+        <script dangerouslySetInnerHTML={{ __html: SW_EARLY }} />
+        {children}
+        <ServiceWorkerRegister />
+        <InstallBanner />
+        <UpdateBanner />
+        <Analytics />
+        <SpeedInsights />
+        <GoogleAnalytics />
+      </body>
+    </html>
+  );
 }

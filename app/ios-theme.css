@@ -1,0 +1,1243 @@
+/* =====================================================================
+   ROCK CHAT — iOS Full Design System, 8 Curated Themes & Motion Layer
+   - Single cohesive design-token architecture driven by data-theme &
+     data-preset attributes (all 4 dark + 4 light themes).
+   - Genuine Apple HIG / iOS 26 Liquid Glass chrome (single-layer blur
+     for 60fps scrolling, specular hairline highlights, crisp controls).
+   - Native iOS toggle switches, segmented controls, theme preview cards.
+   - Physics-based linear() spring animations, @starting-style reveals,
+     scroll-driven card lifts, anchor-positioned active indicator, and
+     View Transitions polish (all strictly reduced-motion safe).
+   ===================================================================== */
+
+/* ── 1. Root color-scheme mapping & physics spring tokens ───────────── */
+:root {
+  color-scheme: light dark;
+  --font-ios: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+
+  /* Physics-based easing curves (cubic-bezier fallback + linear() spring) */
+  --ease-out-ios: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-glide: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-bouncy: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --spring-snap: cubic-bezier(0.2, 0.9, 0.3, 1.12);
+
+  /* Default fallback tokens (Liquid Sapphire) */
+  --bg: #070b14;
+  --canvas-bg: #070b14;
+  --panel: #141a26;
+  --panel2: #1e2738;
+  --solid: rgba(20, 26, 38, 0.94);
+  --solid-2: rgba(30, 39, 56, 0.94);
+  --text: #f5f7fc;
+  --muted: #9aa5bb;
+  --line: rgba(255, 255, 255, 0.11);
+  --ios-sep: rgba(255, 255, 255, 0.11);
+  --ios-fill: rgba(120, 128, 150, 0.24);
+  --accent: #0a84ff;
+  --accent2: #5ac8fa;
+  --accent-rgb: 10, 132, 255;
+  --accent-fg: #ffffff;
+  --accent-grad: linear-gradient(145deg, var(--accent) 0%, var(--accent2) 100%);
+  --accent-soft: rgba(var(--accent-rgb), 0.22);
+  --accent-glow: rgba(var(--accent-rgb), 0.34);
+  --ios-blue: var(--accent);
+  --ios-blue-grad: var(--accent-grad);
+  --ios-green: #30d158;
+  --ios-red: #ff453a;
+  --green: #30d158;
+  --bubble-in: #1f2738;
+  --bubble-out: var(--accent-grad);
+  --aurora-a: rgba(10, 132, 255, 0.22);
+  --aurora-b: rgba(90, 200, 250, 0.16);
+  --aurora-c: rgba(88, 86, 214, 0.14);
+  --glass: rgba(18, 24, 38, 0.68);
+  --glass-strong: rgba(20, 27, 42, 0.88);
+  --glass-line: rgba(255, 255, 255, 0.16);
+  --glass-hi: rgba(255, 255, 255, 0.22);
+  --glass-lo: rgba(255, 255, 255, 0.04);
+  --glass-shadow: 0 18px 44px rgba(0, 0, 0, 0.42), inset 0 1px 0 var(--glass-hi), inset 0 -0.5px 0 var(--glass-lo);
+  --card-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), inset 0 0.5px 0 rgba(255, 255, 255, 0.10);
+  --nav-active-bg: var(--accent-soft);
+  --nav-active-fg: var(--accent2);
+  --reply-quote-bg: rgba(255, 255, 255, 0.09);
+  --reply-quote-mine-bg: rgba(0, 0, 0, 0.16);
+  --read-tick: var(--accent2);
+  --status-ok-fg: #4ade80;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring-bouncy: linear(0, 0.28 8%, 0.72 18%, 1.07 31%, 1.11 38%, 1.04 52%, 0.99 68%, 1.005 84%, 1);
+    --spring-glide: linear(0, 0.34 10%, 0.68 24%, 0.9 42%, 0.98 62%, 1.005 80%, 1);
+    --spring-snap: linear(0, 0.46 14%, 1.04 38%, 0.99 68%, 1);
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+:root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+
+/* ── 2. Light Polarity Base Tokens ──────────────────────────────────── */
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f2f7;
+  --canvas-bg: #f2f2f7;
+  --panel: #ffffff;
+  --panel2: #e9ecf2;
+  --solid: rgba(255, 255, 255, 0.95);
+  --solid-2: rgba(235, 239, 246, 0.95);
+  --text: #0f172a;
+  --muted: #5a6578;
+  --line: rgba(15, 23, 42, 0.10);
+  --ios-sep: rgba(60, 60, 67, 0.12);
+  --ios-fill: rgba(118, 118, 128, 0.12);
+  --ios-green: #1f9d4c;
+  --ios-red: #d92d20;
+  --green: #1f9d4c;
+  --bubble-in: #e9e9ee;
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-strong: rgba(255, 255, 255, 0.92);
+  --glass-line: rgba(15, 23, 42, 0.10);
+  --glass-hi: rgba(255, 255, 255, 0.96);
+  --glass-lo: rgba(15, 23, 42, 0.04);
+  --glass-shadow: 0 14px 36px rgba(15, 23, 42, 0.10), inset 0 1px 0 var(--glass-hi), inset 0 -0.5px 0 var(--glass-lo);
+  --card-shadow: 0 4px 16px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --nav-active-fg: var(--accent);
+  --reply-quote-bg: rgba(15, 23, 42, 0.07);
+  --reply-quote-mine-bg: rgba(255, 255, 255, 0.22);
+  --read-tick: var(--accent);
+  --status-ok-fg: #15803d;
+}
+
+/* ── 3. All 8 Curated iOS Theme Presets ─────────────────────────────── */
+/* Dark 1: Liquid Sapphire */
+html[data-preset="sapphire"] {
+  --bg: #070b14; --canvas-bg: #070b14;
+  --panel: #141a26; --panel2: #1e2738;
+  --solid: rgba(20, 26, 38, 0.94); --solid-2: rgba(30, 39, 56, 0.94);
+  --bubble-in: #1f2738;
+  --glass: rgba(18, 24, 38, 0.68); --glass-strong: rgba(20, 27, 42, 0.88);
+  --aurora-a: rgba(10, 132, 255, 0.24); --aurora-b: rgba(90, 200, 250, 0.16); --aurora-c: rgba(88, 86, 214, 0.15);
+  --nav-active-fg: #64b5ff;
+}
+
+/* Light 1: Porcelain Day */
+html[data-preset="porcelain"] {
+  --bg: #f2f2f7; --canvas-bg: #f2f2f7;
+  --panel: #ffffff; --panel2: #e9ecf2;
+  --solid: rgba(255, 255, 255, 0.96); --solid-2: rgba(235, 239, 246, 0.96);
+  --bubble-in: #e9e9ee;
+  --glass: rgba(255, 255, 255, 0.72); --glass-strong: rgba(255, 255, 255, 0.92);
+  --aurora-a: rgba(0, 122, 255, 0.12); --aurora-b: rgba(50, 173, 230, 0.12); --aurora-c: rgba(88, 86, 214, 0.08);
+}
+
+/* Dark 2: Midnight OLED */
+html[data-preset="oled"] {
+  --bg: #000000; --canvas-bg: #000000;
+  --panel: #111113; --panel2: #1c1c1f;
+  --solid: rgba(17, 17, 19, 0.96); --solid-2: rgba(28, 28, 31, 0.96);
+  --bubble-in: #212124;
+  --glass: rgba(16, 16, 18, 0.74); --glass-strong: rgba(20, 20, 22, 0.92);
+  --glass-line: rgba(255, 255, 255, 0.14); --glass-hi: rgba(255, 255, 255, 0.20);
+  --aurora-a: rgba(41, 151, 255, 0.13); --aurora-b: rgba(100, 210, 255, 0.08); --aurora-c: rgba(255, 255, 255, 0.03);
+  --nav-active-fg: #64d2ff;
+}
+
+/* Dark 3: Emerald Glass */
+html[data-preset="emerald"] {
+  --bg: #050d0a; --canvas-bg: #050d0a;
+  --panel: #101c17; --panel2: #182922;
+  --solid: rgba(16, 28, 23, 0.94); --solid-2: rgba(24, 41, 34, 0.94);
+  --bubble-in: #182821;
+  --glass: rgba(14, 26, 21, 0.70); --glass-strong: rgba(16, 30, 24, 0.90);
+  --glass-line: rgba(140, 240, 190, 0.16); --glass-hi: rgba(190, 255, 220, 0.18);
+  --aurora-a: rgba(48, 209, 88, 0.22); --aurora-b: rgba(0, 199, 190, 0.17); --aurora-c: rgba(10, 132, 255, 0.08);
+  --nav-active-fg: #5ce68a;
+}
+
+/* Light 2: Nordic Mist */
+html[data-preset="nordic"] {
+  --bg: #eef4f7; --canvas-bg: #eef4f7;
+  --panel: #ffffff; --panel2: #e1ecf1;
+  --solid: rgba(255, 255, 255, 0.95); --solid-2: rgba(225, 236, 241, 0.96);
+  --bubble-in: #e0ecf2;
+  --text: #0c2231; --muted: #4b6578;
+  --glass: rgba(244, 250, 253, 0.74); --glass-strong: rgba(250, 253, 255, 0.93);
+  --glass-line: rgba(0, 90, 130, 0.12);
+  --aurora-a: rgba(0, 113, 164, 0.14); --aurora-b: rgba(48, 176, 199, 0.14); --aurora-c: rgba(52, 199, 89, 0.09);
+}
+
+/* Light 3: Warm Sand */
+html[data-preset="sand"] {
+  --bg: #f6f1ea; --canvas-bg: #f6f1ea;
+  --panel: #fffcf8; --panel2: #ece4d9;
+  --solid: rgba(255, 252, 248, 0.96); --solid-2: rgba(236, 228, 217, 0.96);
+  --bubble-in: #eae2d6;
+  --text: #2a1d14; --muted: #6e5a4b;
+  --line: rgba(90, 60, 35, 0.11); --ios-sep: rgba(90, 60, 35, 0.12);
+  --ios-fill: rgba(120, 90, 60, 0.11);
+  --glass: rgba(255, 250, 243, 0.76); --glass-strong: rgba(255, 252, 248, 0.94);
+  --glass-line: rgba(120, 80, 45, 0.12);
+  --aurora-a: rgba(230, 138, 62, 0.16); --aurora-b: rgba(201, 93, 40, 0.11); --aurora-c: rgba(255, 204, 128, 0.16);
+}
+
+/* Dark 4: Sunset Coral */
+html[data-preset="coral"] {
+  --bg: #10090e; --canvas-bg: #10090e;
+  --panel: #1c1319; --panel2: #2a1d26;
+  --solid: rgba(28, 19, 25, 0.94); --solid-2: rgba(42, 29, 38, 0.94);
+  --bubble-in: #291c25;
+  --text: #fdf4f6; --muted: #b89ea9;
+  --glass: rgba(30, 19, 27, 0.70); --glass-strong: rgba(36, 22, 32, 0.90);
+  --glass-line: rgba(255, 160, 185, 0.18); --glass-hi: rgba(255, 210, 220, 0.20);
+  --aurora-a: rgba(255, 94, 126, 0.22); --aurora-b: rgba(255, 159, 67, 0.17); --aurora-c: rgba(191, 90, 242, 0.10);
+  --nav-active-fg: #ff94aa;
+}
+
+/* Light 4: Alpine Iris */
+html[data-preset="lavender"] {
+  --bg: #f3f1f9; --canvas-bg: #f3f1f9;
+  --panel: #ffffff; --panel2: #e8e4f5;
+  --solid: rgba(255, 255, 255, 0.96); --solid-2: rgba(232, 228, 245, 0.96);
+  --bubble-in: #e9e6f4;
+  --text: #1b1730; --muted: #625b7d;
+  --line: rgba(65, 50, 120, 0.10); --ios-sep: rgba(65, 50, 120, 0.12);
+  --ios-fill: rgba(88, 86, 214, 0.10);
+  --glass: rgba(251, 249, 255, 0.74); --glass-strong: rgba(255, 255, 255, 0.93);
+  --glass-line: rgba(88, 86, 214, 0.12);
+  --aurora-a: rgba(88, 86, 214, 0.14); --aurora-b: rgba(155, 135, 245, 0.12); --aurora-c: rgba(255, 94, 126, 0.09);
+}
+
+/* ── 4. Typography & Global iOS Polish ──────────────────────────────── */
+html, body {
+  font-family: var(--font-ios);
+  background: var(--canvas-bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: rgba(var(--accent-rgb), 0.28);
+  color: var(--text);
+}
+
+.app-shell,
+html[data-theme="dark"] .app-shell,
+html[data-theme="light"] .app-shell,
+.admin-shell,
+.share-shell {
+  position: relative;
+  background: var(--canvas-bg) !important;
+  isolation: isolate;
+}
+
+/* Ambient breathing aurora layer — GPU transform-only behind glass chrome */
+.app-shell::before,
+.admin-shell::before,
+.share-shell::before {
+  content: "";
+  position: fixed;
+  inset: -12%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(62% 52% at 14% 8%, var(--aurora-a), transparent 62%),
+    radial-gradient(56% 48% at 92% 10%, var(--aurora-b), transparent 60%),
+    radial-gradient(64% 56% at 50% 96%, var(--aurora-c), transparent 64%);
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell::before,
+  .admin-shell::before,
+  .share-shell::before {
+    animation: ios-aurora-drift 20s ease-in-out infinite alternate;
+  }
+}
+
+html[data-custom-bg="1"] .app-shell::before {
+  opacity: 0;
+}
+
+/* Tabular figures for crisp iOS numbers */
+time,
+.nav-badge,
+.unread-pill,
+.profile-stats strong,
+.public-profile-main-stats strong,
+.stat-chip strong,
+.rec-timer {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus rings always use current theme accent */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2.5px solid var(--accent) !important;
+  outline-offset: 2px;
+}
+
+/* ── 5. Single-Layer Liquid Glass Chrome ────────────────────────────── */
+.conversation-header,
+.mobile-nav,
+.composer,
+.rail,
+.home-header,
+.story-header,
+.support-head,
+.ai-header,
+.support-composer,
+.dots-pop,
+.chat-row-menu-pop,
+.reaction-picker-pop,
+.msg-actions,
+.composer-more-body,
+.modal-card,
+.ios-more-sheet,
+.ios-call-dock,
+.call-island,
+.toast,
+.rock-lock-card,
+.rock-status-card,
+.rock-update-banner,
+.install-banner,
+.auth-glass-card,
+.share-card {
+  background: linear-gradient(155deg, var(--glass-hi), transparent 38%), var(--glass) !important;
+  border: 1px solid var(--glass-line) !important;
+  box-shadow: var(--glass-shadow) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(1.9) !important;
+  backdrop-filter: blur(26px) saturate(1.9) !important;
+}
+
+.dots-pop,
+.chat-row-menu-pop,
+.reaction-picker-pop,
+.composer-more-body,
+.modal-card,
+.install-banner,
+.toast,
+.auth-glass-card,
+.share-card,
+.rock-lock-card,
+.rock-status-card {
+  background: linear-gradient(155deg, var(--glass-hi), transparent 36%), var(--glass-strong) !important;
+}
+
+/* ── 6. Unified Theme Accent Everywhere (fixes disconnect bug!) ─────── */
+.mine .bubble,
+.message-row.mine .bubble,
+html[data-theme="dark"] .mine .bubble,
+html[data-theme="light"] .mine .bubble {
+  background: var(--accent-grad) !important;
+  color: var(--accent-fg) !important;
+  border: 0.5px solid rgba(255, 255, 255, 0.20) !important;
+  box-shadow: 0 6px 20px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.30) !important;
+  border-radius: 21px 21px 6px 21px !important;
+}
+
+.bubble:not(.mine .bubble),
+html[data-theme="dark"] .bubble:not(.mine .bubble),
+html[data-theme="light"] .bubble:not(.mine .bubble) {
+  background: var(--bubble-in) !important;
+  color: var(--text) !important;
+  border: 0.5px solid var(--glass-line) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08) !important;
+  border-radius: 21px 21px 21px 6px !important;
+}
+
+.support-msg.mine {
+  background: var(--accent-grad) !important;
+  color: var(--accent-fg) !important;
+  border-color: transparent !important;
+}
+
+.send-btn,
+.composer .send-btn,
+.ai-panel .send-btn,
+.profile-btn-primary,
+.auth-google-btn,
+.rock-status-primary,
+.rock-update-btn,
+.rock-update-icon,
+.install-banner-cta,
+.composer-tools-btn.is-open,
+.ai-mode-btn.active,
+.ai-toolbar .ai-mode-btn.active,
+.lang-btn.active,
+html[data-theme="light"] .lang-btn.active,
+html[data-theme="dark"] .lang-btn.active,
+.filter.active,
+.filter-chip.active,
+.chats-filters .filter-chip[aria-pressed="true"],
+.profile-tabs button.selected,
+.ember-pill,
+html[data-theme="light"] .home-header .ember-pill {
+  background: var(--accent-grad) !important;
+  color: var(--accent-fg) !important;
+  border-color: transparent !important;
+  box-shadow: 0 6px 18px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+}
+
+.send-btn:disabled,
+.profile-btn-primary:disabled,
+.support-send:disabled {
+  box-shadow: none !important;
+  opacity: 0.45 !important;
+}
+
+.unread-pill,
+.nav-badge,
+.poll-check,
+.group-member-chip.selected b {
+  background: var(--accent) !important;
+  color: var(--accent-fg) !important;
+}
+
+.nav-badge {
+  border: 2px solid var(--canvas-bg) !important;
+  box-shadow: 0 2px 8px var(--accent-glow) !important;
+}
+
+.unread-pill.is-muted {
+  background: var(--ios-fill) !important;
+  color: var(--muted) !important;
+}
+
+.unread-dot {
+  background: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-soft) !important;
+}
+
+.story-ring {
+  box-shadow: 0 0 0 2.5px var(--canvas-bg), 0 0 0 5px var(--accent) !important;
+}
+
+.story-cards .story-card-avatar,
+.story-cards .story-card-add .story-card-avatar {
+  box-shadow: 0 0 0 2.5px var(--canvas-bg), 0 0 0 4.5px var(--accent) !important;
+}
+
+.story-cards .story-card-seen .story-card-avatar {
+  box-shadow: 0 0 0 2.5px var(--canvas-bg), 0 0 0 4px var(--ios-sep) !important;
+}
+
+.story-cards .story-card-add .story-card-avatar i {
+  background: var(--accent-grad) !important;
+  color: var(--accent-fg) !important;
+}
+
+.profile-progress i {
+  background: var(--accent-grad) !important;
+}
+
+.rock-loading-bar::after {
+  background: var(--accent-grad) !important;
+}
+
+.home-grid .glass-card svg,
+.settings-category-icon,
+.empty-state-icon {
+  color: var(--accent) !important;
+}
+
+.settings-category-icon,
+.empty-state-icon {
+  background: var(--accent-soft) !important;
+}
+
+.ai-settings-btn.active {
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+}
+
+.support-avatar-badge {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-grad);
+  color: var(--accent-fg);
+  box-shadow: 0 4px 12px var(--accent-glow);
+}
+
+.login-notice {
+  color: var(--status-ok-fg);
+  font-weight: 600;
+  margin: 0;
+}
+
+/* ── 7. Fixed Chat UI Bugs (reply quote, poll, day pill, recording) ─── */
+.day-divider {
+  align-self: center;
+  margin: 10px auto 4px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--ios-fill) !important;
+  border: 0.5px solid var(--ios-sep) !important;
+  color: var(--muted) !important;
+  font-size: 11.5px !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.01em;
+}
+.day-divider::before,
+.day-divider::after {
+  display: none !important;
+}
+
+.reply-quote {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--reply-quote-bg);
+  border: 0;
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 6px 9px;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: inherit;
+}
+
+.mine .reply-quote {
+  background: var(--reply-quote-mine-bg);
+  border-left-color: currentColor;
+}
+
+.reply-quote-btn {
+  cursor: pointer;
+}
+
+.poll-option {
+  background-color: var(--solid-2) !important;
+  border: 0.5px solid var(--glass-line) !important;
+  color: var(--text) !important;
+  border-radius: 12px !important;
+  transition: transform 0.16s var(--spring-snap), background-color 0.2s ease, border-color 0.2s ease;
+}
+.poll-option[aria-pressed="true"] {
+  border-color: var(--accent) !important;
+}
+.mine .poll-option {
+  background-color: rgba(0, 0, 0, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: var(--accent-fg) !important;
+}
+
+.poll-textarea {
+  background: var(--ios-fill) !important;
+  color: var(--text) !important;
+  border: 0.5px solid var(--glass-line) !important;
+  border-radius: 14px !important;
+  padding: 10px 12px !important;
+}
+
+.upload-track {
+  height: 6px;
+  background: var(--ios-fill);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.upload-track > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-grad);
+  transition: width 0.22s var(--ease-out-ios);
+}
+
+.read-tick {
+  color: var(--read-tick);
+  display: inline-flex;
+  align-items: center;
+}
+
+.rec-send-btn {
+  background: var(--ios-red) !important;
+  color: #fff !important;
+  box-shadow: 0 6px 18px rgba(255, 69, 58, 0.42) !important;
+}
+
+.rec-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin: 6px 0;
+  border-radius: 18px;
+  background: rgba(255, 69, 58, 0.16);
+  border: 1px solid rgba(255, 69, 58, 0.36);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.rec-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--ios-red);
+  flex: none;
+  box-shadow: 0 0 0 0 rgba(255, 69, 58, 0.65);
+}
+
+.ai-countdown-track {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ios-fill);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.ai-countdown-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-grad);
+  transition: width 1s linear;
+}
+
+/* Fix Profile Hero + Rock Points contrast in BOTH light and dark themes */
+.profile-hero {
+  background:
+    radial-gradient(380px 200px at 88% -24%, var(--accent-soft), transparent 62%),
+    var(--solid) !important;
+  border: 0.5px solid var(--glass-line) !important;
+  box-shadow: var(--card-shadow) !important;
+  color: var(--text) !important;
+}
+.profile-hero .rock-points {
+  background: var(--ios-fill) !important;
+  color: var(--text) !important;
+  border: 0.5px solid var(--glass-line);
+}
+.profile-hero .rock-points small {
+  color: var(--muted) !important;
+}
+.profile-stats span {
+  background: var(--solid-2) !important;
+  border: 0.5px solid var(--glass-line) !important;
+  color: var(--muted) !important;
+}
+.profile-stats strong {
+  color: var(--text) !important;
+}
+
+/* Clean iOS inset grouped cards */
+.glass-card,
+.glass-row,
+.profile-section,
+.privacy-card,
+.shared-empty,
+.admin-card,
+.support-welcome,
+.story-audience,
+.chat-row .conversation,
+.call-person,
+.contact-person-card,
+.story-mini-card,
+.settings-category-card {
+  background: var(--solid) !important;
+  border: 0.5px solid var(--glass-line) !important;
+  box-shadow: var(--card-shadow) !important;
+}
+
+.chat-row .conversation.active {
+  background: var(--accent-soft) !important;
+  border-color: rgba(var(--accent-rgb), 0.36) !important;
+}
+
+/* ── 8. Authentic iOS Toggle Switches for Checkboxes ────────────────── */
+.profile-section input[type="checkbox"],
+.composer-more-body input[type="checkbox"],
+.profile-music-rights input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 50px !important;
+  height: 30px !important;
+  min-width: 50px !important;
+  min-height: 30px !important;
+  flex: none;
+  margin: 0 !important;
+  border-radius: 999px !important;
+  background: var(--ios-fill) !important;
+  border: 1px solid var(--glass-line) !important;
+  cursor: pointer;
+  transition: background-color 0.24s var(--ease-out-ios), border-color 0.24s var(--ease-out-ios);
+  vertical-align: middle;
+}
+
+.profile-section input[type="checkbox"]::after,
+.composer-more-body input[type="checkbox"]::after,
+.profile-music-rights input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), 0 0.5px 1px rgba(0, 0, 0, 0.14);
+  transition: transform 0.34s var(--spring-bouncy);
+}
+
+.profile-section input[type="checkbox"]:checked,
+.composer-more-body input[type="checkbox"]:checked,
+.profile-music-rights input[type="checkbox"]:checked {
+  background: var(--ios-green) !important;
+  border-color: transparent !important;
+}
+
+.profile-section input[type="checkbox"]:checked::after,
+.composer-more-body input[type="checkbox"]:checked::after,
+.profile-music-rights input[type="checkbox"]:checked::after {
+  transform: translateX(20px);
+}
+
+/* Compact toggle variant inside composer tools popover */
+.composer-more-body input[type="checkbox"] {
+  width: 40px !important;
+  height: 24px !important;
+  min-width: 40px !important;
+  min-height: 24px !important;
+}
+.composer-more-body input[type="checkbox"]::after {
+  width: 18px;
+  height: 18px;
+}
+.composer-more-body input[type="checkbox"]:checked::after {
+  transform: translateX(16px);
+}
+
+/* ── 9. Upgraded iOS Theme Gallery Cards ────────────────────────────── */
+.settings-field-block {
+  display: grid;
+  gap: 8px;
+}
+
+.settings-field-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.rock-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.rock-theme-card {
+  position: relative;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  padding: 10px !important;
+  border-radius: 20px !important;
+  border: 1.5px solid var(--glass-line) !important;
+  background: var(--solid-2) !important;
+  color: var(--text) !important;
+  text-align: left !important;
+  min-height: 128px !important;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.24s var(--spring-snap), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.rock-theme-card:hover {
+  border-color: rgba(var(--accent-rgb), 0.48) !important;
+}
+
+.rock-theme-card[aria-pressed="true"],
+.rock-theme-card.is-active {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px var(--accent-soft), 0 10px 26px var(--accent-glow) !important;
+}
+
+.theme-preview-stage {
+  position: relative;
+  height: 58px;
+  border-radius: 13px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border: 0.5px solid rgba(127, 127, 127, 0.22);
+}
+
+.theme-preview-pill {
+  height: 11px;
+  border-radius: 999px;
+  width: 58%;
+}
+
+.theme-preview-pill.is-out {
+  align-self: flex-end;
+  width: 64%;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+.theme-preview-chrome {
+  height: 7px;
+  border-radius: 999px;
+  width: 100%;
+  opacity: 0.6;
+}
+
+.theme-preview-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.30);
+}
+
+.theme-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.theme-card-meta strong {
+  font-size: 13px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-card-badge {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ios-fill);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.theme-card-sub {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Segmented control for Theme Mode (System / Dark / Light) */
+.theme-segmented {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px !important;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--ios-fill);
+  border: 0.5px solid var(--glass-line);
+}
+
+.theme-segmented .ai-mode-btn {
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--text) !important;
+  min-height: 40px !important;
+  justify-content: center;
+  box-shadow: none !important;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.theme-segmented .ai-mode-btn.active {
+  background: var(--accent-grad) !important;
+  color: var(--accent-fg) !important;
+  box-shadow: 0 4px 12px var(--accent-glow) !important;
+}
+
+/* ── 10. Fixed Mobile Floating Nav & Desktop Rail Bugs ──────────────── */
+.rail {
+  position: relative;
+  border-radius: 0 !important;
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+  border-left: 0 !important;
+}
+
+.rail-btn.selected {
+  background: var(--accent-soft) !important;
+  color: var(--nav-active-fg) !important;
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.30) !important;
+}
+
+@supports (position-anchor: --rail-active) {
+  .rail {
+    anchor-scope: --rail-active;
+  }
+  .rail::before {
+    content: "";
+    position: absolute;
+    position-anchor: --rail-active;
+    inset-block-start: calc(anchor(top) + 10px);
+    inset-block-end: calc(anchor(bottom) + 10px);
+    inset-inline-start: 0;
+    width: 3px;
+    border-radius: 0 999px 999px 0;
+    background: var(--accent-grad);
+    pointer-events: none;
+  }
+  .rail-btn.selected {
+    anchor-name: --rail-active;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rail::before {
+      transition: inset-block-start 0.32s var(--spring-glide), inset-block-end 0.32s var(--spring-glide);
+    }
+  }
+}
+
+@media (max-width: 700px) {
+  /* Resolve overflow:hidden vs overflow-x:auto conflict with smooth snap + fade edge */
+  .mobile-nav {
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    justify-content: flex-start !important;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 10px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 5px 8px !important;
+    gap: 4px !important;
+    border-radius: 34px !important;
+    mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 14px), transparent 100%);
+  }
+  .mobile-nav::-webkit-scrollbar { display: none; }
+  .mobile-nav button {
+    flex: 0 0 60px !important;
+    min-width: 60px !important;
+    scroll-snap-align: center;
+    border-radius: 26px !important;
+    transition: background-color 0.22s var(--ease-out-ios), color 0.18s ease, transform 0.22s var(--spring-snap) !important;
+  }
+  .mobile-nav button.selected {
+    background: var(--accent-soft) !important;
+    color: var(--nav-active-fg) !important;
+    box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.32) !important;
+  }
+  .mobile-nav button:focus-visible {
+    outline-offset: -3px !important;
+  }
+
+  /* Fix header search conflict on very narrow phones (<=420px): search stays inside ⋯ menu */
+  .header-tools button.hide-mobile-search {
+    display: grid !important;
+  }
+}
+
+@media (max-width: 420px) {
+  .header-tools button.hide-mobile-search {
+    display: none !important;
+  }
+  .conversation-header {
+    padding: 6px 8px !important;
+    gap: 6px !important;
+  }
+}
+
+/* ── 11. "Animation in a New Way" — Choreographed iOS Motion System ─── */
+@media (prefers-reduced-motion: no-preference) {
+  /* Directional spatial enter when switching panels */
+  .conversation-panel,
+  .home-panel,
+  .support-panel,
+  .ai-panel {
+    animation: ios-panel-enter 0.36s var(--spring-glide) both;
+  }
+
+  /* Staggered entry on Home grid, Settings categories & Theme Gallery */
+  .home-grid > *,
+  .settings-categories > *,
+  .rock-theme-grid > * {
+    animation: ios-card-stagger 0.42s var(--spring-glide) both;
+  }
+  .home-grid > *:nth-child(2), .settings-categories > *:nth-child(2), .rock-theme-grid > *:nth-child(2) { animation-delay: 0.03s; }
+  .home-grid > *:nth-child(3), .settings-categories > *:nth-child(3), .rock-theme-grid > *:nth-child(3) { animation-delay: 0.06s; }
+  .home-grid > *:nth-child(4), .settings-categories > *:nth-child(4), .rock-theme-grid > *:nth-child(4) { animation-delay: 0.09s; }
+  .home-grid > *:nth-child(5), .settings-categories > *:nth-child(5), .rock-theme-grid > *:nth-child(5) { animation-delay: 0.12s; }
+  .home-grid > *:nth-child(6), .settings-categories > *:nth-child(6), .rock-theme-grid > *:nth-child(6) { animation-delay: 0.15s; }
+  .home-grid > *:nth-child(n+7), .rock-theme-grid > *:nth-child(n+7) { animation-delay: 0.18s; }
+
+  /* Bubble arrival from tail corner origin */
+  .message-row:not(.mine) .bubble {
+    transform-origin: bottom left;
+    animation: ios-bubble-in 0.28s var(--spring-snap) both;
+  }
+  .message-row.mine .bubble {
+    transform-origin: bottom right;
+    animation: ios-bubble-in-mine 0.30s var(--spring-bouncy) both;
+  }
+
+  /* Reaction chip spring pop */
+  .reaction-chip {
+    animation: ios-pop-chip 0.28s var(--spring-bouncy) both;
+  }
+
+  /* Menus, reaction pickers & composer tools open directly from trigger corner */
+  .dots-pop,
+  .chat-row-menu-pop {
+    transform-origin: top right;
+    animation: ios-popover-in 0.28s var(--spring-bouncy) both;
+  }
+  .reaction-picker-pop,
+  .composer-more-body {
+    transform-origin: bottom center;
+    animation: ios-popover-in 0.28s var(--spring-bouncy) both;
+  }
+  .msg-actions {
+    transform-origin: right center;
+    animation: ios-popover-in 0.24s var(--spring-bouncy) both;
+  }
+
+  /* Modals, Auth & Sheets glide up cleanly with brief motion softening */
+  .modal-card,
+  .share-sheet,
+  .auth-glass-card,
+  .rock-lock-card,
+  .rock-status-card {
+    animation: ios-sheet-in 0.38s var(--spring-glide) both;
+  }
+  .toast,
+  .install-banner,
+  .rock-update-banner {
+    animation: ios-toast-in 0.36s var(--spring-bouncy) both;
+  }
+
+  /* Active tactile spring press on interactive controls */
+  button {
+    transition: transform 0.22s var(--spring-snap), background-color 0.2s ease, color 0.18s ease, border-color 0.2s ease, box-shadow 0.22s ease, opacity 0.16s ease;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.955);
+  }
+  .mobile-nav button:active:not(:disabled) {
+    transform: scale(0.92) !important;
+  }
+  .mobile-nav button.selected svg {
+    animation: ios-icon-bounce 0.36s var(--spring-bouncy) both;
+  }
+
+  /* Live pulses */
+  .online-now-dot,
+  .avatar i {
+    animation: ios-online-pulse 2.4s ease-out infinite;
+  }
+  .rec-dot {
+    animation: ios-rec-pulse 1.3s ease-out infinite;
+  }
+  .rec-send-btn {
+    animation: ios-rec-pulse 1.3s ease-out infinite;
+  }
+
+  /* @starting-style smooth first-paint entry for dynamic panels/cards */
+  @starting-style {
+    .modal-backdrop { opacity: 0; }
+    .modal-card { opacity: 0; translate: 0 22px; scale: 0.96; }
+    .toast { opacity: 0; translate: 0 18px; scale: 0.95; }
+    .theme-preview-check { scale: 0; }
+  }
+  .modal-backdrop {
+    transition: opacity 0.24s ease-out;
+  }
+  .theme-preview-check {
+    transition: scale 0.32s var(--spring-bouncy);
+  }
+
+  /* Scroll-driven gentle reveal on long feeds & settings (progressive enhancement) */
+  @supports (animation-timeline: view()) {
+    .profile-section,
+    .my-post-row,
+    .public-post-row,
+    .admin-card {
+      animation: ios-scroll-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 24%;
+    }
+  }
+}
+
+/* Keyframes */
+@keyframes ios-aurora-drift {
+  0% { transform: translate3d(-2%, -1%, 0) scale(1); }
+  50% { transform: translate3d(2%, 2%, 0) scale(1.04); }
+  100% { transform: translate3d(-1%, 3%, 0) scale(1.02); }
+}
+
+@keyframes ios-panel-enter {
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.992); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes ios-card-stagger {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.975); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes ios-bubble-in {
+  from { opacity: 0; transform: translate3d(-8px, 10px, 0) scale(0.93); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes ios-bubble-in-mine {
+  from { opacity: 0; transform: translate3d(10px, 12px, 0) scale(0.90); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes ios-pop-chip {
+  from { opacity: 0; transform: scale(0.65); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes ios-popover-in {
+  from { opacity: 0; transform: scale(0.88); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes ios-sheet-in {
+  from { opacity: 0; transform: translate3d(0, 26px, 0) scale(0.96); filter: blur(4px); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+}
+
+@keyframes ios-toast-in {
+  from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.94); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes ios-icon-bounce {
+  0% { transform: scale(0.86); }
+  45% { transform: scale(1.16); }
+  75% { transform: scale(0.96); }
+  100% { transform: scale(1); }
+}
+
+@keyframes ios-online-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0.45); }
+  70% { box-shadow: 0 0 0 6px rgba(48, 209, 88, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(48, 209, 88, 0); }
+}
+
+@keyframes ios-rec-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 69, 58, 0.55); }
+  70% { box-shadow: 0 0 0 10px rgba(255, 69, 58, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 69, 58, 0); }
+}
+
+@keyframes ios-scroll-reveal {
+  from { opacity: 0.72; transform: translate3d(0, 14px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* View Transitions API smooth cross-fade / theme switch */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.24s;
+  animation-timing-function: var(--ease-out-ios);
+}
+
+/* ── 12. Reduced Motion & Reduced Transparency Safety ───────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .app-shell::before,
+  .admin-shell::before,
+  .share-shell::before,
+  .online-now-dot,
+  .avatar i,
+  .rec-dot,
+  .rec-send-btn,
+  .conversation-panel,
+  .home-panel,
+  .support-panel,
+  .ai-panel,
+  .home-grid > *,
+  .settings-categories > *,
+  .rock-theme-grid > *,
+  .message-row .bubble,
+  .reaction-chip,
+  .dots-pop,
+  .chat-row-menu-pop,
+  .reaction-picker-pop,
+  .composer-more-body,
+  .msg-actions,
+  .modal-card,
+  .share-sheet,
+  .auth-glass-card,
+  .rock-lock-card,
+  .rock-status-card,
+  .toast,
+  .install-banner,
+  .rock-update-banner,
+  .profile-section,
+  .my-post-row,
+  .public-post-row,
+  .admin-card,
+  .mobile-nav button.selected svg {
+    animation: none !important;
+  }
+  button:active:not(:disabled),
+  .mobile-nav button:active:not(:disabled) {
+    transform: none !important;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.01s;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .conversation-header,
+  .mobile-nav,
+  .composer,
+  .rail,
+  .home-header,
+  .story-header,
+  .support-head,
+  .ai-header,
+  .support-composer,
+  .dots-pop,
+  .chat-row-menu-pop,
+  .reaction-picker-pop,
+  .msg-actions,
+  .composer-more-body,
+  .modal-card,
+  .toast,
+  .auth-glass-card,
+  .rock-lock-card,
+  .rock-status-card,
+  .share-card {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: var(--solid) !important;
+  }
+}

@@ -28,17 +28,10 @@ import {
   Zap,
 } from "lucide-react";
 import { APP_VERSION } from "../lib/version";
+import { THEME_PRESETS, applyThemeToDocument, type ThemePreset } from "../lib/themes";
 
 type Reminder = { id: string; text: string; at: number };
 type Note = { id: string; text: string; done: boolean };
-const THEMES = [
-  { name: "Aurora", ml: "അറോറ", accent: "#00c853", mode: "dark" },
-  { name: "Ocean", ml: "സമുദ്രം", accent: "#2979ff", mode: "dark" },
-  { name: "Sunset", ml: "സൂര്യാസ്തമയം", accent: "#ff7043", mode: "dark" },
-  { name: "Rose", ml: "റോസ്", accent: "#ec407a", mode: "light" },
-  { name: "Mint Light", ml: "മിന്റ് ലൈറ്റ്", accent: "#00bfa5", mode: "light" },
-  { name: "Violet", ml: "വയലറ്റ്", accent: "#7c4dff", mode: "dark" },
-] as const;
 
 async function hashPin(pin: string) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("rockchat:" + pin));
@@ -63,6 +56,7 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
   const [textSize, setTextSize] = useState(100);
   const [lite, setLite] = useState(false);
   const [storageInfo, setStorageInfo] = useState("");
+  const [activePreset, setActivePreset] = useState<string>("sapphire");
   const restoreRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { if (username) setQrName(username); }, [username]);
@@ -73,6 +67,13 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
     const ez = localStorage.getItem("rockchat-easy-mode") === "1";
     setEasy(ez);
     document.documentElement.dataset.easy = ez ? "1" : "";
+    const savedPreset = localStorage.getItem("rockchat-preset") || document.documentElement.dataset.preset || "sapphire";
+    setActivePreset(savedPreset);
+    const onThemeEvt = (e: Event) => {
+      const detail = (e as CustomEvent<{ presetId?: string }>).detail;
+      if (detail?.presetId) setActivePreset(detail.presetId);
+    };
+    window.addEventListener("rockchat-theme-change", onThemeEvt);
     const h = localStorage.getItem("rockchat-app-lock");
     setHasPin(!!h);
     if (h && sessionStorage.getItem("rockchat-unlocked") !== "1") setLocked(true);
@@ -84,7 +85,10 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
     window.addEventListener("rockchat-reminders-change", syncReminders);
 
     if (!lockOnly) {
-      return () => window.removeEventListener("rockchat-reminders-change", syncReminders);
+      return () => {
+        window.removeEventListener("rockchat-reminders-change", syncReminders);
+        window.removeEventListener("rockchat-theme-change", onThemeEvt);
+      };
     }
 
     const tick = () => {
@@ -112,17 +116,27 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
     return () => {
       clearInterval(id);
       window.removeEventListener("rockchat-reminders-change", syncReminders);
+      window.removeEventListener("rockchat-theme-change", onThemeEvt);
     };
   }, [lockOnly]);
 
-  const applyTheme = (accent: string, mode: string, name: string) => {
-    localStorage.setItem("rockchat-accent", accent);
-    localStorage.setItem("rockchat-theme", mode);
-    document.documentElement.dataset.theme = mode;
-    document.documentElement.style.setProperty("--accent", accent);
-    // Notify Home so React themeMode/accent/wallpaper state stays live in sync.
-    window.dispatchEvent(new CustomEvent("rockchat-theme-change", { detail: { mode, accent } }));
-    setMsg(`${name} theme set ചെയ്തു. വീണ്ടും തുറക്കുമ്പോഴും ഇതുതന്നെ വരും.`);
+  const applyTheme = (preset: ThemePreset) => {
+    const commit = () => {
+      localStorage.setItem("rockchat-accent", preset.accent);
+      localStorage.setItem("rockchat-theme", preset.mode);
+      localStorage.setItem("rockchat-preset", preset.id);
+      setActivePreset(preset.id);
+      applyThemeToDocument({ mode: preset.mode, resolved: preset.mode, presetId: preset.id, accent: preset.accent });
+      window.dispatchEvent(new CustomEvent("rockchat-theme-change", { detail: { mode: preset.mode, accent: preset.accent, presetId: preset.id } }));
+      setMsg(`${preset.name} theme set ചെയ്തു. വീണ്ടും തുറക്കുമ്പോഴും ഇതുതന്നെ വരും.`);
+    };
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const docWithVT = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (!reduce && typeof docWithVT.startViewTransition === "function") {
+      docWithVT.startViewTransition(commit);
+    } else {
+      commit();
+    }
   };
   const savePin = async () => {
     if (!/^\d{4,8}$/.test(pin)) { setMsg("PIN 4–8 അക്കങ്ങൾ വേണം."); return; }
@@ -271,14 +285,35 @@ export default function RockExtras({ username, lockOnly }: { username?: string; 
       </ol>
 
       <h4 className="inline-icon"><Palette size={16} aria-hidden="true" /> Theme Store</h4>
-      <div className="rock-theme-grid">
-        {THEMES.map(t => (
-          <button key={t.name} type="button" className="rock-theme-card" onClick={() => applyTheme(t.accent, t.mode, t.name)}>
-            <span className="rock-theme-swatch" style={{ background: `linear-gradient(145deg, ${t.accent}, #0a84ff)` }} />
-            <strong>{t.ml}</strong>
-            <small>{t.name} · {t.mode}</small>
-          </button>
-        ))}
+      <div className="rock-theme-grid" role="group" aria-label="Theme presets">
+        {THEME_PRESETS.map(tp => {
+          const isActive = activePreset === tp.id;
+          return (
+            <button
+              key={tp.id}
+              type="button"
+              className={`rock-theme-card${isActive ? " is-active" : ""}`}
+              aria-pressed={isActive}
+              onClick={() => applyTheme(tp)}
+            >
+              <span className="theme-preview-stage" style={{ background: tp.canvasBg }}>
+                <span className="theme-preview-pill" style={{ background: tp.bubbleIn }} />
+                <span className="theme-preview-pill is-out" style={{ background: tp.swatch }} />
+                <span className="theme-preview-chrome" style={{ background: tp.panel }} />
+                {isActive && (
+                  <span className="theme-preview-check" aria-hidden="true">
+                    <Check size={13} strokeWidth={3} />
+                  </span>
+                )}
+              </span>
+              <span className="theme-card-meta">
+                <strong>{tp.name}</strong>
+                <span className="theme-card-badge">{tp.mode}</span>
+              </span>
+              <span className="theme-card-sub">{tp.ml} · {tp.tagline}</span>
+            </button>
+          );
+        })}
       </div>
 
       <h4 className="inline-icon"><Lock size={16} aria-hidden="true" /> App Lock PIN</h4>

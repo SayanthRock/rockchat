@@ -666,8 +666,8 @@ export default function RockAi({ user }: { user: User }) {
                 <span style={{ display: "block", fontSize: 28, fontWeight: 800, color: "var(--text)", lineHeight: 1.2 }}>
                   {countdown} <span style={{ fontSize: 13, fontWeight: 600 }}>seconds ബാക്കി / left</span>
                 </span>
-                <span style={{ display: "block", height: 6, borderRadius: 999, background: "rgba(127,127,127,.25)", overflow: "hidden", marginTop: 6 }}>
-                  <span style={{ display: "block", height: "100%", width: `${(countdown / 20) * 100}%`, background: "var(--ios-blue-grad)", borderRadius: 999, transition: "width 1s linear" }} />
+                <span className="ai-countdown-track">
+                  <span className="ai-countdown-fill" style={{ width: `${(countdown / 20) * 100}%` }} />
                 </span>
               </>
             )}
