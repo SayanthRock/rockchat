@@ -225,9 +225,11 @@ fun ContactsScreen(
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
         // Online people first, then alphabetical.
         val shown = contacts.filter {
-            it.name.contains(query, true) || it.username.contains(query, true)
+            com.sayanthrock.rockchat.data.Logic.matchesSearch(query, it.name, it.username)
         }.sortedWith(
-            compareByDescending<Contact> { it.online }
+            compareByDescending<Contact> {
+                com.sayanthrock.rockchat.data.Logic.searchScore(query, it.name, it.username)
+            }.thenByDescending { it.online }
                 .thenBy { it.name.lowercase() }
         )
         if (shown.isEmpty()) {
