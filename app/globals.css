@@ -24,7 +24,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 .ai-quick-btn:hover{background:#1d2942}.ai-download{display:inline-block;margin-top:8px;color:#a9bcff;font-size:11px;font-weight:700}
 .bubble{overflow-wrap:anywhere}.message-area{scrollbar-width:thin}
 @media(max-width:700px){.conversation-panel{width:100%}.back-btn{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#151c28;color:#dbe4ff}.composer input{font-size:16px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 
 /* Theme mode: system/dark/light + accent + logo */
 .theme-mode-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
@@ -800,7 +800,6 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
   input,textarea,select{font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;transition:none!important}
   button:active{transform:none}
 }
 
@@ -4030,10 +4029,7 @@ html[data-theme="light"] .header-tools button.call-btn{
 /* v2.9.27 website/app parity: phone nav carries every desktop rail
    option (Contacts, Feed, Admin) in a sideways-scrollable bar, and
    in-chat message search stays available on small phones. */
-@media(max-width:700px){
-  .mobile-nav{overflow-x:auto!important;overflow-y:hidden!important;justify-content:flex-start!important;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-  .mobile-nav::-webkit-scrollbar{display:none}
-  .mobile-nav button{flex:1 0 52px!important;min-width:52px!important}
+@media(max-width:700px) and (min-width:421px){
   .header-tools button.hide-mobile-search{display:grid!important}
 }
 

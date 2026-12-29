@@ -123,6 +123,16 @@ import { estimateChunkCount, estimateUploadQuota, formatMb, MAX_UPLOAD_CHUNKS, S
 import { enterSmallestPip } from "../lib/pip";
 import { playEndCallSound, playNetworkPing, startCallingTone, startRingtone, stopCallLoop, unlockCallAudio } from "../lib/call-sounds";
 import { applySpeakerToMedia } from "../lib/call-audio";
+import {
+  CURATED_ACCENTS,
+  DEFAULT_DARK_PRESET,
+  THEME_PRESETS,
+  applyThemeToDocument,
+  resolveActivePreset,
+  resolveThemeMode,
+  type ThemePreset,
+  type ThemePresetId,
+} from "../lib/themes";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string; sticker?: boolean };
 type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
@@ -438,11 +448,11 @@ type Comment = { id: string; uid: string; name: string; text: string; createdAt?
 // and message text/notes stay readable in both modes.
 const WALLPAPERS: Record<string, { dark: string; light: string }> = {
   default: { dark: "", light: "" },
-  midnight: { dark: "linear-gradient(160deg,#0b1026,#101a33)", light: "linear-gradient(160deg,#e8ecfb,#dfe8fa)" },
-  forest: { dark: "linear-gradient(160deg,#071a12,#0d2b1d)", light: "linear-gradient(160deg,#e6f4ec,#d8efe2)" },
-  sunset: { dark: "linear-gradient(160deg,#2b1020,#3a1c12)", light: "linear-gradient(160deg,#fdeef2,#fdeeda)" },
-  ocean: { dark: "linear-gradient(160deg,#06202e,#0a3049)", light: "linear-gradient(160deg,#e6f3fa,#d9eef8)" },
-  plain: { dark: "#0b0e14", light: "#f2f2f7" },
+  midnight: { dark: "radial-gradient(circle at 18% 12%, rgba(10,132,255,.22), transparent 55%), linear-gradient(165deg,#070b14,#0f1930)", light: "radial-gradient(circle at 18% 12%, rgba(0,122,255,.14), transparent 55%), linear-gradient(165deg,#eef2fc,#e0e8f8)" },
+  forest: { dark: "radial-gradient(circle at 82% 14%, rgba(48,209,88,.18), transparent 52%), linear-gradient(165deg,#05100c,#0b2318)", light: "radial-gradient(circle at 82% 14%, rgba(31,157,76,.14), transparent 52%), linear-gradient(165deg,#eaf6ef,#d9eee2)" },
+  sunset: { dark: "radial-gradient(circle at 22% 18%, rgba(255,94,126,.22), transparent 54%), linear-gradient(165deg,#180c14,#2d161b)", light: "radial-gradient(circle at 22% 18%, rgba(255,159,67,.16), transparent 54%), linear-gradient(165deg,#fdf1ed,#faebd7)" },
+  ocean: { dark: "radial-gradient(circle at 75% 8%, rgba(0,199,190,.20), transparent 56%), linear-gradient(165deg,#061522,#0a263a)", light: "radial-gradient(circle at 75% 8%, rgba(48,176,199,.18), transparent 56%), linear-gradient(165deg,#e8f4f8,#d8edf5)" },
+  plain: { dark: "#000000", light: "#f2f2f7" },
 };
 type UiLang = "en"|"ml"|"hi"|"ta"|"te"|"kn";
 const UI_LANGS: {code: UiLang; label: string}[] = [
@@ -532,7 +542,8 @@ export default function Home() {
   useEffect(() => { if (!storyOpen) return; window.history.pushState({ rockStory: true }, ""); const onPop = () => setStoryView(null); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, [storyOpen]);
   useEffect(() => { const vv = window.visualViewport; if (!vv) return; const apply = () => { const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop); document.documentElement.style.setProperty("--kb-inset", `${kb}px`); document.documentElement.dataset.keyboard = kb > 120 ? "1" : ""; }; apply(); vv.addEventListener("resize", apply); vv.addEventListener("scroll", apply); return () => { vv.removeEventListener("resize", apply); vv.removeEventListener("scroll", apply); delete document.documentElement.dataset.keyboard; }; }, []);
   const [themeMode, setThemeMode] = useState<"system"|"dark"|"light">("system"); const [resolvedTheme, setResolvedTheme] = useState<"dark"|"light">("dark");
-  const [accent, setAccent] = useState("#8ba7ff"); 
+  const [presetId, setPresetId] = useState<ThemePresetId>(DEFAULT_DARK_PRESET);
+  const [accent, setAccent] = useState("#0a84ff");
   const [uiLang, setUiLang] = useState<UiLang>("en"); const t = { ...STR.en, ...STR[uiLang] }; const [showHelp, setShowHelp] = useState(() => { try { return localStorage.getItem("rockchat-help-dismissed") !== "1"; } catch { return true; } }); const dismissHelp = () => { setShowHelp(false); try { localStorage.setItem("rockchat-help-dismissed", "1"); } catch {} };
   useEffect(() => { if (!showHelp) return; const tm = setTimeout(dismissHelp, 3000); const onPop = () => dismissHelp(); window.addEventListener("popstate", onPop); return () => { clearTimeout(tm); window.removeEventListener("popstate", onPop); }; }, [showHelp]); const [loginBusy, setLoginBusy] = useState(false);
   const [bgKind, setBgKind] = useState<"default"|"colour"|"gradient"|"image">("default");
@@ -623,8 +634,11 @@ export default function Home() {
   const localVideoRef = useRef<HTMLVideoElement>(null); const remoteVideoRef = useRef<HTMLVideoElement>(null); const remoteStreamRef = useRef<MediaStream | null>(null);
   useEffect(() => {
     const savedMode = localStorage.getItem("rockchat-theme") as typeof themeMode | null;
+    const savedPreset = localStorage.getItem("rockchat-preset") as ThemePresetId | null;
     const savedAccent = localStorage.getItem("rockchat-accent"); localStorage.removeItem("rockchat-logo");
-    if (savedMode) setThemeMode(savedMode); if (savedAccent) setAccent(savedAccent);
+    if (savedMode === "system" || savedMode === "dark" || savedMode === "light") setThemeMode(savedMode);
+    if (savedPreset && THEME_PRESETS.some(p => p.id === savedPreset)) setPresetId(savedPreset);
+    if (savedAccent) setAccent(savedAccent);
     const sl = localStorage.getItem("rockchat-ui-lang") as UiLang | null; if (sl && STR[sl]) setUiLang(sl);
     const bk = localStorage.getItem("rockchat-bg-kind"); if (bk === "colour" || bk === "gradient" || bk === "image") setBgKind(bk);
     const b1 = localStorage.getItem("rockchat-bg-1"); if (b1) setBgColor1(b1);
@@ -633,19 +647,55 @@ export default function Home() {
   }, []);
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: light)");
-    const apply = () => { const r = themeMode === "system" ? (mq.matches ? "light" : "dark") : themeMode; document.documentElement.dataset.theme = r; setResolvedTheme(r); document.documentElement.style.setProperty("--accent", accent); };
-    apply(); localStorage.setItem("rockchat-theme", themeMode); localStorage.setItem("rockchat-accent", accent);
-    mq.addEventListener("change", apply); return () => mq.removeEventListener("change", apply);
-  }, [themeMode, accent]);
+    const apply = () => {
+      const r = resolveThemeMode(themeMode, mq.matches);
+      setResolvedTheme(r);
+      applyThemeToDocument({ mode: themeMode, resolved: r, presetId, accent });
+      try {
+        localStorage.setItem("rockchat-theme", themeMode);
+        localStorage.setItem("rockchat-preset", presetId);
+        localStorage.setItem("rockchat-accent", accent);
+      } catch {}
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === "rockchat-theme" && (ev.newValue === "system" || ev.newValue === "dark" || ev.newValue === "light")) setThemeMode(ev.newValue);
+      if (ev.key === "rockchat-preset" && ev.newValue && THEME_PRESETS.some(p => p.id === ev.newValue)) setPresetId(ev.newValue as ThemePresetId);
+      if (ev.key === "rockchat-accent" && ev.newValue && /^#[0-9a-fA-F]{3,8}$/.test(ev.newValue)) setAccent(ev.newValue);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => { mq.removeEventListener("change", apply); window.removeEventListener("storage", onStorage); };
+  }, [themeMode, presetId, accent]);
   useEffect(() => {
     const onThemeChange = (e: Event) => {
-      const detail = (e as CustomEvent<{ mode?: string; accent?: string }>).detail;
+      const detail = (e as CustomEvent<{ mode?: string; accent?: string; presetId?: string }>).detail;
       if (detail?.mode === "system" || detail?.mode === "dark" || detail?.mode === "light") setThemeMode(detail.mode);
+      if (detail?.presetId && THEME_PRESETS.some(p => p.id === detail.presetId)) setPresetId(detail.presetId as ThemePresetId);
       if (detail?.accent && /^#[0-9a-fA-F]{3,8}$/.test(detail.accent)) setAccent(detail.accent);
     };
     window.addEventListener("rockchat-theme-change", onThemeChange);
     return () => window.removeEventListener("rockchat-theme-change", onThemeChange);
   }, []);
+  const applyThemeTransition = (fn: () => void) => {
+    const reduce = typeof window !== "undefined" && (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.lite === "1");
+    const docVT = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (!reduce && typeof docVT.startViewTransition === "function") {
+      docVT.startViewTransition(fn);
+    } else {
+      fn();
+    }
+  };
+  const selectThemePreset = (tp: ThemePreset) => {
+    applyThemeTransition(() => {
+      setThemeMode(tp.mode);
+      setPresetId(tp.id);
+      setAccent(tp.accent);
+      window.dispatchEvent(new CustomEvent("rockchat-theme-change", { detail: { mode: tp.mode, accent: tp.accent, presetId: tp.id } }));
+    });
+    setNotice(`${tp.name} theme applied`);
+  };
+  const activeThemePreset = resolveActivePreset(presetId, resolvedTheme);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -2631,7 +2681,7 @@ export default function Home() {
  <section className="auth-glass-card">
  <div className="auth-logo-wrap"><RockLogo size={86} /></div>
  <h1>ROCK CHAT</h1><p style={{ color: "var(--muted)", lineHeight: 1.65 }}>{t.welcome} · {t.loginHelp}</p>{langPicker}
-      {error && <p role="alert" className="ai-error-note" style={{ width: "100%" }}>{error}</p>}{notice && <p role="status" style={{ color: "#57d6a0" }}>{notice}</p>}
+      {error && <p role="alert" className="ai-error-note" style={{ width: "100%" }}>{error}</p>}{notice && <p role="status" className="login-notice">{notice}</p>}
  <div style={{ display: "grid", gap: 10, justifyItems: "center", width: "100%" }}>
  <button className="send-btn auth-google-btn" disabled={loginBusy} aria-busy={loginBusy} onClick={googleLogin}>{loginBusy ? <><RefreshCw size={17} aria-hidden="true" /> ലോഗിൻ ചെയ്യുന്നു… / Logging in…</> : <><LogIn size={17} aria-hidden="true" /> {uiLang === "en" ? t.loginGoogle : `${t.loginGoogle} / Login with Google`}</>}</button>
  <p style={{ color: "var(--muted)", lineHeight: 1.65, margin: 0, fontSize: 13.5 }}>1. ഭാഷ തിരഞ്ഞെടുക്കൂ · 2. Google button തൊടൂ · 3. നിങ്ങളുടെ Google account തിരഞ്ഞെടുക്കൂ<br />Choose language, tap the Google button, pick your account. നിങ്ങളുടെ Gmail മറ്റുള്ളവർക്ക് കാണിക്കില്ല.</p>
@@ -3064,7 +3114,7 @@ export default function Home() {
  {([
   { id: "settings-profile", Icon: UserIcon, title: uiLang === "ml" ? "പ്രൊഫൈൽ" : "Profile", preview: `${myProfile?.username ? `@${myProfile.username}` : (uiLang === "ml" ? "Username ഇല്ല" : "No username")} · ${profilePct}% ${t.complete}` },
   { id: "settings-privacy", Icon: ShieldCheck, title: uiLang === "ml" ? "സ്വകാര്യതയും സുരക്ഷയും" : "Privacy & safety", preview: myProfile?.accountPrivacy === "private" ? (uiLang === "ml" ? "സ്വകാര്യ അക്കൗണ്ട്" : "Private account") : (uiLang === "ml" ? "പൊതു അക്കൗണ്ട്" : "Public account") },
-  { id: "settings-appearance", Icon: Palette, title: uiLang === "ml" ? "രൂപവും ഭാഷയും" : "Appearance & language", preview: `${themeMode === "system" ? t.system : themeMode === "dark" ? t.dark : t.light} · ${UI_LANGS.find(l => l.code === uiLang)?.label || uiLang}` },
+  { id: "settings-appearance", Icon: Palette, title: uiLang === "ml" ? "രൂപവും ഭാഷയും" : "Appearance & language", preview: `${activeThemePreset.name} · ${themeMode === "system" ? t.system : themeMode === "dark" ? t.dark : t.light} · ${UI_LANGS.find(l => l.code === uiLang)?.label || uiLang}` },
   { id: "settings-notifications", Icon: Bell, title: uiLang === "ml" ? "അറിയിപ്പുകൾ" : "Notifications", preview: notifications.some(n => !n.read) ? `${notifications.filter(n => !n.read).length} ${uiLang === "ml" ? "പുതിയ അറിയിപ്പുകൾ" : "new"}` : (uiLang === "ml" ? "പുതിയ അറിയിപ്പില്ല" : "No new notifications") },
   { id: "settings-people", Icon: Users, title: uiLang === "ml" ? "ആളുകളും ഉള്ളടക്കവും" : "People & content", preview: `${myFollowers.length} followers · ${(myProfile?.following || []).length} following` },
   { id: "settings-app", Icon: Smartphone, title: uiLang === "ml" ? "ആപ്പും അക്കൗണ്ടും" : "App & account", preview: `v${APP_VERSION} · ${devices.length} ${uiLang === "ml" ? "devices ബന്ധിപ്പിച്ചിരിക്കുന്നു" : "linked devices"}` },
@@ -3105,13 +3155,32 @@ export default function Home() {
   </div>}
   </section>
  <section className="profile-section" id="settings-appearance"><h3 className="inline-icon"><Palette size={16} aria-hidden="true" /> {t.appearance}</h3>
- <label>{t.themeMode}
- <span className="theme-mode-row">{(["system","dark","light"] as const).map(m => <button key={m} type="button" aria-pressed={themeMode===m} className={`ai-mode-btn ${themeMode===m?"active":""}`} onClick={() => setThemeMode(m)}>{m==="system"?t.system:m==="dark"?t.dark:t.light}</button>)}</span>
- </label>
- <label>{t.themeColour}
- <span className="theme-mode-row">{["#8ba7ff","#57d6a0","#ff9a9a","#ffc46b","#c792ff","#4dd0e1"].map(c => <button key={c} type="button" aria-label={`Theme colour ${c}`} aria-pressed={accent===c} className="accent-swatch" style={{background:c}} onClick={() => setAccent(c)} />)}
+ <div className="settings-field-block"><span id="theme-mode-lbl" className="settings-field-label">{t.themeMode}</span>
+ <span className="theme-segmented" role="group" aria-labelledby="theme-mode-lbl">{(["system","dark","light"] as const).map(m => <button key={m} type="button" aria-pressed={themeMode===m} className={`ai-mode-btn ${themeMode===m?"active":""}`} onClick={() => applyThemeTransition(() => setThemeMode(m))}>{m==="system"?t.system:m==="dark"?t.dark:t.light}</button>)}</span>
+ </div>
+ <div className="settings-field-block"><span id="ios-themes-lbl" className="settings-field-label">{uiLang === "ml" ? "പുതിയ iOS തീമുകൾ · Themes" : "New iOS Themes"}</span>
+ <div className="rock-theme-grid" role="group" aria-labelledby="ios-themes-lbl">
+ {THEME_PRESETS.map(tp => {
+   const isActive = activeThemePreset.id === tp.id;
+   return (
+     <button key={tp.id} type="button" className={`rock-theme-card${isActive ? " is-active" : ""}`} aria-pressed={isActive} onClick={() => selectThemePreset(tp)}>
+       <span className="theme-preview-stage" style={{ background: tp.canvasBg }}>
+         <span className="theme-preview-pill" style={{ background: tp.bubbleIn }} />
+         <span className="theme-preview-pill is-out" style={{ background: tp.swatch }} />
+         <span className="theme-preview-chrome" style={{ background: tp.panel }} />
+         {isActive && <span className="theme-preview-check" aria-hidden="true"><Check size={13} strokeWidth={3} /></span>}
+       </span>
+       <span className="theme-card-meta"><strong>{tp.name}</strong><span className="theme-card-badge">{tp.mode}</span></span>
+       <span className="theme-card-sub">{tp.ml} · {tp.tagline}</span>
+     </button>
+   );
+ })}
+ </div>
+ </div>
+ <div className="settings-field-block"><span id="theme-color-lbl" className="settings-field-label">{t.themeColour}</span>
+ <span className="theme-mode-row" role="group" aria-labelledby="theme-color-lbl">{CURATED_ACCENTS.map(c => <button key={c} type="button" aria-label={`Theme colour ${c}`} aria-pressed={accent.toLowerCase()===c.toLowerCase()} className="accent-swatch" style={{background:c}} onClick={() => applyThemeTransition(() => setAccent(c))} />)}
  <input type="color" aria-label="Custom theme colour" value={accent} onChange={e => setAccent(e.target.value)} /></span>
- </label>
+ </div>
  <label>{t.chatWallpaper}
  <select aria-label="Chat wallpaper" value={myProfile?.wallpaper || "default"} onChange={e => db && setDoc(doc(db, "users", user.uid, "private", "profile"), { wallpaper: e.target.value, updatedAt: serverTimestamp() }, { merge: true }).catch(err => fail(err, "Wallpaper failed"))} style={{ display: "block", marginTop: 6 }}>
             {Object.keys(WALLPAPERS).map(k => <option key={k} value={k}>{k}</option>)}
@@ -3366,7 +3435,7 @@ export default function Home() {
  </div>}
  </div>
  <div className="chats-scroll" style={{ overflowY: "auto", flex: 1, minHeight: 0 }}>
- <button type="button" className="conversation" style={{ minHeight: 52 }} onClick={() => setPanel("support")}><span aria-hidden style={{ width: 44, height: 44, flex: "none", display: "grid", placeItems: "center", borderRadius: "50%", background: "var(--accent)", fontSize: 20 }}><LifeBuoy size={22} /></span><span className="conversation-copy"><strong>Team Support</strong><span>{uiLang === "ml" ? "സഹായം ചോദിക്കൂ" : "Ask for help"}</span></span></button>
+ <button type="button" className="conversation" style={{ minHeight: 52 }} onClick={() => setPanel("support")}><span aria-hidden className="support-avatar-badge"><LifeBuoy size={22} /></span><span className="conversation-copy"><strong>Team Support</strong><span>{uiLang === "ml" ? "സഹായം ചോദിക്കൂ" : "Ask for help"}</span></span></button>
           {chatList.length === 0 && <div className="empty-search"><p>{showArchived ? t.noArchived : t.noChatsMatch}</p>{!showArchived && <div style={{display:"flex",gap:8,justifyContent:"center",flexWrap:"wrap"}}><button className="profile-btn" onClick={() => { setSearch(""); setFolderFilter("All"); }}>{t.clearSearch}</button><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}</div>}
           {chatList.map(r => <div key={r.id} className="chat-row"
             onTouchStart={e => { const t0 = e.touches[0]; swipeRef.current = { id: r.id, x: t0.clientX, y: t0.clientY, t: Date.now() }; }}
@@ -3442,7 +3511,7 @@ export default function Home() {
             const prevDayKey = mi > 0 && visibleMsgs[mi - 1].createdAt ? visibleMsgs[mi - 1].createdAt!.toDate().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "";
             const todayKey = new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
             const yKey = new Date(Date.now() - 86400000).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
-            return <div key={m.id} style={{ display: "contents" }}>{dayKey && dayKey !== prevDayKey && <div style={{ alignSelf: "center", margin: "10px auto 4px", padding: "3px 12px", borderRadius: 999, background: "rgba(127,127,127,.22)", fontSize: 11, fontWeight: 700 }}>{dayKey === todayKey ? "Today" : dayKey === yKey ? "Yesterday" : dayKey}</div>}<div id={`msg-${m.id}`} className={`message-row ${mine ? "mine" : ""}${activeMsgId === m.id ? " actions-open" : ""}`}
+            return <div key={m.id} style={{ display: "contents" }}>{dayKey && dayKey !== prevDayKey && <div className="day-divider">{dayKey === todayKey ? "Today" : dayKey === yKey ? "Yesterday" : dayKey}</div>}<div id={`msg-${m.id}`} className={`message-row ${mine ? "mine" : ""}${activeMsgId === m.id ? " actions-open" : ""}`}
                 onMouseEnter={() => { if (window.matchMedia("(hover:hover) and (pointer:fine)").matches) setActiveMsgId(m.id); }}
                 onContextMenu={e => { e.preventDefault(); setActiveMsgId(activeMsgId === m.id ? "" : m.id); }}
                 onPointerDown={e => { if ((e.target as HTMLElement).closest("button,a,input,textarea,select,summary")) return; if (msgPressRef.current) clearTimeout(msgPressRef.current); msgPressRef.current = setTimeout(() => setActiveMsgId(m.id), 450); }}
@@ -3452,12 +3521,12 @@ export default function Home() {
  <div className="bubble-wrap">{!mine && <button className="message-meta" onClick={() => setProfileView(m.senderId)} title="Open public profile" aria-label={`Open public profile: ${m.senderName || "User"}`} style={{ padding: 0, textAlign: "left", display: "inline-flex", gap: 6, alignItems: "center" }}><Avatar name={m.senderName || "User"} photo={visiblePhoto(m.senderId, profiles.find(p => p.uid === m.senderId)?.photoURL)} className="avatar tiny blue" />{m.senderName || "User"}<VerifiedBadge verified={profiles.find(p => p.uid === m.senderId)?.verified} /></button>}
  <div className="bubble">
                   {m.pinned && <span className="msg-badge"><Pin size={10} aria-hidden="true" /> Pinned</span>}{m.zap ? <span className="msg-badge"><Zap size={10} aria-hidden="true" /> Zap · 24h</span> : m.expiresAtMs ? <span className="msg-badge"><Timer size={10} aria-hidden="true" /> Disappearing</span> : null}{m.forwarded && <span className="msg-badge"><CornerUpRight size={10} aria-hidden="true" /> Forwarded</span>}{m.silent && <span className="msg-badge"><VolumeX size={10} aria-hidden="true" /> Silent</span>}
-                  {m.replyTo && ((m.replyTo.text || "").startsWith("Story:") || m.replyTo.text === "Story photo/video" ? <button onClick={() => { const si = viewableStories.findIndex(x => x.id === m.replyTo!.id); if (si >= 0) setStoryView(si); else setNotice("ആ story ഇപ്പോൾ ലഭ്യമല്ല (expired/deleted). / That story is no longer available."); }} title="Open story / Story തുറക്കൂ" aria-label="Open the story this reply is about" style={{ display: "block", width: "100%", textAlign: "left", background: "rgba(255,255,255,.14)", border: 0, borderLeft: "3px solid var(--accent)", borderRadius: 8, padding: "6px 8px", marginBottom: 6, opacity: .95, fontSize: 11, color: "inherit", cursor: "pointer" }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div><div className="inline-icon" style={{ marginTop: 2, fontWeight: 700 }}><Aperture size={12} aria-hidden="true" /> Story തുറക്കൂ / Open story</div></button> : <div style={{ borderLeft: "3px solid var(--accent)", padding: "4px 8px", marginBottom: 6, opacity: .85, fontSize: 11 }}><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>)}
+                  {m.replyTo && ((m.replyTo.text || "").startsWith("Story:") || m.replyTo.text === "Story photo/video" ? <button className="reply-quote reply-quote-btn" onClick={() => { const si = viewableStories.findIndex(x => x.id === m.replyTo!.id); if (si >= 0) setStoryView(si); else setNotice("ആ story ഇപ്പോൾ ലഭ്യമല്ല (expired/deleted). / That story is no longer available."); }} title="Open story / Story തുറക്കൂ" aria-label="Open the story this reply is about"><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div><div className="inline-icon" style={{ marginTop: 2, fontWeight: 700 }}><Aperture size={12} aria-hidden="true" /> Story തുറക്കൂ / Open story</div></button> : <div className="reply-quote"><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>)}
                   {m.deletedEveryone ? <em className="inline-icon" style={{ opacity: .72 }}><Ban size={13} aria-hidden="true" /> This message was deleted</em> : /^Encrypted message\b/.test(m.text) ? <span className="inline-icon" style={{ opacity: .85 }}><Lock size={13} aria-hidden="true" /> {m.text}</span> : m.text}
 {m.attachment && !m.deletedEveryone && (m.zap ? (mine || openedZap.has(m.id) ? <div style={{ marginTop: m.text ? 8 : 0 }} onContextMenu={e => e.preventDefault()} draggable={false}><AttachmentView attachment={m.attachment} viewOnce mine={mine} senderName={mine ? myName() : (profiles.find(pr => pr.uid === m.senderId)?.displayName || m.senderName || "User")} senderFrame={mine ? myProfile?.frame : profiles.find(pr => pr.uid === m.senderId)?.frame} senderPhoto={mine ? (myProfile?.photoURL || user.photoURL || undefined) : visiblePhoto(m.senderId, profiles.find(pr => pr.uid === m.senderId)?.photoURL || m.senderPhoto)} /><div className="inline-icon" style={{ fontSize: 11, opacity: .75, flexWrap: "wrap" }}><Zap size={11} aria-hidden="true" /> Zap{mine ? ` — ${(m.viewedBy || []).length} opened` : ""} · {Math.max(0, Math.ceil(((m.expiresAtMs || 0) - Date.now()) / 3600000))}h-ൽ മറയും / disappears · screenshot തടയാൻ പറ്റില്ല{!mine && <button type="button" className="profile-btn inline-icon" style={{ minHeight: 36, marginLeft: 6 }} onClick={() => setOpenedZap(prev => { const n = new Set(prev); n.delete(m.id); return n; })}><X size={13} aria-hidden="true" /> അടയ്ക്കൂ · Close</button>}</div></div> : <button className="profile-btn inline-icon" style={{ marginTop: 8, minHeight: 44 }} onClick={() => { setOpenedZap(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); }}><Zap size={15} aria-hidden="true" /> Zap {m.attachment.type.startsWith("video/") ? "video" : "photo"} — {(m.viewedBy || []).includes(user.uid) ? "വീണ്ടും കാണൂ · Replay" : "കാണൂ · View"} (24h-ൽ മറയും)</button>) : (m.viewOnce && !mine && (m.viewedBy || []).includes(user.uid) && !openedOnce.has(m.id) ? <div className="inline-icon" style={{ marginTop: 8, opacity: .75 }}><Eye size={14} aria-hidden="true" /> View-once photo — opened, ഇനി കാണില്ല</div> : m.viewOnce && !mine && !openedOnce.has(m.id) ? <button className="profile-btn inline-icon" style={{ marginTop: 8 }} onClick={() => { setOpenedOnce(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); setTimeout(() => setOpenedOnce(prev => { const n = new Set(prev); n.delete(m.id); return n; }), 10000); }}><Eye size={14} aria-hidden="true" /> ഒരിക്കൽ കാണൂ · View once (10 sec)</button> : <div style={{ marginTop: m.text ? 8 : 0 }} onContextMenu={m.viewOnce ? e => e.preventDefault() : undefined} draggable={!m.viewOnce}><AttachmentView attachment={m.attachment} viewOnce={!!m.viewOnce} mine={mine} senderName={mine ? myName() : (profiles.find(pr => pr.uid === m.senderId)?.displayName || m.senderName || "User")} senderFrame={mine ? myProfile?.frame : profiles.find(pr => pr.uid === m.senderId)?.frame} senderPhoto={mine ? (myProfile?.photoURL || user.photoURL || undefined) : visiblePhoto(m.senderId, profiles.find(pr => pr.uid === m.senderId)?.photoURL || m.senderPhoto)} />{m.viewOnce && <div className="inline-icon" style={{ fontSize: 11, opacity: .75 }}><Eye size={11} aria-hidden="true" /> View once{mine ? " — receiver ഒരിക്കൽ മാത്രം കാണും" : " — 10 sec-ൽ മറയും"} · screenshot തടയാൻ പറ്റില്ല</div>}</div>))}
                   {m.poll && <div className="poll-options" style={{ display: "grid", gap: 6, marginTop: 8, minWidth: 200, width: "100%" }}>
                     {m.poll.options.map((opt, i) => { const votes = Object.values(m.poll?.votes || {}); const n = votes.filter(v => v === i).length; const pct = votes.length ? Math.round((n / votes.length) * 100) : 0;
-                      return <button key={i} className="poll-option" aria-pressed={m.poll?.votes?.[user.uid] === i} onClick={() => vote(m, i)} style={{ width: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left", border: "1px solid var(--line)", borderRadius: 10, padding: "7px 10px", background: `linear-gradient(90deg, rgba(139,167,255,.35) ${pct}%, transparent ${pct}%)` }}>
+                      return <button key={i} className="poll-option" aria-pressed={m.poll?.votes?.[user.uid] === i} onClick={() => vote(m, i)} style={{ width: "100%", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left", padding: "7px 10px", backgroundImage: `linear-gradient(90deg, ${mine ? "rgba(255,255,255,.28)" : "var(--accent-soft)"} ${pct}%, transparent ${pct}%)` }}>
                         {m.poll?.votes?.[user.uid] === i && <span className="poll-check" aria-hidden="true"><Check size={11} strokeWidth={3} /></span>}<span>{opt} · {pct}% ({n})</span></button>; })}
  <span style={{ fontSize: 10, opacity: .75 }}>{Object.keys(m.poll.votes || {}).length}{" "}{Object.keys(m.poll.votes || {}).length === 1 ? "vote" : "votes"}</span>
  </div>}
@@ -3465,7 +3534,7 @@ export default function Home() {
  </div>
  <div className="message-meta"><time>{fmtTime(m.createdAt) || "Sending…"}</time>
                   {m.editedAt && <span>edited{(m.editHistory || []).length ? ` (was: ${(m.editHistory || []).join(" → ")})` : ""}</span>}
-                  {mine && (readOthers > 0 ? <span style={{ color: "#53bdeb", display: "inline-flex" }} title={`Read by ${readOthers}`}><CheckCheck size={14} /></span> : <Check size={14} />)}
+                  {mine && (readOthers > 0 ? <span className="read-tick" title={`Read by ${readOthers}`}><CheckCheck size={14} /></span> : <Check size={14} />)}
                   {!m.deletedEveryone && <button type="button" className="msg-actions-toggle" aria-label="Message options / സന്ദേശ ഓപ്ഷനുകൾ" aria-expanded={activeMsgId === m.id} title="Options / ഓപ്ഷനുകൾ" onClick={() => setActiveMsgId(activeMsgId === m.id ? "" : m.id)}><MoreHorizontal size={16} aria-hidden="true" /></button>}
                   {!m.deletedEveryone && activeMsgId === m.id && <span className="msg-actions" onClickCapture={e => { if ((e.target as HTMLElement).closest("button") && !(e.target as HTMLElement).closest(".reaction-picker")) setActiveMsgId(""); }}>
  <button aria-label="Reply / മറുപടി" title="Reply / മറുപടി" onClick={() => { setReplyTo(m); setEditing(null); }}><Reply size={13} /></button>
@@ -3496,11 +3565,11 @@ export default function Home() {
           {(replyTo || editing) && <div style={{ padding: "6px 14px", color: "var(--muted)", fontSize: 12, display: "flex", gap: 8 }}>
  <span>{editing ? "Editing message" : `Replying to ${replyTo?.senderName || "User"}: ${(replyTo?.text || "").slice(0, 80)}`}</span>
  <button aria-label="Cancel" onClick={() => { setReplyTo(null); setEditing(null); setText(""); }}><X size={13} /></button></div>}
-          {uploadPct !== null && <div role="status" style={{ padding: "6px 14px", color: "var(--muted)" }}>Uploading… {uploadPct}%<div style={{ height: 6, background: "rgba(255,255,255,.12)", borderRadius: 99 }}><div style={{ height: 6, width: `${uploadPct}%`, background: "var(--accent, #6ea8fe)", borderRadius: 99 }} /></div></div>}
+          {uploadPct !== null && <div role="status" style={{ padding: "6px 14px", color: "var(--muted)" }}>Uploading… {uploadPct}%<div className="upload-track"><i style={{ width: `${uploadPct}%` }} /></div></div>}
           {showPoll && <div style={{ display: "grid", gap: 8, padding: "8px 14px" }}>
  <input value={pollQ} onChange={e => setPollQ(e.target.value)} placeholder="Poll question" aria-label="Poll question" maxLength={300} />
- <textarea value={pollOpts} onChange={e => setPollOpts(e.target.value)} aria-label="Poll options, one per line" rows={3} style={{ background: "#151c28", color: "var(--text)", border: "1px solid var(--line)", borderRadius: 10, padding: 8 }} />
- <button className="send-btn" style={{ width: "auto", height: 40, fontWeight: 800 }} onClick={sendPoll}>Send poll</button>
+ <textarea className="poll-textarea" value={pollOpts} onChange={e => setPollOpts(e.target.value)} aria-label="Poll options, one per line" rows={3} />
+ <button className="send-btn" style={{ width: "auto", height: 40, fontWeight: 800, padding: "0 18px" }} onClick={sendPoll}>Send poll</button>
  </div>}
           {storageDown && <div role="status" className="storage-note inline-icon" style={{ flexWrap: "wrap" }}><AlertCircle size={14} aria-hidden="true" /> {uiLang === "ml" ? "Free upload 5 MB വരെ work ചെയ്യും. 5–25 MB file-ന് Storage (Blaze) വേണം, പരമാവധി 25 MB." : "Free uploads work up to 5 MB. Files from 5–25 MB need Storage (Blaze), max 25 MB."} <button onClick={() => setStorageDown(false)}>OK</button></div>}
           {composerMoreOpen && <div className="composer-more-body" role="group" aria-label="കൂടുതൽ ഓപ്ഷനുകൾ / More options">
@@ -3527,7 +3596,7 @@ export default function Home() {
  <textarea value={text} maxLength={2000} rows={Math.min(5, Math.max(1, text.split("\n").length + Math.floor(text.length / 40)))} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={editing ? (uiLang === "ml" ? "സന്ദേശം തിരുത്തൂ…" : "Edit message…") : (uiLang === "ml" ? "സന്ദേശം എഴുതൂ…" : "Message…")} aria-label="Write a message" style={{ flex: "1 1 140px", minWidth: 0, resize: "none", maxHeight: 120, overflowY: "auto", background: "transparent", border: 0, outline: 0, color: "inherit", fontSize: 16, lineHeight: 1.4, padding: "8px 4px" }} />
             {text.trim() || editing
               ? <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button>
-              : <button className="send-btn" onClick={toggleRecording} aria-label={recording ? "Stop and send voice note" : "Record voice note"} title="Voice note" style={recording ? { background: "#ff9a9a" } : undefined}>{recording ? <Square size={16} /> : <Mic size={17} />}</button>}
+              : <button className={`send-btn${recording ? " rec-send-btn" : ""}`} onClick={toggleRecording} aria-label={recording ? "Stop and send voice note" : "Record voice note"} title="Voice note">{recording ? <Square size={16} /> : <Mic size={17} />}</button>}
  </div>}
           {stickers && <div style={{ display: "grid", gap: 8, padding: "8px 2px" }}>
  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -3539,7 +3608,7 @@ export default function Home() {
  <input value={stickerSearch} onChange={e => setStickerSearch(e.target.value)} placeholder="Sticker തിരയൂ · Search (happy, love, സ്നേഹം…)" aria-label="Search stickers" style={{ minHeight: 42 }} />
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{([["😀","happy smile സന്തോഷം"],["😂","laugh funny ചിരി"],["❤️","love heart സ്നേഹം"],["👍","ok good ശരി"],["🙏","thanks please നന്ദി"],["🔥","fire super തീ"],["🎉","party congrats ആഘോഷം"],["😮","wow surprise അത്ഭുതം"],["😢","sad cry സങ്കടം"],["👏","clap great കൈയടി"],["💯","perfect best മികച്ചത്"],["🌹","rose flower പൂവ്"],["😍","love cute ഇഷ്ടം"],["🤔","think doubt സംശയം"],["😴","sleep tired ഉറക്കം"],["🥳","birthday party പിറന്നാൾ"]] as [string,string][]).filter(([,k]) => !stickerSearch.trim() || k.toLowerCase().includes(stickerSearch.trim().toLowerCase())).map(([e]) => <button key={e} style={{ fontSize: 30, background: "transparent", border: 0, cursor: "pointer" }} aria-label={`Send sticker ${e}`} onClick={() => { sendToRoom(room.id, { text: e }).catch(err => fail(err, "Sticker failed")); setStickers(false); }}>{e}</button>)}</div>
  </div>}
-          {recording && <div role="status" aria-label="Recording voice note" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", margin: "6px 0", borderRadius: 14, background: "#3a1220", color: "#fff", fontWeight: 800 }}><span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: "#ff4d6d", flex: "none" }} /><span>Record ചെയ്യുന്നു · {Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, "0")}</span><button type="button" className="profile-btn" onClick={cancelRecording}><Trash2 size={16} /> ഒഴിവാക്കൂ · Cancel</button><button type="button" className="profile-btn profile-btn-primary" onClick={toggleRecording}><Send size={16} /> നിർത്തി അയയ്ക്കൂ · Stop &amp; send</button></div>}
+          {recording && <div role="status" aria-label="Recording voice note" className="rec-bar"><span aria-hidden="true" className="rec-dot" /><span className="rec-timer">Record ചെയ്യുന്നു · {Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, "0")}</span><button type="button" className="profile-btn" onClick={cancelRecording}><Trash2 size={16} /> ഒഴിവാക്കൂ · Cancel</button><button type="button" className="profile-btn profile-btn-primary" onClick={toggleRecording}><Send size={16} /> നിർത്തി അയയ്ക്കൂ · Stop &amp; send</button></div>}
  <div className="composer-hint"><span>{recording ? `${recSecs} sec — അയയ്ക്കാൻ Stop & send, ഒഴിവാക്കാൻ Cancel` : "Enter = അയയ്ക്കൂ / Enter to send"}</span><span>Firestore real-time</span></div></div>
  </div>
  </section>}
