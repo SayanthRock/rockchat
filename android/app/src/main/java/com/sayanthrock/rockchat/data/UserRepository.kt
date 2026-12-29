@@ -73,11 +73,15 @@ class UserRepository @Inject constructor(private val db: FirebaseFirestore) {
      */
     suspend fun updateProfile(
         uid: String, displayName: String, bio: String, photoURL: String, username: String,
-        coverURL: String = ""
+        coverURL: String = "", instagramUsername: String = ""
     ): Result<Unit> = runCatching {
         require(displayName.isNotBlank()) { "Name cannot be empty." }
         val handle = Logic.normalizeUsername(username)
         Logic.validateUsername(handle)?.let { throw IllegalArgumentException(it) }
+        val ig = Logic.normalizeInstagram(instagramUsername)
+        require(Logic.validInstagram(ig)) {
+            "Instagram username ശരിയല്ല. a-z, 0-9, . _ മാത്രം, പരമാവധി 30."
+        }
         db.runTransaction { tx ->
             val userRef = userDoc(uid)
             val current = tx.get(userRef)
@@ -105,6 +109,7 @@ class UserRepository @Inject constructor(private val db: FirebaseFirestore) {
             tx.set(userRef, mapOf(
                 "displayName" to displayName.trim(),
                 "bio" to bio.trim(),
+                "instagramUsername" to ig,
                 "photoURL" to photoURL.trim(),
                 "coverURL" to coverURL.trim(),
                 "username" to handle,
