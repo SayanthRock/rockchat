@@ -1116,6 +1116,12 @@ export default function Home() {
     const target = room.id === roomId ? room : myRooms.find(r => r.id === roomId);
     const isDm = target?.type === "dm" || !!dmPeerUid;
     let finalPayload = payload; let preview = String(payload.text || payload.attachment?.name || "Attachment");
+    // Disappearing / view-once / Zap content must not live on in the room
+    // lastMessage preview (chat list + search) after it expires or is
+    // opened once: the preview is a generic label, never caption/file name.
+    if (payload.zap) preview = "Zap";
+    else if (payload.viewOnce) preview = "View-once photo";
+    else if (payload.expiresAtMs) preview = "Disappearing message";
     if (isDm && payload.e2ee) preview = "Encrypted message";
     else if (isDm && typeof payload.text === "string" && payload.text && !payload.poll) {
       const peerUid = dmPeerUid || target?.members.find(m => m !== user.uid);
