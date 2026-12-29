@@ -15,6 +15,8 @@ if (file("google-services.json").exists()) {
     // Firebase Performance Monitoring: network traces + @AddTrace.
     // Applied with google-services so builds without the json still configure.
     apply(plugin = "com.google.firebase.firebase-perf")
+    // Crashlytics (free on Spark for native): crash reports only.
+    apply(plugin = "com.google.firebase.crashlytics")
 }
 
 android {
@@ -26,8 +28,8 @@ android {
         applicationId = "com.sayanthrock.rockchat"
         minSdk = 26 // adaptive-icon only (mipmap-anydpi-v26); drops Android 5-7 (2014-17)
         targetSdk = 35
-        versionCode = 363
-        versionName = "3.3.33-native"
+        versionCode = 364
+        versionName = "3.3.34-native"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -109,6 +111,7 @@ dependencies {
     implementation("com.google.firebase:firebase-storage-ktx")
     implementation("com.google.firebase:firebase-messaging-ktx")
     implementation("com.google.firebase:firebase-perf")
+    implementation("com.google.firebase:firebase-crashlytics")
 
     // Google sign-in via Credential Manager
     implementation("androidx.credentials:credentials:1.3.0")

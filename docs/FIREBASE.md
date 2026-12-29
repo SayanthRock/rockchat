@@ -42,7 +42,8 @@
    channel join, username claim, push notification.
 
 ## Honest limits
-- No end-to-end encryption; Firebase admins can read data.
+- E2EE covers 1-1 DM text only; group/Lobby/files/old messages are not
+  encrypted, and Firebase admins can read non-E2EE data.
 - Storage read is any signed-in user (download URLs are tokenised); room-level
   storage ACLs would need signed URLs via Functions.
 - Scheduled messages remain client-side until a server sender is deployed.
@@ -61,10 +62,39 @@
 
 ## Verified console state (2026-12-20)
 - Plan: **Spark** (free Firestore uploads up to 5 MB work; Storage + Cloud Functions blocked until Blaze).
-- Auth: **Email/Password + Google enabled**, 3 users, authorised domains OK.
+- Auth (2026-12-20 snapshot): Email/Password + Google were enabled then.
+  Since 2026-12-22 login is **Google only**; Email/Password and Anonymous
+  providers are disabled. Do not re-add them.
 - Firestore: **no composite indexes yet** — deploy `firestore.indexes.json`
   BEFORE publishing the new rules, otherwise the public/mine/audience status
   queries fail with "index required". Console will also offer one-click index
   creation from the error link.
 - FCM: HTTP v1 + Web Push VAPID configured; `functions/` sender uses Admin SDK
   (FCM v1) and only needs Blaze to deploy.
+
+## Chatting-app Firebase audit (2026-12-29, Spark free only)
+
+Checked against main v2.9.76. Free-only: no card, no Blaze.
+
+| Area | State |
+| --- | --- |
+| Auth | Google only; authorised domains rockchat-app + rockchat-sigma. Email/Password + Anonymous disabled. |
+| Firestore rules | In repo, catch-all deny, no public access. **Published Console rules are still the 2026-12-26 version** — owner must publish latest main `firestore.rules` (see owner step below) or newer protections are not server-live. |
+| Firestore indexes | `firestore.indexes.json` covers statuses (public/mine/audience), rooms members+lastAt, calls callee/caller+createdAt, messages collection-group createdAt, reports createdAt. Indexes must be deployed/published in Console too. |
+| Offline cache | Web now uses persistent multi-tab Firestore cache (v2.9.77): loaded chats readable offline, writes queue. |
+| Uploads / Storage | Free Firestore-chunk upload 5 MB/file, 1 GiB total. Firebase Storage (`storage.rules` ready, 25 MB) needs Blaze — not provisioned, not used for the free path. |
+| Push (FCM) | Native token + `functions/` sender exist; web token registration added v2.9.77 (permission already granted only, token on private profile). **Sending still needs Cloud Functions = Blaze**, so on Spark push is not delivered. VAPID key lives in Vercel env only. |
+| App Check | Optional init added v2.9.77, off unless `NEXT_PUBLIC_FIREBASE_APPCHECK_SITE_KEY` is set in Vercel env. Console registration + monitoring first; enforcement OFF until metrics are clean or real users could be locked out. |
+| Remote Config | Not used. Admin flags already live in Firestore (`/admin-control`); adding Remote Config now would duplicate that. Free, but needs Console setup if ever wanted. |
+| Crashlytics | Native Android added v3.3.34 (free on Spark, only with real `google-services.json`). Web Crashlytics needs Blaze — not enabled. |
+| Performance | Native only, already present. |
+| Analytics | GA4 with consent banner (see `docs/ANALYTICS.md`); Firebase Analytics SDK is not loaded, no chat/user data sent. |
+| Backups / TTL | Scheduled Firestore backups, PITR and export need Blaze. Firestore TTL policies (statuses/disappearing cleanup) are a Console/gcloud setting, not repo code; hourly cleanup Function also needs Blaze. In-app data download exists. |
+| Quotas | Spark: 1 GiB stored, 50k reads / 20k writes / 20k deletes per day. Chunk uploads and presence/typing are the main consumers; caps must stop, never bill. |
+
+### Owner step (one thing, in Firebase Console)
+Publish the latest main rules + indexes: Firestore → Rules → paste the
+whole current `firestore.rules` from GitHub main → Publish; then
+Firestore → Indexes → create any missing index from
+`firestore.indexes.json`. Until this is done, merged rules fixes are not
+live on the server. Do not turn group slow mode on before this publish.
