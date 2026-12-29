@@ -597,7 +597,9 @@ service cloud.firestore {
           && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
           && request.resource.data.fromAdmin == (isAdmin() && uid != request.auth.uid);
         allow update: if false;
-        allow delete: if isAdmin();
+        // Sender deletes their own support message; admin deletes any.
+        allow delete: if signedIn()
+          && (resource.data.senderId == request.auth.uid || isAdmin());
       }
     }
     // Admin-blocked leaked media (by mediaUrl hash id): anyone signed in may
@@ -862,6 +864,92 @@ service cloud.firestore {
             || request.time >= resource.data.lastAt + duration.value(get(/databases/$(database)/documents/rooms/$(roomId)).data.get('slowModeSeconds', 0), 's'));
         allow delete: if false;
       }
+
+      // Group topics: any group member creates a custom-named topic;
+      // rename/close by topic creator, group creator/admins, or global
+      // admin. Messages with no topicId are the built-in General topic.
+      match /topics/{topicId} {
+        function topicRoom() {
+          return get(/databases/$(database)/documents/rooms/$(roomId)).data;
+        }
+        function isTopicManager() {
+          return isAdmin() || resource.data.get('createdBy', '') == request.auth.uid
+            || topicRoom().get('createdBy', '') == request.auth.uid
+            || request.auth.uid in topicRoom().get('admins', []);
+        }
+        allow read: if signedIn() && isGroupRoom(roomId)
+          && (isAdmin() || isMember(roomId));
+        allow create: if signedIn() && isGroupRoom(roomId) && isMember(roomId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 1
+          && request.resource.data.title.size() <= 60
+          && request.resource.data.get('closed', false) == false
+          && request.resource.data.get('lastMessage', '') is string
+          && request.resource.data.get('lastMessage', '').size() <= 120
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.lastAt == request.time
+          && request.resource.data.keys().hasOnly(['title','createdBy','closed','lastMessage','createdAt','lastAt']);
+        allow update: if signedIn() && isGroupRoom(roomId) && isMember(roomId)
+          && request.resource.data.get('lastMessage', '') is string
+          && request.resource.data.get('lastMessage', '').size() <= 120
+          && (!('lastAt' in request.resource.data.diff(resource.data).affectedKeys())
+              || request.resource.data.lastAt == request.time)
+          && (
+            (isTopicManager()
+              && request.resource.data.createdBy == resource.data.createdBy
+              && request.resource.data.title is string
+              && request.resource.data.title.size() >= 1
+              && request.resource.data.title.size() <= 60
+              && request.resource.data.get('closed', false) is bool
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['title','closed','lastMessage','lastAt']))
+            || request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['lastMessage','lastAt']));
+        allow delete: if signedIn() && isGroupRoom(roomId)
+          && (isGroupAdminOf(roomId) || isAdmin());
+      }
+      // Group bots (free, client-triggered; no Blaze/Functions): only the
+      // group creator/admins or the global admin manage bots. A bot only
+      // ever posts its exact welcome/keyword template (validated in the
+      // message create rule below), with {name} = the joining/triggering
+      // person's public name and {group} = the group title. Keyword is
+      // restricted to a regex-safe charset so rules can match it exactly.
+      match /bots/{botId} {
+        function botFieldsOk() {
+          let d = request.resource.data;
+          return d.name is string && d.name.size() >= 1 && d.name.size() <= 40
+            && !d.name.matches('[^\\s@]+@[^\\s@]+\\.[^\\s@]+')
+            && d.welcomeText is string && d.welcomeText.size() <= 500
+            && d.keyword is string
+            && (d.keyword == ''
+                || d.keyword.matches('[A-Za-z0-9][A-Za-z0-9 _-]{0,39}'))
+            && d.keywordReply is string && d.keywordReply.size() <= 500
+            && (d.welcomeText.size() > 0 || d.keywordReply.size() > 0)
+            && (d.keyword == '' || d.keywordReply.size() > 0)
+            && (d.keywordReply == '' || d.keyword.size() > 0)
+            && d.enabled is bool
+            && d.keys().hasOnly(['name','welcomeText','keyword','keywordReply','enabled','createdBy','createdAt','updatedAt']);
+        }
+        allow read: if signedIn() && isGroupRoom(roomId)
+          && (isAdmin() || isMember(roomId));
+        allow create: if signedIn() && isGroupRoom(roomId)
+          && (isGroupAdminOf(roomId) || isAdmin())
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && botFieldsOk();
+        allow update: if signedIn() && isGroupRoom(roomId)
+          && (isGroupAdminOf(roomId) || isAdmin())
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['name','welcomeText','keyword','keywordReply','enabled','updatedAt'])
+          && botFieldsOk();
+        allow delete: if signedIn() && isGroupRoom(roomId)
+          && (isGroupAdminOf(roomId) || isAdmin());
+      }
       match /messages/{messageId} {
         // Discoverable channels are readable before joining (preview); posting stays admin/member-only below.
         allow read: if signedIn() && (isAdmin() || isMember(roomId) || isChannel(roomId));
@@ -947,7 +1035,16 @@ service cloud.firestore {
           // (pinning is a later member action), so view-once/Zap media
           // can never be born pinned into the pinned bar.
           && request.resource.data.get('pinned', false) == false
-          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','zap','viewedBy','expiresAtMs','pinned','createdAt'])
+          // Group topic message: topic must exist in this group and be
+          // open. No topicId = General (all old messages).
+          && (!('topicId' in request.resource.data) || (
+            request.resource.data.topicId is string
+            && request.resource.data.topicId.size() >= 1
+            && request.resource.data.topicId.size() <= 128
+            && get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') == 'group'
+            && exists(/databases/$(database)/documents/rooms/$(roomId)/topics/$(request.resource.data.topicId))
+            && get(/databases/$(database)/documents/rooms/$(roomId)/topics/$(request.resource.data.topicId)).data.get('closed', false) != true))
+          && request.resource.data.keys().hasOnly(['text','senderId','senderName','senderPhoto','attachment','replyTo','reactions','readBy','deletedFor','deletedEveryone','editedAt','forwarded','silent','editHistory','poll','e2ee','viewOnce','zap','viewedBy','expiresAtMs','pinned','topicId','createdAt'])
           // Slow mode: group + interval > 0 + not creator/group-admin/global
           // admin => the same batch must stamp slowMode/{uid}.lastAt = now.
           && (roomId == 'lobby'
@@ -1006,6 +1103,82 @@ service cloud.firestore {
                 && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
                 && request.resource.data.get('poll', {}).get('votes', {}).diff(resource.data.get('poll', {}).get('votes', {})).affectedKeys().hasOnly([request.auth.uid])
                 && request.resource.data.get('poll', {}).diff(resource.data.get('poll', {})).affectedKeys().hasOnly(['votes'])));
+        // Group bot message (client-triggered, free): the exact template
+        // text only, deterministic doc id (welcome once per bot+joiner,
+        // keyword reply once per bot+trigger message), BOT sender shape.
+        // Bot messages never trigger bots (trigger must have no botId),
+        // and a disappearing/view-once/Zap trigger can never spawn a
+        // permanent bot reply. {name} must be that person's public
+        // display name/username (never an email); {group} is the title.
+        function botPublicNameOk(uid, name) {
+          return name is string && name.size() >= 1 && name.size() <= 80
+            && !name.matches('[^\\s@]+@[^\\s@]+\\.[^\\s@]+')
+            && (name == 'ROCK CHAT user'
+              || (exists(/databases/$(database)/documents/users/$(uid))
+                  && (get(/databases/$(database)/documents/users/$(uid)).data.get('displayName', '') == name
+                      || get(/databases/$(database)/documents/users/$(uid)).data.get('username', '') == name)));
+        }
+        function botMessageOk() {
+          let d = request.resource.data;
+          let bot = get(/databases/$(database)/documents/rooms/$(roomId)/bots/$(d.botId)).data;
+          let roomData = get(/databases/$(database)/documents/rooms/$(roomId)).data;
+          return d.keys().hasOnly(['text','senderId','senderName','senderPhoto','readBy','createdAt','botId','botKind','botForUid','botForName','botTriggerId','topicId'])
+            && bot.get('enabled', false) == true
+            && d.senderId == 'bot:' + d.botId
+            && d.senderName == bot.name
+            && d.senderPhoto == ''
+            && d.readBy is list && d.readBy.size() == 1
+            && d.readBy.hasOnly([request.auth.uid])
+            && d.createdAt == request.time
+            && d.text is string && d.text.size() >= 1 && d.text.size() <= 700
+            && botPublicNameOk(d.botForUid, d.botForName)
+            && (
+              (d.botKind == 'welcome'
+                && messageId == 'bot_' + d.botId + '_welcome_' + d.botForUid
+                && d.botTriggerId == ''
+                && !('topicId' in d)
+                && bot.welcomeText.size() > 0
+                && d.botForUid in roomData.get('members', [])
+                && (d.botForUid == request.auth.uid
+                    || isGroupAdminOf(roomId) || isAdmin())
+                && d.text == bot.welcomeText.split('{name}').join(d.botForName)
+                       .split('{group}').join(roomData.get('title', '')))
+              || (d.botKind == 'keyword'
+                && messageId == 'bot_' + d.botId + '_' + d.botTriggerId
+                && d.botForUid == request.auth.uid
+                && bot.keyword.size() > 0 && bot.keywordReply.size() > 0
+                && exists(/databases/$(database)/documents/rooms/$(roomId)/messages/$(d.botTriggerId))
+                && get(/databases/$(database)/documents/rooms/$(roomId)/messages/$(d.botTriggerId)).data.senderId == request.auth.uid
+                && !('botId' in get(/databases/$(database)/documents/rooms/$(roomId)/messages/$(d.botTriggerId)).data)
+                && get(/databases/$(database)/documents/rooms/$(roomId)/messages/$(d.botTriggerId)).data.get('viewOnce', false) != true
+                && get(/databases/$(database)/documents/rooms/$(roomId)/messages/$(d.botTriggerId)).data.get('zap', false) != true
+                && !('expiresAtMs' in get(/databases/$(database)/documents/rooms/$(roomId)/messages/$(d.botTriggerId)).data)
+                && get(/databases/$(database)/documents/rooms/$(roomId)/messages/$(d.botTriggerId)).data.text.lower()
+                     .matches('(?s).*' + bot.keyword.lower() + '.*')
+                && (('topicId' in d)
+                    == ('topicId' in get(/databases/$(database)/documents/rooms/$(roomId)/messages/$(d.botTriggerId)).data))
+                && d.get('topicId', '')
+                    == get(/databases/$(database)/documents/rooms/$(roomId)/messages/$(d.botTriggerId)).data.get('topicId', '')
+                && d.text == bot.keywordReply.split('{name}').join(d.botForName)
+                       .split('{group}').join(roomData.get('title', '')))
+            );
+        }
+        allow create: if signedIn() && isGroupRoom(roomId) && isMember(roomId)
+          && exists(/databases/$(database)/documents/rooms/$(roomId)/bots/$(request.resource.data.botId))
+          && botMessageOk();
+        // Admin moderation update: tombstone only (delete-for-everyone
+        // of ANY message). Admin cannot rewrite another person's text
+        // (edit stays owner-only), and this grants no read/decrypt of
+        // private E2EE DM text: the e2ee blob is only cleared.
+        allow update: if isAdmin()
+          && request.resource.data.senderId == resource.data.senderId
+          && request.resource.data.text == ''
+          && request.resource.data.get('deletedEveryone', false) == true
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['text','attachment','e2ee','replyTo','poll','deletedEveryone','editedAt']);
+        // Delete: sender deletes own; admin deletes any message doc
+        // (including an E2EE doc, without reading it). Normal other
+        // members cannot; delete-for-me only hides it in their view.
         allow delete: if signedIn() && (resource.data.senderId == request.auth.uid || isAdmin());
       }
     }
@@ -1280,6 +1453,15 @@ service cloud.firestore {
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
         && ownListToggle(resource.data.get('likes', []), request.resource.data.get('likes', []));
+      // Owner pins/unpins OWN post only: pin fields alone, nothing else
+      // riding along. Pinning never changes who can read the post;
+      // feed/profile visibility filters still apply in the UI.
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['pinned','pinnedAt'])
+        && request.resource.data.get('pinned', false) is bool
+        && (!('pinnedAt' in request.resource.data)
+            || request.resource.data.pinnedAt == request.time);
       // Owner edits own post text only (likes/uid/image stay untouched).
       allow update: if signedIn() && resource.data.uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','editedAt'])
@@ -1295,11 +1477,24 @@ service cloud.firestore {
           && request.resource.data.text.size() <= 500
           && request.resource.data.get('name', '') is string
           && request.resource.data.get('name', '').size() <= 80
-          && request.resource.data.keys().hasOnly(['uid','name','text','createdAt'])
+          // No fake likes: a new comment starts with zero likes (field
+          // optional so older clients still post).
+          && request.resource.data.get('likes', []) is list
+          && request.resource.data.get('likes', []).size() == 0
+          && request.resource.data.keys().hasOnly(['uid','name','text','likes','createdAt'])
           && request.resource.data.createdAt == request.time
           && exists(/databases/$(database)/documents/posts/$(postId));
+        // Comment owner deletes own comment; admin deletes any comment.
         allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
-        allow update: if false;
+        // Comment like toggle: only likes, only your own uid added or
+        // removed, no duplicates. Comment text/uid can never be edited.
+        allow update: if signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+          && request.resource.data.get('likes', []) is list
+          && request.resource.data.get('likes', []).toSet().size()
+               == request.resource.data.get('likes', []).size()
+          && ownListToggle(resource.data.get('likes', []),
+                           request.resource.data.get('likes', []));
       }
     }
     match /highlights/{highlightId} {

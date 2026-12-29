@@ -331,6 +331,9 @@ data class Message(
     val silent: Boolean = false,
     val poll: Map<String, Any?>? = null,
     val pinned: Boolean = false,
+    val topicId: String = "",
+    val botId: String = "",
+    val botKind: String = "",
     val zap: Boolean = false,
     val viewOnce: Boolean = false,
     val expiresAtMillis: Long = 0L,
@@ -383,6 +386,9 @@ data class Message(
                 silent = doc.getBoolean("silent") ?: false,
                 poll = poll,
                 pinned = doc.getBoolean("pinned") ?: false,
+                topicId = doc.getString("topicId") ?: "",
+                botId = doc.getString("botId") ?: "",
+                botKind = doc.getString("botKind") ?: "",
                 zap = doc.getBoolean("zap") ?: false,
                 viewOnce = doc.getBoolean("viewOnce") ?: false,
                 expiresAtMillis = doc.getLong("expiresAtMs") ?: 0L,
@@ -439,6 +445,55 @@ data class FollowRequest(
             targetUid = doc.getString("targetUid") ?: "",
             requesterUid = doc.getString("requesterUid") ?: "",
             status = doc.getString("status") ?: "pending",
+            createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+        )
+    }
+}
+
+/** rooms/{roomId}/topics/{topicId} — group topic, shared web/native model.
+ *  Messages with no topicId belong to the built-in General topic. */
+data class GroupTopic(
+    val id: String = "",
+    val title: String = "",
+    val createdBy: String = "",
+    val closed: Boolean = false,
+    val lastMessage: String = "",
+    val createdAtMillis: Long = 0L
+) {
+    companion object {
+        fun from(doc: DocumentSnapshot): GroupTopic = GroupTopic(
+            id = doc.id,
+            title = doc.getString("title") ?: "",
+            createdBy = doc.getString("createdBy") ?: "",
+            closed = doc.getBoolean("closed") ?: false,
+            lastMessage = doc.getString("lastMessage") ?: "",
+            createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+        )
+    }
+}
+
+/** rooms/{roomId}/bots/{botId} — group bot, shared web/native model.
+ *  welcomeText/keywordReply may contain {name} and {group}; rules
+ *  validate the exact rendered text. Free + client-triggered. */
+data class GroupBot(
+    val id: String = "",
+    val name: String = "",
+    val welcomeText: String = "",
+    val keyword: String = "",
+    val keywordReply: String = "",
+    val enabled: Boolean = false,
+    val createdBy: String = "",
+    val createdAtMillis: Long = 0L
+) {
+    companion object {
+        fun from(doc: DocumentSnapshot): GroupBot = GroupBot(
+            id = doc.id,
+            name = doc.getString("name") ?: "",
+            welcomeText = doc.getString("welcomeText") ?: "",
+            keyword = doc.getString("keyword") ?: "",
+            keywordReply = doc.getString("keywordReply") ?: "",
+            enabled = doc.getBoolean("enabled") ?: false,
+            createdBy = doc.getString("createdBy") ?: "",
             createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
         )
     }

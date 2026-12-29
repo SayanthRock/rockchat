@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.Slider
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.combinedClickable
@@ -72,6 +73,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.FirebaseFirestore
+import com.sayanthrock.rockchat.data.GroupBot
+import com.sayanthrock.rockchat.data.GroupTopic
 import com.sayanthrock.rockchat.data.Logic
 import kotlinx.coroutines.tasks.await
 import com.sayanthrock.rockchat.data.Message
@@ -87,6 +90,25 @@ fun ChatScreen(
     onOpenProfile: (String) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
+    val isAdmin = rememberIsAdmin(me.uid)
+    // Group topics: "general" = messages with no topicId (all old messages).
+    var groupTopics by remember(roomId) { mutableStateOf<List<GroupTopic>>(emptyList()) }
+    var activeTopicId by remember(roomId) { mutableStateOf("general") }
+    var showTopicForm by remember { mutableStateOf(false) }
+    var newTopicName by remember { mutableStateOf("") }
+    var renameTopic by remember { mutableStateOf<GroupTopic?>(null) }
+    var renameTopicName by remember { mutableStateOf("") }
+    var topicBusy by remember { mutableStateOf(false) }
+    // Group bots + admin manage form.
+    var groupBots by remember(roomId) { mutableStateOf<List<GroupBot>>(emptyList()) }
+    var showBots by remember { mutableStateOf(false) }
+    var botEdit by remember { mutableStateOf<GroupBot?>(null) }
+    var botFormOpen by remember { mutableStateOf(false) }
+    var botName by remember { mutableStateOf("") }
+    var botWelcome by remember { mutableStateOf("") }
+    var botKeyword by remember { mutableStateOf("") }
+    var botReply by remember { mutableStateOf("") }
+    var botBusy by remember { mutableStateOf(false) }
     var draft by remember(roomId) { mutableStateOf("") }
     var replyTo by remember(roomId) { mutableStateOf<Message?>(null) }
     var pinnedCursorId by remember(roomId) { mutableStateOf("") }
@@ -211,8 +233,88 @@ fun ChatScreen(
     var coverEdit by remember(roomId) { mutableStateOf<Bitmap?>(null) }
     var coverBusy by remember { mutableStateOf(false) }
     val isGroupAdmin = state.room?.let {
-        it.type == "group" && (it.createdBy == me.uid || me.uid in it.admins)
+        it.type == "group" &&
+            (it.createdBy == me.uid || me.uid in it.admins || isAdmin)
     } == true
+    val isGroupRoom = state.room?.type == "group"
+    val activeTopic = groupTopics.firstOrNull { it.id == activeTopicId }
+    val canManageActiveTopic = activeTopic != null && (
+        activeTopic.createdBy == me.uid ||
+            state.room?.createdBy == me.uid ||
+            me.uid in (state.room?.admins ?: emptyList()) || isAdmin
+        )
+    val visibleMessages = if (!isGroupRoom) state.messages else state.messages.filter {
+        if (activeTopicId == "general") it.topicId.isBlank() || it.topicId == "general"
+        else it.topicId == activeTopicId
+    }
+    DisposableEffect(roomId, isGroupRoom) {
+        if (!isGroupRoom) {
+            groupTopics = emptyList(); groupBots = emptyList()
+            onDispose { }
+        } else {
+            val db = FirebaseFirestore.getInstance()
+            val regTopics = db.collection("rooms").document(roomId)
+                .collection("topics")
+                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING)
+                .limit(50)
+                .addSnapshotListener { snap, _ ->
+                    groupTopics = snap?.documents?.map { GroupTopic.from(it) }
+                        ?: emptyList()
+                }
+            val regBots = db.collection("rooms").document(roomId)
+                .collection("bots")
+                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.ASCENDING)
+                .limit(20)
+                .addSnapshotListener { snap, _ ->
+                    groupBots = snap?.documents?.map { GroupBot.from(it) }
+                        ?: emptyList()
+                }
+            onDispose { regTopics.remove(); regBots.remove() }
+        }
+    }
+    // Welcome bots: when I open a group I belong to, trigger my own
+    // welcome once per bot (deterministic doc id in rules; repeats are
+    // denied and ignored). Covers join paths that had no trigger.
+    var welcomeTried by remember(roomId) { mutableStateOf(false) }
+    LaunchedEffect(isGroupRoom, groupBots.size, state.room?.members) {
+        val room = state.room
+        if (welcomeTried || !isGroupRoom || room == null ||
+            me.uid !in room.members ||
+            groupBots.none { it.enabled && it.welcomeText.isNotBlank() }
+        ) return@LaunchedEffect
+        welcomeTried = true
+        val name = Logic.botPublicName(me.displayName, me.username)
+        groupBots.filter { it.enabled && it.welcomeText.isNotBlank() }
+            .forEach { bot ->
+                if (state.messages.any {
+                        it.id == "bot_${bot.id}_welcome_${me.uid}"
+                    }
+                ) return@forEach
+                runCatching {
+                    FirebaseFirestore.getInstance().collection("rooms")
+                        .document(roomId).collection("messages")
+                        .document("bot_${bot.id}_welcome_${me.uid}")
+                        .set(
+                            mapOf(
+                                "text" to Logic.fillBotTemplate(
+                                    bot.welcomeText, name, room.title
+                                ),
+                                "senderId" to "bot:${bot.id}",
+                                "senderName" to bot.name,
+                                "senderPhoto" to "",
+                                "readBy" to listOf(me.uid),
+                                "createdAt" to com.google.firebase.firestore
+                                    .FieldValue.serverTimestamp(),
+                                "botId" to bot.id,
+                                "botKind" to "welcome",
+                                "botForUid" to me.uid,
+                                "botForName" to name,
+                                "botTriggerId" to ""
+                            )
+                        ).await()
+                }
+            }
+    }
     val coverPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -260,8 +362,15 @@ fun ChatScreen(
                     }
                 }
             } else {
-                vm.sendAttachment(roomId, me, uri, draft.trim())
-                draft = ""
+                if (activeTopic?.closed == true) {
+                    themeNote = "ഈ topic അടച്ചിരിക്കുന്നു."
+                } else {
+                    vm.sendAttachment(
+                        roomId, me, uri, draft.trim(),
+                        if (isGroupRoom && activeTopicId != "general") activeTopicId else ""
+                    )
+                    draft = ""
+                }
             }
         }
     }
@@ -350,6 +459,9 @@ fun ChatScreen(
                         )
                     }
                 }
+            }
+            if (isGroupRoom) {
+                TextButton(onClick = { showBots = true }) { Text("🤖") }
             }
             TextButton(onClick = { showTheme = true }) { Text("🎨") }
             TextButton(onClick = { vm.loadOlder(roomId) }) { Text("പഴയത്") }
@@ -455,21 +567,92 @@ fun ChatScreen(
             Text(it, color = RockMuted, style = MaterialTheme.typography.bodySmall)
         }
 
+        if (isGroupRoom) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (activeTopicId == "general") {
+                    Button(onClick = { activeTopicId = "general" }) { Text("# General") }
+                } else {
+                    OutlinedButton(onClick = { activeTopicId = "general" }) {
+                        Text("# General")
+                    }
+                }
+                groupTopics.forEach { topic ->
+                    val label = "# " + topic.title + if (topic.closed) " 🔒" else ""
+                    if (activeTopicId == topic.id) {
+                        Button(onClick = { activeTopicId = topic.id }) { Text(label) }
+                    } else {
+                        OutlinedButton(onClick = { activeTopicId = topic.id }) {
+                            Text(label)
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { showTopicForm = true }) { Text("+ Topic") }
+                if (canManageActiveTopic && activeTopic != null) {
+                    OutlinedButton(onClick = {
+                        renameTopic = activeTopic
+                        renameTopicName = activeTopic.title
+                    }) { Text("✏️ പേര്") }
+                    OutlinedButton(
+                        onClick = {
+                            if (!topicBusy) {
+                                topicBusy = true
+                                scope.launch {
+                                    runCatching {
+                                        FirebaseFirestore.getInstance()
+                                            .collection("rooms").document(roomId)
+                                            .collection("topics")
+                                            .document(activeTopic.id)
+                                            .update("closed", !activeTopic.closed)
+                                            .await()
+                                    }.onSuccess {
+                                        themeNote = if (activeTopic.closed)
+                                            "Topic വീണ്ടും തുറന്നു."
+                                        else "Topic അടച്ചു. Message അയക്കാൻ പറ്റില്ല."
+                                    }.onFailure { themeNote = it.message }
+                                    topicBusy = false
+                                }
+                            }
+                        },
+                        enabled = !topicBusy
+                    ) { Text(if (activeTopic.closed) "തുറക്കൂ" else "അടയ്ക്കൂ") }
+                }
+            }
+            if (activeTopic?.closed == true) {
+                Text(
+                    "ഈ topic അടച്ചിരിക്കുന്നു — message കാണാം, അയക്കാൻ പറ്റില്ല.",
+                    color = RockMuted, style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+
         Box(Modifier.weight(1f)) {
             if (state.loading) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
-            } else if (state.messages.isEmpty()) {
-                Text("No messages yet. Say hello!", Modifier.align(Alignment.Center))
+            } else if (visibleMessages.isEmpty()) {
+                Text(
+                    if (isGroupRoom && activeTopicId != "general")
+                        "ഈ topic-ൽ message ഇല്ല. ആദ്യത്തേത് അയയ്ക്കൂ."
+                    else "No messages yet. Say hello!",
+                    Modifier.align(Alignment.Center)
+                )
             }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                items(state.messages, key = { it.id }) { message ->
+                items(visibleMessages, key = { it.id }) { message ->
                     MessageBubble(
                         message = message,
                         mine = message.senderId == me.uid,
                         myUid = me.uid,
                         roomId = roomId,
                         onSenderClick = message.senderId
-                            .takeIf { it.isNotBlank() && it != me.uid }
+                            .takeIf {
+                                it.isNotBlank() && it != me.uid &&
+                                    message.botId.isBlank()
+                            }
                             ?.let { sender -> { onOpenProfile(sender) } },
                         onLongPress = { actionFor = message },
                         onReact = { emoji -> vm.react(roomId, message, me.uid, emoji) },
@@ -514,9 +697,18 @@ fun ChatScreen(
             Button(
                 onClick = {
                     if (draft.isNotBlank()) {
-                        vm.send(roomId, me, draft, replyTo?.id ?: "")
-                        draft = ""
-                        replyTo = null
+                        if (activeTopic?.closed == true) {
+                            themeNote = "ഈ topic അടച്ചിരിക്കുന്നു. " +
+                                "General അല്ലെങ്കിൽ വേറെ topic തിരഞ്ഞെടുക്കൂ."
+                        } else {
+                            vm.send(
+                                roomId, me, draft, replyTo?.id ?: "",
+                                if (isGroupRoom && activeTopicId != "general")
+                                    activeTopicId else ""
+                            )
+                            draft = ""
+                            replyTo = null
+                        }
                     }
                 },
                 enabled = !state.sending
@@ -571,7 +763,9 @@ fun ChatScreen(
                                 ),
                                 "createdAt" to com.google.firebase.firestore
                                     .FieldValue.serverTimestamp()
-                            )).await()
+                            ) + if (isGroupRoom && activeTopicId != "general")
+                                mapOf("topicId" to activeTopicId) else emptyMap()
+                            ).await()
                         draft = ""
                         replyTo = null
                         editPhoto = null
@@ -829,6 +1023,48 @@ fun ChatScreen(
                                                             .document(requestUid)
                                                     )
                                                     batch.commit().await()
+                                                    // Welcome bots for the new
+                                                    // member (once per bot).
+                                                    val joinerName =
+                                                        Logic.botPublicName(requestName)
+                                                    groupBots.filter {
+                                                        it.enabled &&
+                                                            it.welcomeText.isNotBlank()
+                                                    }.forEach { bot ->
+                                                        runCatching {
+                                                            db.collection("rooms")
+                                                                .document(roomId)
+                                                                .collection("messages")
+                                                                .document(
+                                                                    "bot_${bot.id}" +
+                                                                        "_welcome_$requestUid"
+                                                                )
+                                                                .set(
+                                                                    mapOf(
+                                                                        "text" to Logic
+                                                                            .fillBotTemplate(
+                                                                                bot.welcomeText,
+                                                                                joinerName,
+                                                                                room?.title ?: ""
+                                                                            ),
+                                                                        "senderId" to
+                                                                            "bot:${bot.id}",
+                                                                        "senderName" to bot.name,
+                                                                        "senderPhoto" to "",
+                                                                        "readBy" to listOf(me.uid),
+                                                                        "createdAt" to com.google
+                                                                            .firebase.firestore
+                                                                            .FieldValue
+                                                                            .serverTimestamp(),
+                                                                        "botId" to bot.id,
+                                                                        "botKind" to "welcome",
+                                                                        "botForUid" to requestUid,
+                                                                        "botForName" to joinerName,
+                                                                        "botTriggerId" to ""
+                                                                    )
+                                                                ).await()
+                                                        }
+                                                    }
                                                 }.onSuccess {
                                                     themeNote = "Join request approve ചെയ്തു."
                                                 }.onFailure { themeNote = it.message }
@@ -945,6 +1181,386 @@ fun ChatScreen(
         }
     }
 
+
+    if (showTopicForm) {
+        AlertDialog(
+            onDismissRequest = { if (!topicBusy) showTopicForm = false },
+            title = { Text("പുതിയ topic") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "നിങ്ങൾക്ക് ഇഷ്ടമുള്ള topic പേര് type ചെയ്യൂ. " +
+                            "ആ topic-ലെ messages വേറെ കാണാം.",
+                        color = RockMuted, style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = newTopicName,
+                        onValueChange = { newTopicName = it.take(60) },
+                        label = { Text("Topic പേര്") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val title = newTopicName.trim()
+                        if (title.isNotEmpty() && !topicBusy) {
+                            if (groupTopics.any {
+                                    it.title.trim().equals(title, ignoreCase = true)
+                                }
+                            ) {
+                                themeNote = "ഈ പേരിൽ topic ഇതിനകം ഉണ്ട്."
+                            } else {
+                                topicBusy = true
+                                scope.launch {
+                                    runCatching {
+                                        val ref = FirebaseFirestore.getInstance()
+                                            .collection("rooms").document(roomId)
+                                            .collection("topics").document()
+                                        ref.set(
+                                            mapOf(
+                                                "title" to title,
+                                                "createdBy" to me.uid,
+                                                "closed" to false,
+                                                "lastMessage" to "",
+                                                "createdAt" to com.google.firebase
+                                                    .firestore.FieldValue
+                                                    .serverTimestamp(),
+                                                "lastAt" to com.google.firebase
+                                                    .firestore.FieldValue
+                                                    .serverTimestamp()
+                                            )
+                                        ).await()
+                                        ref.id
+                                    }.onSuccess { id ->
+                                        activeTopicId = id
+                                        newTopicName = ""
+                                        showTopicForm = false
+                                        themeNote = "Topic ഉണ്ടാക്കി: $title"
+                                    }.onFailure { themeNote = it.message }
+                                    topicBusy = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !topicBusy && newTopicName.isNotBlank()
+                ) { Text("ഉണ്ടാക്കൂ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTopicForm = false }) { Text("വേണ്ട") }
+            }
+        )
+    }
+
+    renameTopic?.let { topic ->
+        AlertDialog(
+            onDismissRequest = { if (!topicBusy) renameTopic = null },
+            title = { Text("Topic പേര് മാറ്റൂ") },
+            text = {
+                OutlinedTextField(
+                    value = renameTopicName,
+                    onValueChange = { renameTopicName = it.take(60) },
+                    label = { Text("Topic പേര്") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val title = renameTopicName.trim()
+                        if (title.isNotEmpty() && !topicBusy) {
+                            if (groupTopics.any {
+                                    it.id != topic.id &&
+                                        it.title.trim().equals(title, ignoreCase = true)
+                                }
+                            ) {
+                                themeNote = "ഈ പേരിൽ topic ഇതിനകം ഉണ്ട്."
+                            } else {
+                                topicBusy = true
+                                scope.launch {
+                                    runCatching {
+                                        FirebaseFirestore.getInstance()
+                                            .collection("rooms").document(roomId)
+                                            .collection("topics").document(topic.id)
+                                            .update("title", title).await()
+                                    }.onSuccess {
+                                        renameTopic = null
+                                        themeNote = "Topic പേര് മാറ്റി."
+                                    }.onFailure { themeNote = it.message }
+                                    topicBusy = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !topicBusy && renameTopicName.isNotBlank()
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTopic = null }) { Text("വേണ്ട") }
+            }
+        )
+    }
+
+    if (showBots && isGroupRoom) {
+        AlertDialog(
+            onDismissRequest = { if (!botBusy) showBots = false },
+            title = { Text("🤖 Group bots (${groupBots.size})") },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Welcome bot: പുതിയ ആൾ join ചെയ്യുമ്പോൾ {name} = " +
+                            "ആ ആളുടെ പേര്, {group} = group പേര് വെച്ച് " +
+                            "സ്വാഗതം പറയും. Keyword bot: ആ വാക്ക് വന്നാൽ " +
+                            "ഒരിക്കൽ reply ചെയ്യും. BOT badge ഉണ്ടാകും. " +
+                            "Free ആണ്; member app തുറന്നിരിക്കുമ്പോൾ മാത്രമേ " +
+                            "bot reply വരൂ.",
+                        color = RockMuted, style = MaterialTheme.typography.bodySmall
+                    )
+                    if (groupBots.isEmpty()) {
+                        Text("Bot ഇല്ല.", color = RockMuted)
+                    }
+                    groupBots.forEach { bot ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "${bot.name} · BOT · " +
+                                    if (bot.enabled) "ON" else "OFF",
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                            )
+                            if (bot.welcomeText.isNotBlank()) {
+                                Text(
+                                    "Welcome: ${bot.welcomeText}",
+                                    color = RockMuted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            if (bot.keyword.isNotBlank()) {
+                                Text(
+                                    "Keyword \"${bot.keyword}\" → ${bot.keywordReply}",
+                                    color = RockMuted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            if (isGroupAdmin) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TextButton(
+                                        onClick = {
+                                            botEdit = bot
+                                            botName = bot.name
+                                            botWelcome = bot.welcomeText
+                                            botKeyword = bot.keyword
+                                            botReply = bot.keywordReply
+                                            botFormOpen = true
+                                        },
+                                        enabled = !botBusy
+                                    ) { Text("Edit") }
+                                    TextButton(
+                                        onClick = {
+                                            if (!botBusy) {
+                                                botBusy = true
+                                                scope.launch {
+                                                    runCatching {
+                                                        FirebaseFirestore.getInstance()
+                                                            .collection("rooms")
+                                                            .document(roomId)
+                                                            .collection("bots")
+                                                            .document(bot.id)
+                                                            .update(
+                                                                mapOf(
+                                                                    "enabled" to !bot.enabled,
+                                                                    "updatedAt" to com.google
+                                                                        .firebase.firestore
+                                                                        .FieldValue
+                                                                        .serverTimestamp()
+                                                                )
+                                                            ).await()
+                                                    }.onFailure {
+                                                        themeNote = it.message
+                                                    }
+                                                    botBusy = false
+                                                }
+                                            }
+                                        },
+                                        enabled = !botBusy
+                                    ) { Text(if (bot.enabled) "OFF" else "ON") }
+                                    TextButton(
+                                        onClick = {
+                                            if (!botBusy) {
+                                                botBusy = true
+                                                scope.launch {
+                                                    runCatching {
+                                                        FirebaseFirestore.getInstance()
+                                                            .collection("rooms")
+                                                            .document(roomId)
+                                                            .collection("bots")
+                                                            .document(bot.id)
+                                                            .delete().await()
+                                                    }.onSuccess {
+                                                        themeNote = "Bot delete ചെയ്തു."
+                                                    }.onFailure {
+                                                        themeNote = it.message
+                                                    }
+                                                    botBusy = false
+                                                }
+                                            }
+                                        },
+                                        enabled = !botBusy
+                                    ) { Text("Delete") }
+                                }
+                            }
+                        }
+                    }
+                    if (!isGroupAdmin) {
+                        Text(
+                            "Bot ഉണ്ടാക്കാനും മാറ്റാനും group admin-ന് മാത്രമേ പറ്റൂ.",
+                            color = RockMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (isGroupAdmin && !botFormOpen) {
+                        Button(
+                            onClick = {
+                                botEdit = null
+                                botName = ""
+                                botWelcome = "Welcome {name} to {group}!"
+                                botKeyword = ""
+                                botReply = ""
+                                botFormOpen = true
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("+ Bot ഉണ്ടാക്കൂ") }
+                    }
+                    if (isGroupAdmin && botFormOpen) {
+                        OutlinedTextField(
+                            value = botName,
+                            onValueChange = { botName = it.take(40) },
+                            label = { Text("Bot പേര്") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = botWelcome,
+                            onValueChange = { botWelcome = it.take(500) },
+                            label = { Text("Welcome message ({name}, {group})") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = botKeyword,
+                            onValueChange = { botKeyword = it.take(40) },
+                            label = { Text("Keyword (English/അക്കം മാത്രം)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = botReply,
+                            onValueChange = { botReply = it.take(500) },
+                            label = { Text("Keyword reply") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    if (!botBusy) {
+                                        val name = botName.trim()
+                                        val welcome = botWelcome.trim()
+                                        val keyword = botKeyword.trim()
+                                        val reply = botReply.trim()
+                                        when {
+                                            name.isEmpty() ->
+                                                themeNote = "Bot പേര് വേണം."
+                                            Logic.looksLikeEmail(name) ->
+                                                themeNote = "Bot പേരായി email പറ്റില്ല."
+                                            welcome.isEmpty() && reply.isEmpty() ->
+                                                themeNote = "Welcome അല്ലെങ്കിൽ " +
+                                                    "keyword reply ഒന്ന് വേണം."
+                                            keyword.isEmpty() != reply.isEmpty() ->
+                                                themeNote = "Keyword-ഉം reply-യും " +
+                                                    "രണ്ടും വേണം."
+                                            keyword.isNotEmpty() && !keyword.matches(
+                                                Regex("[A-Za-z0-9][A-Za-z0-9 _-]{0,39}")
+                                            ) -> themeNote = "Keyword English " +
+                                                "അക്ഷരം/അക്കം മാത്രം."
+                                            else -> {
+                                                botBusy = true
+                                                scope.launch {
+                                                    runCatching {
+                                                        val botsRef = FirebaseFirestore
+                                                            .getInstance()
+                                                            .collection("rooms")
+                                                            .document(roomId)
+                                                            .collection("bots")
+                                                        val editing = botEdit
+                                                        if (editing == null) {
+                                                            botsRef.add(
+                                                                mapOf(
+                                                                    "name" to name,
+                                                                    "welcomeText" to welcome,
+                                                                    "keyword" to keyword,
+                                                                    "keywordReply" to reply,
+                                                                    "enabled" to true,
+                                                                    "createdBy" to me.uid,
+                                                                    "createdAt" to com.google
+                                                                        .firebase.firestore
+                                                                        .FieldValue
+                                                                        .serverTimestamp(),
+                                                                    "updatedAt" to com.google
+                                                                        .firebase.firestore
+                                                                        .FieldValue
+                                                                        .serverTimestamp()
+                                                                )
+                                                            ).await()
+                                                        } else {
+                                                            botsRef.document(editing.id)
+                                                                .update(
+                                                                    mapOf(
+                                                                        "name" to name,
+                                                                        "welcomeText" to welcome,
+                                                                        "keyword" to keyword,
+                                                                        "keywordReply" to reply,
+                                                                        "updatedAt" to com.google
+                                                                            .firebase.firestore
+                                                                            .FieldValue
+                                                                            .serverTimestamp()
+                                                                    )
+                                                                ).await()
+                                                        }
+                                                    }.onSuccess {
+                                                        botFormOpen = false
+                                                        botEdit = null
+                                                        themeNote = "Bot save ചെയ്തു 🤖"
+                                                    }.onFailure {
+                                                        themeNote = "Bot save ആയില്ല — " +
+                                                            "പുതിയ rules publish " +
+                                                            "ആയാൽ work ആകും. " +
+                                                            (it.message ?: "")
+                                                    }
+                                                    botBusy = false
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !botBusy
+                            ) { Text(if (botEdit == null) "ഉണ്ടാക്കൂ" else "Save") }
+                            OutlinedButton(
+                                onClick = { botFormOpen = false; botEdit = null },
+                                enabled = !botBusy
+                            ) { Text("വേണ്ട") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBots = false }) { Text("അടയ്ക്കൂ") }
+            }
+        )
+    }
+
     actionFor?.let { message ->
         AlertDialog(
             onDismissRequest = { actionFor = null },
@@ -981,13 +1597,27 @@ fun ChatScreen(
                             }) { Text(emoji) }
                         }
                     }
-                    if (message.senderId == me.uid && !message.deletedEveryone) {
+                    // Edit: sender only, even for admin.
+                    if (Logic.canModifyOwnMessage(message.senderId, me.uid) &&
+                        !message.deletedEveryone && message.botId.isBlank()
+                    ) {
                         TextButton(onClick = { editing = message; actionFor = null }) {
                             Text("✏️ Edit")
                         }
+                    }
+                    if (!message.deletedEveryone &&
+                        Logic.canDeleteContent(message.senderId, me.uid, isAdmin)
+                    ) {
                         TextButton(onClick = {
-                            vm.deleteEveryone(roomId, message.id); actionFor = null
-                        }) { Text("എല്ലാവർക്കും delete") }
+                            vm.deleteEveryone(roomId, message, me.uid, isAdmin)
+                            actionFor = null
+                        }) {
+                            Text(
+                                if (message.senderId == me.uid)
+                                    "എല്ലാവർക്കും delete"
+                                else "Admin delete (എല്ലാവർക്കും)"
+                            )
+                        }
                     }
                     TextButton(onClick = {
                         vm.deleteForMe(roomId, message.id, me.uid); actionFor = null
@@ -1010,7 +1640,7 @@ fun ChatScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.edit(roomId, message.id, text); editing = null
+                    vm.edit(roomId, message, me.uid, text); editing = null
                 }) { Text("Save ചെയ്യൂ") }
             },
             dismissButton = {
@@ -1047,7 +1677,8 @@ private fun MessageBubble(
             Column(Modifier.padding(10.dp)) {
                 if (!mine && message.senderName.isNotBlank()) {
                     Text(
-                        Logic.safePublicName(message.senderName),
+                        Logic.safePublicName(message.senderName) +
+                            if (message.botId.isNotBlank()) " · BOT" else "",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = if (onSenderClick != null)
@@ -1057,6 +1688,10 @@ private fun MessageBubble(
                 if (message.deletedEveryone) {
                     Text("This message was deleted", style = MaterialTheme.typography.bodyMedium)
                 } else {
+                    if (message.botId.isNotBlank()) {
+                        Text("🤖 BOT", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary)
+                    }
                     if (message.pinned) {
                         Text("📌 Pinned", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary)

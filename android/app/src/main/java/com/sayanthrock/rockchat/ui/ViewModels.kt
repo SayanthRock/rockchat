@@ -289,10 +289,15 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    fun send(roomId: String, me: UserProfile, text: String, replyTo: String) {
+    fun send(
+        roomId: String, me: UserProfile, text: String, replyTo: String,
+        topicId: String = ""
+    ) {
         viewModelScope.launch {
             _state.update { it.copy(sending = true, error = null) }
-            messagesRepo.send(roomId, me, text, replyTo = replyTo).fold(
+            messagesRepo.send(
+                roomId, me, text, replyTo = replyTo, topicId = topicId
+            ).fold(
                 onSuccess = { _state.update { it.copy(sending = false) } },
                 onFailure = { e ->
                     _state.update { it.copy(sending = false, error = e.message) }
@@ -302,7 +307,10 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    fun sendAttachment(roomId: String, me: UserProfile, uri: Uri, caption: String) {
+    fun sendAttachment(
+        roomId: String, me: UserProfile, uri: Uri, caption: String,
+        topicId: String = ""
+    ) {
         viewModelScope.launch {
             _state.update { it.copy(uploadFraction = 0f, error = null) }
             storage.uploadToRoom(roomId, uri).collect { upload ->
@@ -312,7 +320,8 @@ class ChatViewModel @Inject constructor(
                     is UploadState.Done -> {
                         _state.update { it.copy(uploadFraction = null) }
                         messagesRepo.send(
-                            roomId, me, caption, attachment = upload.attachment
+                            roomId, me, caption,
+                            attachment = upload.attachment, topicId = topicId
                         ).onFailure { e -> _state.update { it.copy(error = e.message) } }
                     }
                     is UploadState.Failed ->
@@ -322,12 +331,14 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    fun edit(roomId: String, messageId: String, text: String) = act {
-        messagesRepo.edit(roomId, messageId, text)
+    fun edit(roomId: String, message: Message, myUid: String, text: String) = act {
+        messagesRepo.edit(roomId, message, myUid, text)
     }
 
-    fun deleteEveryone(roomId: String, messageId: String) = act {
-        messagesRepo.deleteForEveryone(roomId, messageId)
+    fun deleteEveryone(
+        roomId: String, message: Message, myUid: String, isAdmin: Boolean = false
+    ) = act {
+        messagesRepo.deleteForEveryone(roomId, message, myUid, isAdmin)
     }
 
     fun deleteForMe(roomId: String, messageId: String, uid: String) = act {
