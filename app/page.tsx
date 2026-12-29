@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -95,22 +96,30 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import RockAi from "../components/RockAi";
+// Heavy panels load on first open, not with the chat list: ROCK AI,
+// group call, communities, support, events, Zap camera, recent media and
+// music editors are ~190 KB of source the first screen never shows.
+// RockExtras stays static because it runs the app-lock check.
+const RockAi = dynamic(() => import("../components/RockAi"), { ssr: false });
 import { applyUiLanguage } from "../lib/ui-language";
-import GroupCall from "../components/GroupCall";
-import GroupEvents from "../components/GroupEvents";
+const GroupCall = dynamic(() => import("../components/GroupCall"), { ssr: false });
+const GroupEvents = dynamic(() => import("../components/GroupEvents"), { ssr: false });
 import IosCallScreen from "../components/IosCallScreen";
 import RockExtras from "../components/RockExtras";
-import DownloadApp from "../components/DownloadApp";
+const DownloadApp = dynamic(() => import("../components/DownloadApp"), { ssr: false });
 import RockAiAvatar from "../components/RockAiAvatar";
-import TeamSupport from "../components/TeamSupport";
-import Communities from "../components/Communities";
+const TeamSupport = dynamic(() => import("../components/TeamSupport"), { ssr: false });
+const Communities = dynamic(() => import("../components/Communities"), { ssr: false });
 import { rockConfirm, rockPrompt } from "../components/RockDialog";
 import StoryZoom from "../components/StoryZoom";
-import ZapCamera from "../components/ZapCamera";
-import RecentMedia from "../components/RecentMedia";
-import { StoryMusicPicker, StoryMusicPlayer, type StoryMusic } from "../components/StoryMusic";
-import { ProfileMusicEditor, ProfileMusicPlayer, type ProfileMusic } from "../components/ProfileMusic";
+const ZapCamera = dynamic(() => import("../components/ZapCamera"), { ssr: false });
+const RecentMedia = dynamic(() => import("../components/RecentMedia"), { ssr: false });
+import type { StoryMusic } from "../components/StoryMusic";
+import type { ProfileMusic } from "../components/ProfileMusic";
+const StoryMusicPicker = dynamic(() => import("../components/StoryMusic").then(m => m.StoryMusicPicker), { ssr: false });
+const StoryMusicPlayer = dynamic(() => import("../components/StoryMusic").then(m => m.StoryMusicPlayer), { ssr: false });
+const ProfileMusicEditor = dynamic(() => import("../components/ProfileMusic").then(m => m.ProfileMusicEditor), { ssr: false });
+const ProfileMusicPlayer = dynamic(() => import("../components/ProfileMusic").then(m => m.ProfileMusicPlayer), { ssr: false });
 import { SettingsVersion } from "../components/UpdateBanner";
 import { APP_VERSION } from "../lib/version";
 
@@ -118,7 +127,7 @@ import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectRes
 import { addDoc, arrayRemove, arrayUnion, collection, count, deleteDoc, deleteField, doc, getAggregateFromServer, increment, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, sum, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
-import { applyBitrateCaps, fetchIceServers, preferVideoCodecs, startRelayStats, startAdaptiveQuality, tuneReceiver, holdWakeLock, tunedDescription, getMediaWithFallback, audioConstraints as cqAudioConstraints } from "../lib/ice";
+import { applyBitrateCaps, fetchIceServers, prefetchIceServers, preferVideoCodecs, startRelayStats, startAdaptiveQuality, tuneReceiver, holdWakeLock, tunedDescription, getMediaWithFallback, audioConstraints as cqAudioConstraints } from "../lib/ice";
 import { videoConstraintLadder } from "../lib/call-quality";
 import { estimateChunkCount, estimateUploadQuota, formatMb, MAX_UPLOAD_CHUNKS, SPARK_DAILY_WRITE_LIMIT } from "../lib/upload-guard";
 import { enterSmallestPip } from "../lib/pip";
@@ -218,7 +227,7 @@ function Avatar({ name, photo, className = "avatar blue", online, badge, frame }
   const resolved = resolvedRaw === "error" ? null : resolvedRaw;
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [resolved?.url]);
-  return <span className={`${className}${frame && frame !== "none" ? ` avatar-frame frame-${frame}` : ""}`}>{resolved?.url && !failed ? <img src={resolved.url} alt={name || "Profile photo"} referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : (name || "U").slice(0, 2).toUpperCase()}{online && <i />}{badge}</span>;
+  return <span className={`${className}${frame && frame !== "none" ? ` avatar-frame frame-${frame}` : ""}`}>{resolved?.url && !failed ? <img src={resolved.url} alt={name || "Profile photo"} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : (name || "U").slice(0, 2).toUpperCase()}{online && <i />}{badge}</span>;
 }
 function VerifiedBadge({ verified }: { verified?: boolean }) {
   if (!verified) return null;
@@ -260,7 +269,7 @@ function AttachmentView({ attachment, viewOnce = false, senderName = "User", sen
   const resolved = resolvedRaw === "error" ? null : resolvedRaw;
   if (resolvedRaw === "error") return <span className="inline-icon" style={{ color: "var(--muted)", fontSize: 12 }}><AlertCircle size={13} aria-hidden="true" /> {attachment.name} — unavailable / ലഭ്യമല്ല</span>;
   return <div style={{ display: "grid", gap: 6 }}>
-    {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} referrerPolicy="no-referrer" style={attachment.sticker ? { width: 180, maxWidth: "70vw", height: "auto", borderRadius: 18, display: "block" } : { maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
+    {attachment.type.startsWith("image/") && (resolved ? <img src={resolved.url} alt={attachment.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" style={attachment.sticker ? { width: 180, maxWidth: "70vw", height: "auto", borderRadius: 18, display: "block" } : { maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading image…</span>)}
     {attachment.type.startsWith("video/") && (resolved ? <video src={resolved.url} controls style={{ maxWidth: "100%", borderRadius: 12 }} /> : <span>Loading video…</span>)}
     {attachment.type.startsWith("audio/") && <VoiceBubble attachment={attachment} senderName={senderName} senderPhoto={senderPhoto} senderFrame={senderFrame} mine={mine} />}
     {!attachment.sticker && !viewOnce && !attachment.type.startsWith("audio/") && (resolved ? <a href={resolved.url} target="_blank" rel="noreferrer" download={attachment.name} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB) <Download size={15} /></a> : <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><FileText size={15} /> {attachment.name} ({(attachment.size / 1024 / 1024).toFixed(2)} MB)</span>)}
@@ -836,6 +845,8 @@ export default function Home() {
     return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
   }, [user, isAdmin]);
   useEffect(() => { if (!db || !user) return; return onSnapshot(doc(db, "appConfig", "public"), s2 => setAppConfig((s2.data() || {}) as typeof appConfig), () => {}); }, [user]);
+  // Warm the ICE/TURN cache while idle so the first call connects faster.
+  useEffect(() => { if (user) prefetchIceServers(user); }, [user]);
   useEffect(() => { if (!db || !user || !isAdmin) return; return onSnapshot(query(collection(db, "adminActions"), orderBy("createdAt", "desc"), limit(30)), s2 => setAdminAudit(s2.docs.map(d => ({ id: d.id, ...d.data() } as (typeof adminAudit)[number]))), () => {}); }, [user, isAdmin]);
   const logAdmin = async (action: string, detail: string) => { if (!db || !user) return; try { await addDoc(collection(db, "adminActions"), { action, detail: detail.slice(0, 300), by: user.uid, byName: myName(), createdAt: serverTimestamp() }); } catch {} };
   // Profile + presence (online / last seen)
@@ -2361,6 +2372,12 @@ export default function Home() {
       if (pc.iceConnectionState === "failed") scheduleIceRestart(true);
       else if (pc.iceConnectionState === "disconnected") scheduleIceRestart(false);
     };
+    // Wi-Fi -> mobile (or VPN) switch: the browser fires "online" long
+    // before ICE declares failure, so restart immediately instead of
+    // waiting out the disconnected timer.
+    const onOnline = () => { if (pcRef.current === pc && pc.connectionState !== "connected" && pc.connectionState !== "closed") scheduleIceRestart(true); };
+    window.addEventListener("online", onOnline);
+    pc.addEventListener("connectionstatechange", () => { if (pc.connectionState === "closed") window.removeEventListener("online", onOnline); });
     pcRef.current = pc;
     stream.getTracks().forEach(t => pc.addTrack(t, stream));
     // Voice call: pre-negotiate a video m-line so switching to video

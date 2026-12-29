@@ -166,6 +166,11 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       if (pc.iceConnectionState === "failed") scheduleRestart(true);
       else if (pc.iceConnectionState === "disconnected") scheduleRestart(false);
     };
+    // Network switch (Wi-Fi -> mobile/VPN): "online" fires before ICE
+    // failure is declared, so restart right away per peer.
+    const onOnline = () => { if (pc.connectionState !== "connected" && pc.connectionState !== "closed") scheduleRestart(true); };
+    window.addEventListener("online", onOnline);
+    pc.addEventListener("connectionstatechange", () => { if (pc.connectionState === "closed") window.removeEventListener("online", onOnline); });
     return peer;
   }
   async function flush(peer: Peer) {
