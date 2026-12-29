@@ -15,6 +15,16 @@ const b64url = (v: string | Buffer) => Buffer.from(v).toString("base64url");
 async function requireAdmin(req: Request) {
   const uid = await requireUser(req);
   const token = (req.headers.get("authorization") || "").slice(7);
+  // Admin is admins/{uid} doc OR admin:true custom claim (firestore.rules
+  // isAdmin() and the admin page both accept either). This route only
+  // checked the doc, so a claim-only admin got 403 here. requireUser has
+  // just verified this exact token with Google (accounts:lookup), so
+  // reading its claim payload is safe; uid and expiry must still match.
+  try {
+    const payload = JSON.parse(Buffer.from(token.split(".")[1] || "", "base64url").toString()) as { user_id?: string; sub?: string; admin?: unknown; exp?: number };
+    if (payload.admin === true && (payload.user_id === uid || payload.sub === uid)
+        && typeof payload.exp === "number" && payload.exp > Date.now() / 1000) return;
+  } catch { /* fall through to the admins doc check */ }
   const project = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
   if (!project) throw new AiError(503, "Firebase project setup missing on server.");
   const r = await fetch(`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/admins/${encodeURIComponent(uid)}`, {
@@ -23,8 +33,13 @@ async function requireAdmin(req: Request) {
   if (!r.ok) throw new AiError(403, "Admin only.");
 }
 
+// The admin page refreshes every 30s; minting a fresh Google OAuth token
+// on every refresh burns quota for nothing. Cache until near expiry.
+let cachedGaToken: { email: string; token: string; exp: number } | null = null;
+
 async function gaToken(email: string, key: string) {
   const now = Math.floor(Date.now() / 1000);
+  if (cachedGaToken && cachedGaToken.email === email && cachedGaToken.exp - 60 > now) return cachedGaToken.token;
   const unsigned = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64url(JSON.stringify({
     iss: email, scope: "https://www.googleapis.com/auth/analytics.readonly",
     aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
@@ -38,6 +53,7 @@ async function gaToken(email: string, key: string) {
   });
   const j = await r.json().catch(() => ({})) as { access_token?: string };
   if (!r.ok || !j.access_token) throw new AiError(502, "Google Analytics login failed. Check Vercel env key and property Viewer access.");
+  cachedGaToken = { email, token: j.access_token, exp: now + 3500 };
   return j.access_token;
 }
 
