@@ -45,6 +45,19 @@ class LogicTest {
     }
 
     @Test
+    fun newestMessageChatMovesToTop() {
+        val rooms = listOf(
+            Room(id = "old", lastAtMillis = 100),
+            Room(id = "newest", lastAtMillis = 300),
+            Room(id = "middle", lastAtMillis = 200)
+        )
+        assertEquals(
+            listOf("newest", "middle", "old"),
+            Logic.sortRoomsByActivity(rooms).map { it.id }
+        )
+    }
+
+    @Test
     fun validationRules() {
         assertNull(Logic.validateText("hello", false))
         assertTrue(Logic.validateText("", false) != null)

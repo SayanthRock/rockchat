@@ -572,6 +572,19 @@ fun ChatScreen(
                                 "createdAt" to com.google.firebase.firestore
                                     .FieldValue.serverTimestamp()
                             )).await()
+                        // New message: move this chat to the top of the list.
+                        if (roomId != "lobby") runCatching {
+                            FirebaseFirestore.getInstance().collection("rooms")
+                                .document(roomId).update(
+                                    mapOf(
+                                        "lastMessage" to draft.trim()
+                                            .ifBlank { "📎 photo-$stamp.jpg" }
+                                            .take(200),
+                                        "lastAt" to com.google.firebase.firestore
+                                            .FieldValue.serverTimestamp()
+                                    )
+                                ).await()
+                        }
                         draft = ""
                         replyTo = null
                         editPhoto = null
@@ -713,6 +726,17 @@ fun ChatScreen(
                                 "createdAt" to com.google.firebase.firestore
                                     .FieldValue.serverTimestamp()
                             )).await()
+                        // New message: move this chat to the top of the list.
+                        if (roomId != "lobby") runCatching {
+                            FirebaseFirestore.getInstance().collection("rooms")
+                                .document(roomId).update(
+                                    mapOf(
+                                        "lastMessage" to "📊 Poll: $question".take(200),
+                                        "lastAt" to com.google.firebase.firestore
+                                            .FieldValue.serverTimestamp()
+                                    )
+                                ).await()
+                        }
                     } catch (e: Exception) {
                         themeNote = e.message ?: "Poll create ആയില്ല."
                     }
