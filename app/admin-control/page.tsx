@@ -42,6 +42,8 @@ export default function AdminControl() {
   const [countsError, setCountsError] = useState("");
   const [aiStatus, setAiStatus] = useState("");
   const [turnUsage, setTurnUsage] = useState<TurnUsage>({});
+  const [ga, setGa] = useState<{ activeUsers30m?: number; views30m?: number; events30m?: number; updatedAt?: string } | null>(null);
+  const [gaError, setGaError] = useState("");
   const lastActive = useRef(Date.now());
 
   useEffect(() => { if (!auth) { setReady(true); return; } return onAuthStateChanged(auth, u => { setUser(u); setReady(true); setUnlocked(false); }); }, []);
@@ -66,10 +68,12 @@ export default function AdminControl() {
     const u1 = onSnapshot(doc(db, "appConfig", "public"), s => setConfig((s.data() || {}) as AppConfig), () => setMsg("appConfig വായിക്കാൻ പറ്റിയില്ല — പുതിയ firestore.rules Firebase Console-ൽ publish ചെയ്യൂ."));
     const u2 = onSnapshot(query(collection(db, "adminActions"), orderBy("createdAt", "desc"), limit(30)), s => setAudit(s.docs.map(d => ({ id: d.id, ...d.data() } as Audit))), () => {});
     void refreshCounts();
+    void refreshGa();
+    const iv = setInterval(() => { if (!document.hidden) { void refreshCounts(); void refreshGa(); } }, 30_000);
     const now = new Date();
     const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
     const u3 = onSnapshot(doc(db, "turnUsage", month), s => setTurnUsage((s.data() || {}) as TurnUsage), () => {});
-    return () => { u1(); u2(); u3(); };
+    return () => { u1(); u2(); u3(); clearInterval(iv); };
   }, [unlocked, isAdmin]);
 
   async function refreshCounts() {
@@ -81,6 +85,16 @@ export default function AdminControl() {
     setCounts(c => ({ ...c, ...next }));
     setCountsAt(new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" }));
     setCountsError(failed ? `${failed} count വായിക്കാൻ പറ്റിയില്ല — പുതിയ firestore.rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ.` : "");
+  }
+  async function refreshGa() {
+    if (!user) return;
+    try {
+      const token = await user.getIdToken();
+      const r = await fetch("/api/admin/analytics", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setGa(null); setGaError(j.error || `GA sync error ${r.status}`); return; }
+      setGa(j); setGaError("");
+    } catch { setGaError("Google Analytics sync check പറ്റിയില്ല."); }
   }
   const hasPin = typeof window !== "undefined" && !!(localStorage.getItem("rockchat-admin-pin") || localStorage.getItem("rockchat-lock-pin"));
   async function pinHash(value: string) {
@@ -212,6 +226,13 @@ export default function AdminControl() {
           </div>
         ))}
       </div>
+      <div className="stat-grid">
+        {([["GA active users (30m)", ga?.activeUsers30m ?? "—"], ["GA views (30m)", ga?.views30m ?? "—"], ["GA events (30m)", ga?.events30m ?? "—"]] as const).map(([label, val]) => (
+          <div key={label} className="stat-chip"><span>{label}</span><strong>{val}</strong></div>
+        ))}
+      </div>
+      {ga?.updatedAt && <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>Google Analytics sync · {new Date(ga.updatedAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })} IST · 30s auto-refresh</p>}
+      {gaError && <p role="alert" style={{ color: "var(--danger, #c0392b)", fontSize: 13, margin: 0 }}>{gaError}</p>}
       {countsAt && <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>ശരിയായ ആകെ എണ്ണം · Updated {countsAt} IST</p>}
       {countsError && <p role="alert" style={{ color: "var(--danger, #c0392b)", fontSize: 13, margin: 0 }}>{countsError}</p>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
