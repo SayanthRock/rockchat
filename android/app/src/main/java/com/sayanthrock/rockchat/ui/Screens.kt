@@ -745,7 +745,7 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                 .document(profile.uid).set(
                     mapOf(
                         "uid" to profile.uid,
-                        "name" to profile.displayName.ifBlank { "ROCK CHAT" },
+                        "name" to profile.displayName.ifBlank { "ROCK CHAT" }.take(80),
                         "seenAt" to com.google.firebase.firestore
                             .FieldValue.serverTimestamp()
                     ),
@@ -763,7 +763,7 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     fun postStory(text: String, mediaUrl: String?) {
         val data = mutableMapOf<String, Any>(
             "uid" to profile.uid,
-            "name" to profile.displayName.ifBlank { "ROCK CHAT" },
+            "name" to profile.displayName.ifBlank { "ROCK CHAT" }.take(80),
             "text" to text.trim().take(300).ifBlank { "Story" },
             // Close-friends story: audience is a snapshot of my close
             // friends list; rules let only them (and me) read it.

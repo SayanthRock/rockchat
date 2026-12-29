@@ -45,6 +45,7 @@ export default function AdminControl() {
   const [ga, setGa] = useState<{ activeUsers30m?: number; views30m?: number; events30m?: number; updatedAt?: string } | null>(null);
   const [gaError, setGaError] = useState("");
   const lastActive = useRef(Date.now());
+  const gaBusy = useRef(false);
 
   useEffect(() => { if (!auth) { setReady(true); return; } return onAuthStateChanged(auth, u => { setUser(u); setReady(true); setUnlocked(false); }); }, []);
   useEffect(() => {
@@ -87,7 +88,8 @@ export default function AdminControl() {
     setCountsError(failed ? `${failed} count വായിക്കാൻ പറ്റിയില്ല — പുതിയ firestore.rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ.` : "");
   }
   async function refreshGa() {
-    if (!user) return;
+    if (!user || gaBusy.current) return;
+    gaBusy.current = true;
     try {
       const token = await user.getIdToken();
       const r = await fetch("/api/admin/analytics", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
@@ -95,6 +97,7 @@ export default function AdminControl() {
       if (!r.ok) { setGa(null); setGaError(j.error || `GA sync error ${r.status}`); return; }
       setGa(j); setGaError("");
     } catch { setGaError("Google Analytics sync check പറ്റിയില്ല."); }
+    finally { gaBusy.current = false; }
   }
   const hasPin = typeof window !== "undefined" && !!(localStorage.getItem("rockchat-admin-pin") || localStorage.getItem("rockchat-lock-pin"));
   async function pinHash(value: string) {
