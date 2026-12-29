@@ -1,4 +1,5 @@
 "use client";
+import { trackEvent } from "@/lib/analytics";
 import { useEffect, useState } from "react";
 import { CheckCircle2, Download, MoreVertical, Share, Smartphone } from "lucide-react";
 import { APK_VERSION } from "@/lib/version";
@@ -41,7 +42,7 @@ export default function DownloadApp({ compact = false }: { compact?: boolean }) 
   return (
     <div className="download-app-box">
       {apkUrl && (
-        <a href={apkUrl} download="rockchat.apk" className="profile-btn profile-btn-primary download-app-btn">
+        <a href={apkUrl} download="rockchat.apk" onClick={() => trackEvent("download_apk", "apk")} className="profile-btn profile-btn-primary download-app-btn">
           <Download size={18} aria-hidden="true" />
           <span>Download App v{APK_VERSION} · APK download ചെയ്യൂ</span>
         </a>
@@ -50,7 +51,7 @@ export default function DownloadApp({ compact = false }: { compact?: boolean }) 
         <button
           type="button"
           className={apkUrl ? "profile-btn download-app-btn" : "profile-btn profile-btn-primary download-app-btn"}
-          onClick={installPwa}
+          onClick={() => { trackEvent("install_app_click", "pwa"); void installPwa(); }}
         >
           <Smartphone size={18} aria-hidden="true" />
           <span>App install ചെയ്യൂ · Install App</span>

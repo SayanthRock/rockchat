@@ -1,4 +1,5 @@
 "use client";
+import { trackEvent } from "@/lib/analytics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Headphones, Mic, MicOff, Minimize2, PictureInPicture2, Phone, PhoneOff, Users, Video, VideoOff, Volume2 } from "lucide-react";
@@ -257,7 +258,7 @@ export default function GroupCall({ user, roomId, roomTitle, members, myName, na
       const call: CallDoc = { id: ref.id, roomId, title: roomTitle, host: user.uid, hostName: myName, video, status: "active", members: members.slice(0, 100) };
       await setDoc(ref, { roomId, title: roomTitle, host: user.uid, hostName: myName, video, status: "active", members: call.members, createdAt: serverTimestamp() });
       busyRef.current = false; setBusy(false);
-      await join(call);
+      await join(call); trackEvent("group_call_started", video ? "video" : "voice");
       onNotice(video ? "Group video call started — members can tap Join." : "Group voice call started — members can tap Join.");
     } catch { busyRef.current = false; setBusy(false); onError("Group call തുടങ്ങാൻ പറ്റിയില്ല. / Could not start group call."); }
   }

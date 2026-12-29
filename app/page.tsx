@@ -113,6 +113,7 @@ import { StoryMusicPicker, StoryMusicPlayer, type StoryMusic } from "../componen
 import { ProfileMusicEditor, ProfileMusicPlayer, type ProfileMusic } from "../components/ProfileMusic";
 import { SettingsVersion } from "../components/UpdateBanner";
 import { APP_VERSION } from "../lib/version";
+import { trackEvent } from "@/lib/analytics";
 
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
 import { addDoc, arrayRemove, arrayUnion, collection, count, deleteDoc, deleteField, doc, getAggregateFromServer, increment, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, sum, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
@@ -777,7 +778,7 @@ export default function Home() {
   useEffect(() => { if (!auth) return; getRedirectResult(auth).then(r => { try { if (r?.user) sessionStorage.removeItem("rockchat-redirect-login"); else if (sessionStorage.getItem("rockchat-redirect-login")) { sessionStorage.removeItem("rockchat-redirect-login"); setError("Login പൂർത്തിയായില്ല / Login did not complete — Google button വീണ്ടും തൊടൂ, account തിരഞ്ഞെടുക്കൂ."); } } catch {} }).catch(e => { try { sessionStorage.removeItem("rockchat-redirect-login"); } catch {} authFail(e, "Google login failed"); }); return onAuthStateChanged(auth, u => { setUser(u); setReady(true); }); }, []);
   // Native APK (v12+): phone Google account picker hands an ID token to the web session.
   useEffect(() => { if (!auth) return; const a = auth; const w = window as unknown as Record<string, unknown>;
-    w.__rockNativeGoogleToken = async (idToken: string) => { try { setError(""); await signInWithCredential(a, GoogleAuthProvider.credential(idToken)); } catch (e) { authFail(e, "Google login failed"); } finally { setLoginBusy(false); } };
+    w.__rockNativeGoogleToken = async (idToken: string) => { try { setError(""); await signInWithCredential(a, GoogleAuthProvider.credential(idToken)); trackEvent("login", "google"); } catch (e) { authFail(e, "Google login failed"); } finally { setLoginBusy(false); } };
     w.__rockNativeGoogleError = (msg: string) => { setLoginBusy(false); if (msg) setError(msg); };
     return () => { delete w.__rockNativeGoogleToken; delete w.__rockNativeGoogleError; }; }, []);
   // Admin = custom claim `admin:true` OR admins/{uid} doc (created in Console/Admin SDK only).
@@ -1149,6 +1150,7 @@ export default function Home() {
       await addDoc(collection(db, "rooms", roomId, "messages"), msgData);
       if (slowSecs > 0) slowLastSentRef.current[roomId] = Date.now();
     }
+    trackEvent("message_sent", roomId === "lobby" ? "lobby" : target?.type === "group" ? "group" : target?.type === "channel" ? "channel" : target?.type === "saved" ? "saved" : "dm");
     if (roomId !== "lobby") updateDoc(doc(db, "rooms", roomId), { lastMessage: preview.slice(0, 120), lastAt: serverTimestamp() }).catch(() => {});
   }
   async function enableNotifications() {
@@ -1389,7 +1391,7 @@ export default function Home() {
     // browsers partition third-party storage, causing a login loop back to
     // this screen. Redirect is only a fallback / in-app WebView path.
     const redirectLogin = async () => { try { sessionStorage.setItem("rockchat-redirect-login", "1"); } catch {} await signInWithRedirect(auth!, provider); };
-    try { if (inApp) { await redirectLogin(); return; } await signInWithPopup(auth, provider); try { sessionStorage.removeItem("rockchat-redirect-login"); } catch {} }
+    try { if (inApp) { await redirectLogin(); return; } await signInWithPopup(auth, provider); trackEvent("login", "google"); try { sessionStorage.removeItem("rockchat-redirect-login"); } catch {} }
     catch (e) { const code = (e as { code?: string })?.code || "";
       if (code.includes("popup-blocked") || code.includes("operation-not-supported")) { try { await redirectLogin(); return; } catch (e2) { authFail(e2, `${label} login failed`); return; } }
       authFail(e, `${label} login failed`); }
@@ -1597,7 +1599,7 @@ export default function Home() {
       const photoURL = groupPhotoFile ? await uploadGroupPhoto(groupPhotoFile) : "";
       const description = groupDesc.trim().slice(0, 300);
       const r = await addDoc(collection(db, "rooms"), { type: "group", title: groupTitle.trim().slice(0, 80), description, photoURL, admins: [user.uid], members, groupVisibility, createdBy: user.uid, createdAt: serverTimestamp(), lastMessage: "Group created", lastAt: serverTimestamp() });
-      setRoom({ id: r.id, title: groupTitle.trim(), description, photoURL, admins: [user.uid], groupVisibility, type: "group", members, createdBy: user.uid }); setGroupTitle(""); setGroupVisibility("private"); setGroupDesc(""); setGroupSel(new Set()); pickGroupPhoto(null); if (groupPhotoRef.current) groupPhotoRef.current.value = ""; setPanel("chats"); setMobileList(false); setNotice(photoURL ? "ഫോട്ടോയോടെ ഗ്രൂപ്പ് ഉണ്ടാക്കി. / Group created with photo." : "ഗ്രൂപ്പ് ഉണ്ടാക്കി. / Group created.");
+      trackEvent("group_created"); setRoom({ id: r.id, title: groupTitle.trim(), description, photoURL, admins: [user.uid], groupVisibility, type: "group", members, createdBy: user.uid }); setGroupTitle(""); setGroupVisibility("private"); setGroupDesc(""); setGroupSel(new Set()); pickGroupPhoto(null); if (groupPhotoRef.current) groupPhotoRef.current.value = ""; setPanel("chats"); setMobileList(false); setNotice(photoURL ? "ഫോട്ടോയോടെ ഗ്രൂപ്പ് ഉണ്ടാക്കി. / Group created with photo." : "ഗ്രൂപ്പ് ഉണ്ടാക്കി. / Group created.");
     } catch (e) { fail(e, "Group creation failed"); } finally { releaseAction("group"); }
   }
   async function changeGroupPhoto(file: File) {
@@ -1936,7 +1938,7 @@ export default function Home() {
   async function postStatus() {
     if (!db || !user || (!statusText.trim() && !storyMusic) || !storyAudienceReady() || !claimAction("status")) return;
     const aud = storyAudience();
-    try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "Music story", closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setStoryMusic(null); setNotice(aud.closeOnly ? `Story posted for ${aud.audience.length} selected ${aud.audience.length === 1 ? "person" : "people"} only — 24 hours.` : "Status posted for 24 hours."); }
+    try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "Music story", closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setStoryMusic(null); setNotice(aud.closeOnly ? `Story posted for ${aud.audience.length} selected ${aud.audience.length === 1 ? "person" : "people"} only — 24 hours.` : "Status posted for 24 hours."); trackEvent("story_created", "text"); }
     catch (e) { fail(e, storyMusic ? "Music story save ആയില്ല / Music story could not be saved" : "Status failed"); } finally { releaseAction("status"); }
   }
 
@@ -1945,7 +1947,7 @@ export default function Home() {
     if (!claimAction("channel")) return;
     try {
       const r = await addDoc(collection(db, "rooms"), { type: "channel", title: channelTitle.trim().slice(0, 80), members: [user.uid], createdBy: user.uid, createdAt: serverTimestamp(), lastMessage: "Channel created", lastAt: serverTimestamp() });
-      setRoom({ id: r.id, title: channelTitle.trim(), type: "channel", members: [user.uid], createdBy: user.uid }); setChannelTitle(""); setPanel("chats"); setNotice("Channel created. Only you (admin) can post; others join to read.");
+      trackEvent("channel_created"); setRoom({ id: r.id, title: channelTitle.trim(), type: "channel", members: [user.uid], createdBy: user.uid }); setChannelTitle(""); setPanel("chats"); setNotice("Channel created. Only you (admin) can post; others join to read.");
     } catch (e) { fail(e, "Channel creation failed"); } finally { releaseAction("channel"); }
   }
   async function joinRoom(r: RoomInfo) {
@@ -2020,7 +2022,7 @@ export default function Home() {
       }
       if (profileOf(uid)?.accountPrivacy === "private") {
         await setDoc(doc(db, "followRequests", `${uid}_${user.uid}`), { targetUid: uid, requesterUid: user.uid, status: "pending", createdAt: serverTimestamp() });
-        setNotice("Follow request അയച്ചു / Follow request sent. അവർ accept ചെയ്താൽ അവരുടെ profile മുഴുവൻ കാണാം.");
+        trackEvent("follow_request_sent"); setNotice("Follow request അയച്ചു / Follow request sent. അവർ accept ചെയ്താൽ അവരുടെ profile മുഴുവൻ കാണാം.");
         return;
       }
       await setDoc(doc(db, "users", user.uid, "private", "profile"), { following: arrayUnion(uid), updatedAt: serverTimestamp() }, { merge: true });
@@ -2029,7 +2031,7 @@ export default function Home() {
       // Real in-app follow notification: one doc per follower
       // (notifications/{uid}/items/follow_{myUid}, rules-guarded).
       await setDoc(doc(db, "notifications", uid, "items", `follow_${user.uid}`), { type: "follow", actorId: user.uid, actorName: myName().slice(0, 80), actorUsername: (myProfile?.username || "").slice(0, 30), read: false, createdAt: serverTimestamp() }, { merge: true }).catch(() => {});
-      setNotice("Follow ചെയ്തു — അവർക്ക് അറിയിപ്പ് പോയി / Following. They got an in-app notification.");
+      trackEvent("follow"); setNotice("Follow ചെയ്തു — അവർക്ക് അറിയിപ്പ് പോയി / Following. They got an in-app notification.");
     } catch (e) { fail(e, "Follow failed"); }
   }
   async function respondFollowRequest(req: FollowRequest, accept: boolean) {
@@ -2140,7 +2142,7 @@ export default function Home() {
       let imageUrl = "";
       if (imageFile) { const ft = fileTypeOf(imageFile); if (!ft.startsWith("image/") || ft === "image/svg+xml") { setError("Feed photo must be an image (not SVG)."); return; } const prepared: Blob = await preparePhoto(imageFile); if (prepared.size > FREE_UPLOAD_MAX) { setError(`Photo is too large even after compression (${formatMb(prepared.size)}, free limit 5 MB). Try a smaller photo.`); return; } const a = await uploadToStorage(prepared, imageFile.name, prepared.type || ft, { kind: "feed" }); imageUrl = a.url; }
       await addDoc(collection(db, "posts"), { uid: user.uid, name: myName(), username: myProfile?.username || "", text: postText.trim().slice(0, 1000), ...(imageUrl ? { imageUrl } : {}), likes: [], createdAt: serverTimestamp() });
-      setPostText(""); setNotice("Posted to feed.");
+      trackEvent("post_created", imageUrl ? "photo" : "text"); setPostText(""); setNotice("Posted to feed.");
     } catch (e) { setError(imageFile ? friendlyStorageError(e) + " Text post work ചെയ്യും." : "Post failed — try again."); }
     finally { releaseAction("post"); setUploadStage(""); if (postPhotoRef.current) postPhotoRef.current.value = ""; }
   }
@@ -2181,7 +2183,7 @@ export default function Home() {
       || profiles.find(pr => pr.uid === post.uid)?.deactivated
       || !canSeeFullProfile(post.uid)) return;
     if (!claimAction(`comment:${postId}`)) return;
-    try { await addDoc(collection(db, "posts", postId, "comments"), { uid: user.uid, name: myName(), text, createdAt: serverTimestamp() }); if (preset === undefined) setCommentText(prev => ({ ...prev, [postId]: "" })); loadComments(postId); }
+    try { await addDoc(collection(db, "posts", postId, "comments"), { uid: user.uid, name: myName(), text, createdAt: serverTimestamp() }); if (preset === undefined) setCommentText(prev => ({ ...prev, [postId]: "" })); loadComments(postId); trackEvent("comment_created"); }
     catch (e) { fail(e, "Comment failed"); } finally { releaseAction(`comment:${postId}`); }
   }
   async function storyPhoto(file: File, opts?: { caption?: string; label?: string }): Promise<boolean> {
@@ -2197,7 +2199,7 @@ export default function Home() {
       const aud = storyAudience();
       const a = await uploadToStorage(prepared, file.name, prepared.type || storyType, { kind: "story", closeOnly: aud.closeOnly, audience: aud.audience });
       await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: (opts?.caption ?? statusText).trim().slice(0, 300) || "Story", mediaUrl: a.url, closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
-      if (!opts?.label) { setStatusText(""); setStoryMusic(null); setNotice("Story posted for 24 hours — free upload, no Blaze needed."); }
+      trackEvent("story_created", storyType.startsWith("video/") ? "video" : "photo"); if (!opts?.label) { setStatusText(""); setStoryMusic(null); setNotice("Story posted for 24 hours — free upload, no Blaze needed."); }
       return true; }
     catch (e) { setError(friendlyStorageError(e) + " Text status work ചെയ്യും."); return false; }
     finally { setUploadStage(""); if (storyPhotoRef.current) storyPhotoRef.current.value = ""; if (storyCameraRef.current) storyCameraRef.current.value = ""; if (storyMultiRef.current) storyMultiRef.current.value = ""; }
@@ -2557,7 +2559,7 @@ export default function Home() {
       const pc = await makePc(callRef.id, "caller", video);
       const offer = tunedDescription(await pc.createOffer(), "one"); await pc.setLocalDescription(offer);
       await setDoc(callRef, { caller: user.uid, callerName: myName(), callee: peerUid, roomId, video, status: "ringing", offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
-      setCallState({ id: callRef.id, peerName, video, status: "Calling…" });
+      trackEvent("call_started", video ? "video" : "voice"); setCallState({ id: callRef.id, peerName, video, status: "Calling…" });
       sendToRoom(roomId, { text: video ? "Video call വിളിച്ചു" : "Voice call വിളിച്ചു" }).catch(() => {});
       callUnsubsRef.current.push(watchCandidates(callRef.id, "callee"));
       callUnsubsRef.current.push(onSnapshot(callRef, async s => {
