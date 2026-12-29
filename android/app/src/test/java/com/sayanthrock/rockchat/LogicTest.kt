@@ -342,4 +342,61 @@ class LogicTest {
             Logic.cleanAiText("മലയാളം മറുപടി. രണ്ടാമത്തെ വരി.")
         )
     }
+
+    @Test
+    fun pinnedPostsFirstAndOwnerOnlyPin() {
+        val posts = listOf("new" to false, "old-pinned" to true, "mid" to false, "newer-pinned" to true)
+        assertEquals(
+            listOf("old-pinned", "newer-pinned", "new", "mid"),
+            Logic.pinnedFirst(posts) { it.second }.map { it.first }
+        )
+        assertTrue(Logic.canPinPost("me", "me"))
+        assertTrue(!Logic.canPinPost("me", "other"))
+        assertTrue(!Logic.canPinPost("", ""))
+    }
+
+    @Test
+    fun onlySenderCanEditMessage() {
+        assertTrue(Logic.canModifyOwnMessage("me", "me"))
+        assertTrue(!Logic.canModifyOwnMessage("other", "me"))
+        assertTrue(!Logic.canModifyOwnMessage("", "me"))
+        assertTrue(!Logic.canModifyOwnMessage("me", ""))
+    }
+
+    @Test
+    fun ownerOrAdminCanDeleteContentNormalUserCannot() {
+        assertTrue(Logic.canDeleteContent("me", "me", isAdmin = false))
+        assertTrue(!Logic.canDeleteContent("other", "me", isAdmin = false))
+        assertTrue(Logic.canDeleteContent("other", "admin", isAdmin = true))
+        assertTrue(Logic.canDeleteContent("admin", "admin", isAdmin = true))
+        assertTrue(!Logic.canDeleteContent("", "admin", isAdmin = true))
+        assertTrue(!Logic.canDeleteContent("other", "", isAdmin = true))
+    }
+
+    @Test
+    fun groupBotTemplateAndFirstKeywordBot() {
+        assertEquals(
+            "Welcome Sayanth to Friends!",
+            Logic.fillBotTemplate("Welcome {name} to {group}!", "Sayanth", "Friends")
+        )
+        assertEquals("ROCK CHAT user", Logic.botPublicName("someone@gmail.com", ""))
+        assertEquals("sayanth", Logic.botPublicName("someone@gmail.com", "sayanth"))
+        val bots = listOf(
+            Triple(false, "hello", "off bot"),
+            Triple(true, "hello bot", "first reply"),
+            Triple(true, "hello", "second reply")
+        )
+        val picked = Logic.firstKeywordBot(
+            bots, "Hello Bot please",
+            enabled = { it.first }, keyword = { it.second }, reply = { it.third }
+        )
+        assertEquals("first reply", picked?.third)
+        assertEquals(
+            null,
+            Logic.firstKeywordBot(
+                bots, "unrelated",
+                enabled = { it.first }, keyword = { it.second }, reply = { it.third }
+            )
+        )
+    }
 }

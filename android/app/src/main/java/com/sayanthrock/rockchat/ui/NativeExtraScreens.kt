@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -62,7 +63,8 @@ import kotlinx.coroutines.tasks.await
 
 private data class FeedPost(
     val id: String, val uid: String, val name: String, val text: String,
-    val imageUrl: String, val likes: List<String>, val edited: Boolean
+    val imageUrl: String, val likes: List<String>, val edited: Boolean,
+    val pinned: Boolean = false
 )
 private data class Contact(val profile: UserProfile) {
     val uid get() = profile.uid
@@ -71,7 +73,30 @@ private data class Contact(val profile: UserProfile) {
     // Stale-heartbeat aware: a killed app must not stay "online" forever.
     val online get() = Logic.isOnlineNow(profile)
 }
-private data class PostComment(val id: String, val uid: String, val name: String, val text: String)
+private data class PostComment(
+    val id: String, val uid: String, val name: String, val text: String,
+    val likes: List<String> = emptyList()
+)
+
+/** True only for a global admin (admins/{uid} doc or admin custom claim,
+ *  the same two sources Firestore rules isAdmin() accepts). Used only to
+ *  SHOW moderation delete options; rules are the real gate, so a forged
+ *  local flag still gets permission-denied from the server. */
+@Composable
+fun rememberIsAdmin(uid: String): Boolean {
+    var isAdmin by remember(uid) { mutableStateOf(false) }
+    LaunchedEffect(uid) {
+        if (uid.isBlank()) return@LaunchedEffect
+        isAdmin = runCatching {
+            FirebaseFirestore.getInstance().collection("admins")
+                .document(uid).get().await().exists()
+        }.getOrDefault(false) || runCatching {
+            FirebaseAuth.getInstance().currentUser
+                ?.getIdToken(false)?.await()?.claims?.get("admin") == true
+        }.getOrDefault(false)
+    }
+    return isAdmin
+}
 
 // Feed quick emoji reply: one tap posts that emoji as a real comment.
 private val FEED_QUICK_EMOJIS = listOf("❤️", "😂", "🔥", "👏", "😮", "😢", "🙏", "👍")
@@ -287,6 +312,8 @@ fun ContactsScreen(
 
 @Composable
 fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
+    val isAdmin = rememberIsAdmin(me.uid)
+    var pinPending by remember { mutableStateOf<Set<String>>(emptySet()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var posts by remember { mutableStateOf<List<FeedPost>>(emptyList()) }
@@ -341,7 +368,8 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                         it.getString("imageUrl") ?: "",
                         (it.get("likes") as? List<*>)?.filterIsInstance<String>()
                             ?: emptyList(),
-                        it.getTimestamp("editedAt") != null
+                        it.getTimestamp("editedAt") != null,
+                        it.getBoolean("pinned") == true
                     )
                 } ?: emptyList()
             }
@@ -424,7 +452,7 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                                         }
                                         val data = mutableMapOf<String, Any>(
                                             "uid" to me.uid,
-                                            "name" to me.displayName.ifBlank { "ROCK CHAT" },
+                                            "name" to Logic.safePublicName(me.displayName, me.username),
                                             "username" to me.username,
                                             "text" to text.trim().take(1000),
                                             "likes" to emptyList<String>(),
@@ -453,10 +481,12 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             }
         }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-        val visiblePosts = posts.filter {
+        // Visibility gate first (private/deactivated/hidden authors stay
+        // hidden), then pinned posts move to the top — pin never bypasses it.
+        val visiblePosts = Logic.pinnedFirst(posts.filter {
             (it.uid == me.uid || it.uid !in hiddenAuthors) &&
                 Logic.canSeeAuthorContent(me.uid, it.uid, authorProfiles[it.uid])
-        }
+        }) { it.pinned }
         if (visiblePosts.isEmpty()) {
             item { Text("Posts ഇല്ല. ആദ്യത്തേത് post ചെയ്യൂ.", color = RockMuted) }
         }
@@ -486,9 +516,16 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                                     style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        if (p.uid == me.uid) {
+                        if (Logic.canDeleteContent(p.uid, me.uid, isAdmin)) {
                             TextButton(onClick = { optionsFor = p }) { Text("⋯", fontSize = 20.sp) }
                         }
+                    }
+                    if (p.pinned) {
+                        Text(
+                            "📌 Pinned", color = RockAccent,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                     if (p.text.isNotBlank()) Text(p.text)
                     if (p.imageUrl.isNotBlank()) {
@@ -611,7 +648,7 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                         }
                     }
                     if (commentsFor == p.id) {
-                        PostComments(me, p.id, onOpenProfile) { error = it }
+                        PostComments(me, p.id, isAdmin, onOpenProfile) { error = it }
                     }
                 }
             }
@@ -643,8 +680,48 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
             text = { Text("ഈ post-ന് എന്ത് ചെയ്യണം?") },
             confirmButton = {
                 Column {
-                    TextButton(onClick = { editing = p; optionsFor = null }) { Text("Edit") }
-                    TextButton(onClick = { deleting = p; optionsFor = null }) { Text("Delete") }
+                    // Edit + pin are owner-only even for admin; delete is
+                    // owner-or-admin moderation.
+                    if (p.uid == me.uid) {
+                        TextButton(onClick = { editing = p; optionsFor = null }) { Text("Edit") }
+                    }
+                    if (Logic.canPinPost(me.uid, p.uid)) {
+                        TextButton(
+                            onClick = {
+                                if (p.id in pinPending) return@TextButton
+                                pinPending = pinPending + p.id
+                                optionsFor = null
+                                val ref = FirebaseFirestore.getInstance()
+                                    .collection("posts").document(p.id)
+                                val op = if (p.pinned) ref.update(
+                                    mapOf(
+                                        "pinned" to false,
+                                        "pinnedAt" to FieldValue.delete()
+                                    )
+                                ) else ref.update(
+                                    mapOf(
+                                        "pinned" to true,
+                                        "pinnedAt" to FieldValue.serverTimestamp()
+                                    )
+                                )
+                                op.addOnSuccessListener {
+                                    pinPending = pinPending - p.id
+                                    feedNote = if (p.pinned) "Pin നീക്കി."
+                                    else "Post pin ചെയ്തു 📌 Feed-ൽ മുകളിൽ നിൽക്കും."
+                                }.addOnFailureListener {
+                                    pinPending = pinPending - p.id
+                                    error = "Pin save ആയില്ല — പുതിയ rules " +
+                                        "publish ആയാൽ work ആകും. (${it.message ?: ""})"
+                                }
+                            },
+                            enabled = p.id !in pinPending
+                        ) { Text(if (p.pinned) "📌 Unpin post" else "📌 Pin post") }
+                    }
+                    if (Logic.canDeleteContent(p.uid, me.uid, isAdmin)) {
+                        TextButton(onClick = { deleting = p; optionsFor = null }) {
+                            Text(if (p.uid == me.uid) "Delete" else "Admin delete")
+                        }
+                    }
                 }
             },
             dismissButton = {
@@ -708,10 +785,11 @@ fun FeedScreen(me: UserProfile, onOpenProfile: (String) -> Unit = {}) {
 
 @Composable
 private fun PostComments(
-    me: UserProfile, postId: String,
+    me: UserProfile, postId: String, isAdmin: Boolean = false,
     onOpenProfile: (String) -> Unit = {},
     onError: (String) -> Unit
 ) {
+    var commentLikePending by remember(postId) { mutableStateOf<Set<String>>(emptySet()) }
     var comments by remember(postId) { mutableStateOf<List<PostComment>>(emptyList()) }
     var draft by remember(postId) { mutableStateOf("") }
     var sending by remember(postId) { mutableStateOf(false) }
@@ -729,6 +807,7 @@ private fun PostComments(
                     "uid" to me.uid,
                     "name" to Logic.safePublicName(me.displayName, me.username),
                     "text" to t,
+                    "likes" to emptyList<String>(),
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             )
@@ -745,7 +824,9 @@ private fun PostComments(
                     PostComment(
                         it.id, it.getString("uid") ?: "",
                         it.getString("name") ?: "ROCK CHAT",
-                        it.getString("text") ?: ""
+                        it.getString("text") ?: "",
+                        (it.get("likes") as? List<*>)?.filterIsInstance<String>()
+                            ?: emptyList()
                     )
                 } ?: emptyList()
             }
@@ -755,20 +836,62 @@ private fun PostComments(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (comments.isEmpty()) Text("Comments ഇല്ല.", color = RockMuted)
         comments.forEach { c ->
+            val liked = me.uid in c.likes
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NameWithBadge(
-                    Logic.safePublicName(c.name),
-                    commentAuthors[c.uid]?.verified == true,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = if (c.uid.isNotBlank())
-                        Modifier.clickable { onOpenProfile(c.uid) } else Modifier
-                )
-                Text(
-                    ": ${Logic.redactEmails(c.text)}",
-                    style = if (c.text.trim() in FEED_QUICK_EMOJIS)
-                        MaterialTheme.typography.headlineSmall
-                    else MaterialTheme.typography.bodyMedium
-                )
+                Column(Modifier.weight(1f)) {
+                    NameWithBadge(
+                        Logic.safePublicName(c.name),
+                        commentAuthors[c.uid]?.verified == true,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = if (c.uid.isNotBlank())
+                            Modifier.clickable { onOpenProfile(c.uid) } else Modifier
+                    )
+                    Text(
+                        Logic.redactEmails(c.text),
+                        style = if (c.text.trim() in FEED_QUICK_EMOJIS)
+                            MaterialTheme.typography.headlineSmall
+                        else MaterialTheme.typography.bodyMedium
+                    )
+                }
+                // Comment like: toggle ONLY my own uid in likes[].
+                TextButton(
+                    onClick = {
+                        if (c.id in commentLikePending) return@TextButton
+                        commentLikePending = commentLikePending + c.id
+                        val ref = FirebaseFirestore.getInstance()
+                            .collection("posts").document(postId)
+                            .collection("comments").document(c.id)
+                        val op = if (liked)
+                            ref.update("likes", FieldValue.arrayRemove(me.uid))
+                        else ref.update("likes", FieldValue.arrayUnion(me.uid))
+                        op.addOnSuccessListener {
+                            commentLikePending = commentLikePending - c.id
+                        }.addOnFailureListener {
+                            commentLikePending = commentLikePending - c.id
+                            onError(
+                                "Comment like save ആയില്ല — പുതിയ rules " +
+                                    "publish ആയാൽ work ആകും. (${it.message ?: ""})"
+                            )
+                        }
+                    },
+                    enabled = c.id !in commentLikePending
+                ) {
+                    Text(
+                        (if (liked) "❤️ " else "🤍 ") + "${c.likes.size}",
+                        color = if (liked) MaterialTheme.colorScheme.error
+                        else RockMuted
+                    )
+                }
+                if (Logic.canDeleteContent(c.uid, me.uid, isAdmin)) {
+                    TextButton(onClick = {
+                        FirebaseFirestore.getInstance().collection("posts")
+                            .document(postId).collection("comments")
+                            .document(c.id).delete()
+                            .addOnFailureListener {
+                                onError(it.message ?: "Comment delete failed")
+                            }
+                    }) { Text(if (c.uid == me.uid) "Delete" else "Admin delete") }
+                }
             }
         }
         Text("Quick reply · പെട്ടെന്ന് reply:", color = RockMuted,
@@ -898,6 +1021,13 @@ fun AdminScreen(me: UserProfile) {
     ) {
         AppHeader("Admin", "Admin only · enforced by Firestore rules")
         Text(info)
+        Text(
+            "Admin moderation: ഏത് message/post/comment/story-യും " +
+                "അതിന്റെ screen-ൽ നിന്ന് delete ചെയ്യാം (Admin delete). " +
+                "മറ്റൊരാളുടെ private profile, ROCK AI history, E2EE DM " +
+                "text വായിക്കാൻ admin-നും പറ്റില്ല.",
+            color = RockMuted, style = MaterialTheme.typography.bodySmall
+        )
         Text(
             "Verified badge ✓ admin മാത്രമേ കൊടുക്കൂ. User-ന് സ്വയം " +
                 "verify ചെയ്യാൻ പറ്റില്ല (rules തടയും).",

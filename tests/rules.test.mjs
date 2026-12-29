@@ -986,3 +986,117 @@ test("per-user state: typed/bounded private, chatPrefs, starred, settings", asyn
   await assertFails(setDoc(settings, { wallpaper: 5 }, { merge: true }));
   await assertFails(setDoc(settings, { notifPrefs: { evil: true } }, { merge: true }));
 });
+
+test("five features: post pin owner-only; comment like own-uid toggle only", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "posts/pinPost"), { uid: "alice", name: "Alice", username: "", text: "pin me", likes: [], createdAt: Timestamp.now() });
+    await setDoc(doc(db, "posts/pinPost/comments/c1"), { uid: "bob", name: "Bob", text: "nice", createdAt: Timestamp.now() });
+  });
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  await assertFails(updateDoc(doc(bob, "posts/pinPost"), { pinned: true, pinnedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(alice, "posts/pinPost"), { pinned: true, text: "sneaky" }));
+  await assertFails(updateDoc(doc(alice, "posts/pinPost"), { pinned: "yes" }));
+  await assertSucceeds(updateDoc(doc(alice, "posts/pinPost"), { pinned: true, pinnedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(alice, "posts/pinPost"), { pinned: false, pinnedAt: deleteField() }));
+  await assertFails(addDoc(collection(bob, "posts/pinPost/comments"), { uid: "bob", name: "Bob", text: "x", likes: ["alice"], createdAt: serverTimestamp() }));
+  await assertSucceeds(addDoc(collection(bob, "posts/pinPost/comments"), { uid: "bob", name: "Bob", text: "x", likes: [], createdAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(bob, "posts/pinPost/comments/c1"), { likes: ["alice"] }));
+  await assertFails(updateDoc(doc(bob, "posts/pinPost/comments/c1"), { likes: ["bob", "bob"] }));
+  await assertFails(updateDoc(doc(bob, "posts/pinPost/comments/c1"), { text: "edited" }));
+  await assertSucceeds(updateDoc(doc(bob, "posts/pinPost/comments/c1"), { likes: ["bob"] }));
+  await assertFails(updateDoc(doc(alice, "posts/pinPost/comments/c1"), { likes: [] }));
+  await assertSucceeds(updateDoc(doc(bob, "posts/pinPost/comments/c1"), { likes: [] }));
+});
+
+test("five features: group topics member create, manager rename/close, closed blocks", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "users/bob"), { displayName: "Bob" });
+    await setDoc(doc(db, "users/carol"), { displayName: "Carol" });
+    await setDoc(doc(db, "rooms/fiveGroup"), { type: "group", title: "Five", members: ["alice", "bob", "carol"], admins: ["alice"], createdBy: "alice" });
+  });
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const carol = env.authenticatedContext("carol").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  const topicRef = await assertSucceeds(addDoc(collection(bob, "rooms/fiveGroup/topics"), { title: "സിനിമ", createdBy: "bob", closed: false, lastMessage: "", createdAt: serverTimestamp(), lastAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(mallory, "rooms/fiveGroup/topics"), { title: "Hack", createdBy: "mallory", closed: false, lastMessage: "", createdAt: serverTimestamp(), lastAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(mallory, "rooms/fiveGroup/topics", topicRef.id)));
+  await assertSucceeds(addDoc(collection(carol, "rooms/fiveGroup/messages"), { text: "topic hi", senderId: "carol", senderName: "Carol", senderPhoto: "", readBy: ["carol"], topicId: topicRef.id, createdAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(carol, "rooms/fiveGroup/messages"), { text: "bad", senderId: "carol", senderName: "Carol", senderPhoto: "", readBy: ["carol"], topicId: "missing", createdAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(carol, "rooms/fiveGroup/topics", topicRef.id), { title: "Nope" }));
+  await assertSucceeds(updateDoc(doc(bob, "rooms/fiveGroup/topics", topicRef.id), { title: "Cinema" }));
+  await assertSucceeds(updateDoc(doc(alice, "rooms/fiveGroup/topics", topicRef.id), { closed: true }));
+  await assertFails(addDoc(collection(bob, "rooms/fiveGroup/messages"), { text: "late", senderId: "bob", senderName: "Bob", senderPhoto: "", readBy: ["bob"], topicId: topicRef.id, createdAt: serverTimestamp() }));
+  await assertSucceeds(addDoc(collection(bob, "rooms/fiveGroup/messages"), { text: "general hi", senderId: "bob", senderName: "Bob", senderPhoto: "", readBy: ["bob"], createdAt: serverTimestamp() }));
+});
+
+test("five features: group bot admin-manage, exact welcome/keyword text, no retrigger", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  const botData = { name: "Helper Bot", welcomeText: "Welcome {name} to {group}!", keyword: "hello bot", keywordReply: "Hi {name}, welcome to {group}", enabled: true, createdBy: "alice", createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+  // Only group admin manages bots.
+  await assertFails(addDoc(collection(bob, "rooms/fiveGroup/bots"), { ...botData, createdBy: "bob" }));
+  const botRef = await assertSucceeds(addDoc(collection(alice, "rooms/fiveGroup/bots"), botData));
+  await assertFails(getDoc(doc(mallory, "rooms/fiveGroup/bots", botRef.id)));
+  await assertFails(updateDoc(doc(bob, "rooms/fiveGroup/bots", botRef.id), { enabled: false, updatedAt: serverTimestamp() }));
+  const botMsg = (over) => ({ text: "Welcome Bob to Five!", senderId: `bot:${botRef.id}`, senderName: "Helper Bot", senderPhoto: "", readBy: ["bob"], createdAt: serverTimestamp(), botId: botRef.id, botKind: "welcome", botForUid: "bob", botForName: "Bob", botTriggerId: "", ...over });
+  // Fake bot text / fake name / wrong deterministic id all fail.
+  await assertFails(setDoc(doc(bob, "rooms/fiveGroup/messages", `bot_${botRef.id}_welcome_bob`), botMsg({ text: "fake welcome" })));
+  await assertFails(setDoc(doc(bob, "rooms/fiveGroup/messages", `bot_${botRef.id}_welcome_bob`), botMsg({ botForName: "Alice", text: "Welcome Alice to Five!" })));
+  await assertFails(setDoc(doc(bob, "rooms/fiveGroup/messages", "random-id"), botMsg({})));
+  // Exact welcome succeeds once; a second create (update) fails.
+  await assertSucceeds(setDoc(doc(bob, "rooms/fiveGroup/messages", `bot_${botRef.id}_welcome_bob`), botMsg({})));
+  await assertFails(setDoc(doc(bob, "rooms/fiveGroup/messages", `bot_${botRef.id}_welcome_bob`), botMsg({})));
+  // Keyword: trigger message first, then exact reply once.
+  const trig = await assertSucceeds(addDoc(collection(bob, "rooms/fiveGroup/messages"), { text: "Hello Bot please", senderId: "bob", senderName: "Bob", senderPhoto: "", readBy: ["bob"], createdAt: serverTimestamp() }));
+  const kw = (over) => ({ text: "Hi Bob, welcome to Five", senderId: `bot:${botRef.id}`, senderName: "Helper Bot", senderPhoto: "", readBy: ["bob"], createdAt: serverTimestamp(), botId: botRef.id, botKind: "keyword", botForUid: "bob", botForName: "Bob", botTriggerId: trig.id, ...over });
+  await assertFails(setDoc(doc(bob, "rooms/fiveGroup/messages", `bot_${botRef.id}_${trig.id}`), kw({ text: "spoofed reply" })));
+  await assertSucceeds(setDoc(doc(bob, "rooms/fiveGroup/messages", `bot_${botRef.id}_${trig.id}`), kw({})));
+  await assertFails(setDoc(doc(bob, "rooms/fiveGroup/messages", `bot_${botRef.id}_${trig.id}`), kw({})));
+  // Bot message can never be the trigger (no retrigger), even with keyword text.
+  await assertFails(setDoc(doc(bob, "rooms/fiveGroup/messages", `bot_${botRef.id}_bot_${botRef.id}_${trig.id}`),
+    kw({ botTriggerId: `bot_${botRef.id}_${trig.id}` })));
+  // Non-matching trigger cannot spawn a reply.
+  const trig2 = await assertSucceeds(addDoc(collection(bob, "rooms/fiveGroup/messages"), { text: "unrelated", senderId: "bob", senderName: "Bob", senderPhoto: "", readBy: ["bob"], createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(bob, "rooms/fiveGroup/messages", `bot_${botRef.id}_${trig2.id}`), kw({ botTriggerId: trig2.id })));
+  // Disabled bot posts nothing.
+  await assertSucceeds(updateDoc(doc(alice, "rooms/fiveGroup/bots", botRef.id), { enabled: false, updatedAt: serverTimestamp() }));
+  const trig3 = await assertSucceeds(addDoc(collection(bob, "rooms/fiveGroup/messages"), { text: "hello bot again", senderId: "bob", senderName: "Bob", senderPhoto: "", readBy: ["bob"], createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(bob, "rooms/fiveGroup/messages", `bot_${botRef.id}_${trig3.id}`), kw({ botTriggerId: trig3.id })));
+});
+
+test("five features: admin tombstone-delete any, edit owner-only, private stays owner-only", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "rooms/fiveGroup/messages/spam1"), { text: "spam", senderId: "alice", senderName: "Alice", deletedEveryone: false });
+    await setDoc(doc(db, "rooms/dmPrivate/messages/eAdmin"), { text: "🔒", senderId: "alice", e2ee: { v: 1, iv: "iv", ct: "ciphertext" }, deletedEveryone: false });
+    await setDoc(doc(db, "aiRooms/alice"), { title: "private ai" });
+    await setDoc(doc(db, "posts/pAdmin2"), { uid: "alice", name: "Alice", text: "spam post", likes: [] });
+    await setDoc(doc(db, "posts/pAdmin2/comments/cAdmin2"), { uid: "bob", name: "Bob", text: "spam comment" });
+    await setDoc(doc(db, "statuses/sAdmin2"), { uid: "alice", name: "Alice", text: "spam story", closeOnly: false, audience: [] });
+  });
+  const bob = env.authenticatedContext("bob").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  // Normal other member: no delete-for-everyone, no edit, no hard delete.
+  await assertFails(updateDoc(doc(bob, "rooms/fiveGroup/messages/spam1"), { deletedEveryone: true, text: "" }));
+  await assertFails(updateDoc(doc(bob, "rooms/fiveGroup/messages/spam1"), { text: "hacked" }));
+  await assertFails(deleteDoc(doc(bob, "rooms/fiveGroup/messages/spam1")));
+  await assertFails(deleteDoc(doc(bob, "posts/pAdmin2")));
+  await assertFails(deleteDoc(doc(bob, "statuses/sAdmin2")));
+  // Admin tombstone only: editing another person's text still fails.
+  await assertFails(updateDoc(doc(root, "rooms/fiveGroup/messages/spam1"), { text: "hacked by admin" }));
+  await assertSucceeds(updateDoc(doc(root, "rooms/fiveGroup/messages/spam1"), { deletedEveryone: true, text: "", attachment: deleteField(), e2ee: deleteField(), replyTo: deleteField(), poll: deleteField() }));
+  // Admin deletes any post/comment/story.
+  await assertSucceeds(deleteDoc(doc(root, "posts/pAdmin2/comments/cAdmin2")));
+  await assertSucceeds(deleteDoc(doc(root, "posts/pAdmin2")));
+  await assertSucceeds(deleteDoc(doc(root, "statuses/sAdmin2")));
+  // E2EE DM: admin tombstones the doc unread; private profile and
+  // ROCK AI history stay owner-only even for admin.
+  await assertFails(getDoc(doc(root, "users/alice/private/profile")));
+  await assertFails(getDoc(doc(root, "aiRooms/alice")));
+  await assertSucceeds(updateDoc(doc(root, "rooms/dmPrivate/messages/eAdmin"), { deletedEveryone: true, text: "", e2ee: deleteField() }));
+});

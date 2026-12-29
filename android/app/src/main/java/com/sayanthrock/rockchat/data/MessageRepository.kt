@@ -62,6 +62,7 @@ class MessageRepository @Inject constructor(
         attachment: Attachment? = null,
         replyTo: String = "",
         silent: Boolean = false,
+        topicId: String = "",
         clientMessageId: String = Logic.newClientMessageId()
     ): Result<String> = runCatching {
         Logic.validateText(text, attachment != null)?.let {
@@ -82,6 +83,7 @@ class MessageRepository @Inject constructor(
             "createdAt" to FieldValue.serverTimestamp()
         )
         if (attachment != null) data["attachment"] = attachment.toMap()
+        if (topicId.isNotBlank()) data["topicId"] = topicId
         // Slow mode (web parity): a non-admin group member must stamp
         // rooms/{id}/slowMode/{uid}.lastAt in the SAME batch, or
         // firestore.rules denies the message create. Creator, group
@@ -116,11 +118,44 @@ class MessageRepository @Inject constructor(
             roomId,
             text.ifBlank { attachment?.name?.let { "📎 $it" } ?: "" }
         )
+        if (topicId.isNotBlank()) runCatching {
+            db.collection("rooms").document(roomId).collection("topics")
+                .document(topicId).update(
+                    mapOf(
+                        "lastMessage" to text.ifBlank {
+                            attachment?.name?.let { "📎 $it" } ?: ""
+                        }.take(120),
+                        "lastAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+        }
+        // Group bot keyword reply (free, client-triggered): plain group
+        // text only. Bot messages are never sent through here, so bots
+        // never trigger bots. First matching bot, once (deterministic id).
+        if (attachment == null && text.isNotBlank() &&
+            roomDoc?.getString("type") == "group"
+        ) {
+            runCatching {
+                triggerKeywordBot(
+                    roomId, sender, clientMessageId, text.trim(), topicId,
+                    roomDoc.getString("title") ?: ""
+                )
+            }
+        }
         clientMessageId
     }
 
-    suspend fun edit(roomId: String, messageId: String, newText: String): Result<Unit> =
+    /** Edit is sender-only, even for a global admin. */
+    suspend fun edit(
+        roomId: String, message: Message, myUid: String, newText: String
+    ): Result<Unit> =
         runCatching {
+            if (!Logic.canModifyOwnMessage(message.senderId, myUid)) {
+                throw IllegalArgumentException(
+                    "മറ്റൊരാളുടെ message edit ചെയ്യാൻ പറ്റില്ല."
+                )
+            }
+            val messageId = message.id
             Logic.validateText(newText, false)?.let { throw IllegalArgumentException(it) }
             messages(roomId).document(messageId).update(
                 mapOf(
@@ -130,16 +165,235 @@ class MessageRepository @Inject constructor(
             ).await()
         }
 
-    suspend fun deleteForEveryone(roomId: String, messageId: String): Result<Unit> =
+    /** Sender deletes own message for everyone; a global admin may
+     *  moderation-delete anyone's message (tombstone only). A normal
+     *  user can never delete another person's message. Rules enforce
+     *  the same; [isAdmin] only shows/allows the attempt. Deleting also
+     *  drops attachment + E2EE ciphertext fields, so an admin
+     *  tombstoning a private E2EE DM removes the content unread. */
+    suspend fun deleteForEveryone(
+        roomId: String, message: Message, myUid: String, isAdmin: Boolean = false
+    ): Result<Unit> =
         runCatching {
-            messages(roomId).document(messageId).update(
+            if (!Logic.canDeleteContent(message.senderId, myUid, isAdmin)) {
+                throw IllegalArgumentException(
+                    "മറ്റൊരാളുടെ message delete ചെയ്യാൻ പറ്റില്ല. " +
+                        "നിങ്ങളുടെ message മാത്രമേ delete ചെയ്യാൻ പറ്റൂ."
+                )
+            }
+            messages(roomId).document(message.id).update(
                 mapOf(
                     "deletedEveryone" to true,
                     "text" to "",
+                    "attachment" to FieldValue.delete(),
+                    "e2ee" to FieldValue.delete(),
+                    "replyTo" to FieldValue.delete(),
+                    "poll" to FieldValue.delete(),
                     "editedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
         }
+
+    // ---- Group topics ----
+    private fun topics(roomId: String) =
+        db.collection("rooms").document(roomId).collection("topics")
+
+    /** Live group topics, oldest first. General is not a document. */
+    fun observeTopics(roomId: String): Flow<List<GroupTopic>> = callbackFlow {
+        val reg = topics(roomId)
+            .orderBy("createdAt", Query.Direction.ASCENDING)
+            .limit(50)
+            .addSnapshotListener { snap, err ->
+                if (err != null) trySend(emptyList())
+                else trySend(
+                    snap?.documents?.map { GroupTopic.from(it) } ?: emptyList()
+                )
+            }
+        awaitClose { reg.remove() }
+    }
+
+    /** Any group member may create a topic with a custom typed name. */
+    suspend fun createTopic(
+        roomId: String, uid: String, title: String
+    ): Result<String> = runCatching {
+        val clean = title.trim().take(60)
+        require(clean.isNotEmpty()) { "Topic പേര് type ചെയ്യൂ." }
+        val ref = topics(roomId).document()
+        ref.set(
+            mapOf(
+                "title" to clean,
+                "createdBy" to uid,
+                "closed" to false,
+                "lastMessage" to "",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "lastAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        ref.id
+    }
+
+    suspend fun renameTopic(
+        roomId: String, topicId: String, title: String
+    ): Result<Unit> = runCatching {
+        val clean = title.trim().take(60)
+        require(clean.isNotEmpty()) { "Topic പേര് type ചെയ്യൂ." }
+        topics(roomId).document(topicId).update("title", clean).await()
+    }
+
+    suspend fun setTopicClosed(
+        roomId: String, topicId: String, closed: Boolean
+    ): Result<Unit> = runCatching {
+        topics(roomId).document(topicId).update("closed", closed).await()
+    }
+
+    // ---- Group bots (free, client-triggered; no Blaze/Functions) ----
+    private fun bots(roomId: String) =
+        db.collection("rooms").document(roomId).collection("bots")
+
+    fun observeBots(roomId: String): Flow<List<GroupBot>> = callbackFlow {
+        val reg = bots(roomId)
+            .orderBy("createdAt", Query.Direction.ASCENDING)
+            .limit(20)
+            .addSnapshotListener { snap, err ->
+                if (err != null) trySend(emptyList())
+                else trySend(
+                    snap?.documents?.map { GroupBot.from(it) } ?: emptyList()
+                )
+            }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun fetchBots(roomId: String): List<GroupBot> = runCatching {
+        bots(roomId).orderBy("createdAt", Query.Direction.ASCENDING)
+            .limit(20).get().await().documents.map { GroupBot.from(it) }
+    }.getOrDefault(emptyList())
+
+    /** Group-admin only (rules enforce). Create or update a bot. */
+    suspend fun saveBot(
+        roomId: String, uid: String, botId: String, name: String,
+        welcomeText: String, keyword: String, keywordReply: String
+    ): Result<Unit> = runCatching {
+        val cleanName = name.trim().take(40)
+        require(cleanName.isNotEmpty()) { "Bot പേര് വേണം." }
+        require(!Logic.looksLikeEmail(cleanName)) {
+            "Bot പേരായി email ഉപയോഗിക്കാൻ പറ്റില്ല."
+        }
+        val cleanWelcome = welcomeText.trim().take(500)
+        val cleanKeyword = keyword.trim().take(40)
+        val cleanReply = keywordReply.trim().take(500)
+        require(cleanWelcome.isNotEmpty() || cleanReply.isNotEmpty()) {
+            "Welcome message അല്ലെങ്കിൽ keyword reply ഒന്ന് വേണം."
+        }
+        require(cleanKeyword.isEmpty() == cleanReply.isEmpty()) {
+            "Keyword-ഉം അതിന്റെ reply-യും രണ്ടും വേണം."
+        }
+        require(
+            cleanKeyword.isEmpty() ||
+                cleanKeyword.matches(Regex("[A-Za-z0-9][A-Za-z0-9 _-]{0,39}"))
+        ) { "Keyword English അക്ഷരം/അക്കം മാത്രം (space, -, _ ആകാം)." }
+        if (botId.isBlank()) {
+            bots(roomId).add(
+                mapOf(
+                    "name" to cleanName,
+                    "welcomeText" to cleanWelcome,
+                    "keyword" to cleanKeyword,
+                    "keywordReply" to cleanReply,
+                    "enabled" to true,
+                    "createdBy" to uid,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } else {
+            bots(roomId).document(botId).update(
+                mapOf(
+                    "name" to cleanName,
+                    "welcomeText" to cleanWelcome,
+                    "keyword" to cleanKeyword,
+                    "keywordReply" to cleanReply,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+    }
+
+    suspend fun setBotEnabled(
+        roomId: String, botId: String, enabled: Boolean
+    ): Result<Unit> = runCatching {
+        bots(roomId).document(botId).update(
+            mapOf(
+                "enabled" to enabled,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
+    suspend fun deleteBot(roomId: String, botId: String): Result<Unit> =
+        runCatching { bots(roomId).document(botId).delete().await() }
+
+    /** Welcome every enabled bot once per joiner (deterministic doc id;
+     *  a repeat create is denied by rules and ignored here). */
+    suspend fun triggerWelcomeBots(
+        roomId: String, myUid: String, joinerUid: String,
+        joinerName: String, groupTitle: String
+    ) {
+        val name = Logic.botPublicName(joinerName)
+        fetchBots(roomId).filter { it.enabled && it.welcomeText.isNotBlank() }
+            .forEach { bot ->
+                runCatching {
+                    messages(roomId)
+                        .document("bot_${bot.id}_welcome_$joinerUid")
+                        .set(
+                            mapOf(
+                                "text" to Logic.fillBotTemplate(
+                                    bot.welcomeText, name, groupTitle
+                                ),
+                                "senderId" to "bot:${bot.id}",
+                                "senderName" to bot.name,
+                                "senderPhoto" to "",
+                                "readBy" to listOf(myUid),
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "botId" to bot.id,
+                                "botKind" to "welcome",
+                                "botForUid" to joinerUid,
+                                "botForName" to name,
+                                "botTriggerId" to ""
+                            )
+                        ).await()
+                }
+            }
+    }
+
+    private suspend fun triggerKeywordBot(
+        roomId: String, sender: UserProfile, triggerId: String,
+        triggerText: String, topicId: String, groupTitle: String
+    ) {
+        val bot = Logic.firstKeywordBot(
+            fetchBots(roomId), triggerText,
+            enabled = { it.enabled },
+            keyword = { it.keyword },
+            reply = { it.keywordReply }
+        ) ?: return
+        val name = Logic.botPublicName(sender.displayName, sender.username)
+        val data = mutableMapOf<String, Any>(
+            "text" to Logic.fillBotTemplate(bot.keywordReply, name, groupTitle),
+            "senderId" to "bot:${bot.id}",
+            "senderName" to bot.name,
+            "senderPhoto" to "",
+            "readBy" to listOf(sender.uid),
+            "createdAt" to FieldValue.serverTimestamp(),
+            "botId" to bot.id,
+            "botKind" to "keyword",
+            "botForUid" to sender.uid,
+            "botForName" to name,
+            "botTriggerId" to triggerId
+        )
+        if (topicId.isNotBlank()) data["topicId"] = topicId
+        runCatching {
+            messages(roomId).document("bot_${bot.id}_$triggerId")
+                .set(data).await()
+        }
+    }
 
     suspend fun deleteForMe(roomId: String, messageId: String, uid: String): Result<Unit> =
         runCatching {

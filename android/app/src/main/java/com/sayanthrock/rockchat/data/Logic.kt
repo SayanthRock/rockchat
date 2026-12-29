@@ -97,6 +97,52 @@ object Logic {
     }
 
     /** Username safe to show (without @), or "" when it is not a real handle. */
+    /** Name used in a group-bot {name} placeholder: the person's public
+     *  display name/username, never an email. The fallback matches the
+     *  web client + firestore.rules exactly ("ROCK CHAT user"). */
+    fun botPublicName(displayName: String, username: String = ""): String {
+        val safe = safePublicName(displayName, username)
+        return if (safe == "ROCK CHAT") "ROCK CHAT user" else safe
+    }
+
+    /** Edit: only the sender/owner may edit their own message/post.
+     *  Admin moderation is delete-only, never edit-as-someone-else. */
+    fun canModifyOwnMessage(senderId: String, myUid: String): Boolean =
+        senderId.isNotBlank() && myUid.isNotBlank() && senderId == myUid
+
+    /** Delete-for-everyone / delete post/comment/story: the owner, or a
+     *  global admin moderating anyone's content. A normal user can never
+     *  delete another person's content. Firestore rules enforce the same
+     *  (isAdmin()); this guard stops the attempt before any write.
+     *  Delete-for-me only hides a message in your own view. */
+    fun canDeleteContent(ownerId: String, myUid: String, isAdmin: Boolean): Boolean =
+        myUid.isNotBlank() && ownerId.isNotBlank() && (ownerId == myUid || isAdmin)
+
+    /** Only the post owner can pin/unpin their own feed post. */
+    fun canPinPost(myUid: String, authorUid: String): Boolean =
+        myUid.isNotBlank() && myUid == authorUid
+
+    /** Pinned first, original (newest-first) order kept inside each group.
+     *  Apply AFTER visibility filtering so pinning never bypasses the
+     *  private/deactivated author gate. */
+    fun <T> pinnedFirst(items: List<T>, isPinned: (T) -> Boolean): List<T> =
+        items.filter(isPinned) + items.filterNot(isPinned)
+
+    /** Group-bot template: {name} = joining/triggering person's public
+     *  name, {group} = group title. Same order as web + rules. */
+    fun fillBotTemplate(template: String, name: String, group: String): String =
+        template.replace("{name}", name).replace("{group}", group)
+
+    /** First enabled bot whose keyword appears in the text, or null.
+     *  Bot messages themselves must never be passed here as triggers. */
+    fun <T> firstKeywordBot(
+        bots: List<T>, text: String,
+        enabled: (T) -> Boolean, keyword: (T) -> String, reply: (T) -> String
+    ): T? = bots.firstOrNull {
+        enabled(it) && keyword(it).isNotBlank() && reply(it).isNotBlank() &&
+            text.lowercase().contains(keyword(it).trim().lowercase())
+    }
+
     fun safePublicUsername(username: String): String {
         val handle = username.trim().removePrefix("@")
         return if (handle.isBlank() || "@" in handle || looksLikeEmail(handle)) "" else handle

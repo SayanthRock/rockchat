@@ -629,6 +629,7 @@ data class StoryItem(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
+    val isAdmin = rememberIsAdmin(profile.uid)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var rawStories by remember { mutableStateOf<List<StoryItem>>(emptyList()) }
@@ -1114,6 +1115,26 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                                 }
                             }
                         }) { Text("⭐ Highlight") }
+                    }
+                    if (Logic.canDeleteContent(s.uid, profile.uid, isAdmin)) {
+                        // Own story, or admin moderation delete of any
+                        // story (rules: owner/admin only).
+                        TextButton(onClick = {
+                            val story = s
+                            viewing = null
+                            scope.launch {
+                                runCatching {
+                                    FirebaseFirestore.getInstance()
+                                        .collection("statuses")
+                                        .document(story.id).delete().await()
+                                }.onSuccess {
+                                    highlightNote = "Story delete ആയി 🗑️"
+                                }.onFailure {
+                                    highlightNote = it.message
+                                        ?: "Story delete ആയില്ല."
+                                }
+                            }
+                        }) { Text(if (s.uid == profile.uid) "🗑️ Delete" else "🗑️ Admin delete") }
                     }
                     if (s.uid.isNotBlank()) {
                         TextButton(onClick = {
@@ -1851,7 +1872,7 @@ fun ProfileScreen(
                 ) { scrollToSection(followListsIndex) }
                 SettingsCategoryCard(
                     "📱", "App & account · ആപ്പും അക്കൗണ്ടും",
-                    "Premium free · v3.3.6-native · Linked devices"
+                    "Premium free · v3.3.38-native · Linked devices"
                 ) { scrollToSection(linkedDevicesIndex) }
             }
         }

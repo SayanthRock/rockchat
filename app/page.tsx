@@ -414,7 +414,7 @@ async function importE2eeBackup(uid: string, passphrase: string, code: string): 
   return keys.pub;
 }
 type ReplyRef = { id: string; text: string; senderName: string };
-type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string | string[]>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; viewOnce?: boolean; zap?: boolean; viewedBy?: string[]; expiresAtMs?: number; pinned?: boolean; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
+type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string | string[]>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; viewOnce?: boolean; zap?: boolean; viewedBy?: string[]; expiresAtMs?: number; pinned?: boolean; topicId?: string; botId?: string; botKind?: string; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
 type SavedPost = { id: string; uid: string; name: string; username?: string; text: string; imageUrl?: string; savedAtMs: number };
 type Highlight = { id: string; uid: string; title: string; text: string; mediaUrl?: string; sourceStoryId?: string; closeOnly?: boolean; audience?: string[]; createdAt?: Timestamp | null };
 type AppNotification = { id: string; type?: string; actorId?: string; actorName?: string; actorUsername?: string; read?: boolean; createdAt?: Timestamp | null };
@@ -441,8 +441,29 @@ function savedPostsOf(profile: Profile | null | undefined): SavedPost[] {
   return out;
 }
 type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; groupId?: string; groupName?: string; reactions?: Record<string, string>; music?: StoryMusic; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
-type Post = { id: string; uid: string; name: string; username?: string; text: string; imageUrl?: string; likes?: string[]; editedAt?: Timestamp | null; createdAt?: Timestamp | null };
-type Comment = { id: string; uid: string; name: string; text: string; createdAt?: Timestamp | null };
+type Post = { id: string; uid: string; name: string; username?: string; text: string; imageUrl?: string; likes?: string[]; pinned?: boolean; pinnedAt?: Timestamp | null; editedAt?: Timestamp | null; createdAt?: Timestamp | null };
+type Comment = { id: string; uid: string; name: string; text: string; likes?: string[]; createdAt?: Timestamp | null };
+// Pinned posts first (newest pin first), then newest post. Sorting only:
+// callers filter blocked/muted/deactivated/private first, so a pinned
+// post never bypasses those filters.
+const postPinOrder = (a: Post, b: Post) => Number(!!b.pinned) - Number(!!a.pinned) || (b.pinned ? (b.pinnedAt?.toMillis() || 0) - (a.pinnedAt?.toMillis() || 0) : 0) || (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0);
+type GroupTopic = { id: string; title: string; createdBy?: string; closed?: boolean; lastMessage?: string; createdAt?: Timestamp | null; lastAt?: Timestamp | null };
+// Group bot (rooms/{roomId}/bots/{botId}, free + client-triggered):
+// welcomeText/keywordReply may contain {name} (joining/triggering
+// person's public name) and {group} (group title). Firestore rules
+// validate the exact rendered text; bot messages never trigger bots.
+type GroupBot = { id: string; name: string; welcomeText: string; keyword: string; keywordReply: string; enabled: boolean; createdBy?: string; createdAt?: Timestamp | null };
+// Gmail/email must never show in the app UI. A legacy profile or message
+// can still carry an email address as its display name; show a neutral
+// name instead of the address (or its prefix) everywhere this is used.
+function safePublicName(name?: string | null): string {
+  const v = (name || "").trim();
+  if (!v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return "ROCK CHAT user";
+  return v;
+}
+function fillBotTemplate(template: string, name: string, group: string): string {
+  return template.split("{name}").join(name).split("{group}").join(group);
+}
 // Wallpapers are theme-aware: a dark wallpaper (e.g. sunset maroon) must
 // not sit between a white light-theme header and composer. Each wallpaper
 // has a matching light variant so the whole chat screen stays consistent
@@ -501,6 +522,18 @@ export default function Home() {
   const [ready, setReady] = useState(!firebaseConfigured);
   const [msgs, setMsgs] = useState<Msg[]>([]); const [rawMsgs, setRawMsgs] = useState<Msg[]>([]);
   const [pinnedCursor, setPinnedCursor] = useState("");
+  // Group topics: "general" = messages with no topicId (all old messages).
+  const [groupTopics, setGroupTopics] = useState<GroupTopic[]>([]);
+  const [activeTopicId, setActiveTopicId] = useState("general");
+  const [newTopicName, setNewTopicName] = useState(""); const [showTopicForm, setShowTopicForm] = useState(false);
+  const [topicBusy, setTopicBusy] = useState(false);
+  const [renameTopicId, setRenameTopicId] = useState(""); const [renameTopicName, setRenameTopicName] = useState("");
+  // Group bots for the open group + admin manage form.
+  const [groupBots, setGroupBots] = useState<GroupBot[]>([]);
+  const [botEditId, setBotEditId] = useState(""); const [botFormOpen, setBotFormOpen] = useState(false);
+  const [botName, setBotName] = useState(""); const [botWelcome, setBotWelcome] = useState("");
+  const [botKeyword, setBotKeyword] = useState(""); const [botReply, setBotReply] = useState("");
+  const [botBusy, setBotBusy] = useState(false);
   const [text, setText] = useState(""); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
   const [profiles, setProfiles] = useState<Profile[]>([]); const [myProfile, setMyProfile] = useState<Profile | null>(null); const [presenceNow, setPresenceNow] = useState(() => Date.now());
   useEffect(() => { const id = setInterval(() => setPresenceNow(Date.now()), 30000); return () => clearInterval(id); }, []);
@@ -911,7 +944,7 @@ export default function Home() {
         ]);
         if (!live) return;
         if (profSnap.exists()) { const x = profSnap.data() as Profile; setFetchedProfile({ uid: profileView, displayName: x.displayName, username: x.username, photoURL: x.photoURL, coverURL: x.coverURL, profileMusic: x.profileMusic, bio: x.bio, verified: x.verified, deactivated: x.deactivated, frame: x.frame, callPrivacy: x.callPrivacy, dnd: x.dnd, callWho: x.callWho, doNotDisturb: x.doNotDisturb, profileFrame: x.profileFrame, frameAnimated: x.frameAnimated, birthdayMonthDay: x.birthdayMonthDay, birthdayPublic: x.birthdayPublic, showBirthday: x.showBirthday, accountPrivacy: x.accountPrivacy, profilePicVisibility: x.profilePicVisibility, followers: x.followers, online: x.online, lastSeen: x.lastSeen }); }
-        setProfilePosts(postSnap.docs.map(d => ({ id: d.id, ...d.data() } as Post)).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)));
+        setProfilePosts(postSnap.docs.map(d => ({ id: d.id, ...d.data() } as Post)).sort(postPinOrder));
         setProfileHighlights(hlSnap.docs.map(d => ({ id: d.id, ...d.data() } as Highlight)).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)));
       } catch { /* fall back to the already-loaded lists */ }
     })();
@@ -1107,7 +1140,7 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  const myName = () => myProfile?.displayName || user?.displayName || "ROCK CHAT user";
+  const myName = () => safePublicName(myProfile?.displayName || user?.displayName);
   // dmPeerUid: pass for a 1-1 DM whose room may not be in myRooms yet
   // (broadcast / story reply to a brand-new DM). Without it a not-yet-loaded
   // DM room would look like a non-DM room and text could go unencrypted;
@@ -1136,20 +1169,34 @@ export default function Home() {
     }
     const slowSecs = target?.type === "group" ? (target.slowModeSeconds || 0) : 0;
     const slowExempt = !target || target.createdBy === user.uid || (target.admins || []).includes(user.uid) || isAdmin;
-    const msgData = { senderId: user.uid, senderName: myName(), senderPhoto: myProfile?.photoURL || user.photoURL || "", readBy: [user.uid], createdAt: serverTimestamp(), ...finalPayload };
+    // Group topic: messages sent while a topic is open belong to it.
+    const topicId = roomId === room.id && room.type === "group" && activeTopicId !== "general" && !finalPayload.topicId ? activeTopicId : (finalPayload.topicId as string | undefined);
+    if (topicId && roomId === room.id && groupTopics.find(x => x.id === topicId)?.closed) throw new Error("ഈ topic അടച്ചിരിക്കുന്നു. General അല്ലെങ്കിൽ വേറെ topic തിരഞ്ഞെടുക്കൂ. / This topic is closed. Choose General or another topic.");
+    const msgData = { senderId: user.uid, senderName: myName(), senderPhoto: myProfile?.photoURL || user.photoURL || "", readBy: [user.uid], createdAt: serverTimestamp(), ...finalPayload, ...(topicId ? { topicId } : {}) };
+    let sentMsgId = "";
     if (slowSecs > 0 && !slowExempt) {
       const waitMs = slowSecs * 1000 - (Date.now() - (slowLastSentRef.current[roomId] || 0));
       if (slowLastSentRef.current[roomId] && waitMs > 0) throw new Error(`Slow mode ON ആണ് — ${Math.ceil(waitMs / 1000)} സെക്കൻഡ് കഴിഞ്ഞ് അയക്കൂ. / Slow mode is on — wait ${Math.ceil(waitMs / 1000)}s before sending again.`);
       const batch = writeBatch(db);
-      batch.set(doc(collection(db, "rooms", roomId, "messages")), msgData);
+      const slowRef = doc(collection(db, "rooms", roomId, "messages")); sentMsgId = slowRef.id;
+      batch.set(slowRef, msgData);
       batch.set(doc(db, "rooms", roomId, "slowMode", user.uid), { lastAt: serverTimestamp() });
       try { await batch.commit(); } catch (e) { if (((e as { code?: string })?.code || "").includes("permission-denied")) throw new Error(`Slow mode ON ആണ് — ${slowSecs} സെക്കൻഡ് ഇടവേള വേണം. കുറച്ച് കഴിഞ്ഞ് അയക്കൂ. / Slow mode: wait ${slowSecs}s between messages.`); throw e; }
       slowLastSentRef.current[roomId] = Date.now();
     } else {
-      await addDoc(collection(db, "rooms", roomId, "messages"), msgData);
+      const sentRef = await addDoc(collection(db, "rooms", roomId, "messages"), msgData);
+      sentMsgId = sentRef.id;
       if (slowSecs > 0) slowLastSentRef.current[roomId] = Date.now();
     }
     if (roomId !== "lobby") updateDoc(doc(db, "rooms", roomId), { lastMessage: preview.slice(0, 120), lastAt: serverTimestamp() }).catch(() => {});
+    if (topicId) updateDoc(doc(db, "rooms", roomId, "topics", topicId), { lastMessage: preview.slice(0, 120), lastAt: serverTimestamp() }).catch(() => {});
+    // Group bot keyword reply: plain group text only — never for DM
+    // (E2EE), disappearing, view-once or Zap messages, and bot messages
+    // themselves never trigger bots (they are not sent through here).
+    if (target?.type === "group" && sentMsgId && typeof payload.text === "string" && payload.text.trim()
+      && !payload.attachment && !payload.poll && !payload.zap && !payload.viewOnce && !payload.expiresAtMs) {
+      void triggerKeywordBot(roomId, sentMsgId, payload.text, topicId || "", target.title || room.title);
+    }
   }
   async function enableNotifications() {
     if (!app || !db || !user) return;
@@ -1588,6 +1635,134 @@ export default function Home() {
     if (!db || !user || !groupInfo || room.type !== "group" || !isGroupAdmin) { setGroupJoinRequests([]); return; }
     return onSnapshot(collection(db, "rooms", room.id, "joinRequests"), snap => setGroupJoinRequests(snap.docs.map(d => ({ uid: d.id, name: String(d.data().name || "User").slice(0, 80) }))), () => setGroupJoinRequests([]));
   }, [db, user, groupInfo, room.id, room.type, isGroupAdmin]);
+  // Group topics + bots live lists (group rooms only).
+  useEffect(() => {
+    setActiveTopicId("general"); setShowTopicForm(false); setRenameTopicId(""); setBotFormOpen(false); setBotEditId("");
+    if (!db || !user || room.type !== "group") { setGroupTopics([]); setGroupBots([]); return; }
+    const unsubTopics = onSnapshot(query(collection(db, "rooms", room.id, "topics"), orderBy("createdAt", "asc"), limit(50)),
+      s => setGroupTopics(s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as GroupTopic))),
+      () => setGroupTopics([]));
+    const unsubBots = onSnapshot(query(collection(db, "rooms", room.id, "bots"), orderBy("createdAt", "asc"), limit(20)),
+      s => setGroupBots(s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as GroupBot))),
+      () => setGroupBots([]));
+    return () => { unsubTopics(); unsubBots(); };
+  }, [db, user, room.id, room.type]);
+  async function createGroupTopic() {
+    const title = newTopicName.trim().slice(0, 60);
+    if (!db || !user || room.type !== "group" || !title || topicBusy) return;
+    if (groupTopics.some(x => x.title.trim().toLowerCase() === title.toLowerCase())) { setError("ഈ പേരിൽ topic ഇതിനകം ഉണ്ട്. / A topic with this name already exists."); return; }
+    setTopicBusy(true);
+    try {
+      const r = await addDoc(collection(db, "rooms", room.id, "topics"), { title, createdBy: user.uid, closed: false, lastMessage: "", createdAt: serverTimestamp(), lastAt: serverTimestamp() });
+      setNewTopicName(""); setShowTopicForm(false); setActiveTopicId(r.id);
+      setNotice(`Topic ഉണ്ടാക്കി: ${title} / Topic created.`);
+    } catch (e) { fail(e, "Topic create ആയില്ല / Could not create topic"); } finally { setTopicBusy(false); }
+  }
+  async function renameGroupTopic(topic: GroupTopic) {
+    const title = renameTopicName.trim().slice(0, 60);
+    if (!db || !user || !title || topicBusy) return;
+    if (groupTopics.some(x => x.id !== topic.id && x.title.trim().toLowerCase() === title.toLowerCase())) { setError("ഈ പേരിൽ topic ഇതിനകം ഉണ്ട്. / A topic with this name already exists."); return; }
+    setTopicBusy(true);
+    try { await updateDoc(doc(db, "rooms", room.id, "topics", topic.id), { title }); setRenameTopicId(""); setNotice("Topic പേര് മാറ്റി. / Topic renamed."); }
+    catch (e) { fail(e, "Topic rename ആയില്ല / Could not rename topic"); } finally { setTopicBusy(false); }
+  }
+  async function toggleGroupTopicClosed(topic: GroupTopic) {
+    if (!db || !user || topicBusy) return;
+    setTopicBusy(true);
+    try { await updateDoc(doc(db, "rooms", room.id, "topics", topic.id), { closed: !topic.closed }); setNotice(topic.closed ? "Topic വീണ്ടും തുറന്നു. / Topic reopened." : "Topic അടച്ചു. പുതിയ message അയക്കാൻ പറ്റില്ല. / Topic closed."); }
+    catch (e) { fail(e, "Topic close/open ആയില്ല"); } finally { setTopicBusy(false); }
+  }
+  // --- Group bots (free, client-triggered; no server/Functions) ---
+  // Limits, stated honestly: a bot replies only when a member's app is
+  // open to trigger it (the sender's own app for keyword replies, the
+  // joiner/admin app for welcome). Rules validate the exact template
+  // text and deterministic doc id, so replies cannot be spoofed or
+  // duplicated, and bot messages never trigger bots.
+  async function fetchGroupBots(roomId: string): Promise<GroupBot[]> {
+    if (!db) return [];
+    if (roomId === room.id && room.type === "group" && groupBots.length) return groupBots;
+    try {
+      const snap = await getDocs(query(collection(db, "rooms", roomId, "bots"), orderBy("createdAt", "asc"), limit(20)));
+      return snap.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as GroupBot));
+    } catch { return []; }
+  }
+  async function triggerWelcomeBots(roomId: string, joinerUid: string, joinerName: string, groupTitle: string) {
+    if (!db || !user) return;
+    const name = safePublicName(joinerName);
+    const bots = await fetchGroupBots(roomId);
+    for (const bot of bots) {
+      if (!bot.enabled || !bot.welcomeText?.trim()) continue;
+      try {
+        await setDoc(doc(db, "rooms", roomId, "messages", `bot_${bot.id}_welcome_${joinerUid}`), {
+          text: fillBotTemplate(bot.welcomeText, name, groupTitle),
+          senderId: `bot:${bot.id}`, senderName: bot.name, senderPhoto: "",
+          readBy: [user.uid], createdAt: serverTimestamp(),
+          botId: bot.id, botKind: "welcome", botForUid: joinerUid, botForName: name, botTriggerId: "",
+        });
+      } catch { /* already welcomed (deterministic id) or rules not published yet */ }
+    }
+  }
+  async function triggerKeywordBot(roomId: string, triggerId: string, triggerText: string, topicId: string, groupTitle: string) {
+    if (!db || !user || !triggerText.trim()) return;
+    const bots = await fetchGroupBots(roomId);
+    // First matching enabled bot only, once (deterministic doc id).
+    const bot = bots.find(b => b.enabled && b.keyword?.trim() && b.keywordReply?.trim()
+      && triggerText.toLowerCase().includes(b.keyword.trim().toLowerCase()));
+    if (!bot) return;
+    const name = myName();
+    try {
+      await setDoc(doc(db, "rooms", roomId, "messages", `bot_${bot.id}_${triggerId}`), {
+        text: fillBotTemplate(bot.keywordReply, name, groupTitle),
+        senderId: `bot:${bot.id}`, senderName: bot.name, senderPhoto: "",
+        readBy: [user.uid], createdAt: serverTimestamp(),
+        botId: bot.id, botKind: "keyword", botForUid: user.uid, botForName: name, botTriggerId: triggerId,
+        ...(topicId ? { topicId } : {}),
+      });
+    } catch { /* already replied, or rules not published yet */ }
+  }
+  function startBotEdit(bot: GroupBot | null) {
+    setBotEditId(bot?.id || ""); setBotName(bot?.name || "");
+    setBotWelcome(bot?.welcomeText || "Welcome {name} to {group}!");
+    setBotKeyword(bot?.keyword || ""); setBotReply(bot?.keywordReply || "");
+    setBotFormOpen(true);
+  }
+  async function saveGroupBot() {
+    if (!db || !user || room.type !== "group" || !isGroupAdmin || botBusy) return;
+    const name = botName.trim().slice(0, 40);
+    const welcomeText = botWelcome.trim().slice(0, 500);
+    const keyword = botKeyword.trim().slice(0, 40);
+    const keywordReply = botReply.trim().slice(0, 500);
+    if (!name) { setError("Bot പേര് വേണം. / Bot name is needed."); return; }
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(name)) { setError("Bot പേരായി email ഉപയോഗിക്കാൻ പറ്റില്ല. / Bot name cannot be an email."); return; }
+    if (!welcomeText && !keywordReply) { setError("Welcome message അല്ലെങ്കിൽ keyword reply ഒന്ന് വേണം. / Add a welcome message or a keyword reply."); return; }
+    if (!!keyword !== !!keywordReply) { setError("Keyword-ഉം അതിന്റെ reply-യും രണ്ടും വേണം. / Keyword and its reply go together."); return; }
+    if (keyword && !/^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$/.test(keyword)) { setError("Keyword English അക്ഷരം/അക്കം മാത്രം (space, -, _ ആകാം). / Keyword: letters/numbers, space, - or _ only."); return; }
+    setBotBusy(true);
+    try {
+      if (botEditId) {
+        await updateDoc(doc(db, "rooms", room.id, "bots", botEditId), { name, welcomeText, keyword, keywordReply, updatedAt: serverTimestamp() });
+        setNotice("Bot update ചെയ്തു. / Bot updated.");
+      } else {
+        await addDoc(collection(db, "rooms", room.id, "bots"), { name, welcomeText, keyword, keywordReply, enabled: true, createdBy: user.uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+        setNotice("Bot ഉണ്ടാക്കി. / Bot created.");
+      }
+      setBotFormOpen(false); setBotEditId("");
+    } catch (e) { fail(e, "Bot save ആയില്ല — പുതിയ Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ / Bot save failed; publish the new Firestore rules."); }
+    finally { setBotBusy(false); }
+  }
+  async function toggleGroupBot(bot: GroupBot) {
+    if (!db || !user || room.type !== "group" || !isGroupAdmin || botBusy) return;
+    setBotBusy(true);
+    try { await updateDoc(doc(db, "rooms", room.id, "bots", bot.id), { enabled: !bot.enabled, updatedAt: serverTimestamp() }); setNotice(bot.enabled ? "Bot OFF ആക്കി. / Bot off." : "Bot ON ആക്കി. / Bot on."); }
+    catch (e) { fail(e, "Bot ON/OFF ആയില്ല"); } finally { setBotBusy(false); }
+  }
+  async function deleteGroupBot(bot: GroupBot) {
+    if (!db || !user || room.type !== "group" || !isGroupAdmin || botBusy) return;
+    if (!window.confirm(`Bot "${bot.name}" delete ചെയ്യണോ? / Delete this bot?`)) return;
+    setBotBusy(true);
+    try { await deleteDoc(doc(db, "rooms", room.id, "bots", bot.id)); setNotice("Bot delete ചെയ്തു. / Bot deleted."); }
+    catch (e) { fail(e, "Bot delete ആയില്ല"); } finally { setBotBusy(false); }
+  }
   async function createGroup() {
     if (!db || !user) return;
     if (!groupTitle.trim() || groupSel.size === 0) { setError("ഗ്രൂപ്പിന് പേരും ഒരാളെങ്കിലും വേണം. / Give the group a name and select at least one member."); return; }
@@ -1670,7 +1845,7 @@ export default function Home() {
   }
   async function addMember() {
     if (!db || !user || !addSel || room.type !== "group" || !isGroupAdmin) return;
-    try { await updateDoc(doc(db, "rooms", room.id), { members: arrayUnion(addSel) }); setRoom({ ...room, members: room.members.includes(addSel) ? room.members : [...room.members, addSel] }); setAddSel(""); setNotice("അംഗത്തെ ചേർത്തു. / Member added."); }
+    try { const addedUid = addSel; await updateDoc(doc(db, "rooms", room.id), { members: arrayUnion(addedUid) }); setRoom({ ...room, members: room.members.includes(addedUid) ? room.members : [...room.members, addedUid] }); setAddSel(""); setNotice("അംഗത്തെ ചേർത്തു. / Member added."); void triggerWelcomeBots(room.id, addedUid, profiles.find(p => p.uid === addedUid)?.displayName || "ROCK CHAT user", room.title); }
     catch (e) { fail(e, "Add member failed"); }
   }
   async function removeGroupMember(uid: string) {
@@ -1712,6 +1887,7 @@ export default function Home() {
   }
   async function saveSettings() {
     if (!db || !user || !auth?.currentUser) return; setError("");
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formName.trim())) { setError("പേരായി Gmail/email ഉപയോഗിക്കാൻ പറ്റില്ല — നിങ്ങളുടെ പേര് എഴുതൂ / Your Gmail cannot be your display name. Write your name."); return; }
     try {
       await updateProfile(auth.currentUser, { displayName: formName.trim() || null, ...(/^https?:\/\//.test(formPhoto.trim()) || !formPhoto.trim() ? { photoURL: formPhoto.trim() || null } : {}) });
       await updateDoc(doc(db, "users", user.uid), { displayName: formName.trim().slice(0, 80), photoURL: formPhoto.trim().slice(0, 500), coverURL: formCover.trim() ? formCover.trim().slice(0, 500) : (myProfile?.coverURL || ""), bio: formBio.trim().slice(0, 300), updatedAt: serverTimestamp() });
@@ -1748,7 +1924,7 @@ export default function Home() {
     } catch (e) { fail(e, "Report failed"); }
   }
   async function adminDeleteEverywhere(r: typeof adminReports[number]) {
-    if (!db || !(await rockConfirm("ഈ content എല്ലായിടത്തും delete ചെയ്യട്ടെ? / Delete this content everywhere in the app?", { danger: true }))) return;
+    if (!db || !isAdmin || !(await rockConfirm("ഈ content എല്ലായിടത്തും delete ചെയ്യട്ടെ? Message-ഉം story/post/media copy-കളും പോകും. / Delete this content everywhere, including the message and media copies?", { danger: true }))) return;
     let n = 0; let failed = 0; const del = async (ref: Parameters<typeof deleteDoc>[0]) => { try { await deleteDoc(ref); n++; } catch { failed++; } };
     try {
       if (r.roomId && r.messageId) await del(doc(db, "rooms", r.roomId, "messages", r.messageId));
@@ -1775,8 +1951,13 @@ export default function Home() {
       setNotice(ban ? "User banned. Rules now block them everywhere." : "User unbanned.");
     } catch (e) { fail(e, "Ban failed"); }
   }
-  async function adminDelete(path: string[], label: string) { void logAdmin("delete", `${label}: ${path.join("/")}`);
+  async function adminDelete(path: string[], label: string) {
     if (!db || !isAdmin) return;
+    // Admin can delete/moderate any message, post, comment or story.
+    // Private profile and ROCK AI history stay owner-only: never delete
+    // those through here (rules do not let admin read them either).
+    if (path[0] === "aiRooms" || path.includes("private")) { setError("Private profile / ROCK AI history owner-ന് മാത്രം — Admin-ന് delete/read ചെയ്യാൻ പറ്റില്ല. / Private profile and ROCK AI history are owner-only."); return; }
+    void logAdmin("delete", `${label}: ${path.join("/")}`);
     try { await deleteDoc(doc(db, path[0], ...path.slice(1))); setNotice(`${label} deleted.`); }
     catch (e) { fail(e, `Delete ${label} failed`); }
   }
@@ -1901,10 +2082,17 @@ export default function Home() {
   }
   async function msgAction(m: Msg, action: string) {
     if (!db || !user) return;
+    // Normal user: delete-for-everyone only on your own message; another
+    // person's message can only be hidden for you (delete-for-me) or
+    // reported. Admin exception: admin can delete/moderate any message
+    // (tombstone only — edit stays owner-only, E2EE text stays unread).
+    // Firestore rules enforce the same split.
+    if (action === "deleteEveryone" && m.senderId !== user.uid && !isAdmin) { setError("മറ്റൊരാളുടെ message delete ചെയ്യാൻ പറ്റില്ല — സ്വന്തം message മാത്രം delete ചെയ്യാം. / You can only delete your own message."); return; }
+    if (action === "deleteEveryone" && !window.confirm("എല്ലാവർക്കും ഈ message delete ചെയ്യണോ? തിരികെ കിട്ടില്ല. / Delete this message for everyone? This cannot be undone.")) return;
     const mref = doc(db, "rooms", room.id, "messages", m.id);
     try {
       if (action === "deleteMe") await updateDoc(mref, { deletedFor: arrayUnion(user.uid) });
-      else if (action === "deleteEveryone" && m.senderId === user.uid) { await updateDoc(mref, { text: "", attachment: deleteField(), e2ee: deleteField(), replyTo: deleteField(), poll: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
+      else if (action === "deleteEveryone" && (m.senderId === user.uid || isAdmin)) { await updateDoc(mref, { text: "", attachment: deleteField(), e2ee: deleteField(), replyTo: deleteField(), poll: deleteField(), deletedEveryone: true }); await deleteFirestoreUpload(m.attachment?.url); }
       else if (action === "pin") await updateDoc(mref, { pinned: !m.pinned });
       else if (action === "star") { const sref = doc(db, "users", user.uid, "starred", `${room.id}_${m.id}`); if (starred.has(`${room.id}_${m.id}`)) await deleteDoc(sref); else await setDoc(sref, { roomId: room.id, messageId: m.id, text: m.e2ee ? "Encrypted message" : (m.text || "").slice(0, 500), senderName: m.senderName || "", at: serverTimestamp() }); }
     } catch (e) { fail(e, "Action failed"); }
@@ -1929,7 +2117,8 @@ export default function Home() {
     catch { setStoryViewers([]); setStoryViewersError("കണ്ടവരുടെ list load ചെയ്യാൻ പറ്റിയില്ല / Could not load viewers — വീണ്ടും ശ്രമിക്കൂ."); }
   }
   async function deleteStory(st: StatusPost) {
-    if (!db || !user || st.uid !== user.uid) return;
+    // Own story for a normal user; admin can delete any story.
+    if (!db || !user || (st.uid !== user.uid && !isAdmin)) return;
     if (!(await rockConfirm("Delete this story? / ഈ story delete ചെയ്യണോ?", { danger: true }))) return;
     try { await deleteDoc(doc(db, "statuses", st.id)); setStoryMenuOpen(false); setStoryView(null); setNotice("Story deleted. / Story delete ചെയ്തു."); } catch (e) { fail(e, "Delete failed"); }
   }
@@ -1950,7 +2139,7 @@ export default function Home() {
   }
   async function joinRoom(r: RoomInfo) {
     if (!db || !user) return;
-    try { await updateDoc(doc(db, "rooms", r.id), { members: arrayUnion(user.uid) }); setRoom({ ...r, members: r.members.includes(user.uid) ? r.members : [...r.members, user.uid], title: roomTitle(r) }); setPanel("chats"); }
+    try { await updateDoc(doc(db, "rooms", r.id), { members: arrayUnion(user.uid) }); setRoom({ ...r, members: r.members.includes(user.uid) ? r.members : [...r.members, user.uid], title: roomTitle(r) }); setPanel("chats"); if (r.type === "group") void triggerWelcomeBots(r.id, user.uid, myName(), r.title); }
     catch (e) { fail(e, "Join failed"); }
   }
   async function requestGroupJoin(roomId: string) {
@@ -1960,7 +2149,7 @@ export default function Home() {
   }
   async function decideGroupJoin(uid: string, approve: boolean) {
     if (!db || !user || room.type !== "group" || !isGroupAdmin) return;
-    try { const batch = writeBatch(db); if (approve) batch.update(doc(db, "rooms", room.id), { members: arrayUnion(uid) }); batch.delete(doc(db, "rooms", room.id, "joinRequests", uid)); await batch.commit(); if (approve) setRoom(prev => ({ ...prev, members: prev.members.includes(uid) ? prev.members : [...prev.members, uid] })); setNotice(approve ? "Join request approve ചെയ്തു. / Approved." : "Join request reject ചെയ്തു. / Rejected."); }
+    try { const batch = writeBatch(db); if (approve) batch.update(doc(db, "rooms", room.id), { members: arrayUnion(uid) }); batch.delete(doc(db, "rooms", room.id, "joinRequests", uid)); await batch.commit(); if (approve) setRoom(prev => ({ ...prev, members: prev.members.includes(uid) ? prev.members : [...prev.members, uid] })); setNotice(approve ? "Join request approve ചെയ്തു. / Approved." : "Join request reject ചെയ്തു. / Rejected."); if (approve) void triggerWelcomeBots(room.id, uid, profiles.find(p => p.uid === uid)?.displayName || groupJoinRequests.find(r => r.uid === uid)?.name || "ROCK CHAT user", room.title); }
     catch (e) { fail(e, "Join request decision failed"); }
   }
   async function openSaved() {
@@ -2152,8 +2341,10 @@ export default function Home() {
     catch (e) { fail(e, "Edit post failed — new Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
   }
   async function deleteMyPost(post: Post) {
-    if (!db || !user || post.uid !== user.uid) return;
-    if (!(await rockConfirm("Delete my post? / എന്റെ പോസ്റ്റ് delete ചെയ്യണോ?", { danger: true }))) return;
+    // Own post for a normal user; admin can delete any post. Edit
+    // stays owner-only even for admin.
+    if (!db || !user || (post.uid !== user.uid && !isAdmin)) return;
+    if (!(await rockConfirm(post.uid === user.uid ? "Delete my post? / എന്റെ പോസ്റ്റ് delete ചെയ്യണോ?" : "Admin: ഈ post delete ചെയ്യണോ? / Delete this post as admin?", { danger: true }))) return;
     try { await deleteDoc(doc(db, "posts", post.id)); await deleteFirestoreUpload(post.imageUrl); setPostMenuId(""); setNotice("Post deleted. / പോസ്റ്റ് delete ചെയ്തു."); }
     catch (e) { fail(e, "Delete failed"); }
   }
@@ -2163,6 +2354,28 @@ export default function Home() {
     try { await updateDoc(doc(db, "posts", post.id), { likes: liked ? arrayRemove(user.uid) : arrayUnion(user.uid) }); }
     catch (e) { const code = (e as { code?: string })?.code || ""; if (code.includes("permission-denied")) setError("Like save ആയില്ല — Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ / Like was denied; check published Firestore rules."); else fail(e, "Like failed"); }
     finally { releaseAction(`like:${post.id}`); }
+  }
+  async function togglePinPost(post: Post) {
+    // Owner-only pin (rules enforce); pinned posts sort to the top of
+    // Feed and profile after the visibility filters.
+    if (!db || !user || post.uid !== user.uid || !claimAction(`pin:${post.id}`)) return;
+    try { await updateDoc(doc(db, "posts", post.id), post.pinned ? { pinned: false, pinnedAt: deleteField() } : { pinned: true, pinnedAt: serverTimestamp() }); setPostMenuId(""); setNotice(post.pinned ? "Post unpinned. / പിൻ നീക്കി." : "Post pinned — Feed-ലും profile-ലും മുകളിൽ കാണും. / Post pinned to the top of Feed and your profile."); }
+    catch (e) { const code = (e as { code?: string })?.code || ""; if (code.includes("permission-denied")) setError("Pin save ആയില്ല — പുതിയ Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ / Pin was denied; publish the new Firestore rules."); else fail(e, "Pin failed"); }
+    finally { releaseAction(`pin:${post.id}`); }
+  }
+  async function likeComment(postId: string, comment: Comment) {
+    if (!db || !user || !claimAction(`comment-like:${comment.id}`)) return;
+    const liked = (comment.likes || []).includes(user.uid);
+    try { await updateDoc(doc(db, "posts", postId, "comments", comment.id), { likes: liked ? arrayRemove(user.uid) : arrayUnion(user.uid) }); }
+    catch (e) { const code = (e as { code?: string })?.code || ""; if (code.includes("permission-denied")) setError("Comment like save ആയില്ല — പുതിയ Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ / Comment like was denied; publish the new Firestore rules."); else fail(e, "Comment like failed"); }
+    finally { releaseAction(`comment-like:${comment.id}`); }
+  }
+  async function deleteComment(postId: string, comment: Comment) {
+    // Own comment for a normal user; admin can delete any comment.
+    if (!db || !user || (comment.uid !== user.uid && !isAdmin)) return;
+    if (!(await rockConfirm("ഈ comment delete ചെയ്യണോ? / Delete this comment?", { danger: true }))) return;
+    try { await deleteDoc(doc(db, "posts", postId, "comments", comment.id)); setNotice("Comment deleted. / Comment delete ചെയ്തു."); }
+    catch (e) { fail(e, "Comment delete failed"); }
   }
   const commentUnsubsRef = useRef<Record<string, () => void>>({});
   useEffect(() => () => { Object.values(commentUnsubsRef.current).forEach(u => u()); commentUnsubsRef.current = {}; }, [user?.uid]);
@@ -2181,7 +2394,7 @@ export default function Home() {
       || profiles.find(pr => pr.uid === post.uid)?.deactivated
       || !canSeeFullProfile(post.uid)) return;
     if (!claimAction(`comment:${postId}`)) return;
-    try { await addDoc(collection(db, "posts", postId, "comments"), { uid: user.uid, name: myName(), text, createdAt: serverTimestamp() }); if (preset === undefined) setCommentText(prev => ({ ...prev, [postId]: "" })); loadComments(postId); }
+    try { await addDoc(collection(db, "posts", postId, "comments"), { uid: user.uid, name: myName(), text, likes: [], createdAt: serverTimestamp() }); if (preset === undefined) setCommentText(prev => ({ ...prev, [postId]: "" })); loadComments(postId); }
     catch (e) { fail(e, "Comment failed"); } finally { releaseAction(`comment:${postId}`); }
   }
   async function storyPhoto(file: File, opts?: { caption?: string; label?: string }): Promise<boolean> {
@@ -2718,7 +2931,7 @@ export default function Home() {
   if (locked) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr", padding: 20 }}><section className="rock-lock-card"><div className="empty-state-icon"><Lock size={24} aria-hidden="true" /></div><h1 style={{ margin: 0, fontSize: 22 }}>ROCK CHAT locked</h1><input type="password" inputMode="numeric" aria-label="Chat lock PIN" value={pinInput} onChange={e => setPinInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { if (btoa(pinInput) === localStorage.getItem("rockchat-lock-pin")) { setLocked(false); setPinInput(""); } else setError("PIN തെറ്റാണ്"); } }} placeholder="PIN" style={{ width: "100%", padding: 14, fontSize: 20, textAlign: "center", letterSpacing: 4 }} /><button className="profile-btn profile-btn-primary inline-icon" style={{ width: "100%", marginTop: 8 }} onClick={() => { if (btoa(pinInput) === localStorage.getItem("rockchat-lock-pin")) { setLocked(false); setPinInput(""); } else setError("PIN തെറ്റാണ്"); }}><Lock size={15} aria-hidden="true" /> Unlock / തുറക്കൂ</button>{error && <p role="alert" className="ai-error-note">{error}</p>}</section></main>;
   const unreadRooms = dedupeSaved([lobby, ...myRooms]).filter(r => !prefs[r.id]?.muted && !prefs[r.id]?.archived && r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0)).length;
   const msgQuery = msgSearch.trim().toLowerCase();
-  const visibleMsgs = msgs.filter(m => !(m.deletedEveryone && msgQuery) && !(m.expiresAtMs && m.expiresAtMs < Date.now()) && !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid) && (!msgQuery || (m.text || "").toLowerCase().includes(msgQuery)));
+  const visibleMsgs = msgs.filter(m => (room.type !== "group" || (activeTopicId === "general" ? !m.topicId || m.topicId === "general" : m.topicId === activeTopicId)) && !(m.deletedEveryone && msgQuery) && !(m.expiresAtMs && m.expiresAtMs < Date.now()) && !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid) && (!msgQuery || (m.text || "").toLowerCase().includes(msgQuery)));
   const headerSub = typingNames.length ? `${typingNames.join(", ")} typing…`
     : room.type === "dm" ? `${lastSeenText(otherProfile)} · സ്വകാര്യ ചാറ്റ്`
     : room.type === "group" ? (room.description || `${room.members.length} ${t.members} · ${t.groupSettings}`)
@@ -2728,7 +2941,7 @@ export default function Home() {
   const profileChecks = [myProfile?.displayName, myProfile?.username, myProfile?.photoURL || user.photoURL, myProfile?.bio, myProfile?.wallpaper];
   const profilePct = Math.round((profileChecks.filter(Boolean).length / profileChecks.length) * 100);
   const myStories = statuses.filter(x => x.uid === user.uid).length;
-  const myPostList = posts.filter(x => x.uid === user.uid);
+  const myPostList = [...posts.filter(x => x.uid === user.uid)].sort(postPinOrder);
   const myPosts = myPostList.length;
   const myPhotoPosts = myPostList.filter(x => !!x.imageUrl);
   const likesReceived = myPostList.reduce((n, x) => n + (x.likes || []).length, 0);
@@ -2880,7 +3093,8 @@ export default function Home() {
  {uploadProgress}
  {inviteCard}
         {posts.filter(post => !blocked.has(post.uid) && !mutedUsers.has(post.uid) && !profiles.find(pr => pr.uid === post.uid)?.deactivated && canSeeFullProfile(post.uid)).length === 0 && <div className="empty-search"><p>{t.noPosts}</p><button className="profile-btn" onClick={() => document.getElementById("feed-post-input")?.focus()}>{t.writePost}</button></div>}
-        {posts.filter(post => !blocked.has(post.uid) && !mutedUsers.has(post.uid) && !profiles.find(pr => pr.uid === post.uid)?.deactivated && canSeeFullProfile(post.uid)).map(post => <article key={post.id} className="bubble feed-post" style={{ maxWidth: 560 }}>
+        {[...posts.filter(post => !blocked.has(post.uid) && !mutedUsers.has(post.uid) && !profiles.find(pr => pr.uid === post.uid)?.deactivated && canSeeFullProfile(post.uid))].sort(postPinOrder).map(post => <article key={post.id} className="bubble feed-post" style={{ maxWidth: 560 }}>
+ {post.pinned && <div style={{ marginBottom: 6 }}><span className="msg-badge"><Pin size={11} aria-hidden="true" /> Pinned · പിൻ ചെയ്തത്</span></div>}
  <button className="feed-author" onClick={() => setProfileView(post.uid)} title="Open public profile" aria-label={`Open public profile: ${post.name}`} style={{ fontWeight: 700, padding: 0, display: "inline-flex", gap: 8, alignItems: "center" }}><Avatar name={post.name} photo={visiblePhoto(post.uid, profiles.find(p => p.uid === post.uid)?.photoURL || (post.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined))} className="avatar tiny blue" />{post.name}<VerifiedBadge verified={profiles.find(p => p.uid === post.uid)?.verified || (post.uid === user.uid ? myProfile?.verified : false)} />{(post as Post & { username?: string }).username && <span style={{ color: "var(--muted)", fontWeight: 400 }}> @{(post as Post & { username?: string }).username}</span>}</button>
  {editingPostId === post.id ? <div className="post-edit"><input value={editPostText} maxLength={1000} onChange={e => setEditPostText(e.target.value)} aria-label="Edit post text" autoFocus onKeyDown={e => { if (e.key === "Enter") savePostEdit(post); }} /><div className="invite-share-row"><button type="button" className="profile-btn profile-btn-primary" onClick={() => savePostEdit(post)}>Save · സേവ് ചെയ്യൂ</button><button type="button" className="profile-btn" onClick={() => setEditingPostId("")}>Cancel</button></div></div> : <div style={{ margin: "8px 0" }}>{post.text}{post.editedAt && <span className="message-meta"> · edited</span>}</div>}
           {post.imageUrl && <ResolvedMedia url={post.imageUrl} alt="Post" />}
@@ -2890,9 +3104,9 @@ export default function Home() {
  <button className="inline-icon feed-action-btn" onClick={() => loadComments(post.id)}><MessageSquare size={15} aria-hidden="true" /> Comments</button>
  <button className="inline-icon feed-action-btn" aria-pressed={savedPostsOf(myProfile).some(x => x.id === post.id)} aria-label={savedPostsOf(myProfile).some(x => x.id === post.id) ? "Remove saved post" : "Save post"} title="Save post / സേവ് ചെയ്യൂ" onClick={() => toggleSavedPost(post)}><Bookmark size={15} fill={savedPostsOf(myProfile).some(x => x.id === post.id) ? "currentColor" : "none"} aria-hidden="true" /> {savedPostsOf(myProfile).some(x => x.id === post.id) ? "Saved" : "Save"}</button>
  <span className="message-meta feed-time">{fmtTime(post.createdAt)}</span>
-            {post.uid === user.uid && <span className="post-menu-wrap"><button type="button" aria-label="Post options" aria-haspopup="menu" aria-expanded={postMenuId === post.id} onClick={() => setPostMenuId(postMenuId === post.id ? "" : post.id)}><MoreHorizontal size={18} aria-hidden="true" /></button>{postMenuId === post.id && <span className="post-menu" role="menu"><button type="button" role="menuitem" className="inline-icon" onClick={() => { setEditingPostId(post.id); setEditPostText(post.text || ""); setPostMenuId(""); }}><Pencil size={14} aria-hidden="true" /> Edit post</button><button type="button" role="menuitem" className="inline-icon post-menu-danger" onClick={() => deleteMyPost(post)}><Trash2 size={14} aria-hidden="true" /> Delete my post</button><button type="button" role="menuitem" onClick={() => setPostMenuId("")}>Cancel</button></span>}</span>}
+            {(post.uid === user.uid || isAdmin) && <span className="post-menu-wrap"><button type="button" aria-label="Post options" aria-haspopup="menu" aria-expanded={postMenuId === post.id} onClick={() => setPostMenuId(postMenuId === post.id ? "" : post.id)}><MoreHorizontal size={18} aria-hidden="true" /></button>{postMenuId === post.id && <span className="post-menu" role="menu">{post.uid === user.uid && <><button type="button" role="menuitem" className="inline-icon" onClick={() => { setEditingPostId(post.id); setEditPostText(post.text || ""); setPostMenuId(""); }}><Pencil size={14} aria-hidden="true" /> Edit post</button><button type="button" role="menuitem" className="inline-icon" onClick={() => togglePinPost(post)}><Pin size={14} aria-hidden="true" /> {post.pinned ? "Unpin post · പിൻ നീക്കൂ" : "Pin post · പിൻ ചെയ്യൂ"}</button></>}<button type="button" role="menuitem" className="inline-icon post-menu-danger" onClick={() => deleteMyPost(post)}><Trash2 size={14} aria-hidden="true" /> {post.uid === user.uid ? "Delete my post" : "Admin delete post"}</button><button type="button" role="menuitem" onClick={() => setPostMenuId("")}>Cancel</button></span>}</span>}
  </div>
-          {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6 }}><button onClick={() => setProfileView(c.uid)} title="Open public profile" aria-label={`Open public profile: ${c.name}`} style={{ fontWeight: 700, padding: 0 }}>{c.name}</button> <span style={FEED_QUICK_EMOJIS.includes(c.text.trim()) ? { fontSize: 22, verticalAlign: "middle" } : undefined}>{c.text}</span> <span className="message-meta">{fmtTime(c.createdAt)}</span></div>)}
+          {comments[post.id]?.map(c => <div key={c.id} style={{ fontSize: 12, marginTop: 6, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}><button onClick={() => setProfileView(c.uid)} title="Open public profile" aria-label={`Open public profile: ${safePublicName(c.name)}`} style={{ fontWeight: 700, padding: 0 }}>{safePublicName(c.name)}</button> <span style={FEED_QUICK_EMOJIS.includes(c.text.trim()) ? { fontSize: 22, verticalAlign: "middle" } : undefined}>{c.text}</span> <span className="message-meta">{fmtTime(c.createdAt)}</span><button type="button" aria-label={(c.likes || []).includes(user.uid) ? "Unlike comment" : "Like comment"} aria-pressed={(c.likes || []).includes(user.uid)} title="Comment like" onClick={() => likeComment(post.id, c)} style={{ padding: "2px 6px" }}><Heart size={13} fill={(c.likes || []).includes(user.uid) ? "currentColor" : "none"} /> {(c.likes || []).length}</button>{(c.uid === user.uid || isAdmin) && <button type="button" aria-label={c.uid === user.uid ? "Delete my comment" : "Admin delete comment"} title="Delete comment" onClick={() => deleteComment(post.id, c)} style={{ padding: "2px 6px" }}><Trash2 size={13} /></button>}</div>)}
  <div className="feed-quick" role="group" aria-label="Quick emoji reply">
  <span className="message-meta">Quick reply · പെട്ടെന്ന് reply:</span>
  {FEED_QUICK_EMOJIS.map(emoji => <button key={emoji} type="button" title={`Emoji comment ${emoji}`} aria-label={`Post emoji comment ${emoji}`} style={{ fontSize: 20, lineHeight: 1, padding: "4px 6px", borderRadius: 999 }} onClick={() => addComment(post.id, emoji)}>{emoji}</button>)}
@@ -2971,7 +3185,7 @@ export default function Home() {
               {s.uid !== user.uid && <button type="button" onClick={() => setProfileView(s.uid)} title="Open public profile">Profile</button>}{s.uid !== user.uid && <button type="button" onClick={() => openDmByUid(s.uid, s.name)} title="Open DM">DM</button>}
               {s.uid === user.uid && <button type="button" onClick={() => { setStoryView(si); setStoryViewersOpen(true); void loadStoryViewers(s.id); }}><Eye size={14} /> Seen</button>}
               {s.uid === user.uid && <button type="button" onClick={() => saveHighlight(s)}><Star size={14} /> Highlight</button>}
-              {s.uid === user.uid && db && <button type="button" aria-label="Delete my story" onClick={() => deleteStory(s)}><Trash2 size={14} /> Delete</button>}
+              {(s.uid === user.uid || isAdmin) && db && <button type="button" aria-label="Delete story" onClick={() => deleteStory(s)}><Trash2 size={14} /> Delete</button>}
  </div>
  </article>; })}
  </div>}
@@ -3067,7 +3281,7 @@ export default function Home() {
  </div>)}
  <h3 className="contacts-section-title inline-icon"><Bot size={16} aria-hidden="true" /> Bots</h3>
  <button className="conversation" onClick={() => setPanel("ai")}><RockAiAvatar size={44} /><span className="conversation-copy"><strong>ROCK AI Bot</strong><span>Chat · Image / ചാറ്റ് · ചിത്രം</span></span></button>
- <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Third-party bots: no bot API yet — not faked. A BotFather-style token API is a future server step.</p>
+ <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Group bots: group admin-ന് Group settings-ൽ welcome + keyword bot ഉണ്ടാക്കാം (free). Third-party bot API ഇല്ല — അത് future server step ആണ്, fake അല്ല. / Group admins can add welcome + keyword bots in Group settings (free). No third-party bot API yet.</p>
  <h3 className="contacts-section-title inline-icon"><Users size={16} aria-hidden="true" /> Public groups · പൊതു ഗ്രൂപ്പുകൾ ({publicGroups.length})</h3>
  <p className="group-hint">Public group ആർക്കും കണ്ടെത്തി നേരിട്ട് join ചെയ്യാം. Private group ഇവിടെ കാണില്ല; invite link വഴി request അയക്കണം, admin approve ചെയ്യണം.</p>
  {inviteGroupId && <div className="invite-card"><strong>Group invite</strong><p>Private group ആണെങ്കിൽ join request അയക്കൂ. Public group ആണെങ്കിൽ താഴെ നിന്ന് നേരിട്ട് join ചെയ്യാം.</p><button type="button" className="profile-btn profile-btn-primary" disabled={requestedGroups.has(inviteGroupId)} onClick={() => requestGroupJoin(inviteGroupId)}>{requestedGroups.has(inviteGroupId) ? "Request അയച്ചു · Requested" : "Join request അയക്കൂ · Request to join"}</button></div>}
@@ -3489,6 +3703,27 @@ export default function Home() {
  <button type="button" className="profile-btn inline-icon" style={{ minHeight: 44, fontWeight: 750 }} onClick={() => { setEditGroupName(room.title); setEditGroupDesc(room.description || ""); setEditSlowMode(room.slowModeSeconds || 0); setEditGroupVisibility(room.groupVisibility === "public" ? "public" : "private"); setGroupInfo(true); }}><Users size={15} aria-hidden="true" /> {t.members} ({room.members.length}) · <Settings size={14} aria-hidden="true" /> {t.groupSettings}</button>
  <span style={{ color: "var(--muted)", overflowWrap: "anywhere" }}>{room.description || room.members.slice(0, 4).map(m => m === user.uid ? t.you : profiles.find(p => p.uid === m)?.displayName || "User").join(", ")}{room.members.length > 4 ? "…" : ""}</span>
  </div>}
+        {room.type === "group" && <div aria-label="Group topics" style={{ padding: "8px 16px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
+ <button type="button" className="profile-btn" aria-pressed={activeTopicId === "general"} style={{ minHeight: 40, fontWeight: activeTopicId === "general" ? 800 : 500 }} onClick={() => setActiveTopicId("general")}># General</button>
+ {groupTopics.map(topic => <span key={topic.id} style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+   <button type="button" className="profile-btn" aria-pressed={activeTopicId === topic.id} style={{ minHeight: 40, fontWeight: activeTopicId === topic.id ? 800 : 500, opacity: topic.closed ? .65 : 1 }} onClick={() => setActiveTopicId(topic.id)}># {topic.title}{topic.closed ? " 🔒" : ""}</button>
+   {activeTopicId === topic.id && (topic.createdBy === user.uid || isGroupAdmin) && <>
+     <button type="button" className="profile-btn" aria-label={`Rename topic ${topic.title}`} title="Rename / പേര് മാറ്റൂ" onClick={() => { setRenameTopicId(topic.id); setRenameTopicName(topic.title); }}><Pencil size={14} aria-hidden="true" /></button>
+     <button type="button" className="profile-btn" aria-label={`${topic.closed ? "Reopen" : "Close"} topic ${topic.title}`} title={topic.closed ? "Reopen / വീണ്ടും തുറക്കൂ" : "Close / അടയ്ക്കൂ"} disabled={topicBusy} onClick={() => toggleGroupTopicClosed(topic)}>{topic.closed ? "തുറക്കൂ" : "അടയ്ക്കൂ"}</button>
+   </>}
+ </span>)}
+ <button type="button" className="profile-btn inline-icon" style={{ minHeight: 40 }} aria-expanded={showTopicForm} onClick={() => setShowTopicForm(v => !v)}><Plus size={14} aria-hidden="true" /> Topic</button>
+ {showTopicForm && <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+   <input value={newTopicName} onChange={e => setNewTopicName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") createGroupTopic(); }} placeholder="Topic പേര് type ചെയ്യൂ / Type topic name" aria-label="New topic name" maxLength={60} autoFocus style={{ minHeight: 40, borderRadius: 10, padding: "0 10px" }} />
+   <button type="button" className="profile-btn" style={{ minHeight: 40, fontWeight: 750 }} disabled={topicBusy || !newTopicName.trim()} onClick={createGroupTopic}>{topicBusy ? "…" : "ഉണ്ടാക്കൂ / Create"}</button>
+ </span>}
+ {renameTopicId && <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+   <input value={renameTopicName} onChange={e => setRenameTopicName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { const topic = groupTopics.find(x => x.id === renameTopicId); if (topic) renameGroupTopic(topic); } }} aria-label="Rename topic" maxLength={60} autoFocus style={{ minHeight: 40, borderRadius: 10, padding: "0 10px" }} />
+   <button type="button" className="profile-btn" style={{ minHeight: 40, fontWeight: 750 }} disabled={topicBusy || !renameTopicName.trim()} onClick={() => { const topic = groupTopics.find(x => x.id === renameTopicId); if (topic) renameGroupTopic(topic); }}>Save</button>
+   <button type="button" className="profile-btn" style={{ minHeight: 40 }} onClick={() => setRenameTopicId("")}>വേണ്ട</button>
+ </span>}
+ {groupTopics.find(x => x.id === activeTopicId)?.closed && <span role="status" style={{ color: "var(--muted)" }}>ഈ topic അടച്ചിരിക്കുന്നു — message കാണാം, അയക്കാൻ പറ്റില്ല. / Closed topic: read only.</span>}
+</div>}
             {(() => { const pinnedMsgs = msgs.filter(m => m.pinned && !m.deletedEveryone && !m.zap && !m.viewOnce && !(m.deletedFor || []).includes(user.uid) && !(m.expiresAtMs && m.expiresAtMs < Date.now())); if (!pinnedMsgs.length) return null; const cursorIdx = pinnedMsgs.findIndex(m => m.id === pinnedCursor); const shownIdx = cursorIdx >= 0 ? cursorIdx : pinnedMsgs.length - 1; const shown = pinnedMsgs[shownIdx]; const rawSender = shown.senderId === user.uid ? "You" : (profiles.find(pr => pr.uid === shown.senderId)?.displayName || shown.senderName || "Member"); const sender = rawSender.includes("@") ? "Member" : rawSender; const preview = shown.e2ee ? "Encrypted message" : shown.poll?.question ? `Poll: ${shown.poll.question}` : shown.text || (shown.attachment ? `${shown.attachment.type.startsWith("image/") ? "Photo" : shown.attachment.type.startsWith("video/") ? "Video" : shown.attachment.type.startsWith("audio/") ? "Voice/audio" : "File"}: ${shown.attachment.name}` : "Pinned message"); const go = (m: Msg) => { setPinnedCursor(m.id); const el = document.getElementById(`msg-${m.id}`); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.remove("msg-flash"); void el.offsetWidth; el.classList.add("msg-flash"); window.setTimeout(() => el.classList.remove("msg-flash"), 1800); } else setNotice("ആ pinned message ഇപ്പോൾ load ആയിട്ടില്ല — പഴയ messages load ചെയ്ത് നോക്കൂ."); }; return <div className="pinned-bar-wrap"><button type="button" className="pinned-bar" onClick={() => go(shown)} aria-label={`Pinned message ${shownIdx + 1} of ${pinnedMsgs.length} from ${sender}, go to it`}><Pin size={14} aria-hidden="true" /><span><strong>Pinned {shownIdx + 1}/{pinnedMsgs.length}</strong> · {sender}: {preview.slice(0, 90)}</span></button>{pinnedMsgs.length > 1 && <button type="button" className="pinned-next" onClick={() => go(pinnedMsgs[(shownIdx - 1 + pinnedMsgs.length) % pinnedMsgs.length])} aria-label="Next pinned message">Next ›</button>}</div>; })()}
  <div ref={msgAreaRef} className="message-area" style={(() => { const pref = prefs[room.id]; const img = chatBgResolved && chatBgResolved !== "error" ? chatBgResolved.url : ""; if (pref?.bgImage && img) return { backgroundImage: `linear-gradient(rgba(5,8,16,.55),rgba(5,8,16,.55)), url("${img}")`, backgroundSize: "cover", backgroundPosition: "center" }; if (pref?.bgColor) return { background: pref.bgColor }; const wp = WALLPAPERS[myProfile?.wallpaper || "default"]; const bg = wp ? (resolvedTheme === "light" ? wp.light : wp.dark) : ""; return bg ? { background: bg } : undefined; })()} onScroll={e => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 180; if (!nearBottomRef.current) initialScrollUntilRef.current = 0; }} onLoadCapture={() => { const el = msgAreaRef.current; if (el && (nearBottomRef.current || Date.now() <= initialScrollUntilRef.current)) el.scrollTop = el.scrollHeight; }}>
  <div className="encryption-note"><ShieldCheck size={14} /> {room.type === "dm" ? "സ്വകാര്യ ചാറ്റ്: എഴുത്ത് സന്ദേശങ്ങൾ end-to-end encrypted ആണ് — നിങ്ങൾക്കും ഈ ആൾക്കും മാത്രം വായിക്കാം. Photo/file, poll, പഴയ സന്ദേശങ്ങൾ encrypted അല്ല. / Private chat: text is end-to-end encrypted; attachments, polls and old messages are not." : room.type === "group" ? "ഗ്രൂപ്പ് ചാറ്റ്: അംഗങ്ങൾക്ക് എല്ലാവർക്കും സന്ദേശം കാണാം, end-to-end encrypted അല്ല. / Group chat: all members can read messages; not end-to-end encrypted." : "ഈ room-ലെ സന്ദേശങ്ങൾ end-to-end encrypted അല്ല. / Messages here are not end-to-end encrypted."}</div>
@@ -3525,9 +3760,9 @@ export default function Home() {
                 onPointerUp={() => { if (msgPressRef.current) clearTimeout(msgPressRef.current); }}
                 onPointerLeave={() => { if (msgPressRef.current) clearTimeout(msgPressRef.current); }}
                 onClick={e => { if ((e.target as HTMLElement).closest("button,a,input,textarea,select,summary,.reaction-picker-pop")) return; setActiveMsgId(activeMsgId === m.id ? "" : m.id); }}>
- <div className="bubble-wrap">{!mine && <button className="message-meta" onClick={() => setProfileView(m.senderId)} title="Open public profile" aria-label={`Open public profile: ${m.senderName || "User"}`} style={{ padding: 0, textAlign: "left", display: "inline-flex", gap: 6, alignItems: "center" }}><Avatar name={m.senderName || "User"} photo={visiblePhoto(m.senderId, profiles.find(p => p.uid === m.senderId)?.photoURL)} className="avatar tiny blue" />{m.senderName || "User"}<VerifiedBadge verified={profiles.find(p => p.uid === m.senderId)?.verified} /></button>}
+ <div className="bubble-wrap">{!mine && (m.botId ? <span className="message-meta" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Avatar name={m.senderName || "Bot"} className="avatar tiny blue" />{m.senderName || "Bot"}<span className="msg-badge">BOT</span></span> : <button className="message-meta" onClick={() => setProfileView(m.senderId)} title="Open public profile" aria-label={`Open public profile: ${safePublicName(m.senderName)}`} style={{ padding: 0, textAlign: "left", display: "inline-flex", gap: 6, alignItems: "center" }}><Avatar name={safePublicName(m.senderName)} photo={visiblePhoto(m.senderId, profiles.find(p => p.uid === m.senderId)?.photoURL)} className="avatar tiny blue" />{safePublicName(m.senderName)}<VerifiedBadge verified={profiles.find(p => p.uid === m.senderId)?.verified} /></button>)}
  <div className="bubble">
-                  {m.pinned && <span className="msg-badge"><Pin size={10} aria-hidden="true" /> Pinned</span>}{m.zap ? <span className="msg-badge"><Zap size={10} aria-hidden="true" /> Zap · 24h</span> : m.expiresAtMs ? <span className="msg-badge"><Timer size={10} aria-hidden="true" /> Disappearing</span> : null}{m.forwarded && <span className="msg-badge"><CornerUpRight size={10} aria-hidden="true" /> Forwarded</span>}{m.silent && <span className="msg-badge"><VolumeX size={10} aria-hidden="true" /> Silent</span>}
+                  {m.botId && <span className="msg-badge"><Bot size={10} aria-hidden="true" /> BOT</span>}{m.pinned && <span className="msg-badge"><Pin size={10} aria-hidden="true" /> Pinned</span>}{m.zap ? <span className="msg-badge"><Zap size={10} aria-hidden="true" /> Zap · 24h</span> : m.expiresAtMs ? <span className="msg-badge"><Timer size={10} aria-hidden="true" /> Disappearing</span> : null}{m.forwarded && <span className="msg-badge"><CornerUpRight size={10} aria-hidden="true" /> Forwarded</span>}{m.silent && <span className="msg-badge"><VolumeX size={10} aria-hidden="true" /> Silent</span>}
                   {m.replyTo && ((m.replyTo.text || "").startsWith("Story:") || m.replyTo.text === "Story photo/video" ? <button className="reply-quote reply-quote-btn" onClick={() => { const si = viewableStories.findIndex(x => x.id === m.replyTo!.id); if (si >= 0) setStoryView(si); else setNotice("ആ story ഇപ്പോൾ ലഭ്യമല്ല (expired/deleted). / That story is no longer available."); }} title="Open story / Story തുറക്കൂ" aria-label="Open the story this reply is about"><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div><div className="inline-icon" style={{ marginTop: 2, fontWeight: 700 }}><Aperture size={12} aria-hidden="true" /> Story തുറക്കൂ / Open story</div></button> : <div className="reply-quote"><strong>{m.replyTo.senderName}</strong><div>{m.replyTo.text}</div></div>)}
                   {m.deletedEveryone ? <em className="inline-icon" style={{ opacity: .72 }}><Ban size={13} aria-hidden="true" /> This message was deleted</em> : /^Encrypted message\b/.test(m.text) ? <span className="inline-icon" style={{ opacity: .85 }}><Lock size={13} aria-hidden="true" /> {m.text}</span> : m.text}
 {m.attachment && !m.deletedEveryone && (m.zap ? (mine || openedZap.has(m.id) ? <div style={{ marginTop: m.text ? 8 : 0 }} onContextMenu={e => e.preventDefault()} draggable={false}><AttachmentView attachment={m.attachment} viewOnce mine={mine} senderName={mine ? myName() : (profiles.find(pr => pr.uid === m.senderId)?.displayName || m.senderName || "User")} senderFrame={mine ? myProfile?.frame : profiles.find(pr => pr.uid === m.senderId)?.frame} senderPhoto={mine ? (myProfile?.photoURL || user.photoURL || undefined) : visiblePhoto(m.senderId, profiles.find(pr => pr.uid === m.senderId)?.photoURL || m.senderPhoto)} /><div className="inline-icon" style={{ fontSize: 11, opacity: .75, flexWrap: "wrap" }}><Zap size={11} aria-hidden="true" /> Zap{mine ? ` — ${(m.viewedBy || []).length} opened` : ""} · {Math.max(0, Math.ceil(((m.expiresAtMs || 0) - Date.now()) / 3600000))}h-ൽ മറയും / disappears · screenshot തടയാൻ പറ്റില്ല{!mine && <button type="button" className="profile-btn inline-icon" style={{ minHeight: 36, marginLeft: 6 }} onClick={() => setOpenedZap(prev => { const n = new Set(prev); n.delete(m.id); return n; })}><X size={13} aria-hidden="true" /> അടയ്ക്കൂ · Close</button>}</div></div> : <button className="profile-btn inline-icon" style={{ marginTop: 8, minHeight: 44 }} onClick={() => { setOpenedZap(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); }}><Zap size={15} aria-hidden="true" /> Zap {m.attachment.type.startsWith("video/") ? "video" : "photo"} — {(m.viewedBy || []).includes(user.uid) ? "വീണ്ടും കാണൂ · Replay" : "കാണൂ · View"} (24h-ൽ മറയും)</button>) : (m.viewOnce && !mine && (m.viewedBy || []).includes(user.uid) && !openedOnce.has(m.id) ? <div className="inline-icon" style={{ marginTop: 8, opacity: .75 }}><Eye size={14} aria-hidden="true" /> View-once photo — opened, ഇനി കാണില്ല</div> : m.viewOnce && !mine && !openedOnce.has(m.id) ? <button className="profile-btn inline-icon" style={{ marginTop: 8 }} onClick={() => { setOpenedOnce(prev => new Set(prev).add(m.id)); if (db) updateDoc(doc(db, "rooms", room.id, "messages", m.id), { viewedBy: arrayUnion(user.uid) }).catch(() => {}); setTimeout(() => setOpenedOnce(prev => { const n = new Set(prev); n.delete(m.id); return n; }), 10000); }}><Eye size={14} aria-hidden="true" /> ഒരിക്കൽ കാണൂ · View once (10 sec)</button> : <div style={{ marginTop: m.text ? 8 : 0 }} onContextMenu={m.viewOnce ? e => e.preventDefault() : undefined} draggable={!m.viewOnce}><AttachmentView attachment={m.attachment} viewOnce={!!m.viewOnce} mine={mine} senderName={mine ? myName() : (profiles.find(pr => pr.uid === m.senderId)?.displayName || m.senderName || "User")} senderFrame={mine ? myProfile?.frame : profiles.find(pr => pr.uid === m.senderId)?.frame} senderPhoto={mine ? (myProfile?.photoURL || user.photoURL || undefined) : visiblePhoto(m.senderId, profiles.find(pr => pr.uid === m.senderId)?.photoURL || m.senderPhoto)} />{m.viewOnce && <div className="inline-icon" style={{ fontSize: 11, opacity: .75 }}><Eye size={11} aria-hidden="true" /> View once{mine ? " — receiver ഒരിക്കൽ മാത്രം കാണും" : " — 10 sec-ൽ മറയും"} · screenshot തടയാൻ പറ്റില്ല</div>}</div>))}
@@ -3555,10 +3790,10 @@ export default function Home() {
  <button aria-label="Message info / വിവരം" title="Info / വിവരം" onClick={() => setNotice(`Sent ${fmtTime(m.createdAt)} · Read by ${(m.readBy || []).filter(x => x !== user.uid).length} · Reactions ${Object.keys(m.reactions || {}).length}`)}><Info size={16} /></button>
  {!m.zap && !m.viewOnce && <button aria-label="Pin message / പിൻ" title="Pin / പിൻ" onClick={() => msgAction(m, "pin")}><Pin size={13} fill={m.pinned ? "currentColor" : "none"} /></button>}<button aria-label="Star / സ്റ്റാർ" title="Star / സ്റ്റാർ" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
                     {!m.viewOnce && !m.zap && <button aria-label="Forward / ഫോർവേഡ്" title="Forward / ഫോർവേഡ്" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>}
-                    {!mine && <button aria-label="Report message" title="Report / റിപ്പോർട്ട്" onClick={() => reportContent("message", m.senderId, m.senderName || "User", { roomId: room.id, messageId: m.id, snapshotText: m.text || "(photo/file)", mediaUrl: m.attachment?.url })}><Flag size={16} /></button>}
+                    {!mine && !m.botId && <button aria-label="Report message" title="Report / റിപ്പോർട്ട്" onClick={() => reportContent("message", m.senderId, m.senderName || "User", { roomId: room.id, messageId: m.id, snapshotText: m.text || "(photo/file)", mediaUrl: m.attachment?.url })}><Flag size={16} /></button>}
                     {mine && !m.zap && <button aria-label="Edit / തിരുത്തൂ" title="Edit / തിരുത്തൂ" onClick={() => { setEditing(m); setText(m.text || ""); setReplyTo(null); }}><Pencil size={13} /></button>}
  <button aria-label="Delete for me / എനിക്ക് delete" title="Delete for me / എനിക്ക് delete" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
-                    {mine && <button aria-label="Delete for everyone / എല്ലാവർക്കും delete" title="Delete for everyone / എല്ലാവർക്കും delete" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
+                    {(mine || isAdmin) && <button aria-label="Delete for everyone / എല്ലാവർക്കും delete" title="Delete for everyone / എല്ലാവർക്കും delete" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
  </span>}
  </div></div></div></div>;
           })}
@@ -3764,10 +3999,37 @@ export default function Home() {
  {st.mediaUrl && <ResolvedMedia url={st.mediaUrl} alt={st.text} />}
  <span style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
  {["❤️","👍","😂","😮","🙏"].map(emoji => <button key={emoji} className="profile-btn" aria-label={`React ${emoji}`} aria-pressed={st.reactions?.[user.uid] === emoji} style={st.reactions?.[user.uid] === emoji ? {outline:"2px solid var(--accent)"} : undefined} onClick={() => reactGroupStatus(st, emoji)}>{emoji}{Object.values(st.reactions || {}).filter(r => r === emoji).length ? ` ${Object.values(st.reactions || {}).filter(r => r === emoji).length}` : ""}</button>)}
- {st.uid === user.uid && <button className="profile-btn" onClick={() => deleteStory(st)}>Delete · ഡിലീറ്റ്</button>}
+ {(st.uid === user.uid || isAdmin) && <button className="profile-btn" onClick={() => deleteStory(st)}>Delete · ഡിലീറ്റ്</button>}
  </span>
  </div>)}
  {statuses.filter(st => st.groupId === room.id).length === 0 && <span style={{color:"var(--muted)",fontSize:13.5}}>Group status ഇല്ല. / No group status yet.</span>}
+ </div>
+ <div style={{display:"grid",gap:10,width:"min(560px,100%)",border:"1px solid var(--line)",borderRadius:16,padding:14}}>
+ <strong className="inline-icon"><Bot size={16} aria-hidden="true" /> Group bots · ഗ്രൂപ്പ് ബോട്ടുകൾ ({groupBots.length})</strong>
+ <span style={{color:"var(--muted)",fontSize:13.5,lineHeight:1.5}}>Welcome bot: പുതിയ ആൾ join ചെയ്യുമ്പോൾ {"{name}"} = ആ ആളുടെ പേര്, {"{group}"} = group പേര് വെച്ച് സ്വാഗതം പറയും. Keyword bot: ആ വാക്ക് message-ൽ വന്നാൽ ഒരിക്കൽ reply ചെയ്യും. Bot message-ന് BOT badge ഉണ്ടാകും, bot ഒരിക്കലും bot-നെ trigger ചെയ്യില്ല. Free ആണ്; server ഇല്ലാത്തതിനാൽ member-ന്റെ app തുറന്നിരിക്കുമ്പോൾ മാത്രമേ bot reply വരൂ. / Free welcome + keyword bots with a BOT badge; replies are client-triggered, so a member app must be open.</span>
+ {groupBots.map(bot => <div key={bot.id} style={{display:"grid",gap:4,borderTop:"1px solid var(--line)",paddingTop:10}}>
+   <span><strong>{bot.name}</strong> <span className="msg-badge">BOT</span> {bot.enabled ? "ON" : "OFF"}</span>
+   {bot.welcomeText && <span style={{fontSize:13,color:"var(--muted)",overflowWrap:"anywhere"}}>Welcome: {bot.welcomeText}</span>}
+   {bot.keyword && <span style={{fontSize:13,color:"var(--muted)",overflowWrap:"anywhere"}}>Keyword “{bot.keyword}” → {bot.keywordReply}</span>}
+   {isGroupAdmin && <span style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+     <button type="button" className="profile-btn" disabled={botBusy} onClick={() => startBotEdit(bot)}>Edit · മാറ്റൂ</button>
+     <button type="button" className="profile-btn" disabled={botBusy} onClick={() => toggleGroupBot(bot)}>{bot.enabled ? "OFF ആക്കൂ" : "ON ആക്കൂ"}</button>
+     <button type="button" className="profile-btn" disabled={botBusy} onClick={() => deleteGroupBot(bot)}>Delete</button>
+   </span>}
+ </div>)}
+ {groupBots.length === 0 && <span style={{color:"var(--muted)",fontSize:13.5}}>Bot ഇല്ല. / No bots yet.</span>}
+ {isGroupAdmin && !botFormOpen && <button type="button" className="profile-btn profile-btn-primary inline-icon" style={{minHeight:48,fontWeight:800}} onClick={() => startBotEdit(null)}><Plus size={16} aria-hidden="true" /> Bot ഉണ്ടാക്കൂ / Add bot</button>}
+ {!isGroupAdmin && <span style={{color:"var(--muted)",fontSize:13.5}}>Bot ഉണ്ടാക്കാനും മാറ്റാനും group admin-ന് മാത്രമേ പറ്റൂ. / Only group admins can manage bots.</span>}
+ {isGroupAdmin && botFormOpen && <div style={{display:"grid",gap:8}}>
+   <label>Bot പേര് · Bot name<input value={botName} onChange={e => setBotName(e.target.value)} maxLength={40} placeholder="Helper Bot" aria-label="Bot name" style={{width:"100%",marginTop:6}} /></label>
+   <label>Welcome message ({"{name}"}, {"{group}"} ഉപയോഗിക്കാം)<textarea value={botWelcome} onChange={e => setBotWelcome(e.target.value)} maxLength={500} rows={2} placeholder="Welcome {name} to {group}!" aria-label="Bot welcome message" style={{width:"100%",marginTop:6}} /></label>
+   <label>Keyword (English അക്ഷരം/അക്കം മാത്രം)<input value={botKeyword} onChange={e => setBotKeyword(e.target.value)} maxLength={40} placeholder="hello bot" aria-label="Bot keyword" style={{width:"100%",marginTop:6}} /></label>
+   <label>Keyword reply<textarea value={botReply} onChange={e => setBotReply(e.target.value)} maxLength={500} rows={2} placeholder="Hi {name}, welcome to {group}" aria-label="Bot keyword reply" style={{width:"100%",marginTop:6}} /></label>
+   <span style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+     <button type="button" className="profile-btn profile-btn-primary" style={{minHeight:48,fontWeight:800}} disabled={botBusy} onClick={saveGroupBot}>{botBusy ? "…" : botEditId ? "Bot save ചെയ്യൂ" : "Bot ഉണ്ടാക്കൂ / Create bot"}</button>
+     <button type="button" className="profile-btn" style={{minHeight:48}} disabled={botBusy} onClick={() => { setBotFormOpen(false); setBotEditId(""); }}>വേണ്ട / Cancel</button>
+   </span>
+ </div>}
  </div>
  <h3 className="inline-icon" style={{margin:"8px 0 0"}}><Users size={16} aria-hidden="true" /> {t.members} ({room.members.length})</h3>
  <div style={{display:"grid",gap:8,width:"min(560px,100%)"}}>
@@ -3832,7 +4094,7 @@ export default function Home() {
               {s.uid === user.uid && <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); saveHighlight(s); }}><Star size={15} aria-hidden="true" /> {t.highlight}</button>}
  <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); setProfileView(s.uid); }}><UserIcon size={15} aria-hidden="true" /> Open profile</button>
               {s.uid !== user.uid && <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); setStoryView(null); openDmByUid(s.uid, s.name); }}><MessageCircle size={15} aria-hidden="true" /> Open DM</button>}
-              {s.uid === user.uid && <button type="button" role="menuitem" className="story-menu-danger" onClick={() => deleteStory(s)}><Trash2 size={15} /> Delete story</button>}
+              {(s.uid === user.uid || isAdmin) && <button type="button" role="menuitem" className="story-menu-danger" onClick={() => deleteStory(s)}><Trash2 size={15} /> Delete story</button>}
  </span>}
  </span>
  <button type="button" aria-label="Close story / അടയ്ക്കൂ" title="അടയ്ക്കൂ · Close" onClick={() => setStoryView(null)} style={{ width: 40, height: 40, minWidth: 40, minHeight: 40, flex: "none", padding: 0, display: "grid", placeItems: "center", borderRadius: "50%" }}><X size={20} /></button>
