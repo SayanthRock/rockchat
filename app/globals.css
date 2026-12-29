@@ -4244,3 +4244,24 @@ button.story-highlight-chip{cursor:pointer;background:var(--panel2);color:var(--
 .online-now-person:hover{background:rgba(127,127,127,.12)}
 .online-now-name{font-size:12px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .online-now-sub{font-size:11px;color:#30d158;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ROCK CHAT in-app dialogs (v2.9.75): only "ROCK CHAT" is shown, never the
+   site domain. New rounded glass design that follows the app theme. */
+.rock-dialog-backdrop{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;background:rgba(4,6,12,.55);backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3);animation:rock-dialog-fade .18s ease-out}
+.rock-dialog-card{width:min(100%,420px);max-height:calc(100dvh - 40px);overflow:auto;border-radius:30px;padding:24px 22px 20px;color:var(--text);background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);box-shadow:0 28px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.14);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);animation:rock-dialog-in .22s cubic-bezier(.22,1,.36,1)}
+.rock-dialog-head{display:flex;align-items:center;gap:11px;margin-bottom:14px}
+.rock-dialog-mark{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:14px;color:#fff;font-size:20px;font-weight:900;background:linear-gradient(145deg,var(--accent),#627fe4);box-shadow:0 10px 24px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.35)}
+.rock-dialog-title{font-size:18px;font-weight:800;letter-spacing:.4px}
+.rock-dialog-message{margin:0;font-size:15px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.rock-dialog-input{width:100%;margin-top:16px;min-height:50px;border-radius:16px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:12px 15px;font-size:16px;outline:none}
+.rock-dialog-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 28%,transparent)}
+.rock-dialog-actions{display:flex;gap:10px;margin-top:22px}
+.rock-dialog-btn{flex:1;min-height:50px;border-radius:999px;border:1px solid var(--line);font-size:15px;font-weight:700;cursor:pointer;transition:transform .14s ease,filter .14s ease}
+.rock-dialog-btn:active{transform:scale(.97)}
+.rock-dialog-btn-cancel{background:var(--panel2);color:var(--text)}
+.rock-dialog-btn-ok{border:0;color:#fff;background:linear-gradient(145deg,var(--accent),#526fc8);box-shadow:0 12px 28px rgba(0,0,0,.25)}
+.rock-dialog-btn-danger{background:linear-gradient(145deg,#ff5f57,#d92d20)}
+.rock-dialog-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@keyframes rock-dialog-fade{from{opacity:0}to{opacity:1}}
+@keyframes rock-dialog-in{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.rock-dialog-backdrop,.rock-dialog-card{animation:none}.rock-dialog-btn{transition:none}}
