@@ -29,8 +29,13 @@ Added at the user's request after the "Not end-to-end encrypted" banner.
   older encrypted messages cannot be decrypted on the new device unless
   the passphrase-encrypted backup code from Settings → Encryption key
   backup is restored there (PBKDF2 + AES-GCM; code + passphrase together
-  can read encrypted DMs, so keep both secret). Clearing browser storage
-  loses the private key if no backup was made.
+  can read encrypted DMs, so keep both secret, never in chat). The backup
+  can be downloaded as `rockchat-dm-key-backup.json` (the passphrase is
+  not in the file) and restored from that file or by pasting the code;
+  creating one asks for the passphrase twice. Clearing browser storage
+  loses the private key if no backup was made. Native Android has no DM
+  key yet, so backup setup/restore is on the website; the native data
+  export explains this and never exports view-once/Zap/disappearing.
 - Private key in localStorage is readable by any script running on the
   site origin (XSS would compromise it); it is never sent to Firestore.
 - Metadata (who, when, room, reactions, read receipts) is not encrypted.

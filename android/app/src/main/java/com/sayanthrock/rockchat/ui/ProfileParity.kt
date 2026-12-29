@@ -1015,6 +1015,30 @@ fun DataExportCard(me: UserProfile) {
             notifJson.put(item)
         }
         root.put("myNotifications", notifJson)
+
+        // My chats metadata only (id/title/type/member count). Message text
+        // is not exported here: 1-1 DM text is end-to-end encrypted on web,
+        // and view-once/Zap/disappearing must never be exported.
+        runCatching {
+            val rooms = db.collection("rooms")
+                .whereArrayContains("members", me.uid).limit(100).get().await()
+            val roomsJson = JSONArray()
+            for (doc in rooms.documents) {
+                val item = JSONObject()
+                item.put("id", doc.id)
+                item.put("title", Logic.redactEmails(doc.getString("title") ?: ""))
+                item.put("type", doc.getString("type") ?: "")
+                item.put("members", ((doc.get("members") as? List<*>)?.size ?: 0))
+                roomsJson.put(item)
+            }
+            root.put("myChats", roomsJson)
+        }
+        root.put(
+            "backupNote",
+            "DM key backup: website Settings → Encryption key backup. " +
+                "Code + passphrase are held only by you; ROCK CHAT cannot " +
+                "reset or recover them. Never share them in chat."
+        )
         return root.toString(2)
     }
 
@@ -1026,9 +1050,16 @@ fun DataExportCard(me: UserProfile) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("എന്റെ data download ⬇️", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Text(
-                "Profile, lists, settings, എന്റെ posts/stories/notifications " +
-                    "JSON file ആയി കിട്ടും. Gmail-ഉം മറ്റുള്ളവരുടെ private " +
-                    "data-യും ഇതിൽ ഇല്ല.",
+                "Profile, lists, settings, എന്റെ posts/stories/notifications, " +
+                    "chat പേരുകൾ JSON file ആയി കിട്ടും. Gmail-ഉം മറ്റുള്ളവരുടെ " +
+                    "private data-യും view-once/Zap/disappearing-ഉം ഇതിൽ ഇല്ല.",
+                color = RockMuted, style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                "DM സുരക്ഷാ backup: website-ൽ Settings → Encryption key " +
+                    "backup തുറന്ന് code file download ചെയ്യൂ. Code-ഉം " +
+                    "passphrase-ഉം നിങ്ങളുടെ കൈയിൽ മാത്രം; നഷ്ടപ്പെട്ടാൽ " +
+                    "ROCK CHAT-ന് തിരികെ തരാൻ പറ്റില്ല. Chat-ൽ അയക്കരുത്.",
                 color = RockMuted, style = MaterialTheme.typography.bodySmall
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
