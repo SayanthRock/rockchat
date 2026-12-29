@@ -37,6 +37,17 @@ const EN_TO_ML: Record<string, string> = {
   "Swipe sideways · tap a card to open": "വശങ്ങളിലേക്ക് swipe ചെയ്യൂ · തൊട്ട് തുറക്കൂ",
 };
 
+
+// Standalone labels for Hindi/Tamil/Telugu/Kannada (v2.9.79): bilingual
+// "Malayalam · English" chrome and standalone English labels are shown in
+// the chosen language instead of falling back to English.
+const LANG_LABELS: Record<string, Record<string, string>> = {
+  hi: {Calls:"कॉल",Settings:"सेटिंग्स",Home:"होम",Chat:"चैट",Chats:"चैट",Story:"स्टोरी",Stories:"स्टोरी",Contacts:"संपर्क",Profile:"प्रोफ़ाइल",Logout:"लॉगआउट",Admin:"एडमिन",Feed:"फ़ीड",Close:"बंद करें",Search:"खोजें",Send:"भेजें",Cancel:"रद्द करें",Save:"सहेजें",Delete:"मिटाएँ",online:"ऑनलाइन",Online:"ऑनलाइन","Call now":"अभी कॉल करें",Recent:"हाल का","Your story":"आपकी स्टोरी",Language:"भाषा","App language":"ऐप भाषा",Notifications:"सूचनाएँ",Messages:"संदेश",Groups:"समूह",Status:"स्टेटस",Highlights:"हाइलाइट",About:"बारे में","My profile":"मेरी प्रोफ़ाइल",Support:"सहायता",Voice:"वॉइस",Video:"वीडियो",Again:"फिर से","Seen by":"देखा गया",Back:"वापस",Next:"अगला",Previous:"पिछला",Accept:"स्वीकार करें",Reject:"अस्वीकार करें",Ban:"बैन करें",Unban:"बैन हटाएँ",Dismiss:"हटाएँ",People:"लोग",Channels:"चैनल",Members:"सदस्य",You:"आप",Loading:"लोड हो रहा है","Download App":"ऐप डाउनलोड करें"},
+  ta: {Calls:"அழைப்புகள்",Settings:"அமைப்புகள்",Home:"முகப்பு",Chat:"அரட்டை",Chats:"அரட்டைகள்",Story:"கதை",Stories:"கதைகள்",Contacts:"தொடர்புகள்",Profile:"சுயவிவரம்",Logout:"வெளியேறு",Admin:"நிர்வாகி",Feed:"ஊட்டம்",Close:"மூடு",Search:"தேடு",Send:"அனுப்பு",Cancel:"ரத்து செய்",Save:"சேமி",Delete:"அழி",online:"ஆன்லைன்",Online:"ஆன்லைன்","Call now":"இப்போது அழை",Recent:"சமீபத்திய","Your story":"உங்கள் கதை",Language:"மொழி","App language":"ஆப் மொழி",Notifications:"அறிவிப்புகள்",Messages:"செய்திகள்",Groups:"குழுக்கள்",Status:"நிலை",Highlights:"சிறப்பம்சங்கள்",About:"பற்றி","My profile":"என் சுயவிவரம்",Support:"ஆதரவு",Voice:"குரல்",Video:"வீடியோ",Again:"மீண்டும்","Seen by":"பார்த்தவர்கள்",Back:"பின்",Next:"அடுத்த",Previous:"முந்தைய",Accept:"ஏற்றுக்கொள்",Reject:"நிராகரி",Ban:"தடை செய்",Unban:"தடை நீக்கு",Dismiss:"நீக்கு",People:"மக்கள்",Channels:"சேனல்கள்",Members:"உறுப்பினர்கள்",You:"நீங்கள்",Loading:"ஏற்றுகிறது","Download App":"ஆப்பைப் பதிவிறக்கு"},
+  te: {Calls:"కాల్స్",Settings:"సెట్టింగ్స్",Home:"హోమ్",Chat:"చాట్",Chats:"చాట్‌లు",Story:"స్టోరీ",Stories:"స్టోరీలు",Contacts:"కాంటాక్ట్స్",Profile:"ప్రొఫైల్",Logout:"లాగౌట్",Admin:"అడ్మిన్",Feed:"ఫీడ్",Close:"మూసివేయండి",Search:"వెతకండి",Send:"పంపండి",Cancel:"రద్దు చేయండి",Save:"సేవ్ చేయండి",Delete:"తొలగించండి",online:"ఆన్‌లైన్",Online:"ఆన్‌లైన్","Call now":"ఇప్పుడు కాల్ చేయండి",Recent:"ఇటీవలి","Your story":"మీ స్టోరీ",Language:"భాష","App language":"యాప్ భాష",Notifications:"నోటిఫికేషన్‌లు",Messages:"సందేశాలు",Groups:"గ్రూపులు",Status:"స్టేటస్",Highlights:"హైలైట్‌లు",About:"గురించి","My profile":"నా ప్రొఫైల్",Support:"సహాయం",Voice:"వాయిస్",Video:"వీడియో",Again:"మళ్లీ","Seen by":"చూసినవారు",Back:"వెనుకకు",Next:"తదుపరి",Previous:"మునుపటి",Accept:"అంగీకరించండి",Reject:"తిరస్కరించండి",Ban:"బ్యాన్ చేయండి",Unban:"బ్యాన్ తీసివేయండి",Dismiss:"తీసివేయండి",People:"వ్యక్తులు",Channels:"ఛానెల్‌లు",Members:"సభ్యులు",You:"మీరు",Loading:"లోడ్ అవుతోంది","Download App":"యాప్ డౌన్‌లోడ్ చేయండి"},
+  kn: {Calls:"ಕರೆಗಳು",Settings:"ಸೆಟ್ಟಿಂಗ್‌ಗಳು",Home:"ಮುಖಪುಟ",Chat:"ಚಾಟ್",Chats:"ಚಾಟ್‌ಗಳು",Story:"ಸ್ಟೋರಿ",Stories:"ಸ್ಟೋರಿಗಳು",Contacts:"ಸಂಪರ್ಕಗಳು",Profile:"ಪ್ರೊಫೈಲ್",Logout:"ಲಾಗೌಟ್",Admin:"ನಿರ್ವಾಹಕ",Feed:"ಫೀಡ್",Close:"ಮುಚ್ಚಿ",Search:"ಹುಡುಕಿ",Send:"ಕಳುಹಿಸಿ",Cancel:"ರದ್ದುಗೊಳಿಸಿ",Save:"ಉಳಿಸಿ",Delete:"ಅಳಿಸಿ",online:"ಆನ್‌ಲೈನ್",Online:"ಆನ್‌ಲೈನ್","Call now":"ಈಗ ಕರೆ ಮಾಡಿ",Recent:"ಇತ್ತೀಚಿನ","Your story":"ನಿಮ್ಮ ಸ್ಟೋರಿ",Language:"ಭಾಷೆ","App language":"ಆಪ್ ಭಾಷೆ",Notifications:"ಅಧಿಸೂಚನೆಗಳು",Messages:"ಸಂದೇಶಗಳು",Groups:"ಗುಂಪುಗಳು",Status:"ಸ್ಥಿತಿ",Highlights:"ಹೈಲೈಟ್‌ಗಳು",About:"ಬಗ್ಗೆ","My profile":"ನನ್ನ ಪ್ರೊಫೈಲ್",Support:"ಬೆಂಬಲ",Voice:"ಧ್ವನಿ",Video:"ವೀಡಿಯೊ",Again:"ಮತ್ತೆ","Seen by":"ನೋಡಿದವರು",Back:"ಹಿಂದೆ",Next:"ಮುಂದಿನ",Previous:"ಹಿಂದಿನ",Accept:"ಸ್ವೀಕರಿಸಿ",Reject:"ತಿರಸ್ಕರಿಸಿ",Ban:"ನಿಷೇಧಿಸಿ",Unban:"ನಿಷೇಧ ತೆಗೆದುಹಾಕಿ",Dismiss:"ತೆಗೆದುಹಾಕಿ",People:"ಜನರು",Channels:"ಚಾನೆಲ್‌ಗಳು",Members:"ಸದಸ್ಯರು",You:"ನೀವು",Loading:"ಲೋಡ್ ಆಗುತ್ತಿದೆ","Download App":"ಆಪ್ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ"},
+};
+
 const SEP = /\s*[·/—–|]\s*/;
 
 function clean(s: string): string {
@@ -53,8 +64,19 @@ export function filterUiText(text: string, lang: string): string {
     const out = clean(parts.join(" · "));
     return out || text;
   }
-  // English (and hi/ta/te/kn, whose STR tables cover main labels):
-  // no Malayalam script in UI chrome.
+  const dict = LANG_LABELS[lang];
+  if (dict) {
+    if (dict[trimmed]) return text.replace(trimmed, dict[trimmed]);
+    const en = ML_TO_EN[trimmed];
+    if (en && dict[en]) return text.replace(trimmed, dict[en]);
+    const parts = text.split(SEP).map(p=>p.trim()).filter(Boolean);
+    if (parts.length > 1) {
+      const out = [...new Set(parts.map(p => dict[p] || (ML_TO_EN[p] && dict[ML_TO_EN[p]]) || (!ML.test(p) ? p : "")).filter(Boolean))];
+      if (out.length) return clean(out.join(" · "));
+    }
+    if (!ML.test(text)) return text;
+  }
+  // English: no Malayalam script in UI chrome.
   if (!ML.test(text)) return text;
   if (ML_TO_EN[trimmed]) return text.replace(trimmed, ML_TO_EN[trimmed]);
   const parts = [...new Set(text.split(SEP).map(p=>p.trim()).filter(p => p && !ML.test(p)))];
@@ -121,6 +143,8 @@ function walk(root: Node, lang: string) {
 
 /** Apply the language filter now and keep it applied as React re-renders. */
 export function applyUiLanguage(lang: string): () => void {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = "ltr"; // en/ml/hi/ta/te/kn are all LTR
   walk(document.body, lang);
   let queued = false;
   let pending: MutationRecord[] = [];
