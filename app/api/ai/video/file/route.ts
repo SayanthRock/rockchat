@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { AiError, rateLimit, requireUser, setupError } from "../../../../../lib/ai-server";
+import { geminiApiKey } from "../../../../../lib/gemini";
 
 // Streams a finished Veo file through our server so the API key never reaches the browser.
 export const runtime = "nodejs";
@@ -9,7 +10,7 @@ export async function GET(req: Request) {
   try {
     const uid = await requireUser(req);
     rateLimit(uid, "video-file", 10);
-    const key = process.env.GEMINI_API_KEY;
+    const key = geminiApiKey();
     if (!key) throw setupError();
     const rawUri = new URL(req.url).searchParams.get("uri") || "";
     let uri: URL;
