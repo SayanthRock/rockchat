@@ -1,5 +1,8 @@
 "use client";
 import { useEffect } from "react";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "../lib/firebase";
+import { registerWebPush } from "../lib/push";
 
 type PeriodicSyncManager = {
   register: (tag: string, options?: { minInterval?: number }) => Promise<void>;
@@ -60,6 +63,15 @@ export default function ServiceWorkerRegister() {
           window.removeEventListener("pageshow", refreshOnLaunch);
         };
         refreshOnLaunch();
+        // Web push token registration (free): only after the user has
+        // already granted notification permission elsewhere; never prompts.
+        if (auth) {
+          const unsubAuth = onAuthStateChanged(auth, (user) => {
+            if (user) void registerWebPush(user.uid);
+          });
+          const prevCleanup = cleanup;
+          cleanup = () => { unsubAuth(); prevCleanup?.(); };
+        }
         // Periodic Background Sync: refresh app shell/version in background.
         // Chrome requires an installed PWA and granted permission; every
         // unsupported/denied path is a silent no-op.
