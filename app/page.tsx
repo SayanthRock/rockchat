@@ -115,7 +115,7 @@ import { SettingsVersion } from "../components/UpdateBanner";
 import { APP_VERSION } from "../lib/version";
 
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signInWithCredential, GoogleAuthProvider, signOut, updateProfile, type User } from "firebase/auth";
-import { addDoc, arrayRemove, arrayUnion, collection, count, deleteDoc, deleteField, doc, getAggregateFromServer, increment, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, sum, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
+import { addDoc, arrayRemove, arrayUnion, collection, count, deleteDoc, deleteField, doc, getAggregateFromServer, increment, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, runTransaction, sum, Timestamp, updateDoc, where, writeBatch, type DocumentData } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import { app, auth, db, storage, firebaseConfigured, firebaseConfig, googleProvider, missingConfig, vapidKey } from "../lib/firebase";
 import { applyBitrateCaps, fetchIceServers, preferVideoCodecs, startRelayStats, startAdaptiveQuality, tuneReceiver, holdWakeLock, tunedDescription, getMediaWithFallback, audioConstraints as cqAudioConstraints } from "../lib/ice";
@@ -1066,6 +1066,7 @@ export default function Home() {
   }, []);
   useEffect(() => () => { if (groupPhotoPreview) URL.revokeObjectURL(groupPhotoPreview); }, [groupPhotoPreview]);
   const sendingScheduledRef = useRef<Set<string>>(new Set());
+  const scheduledAttemptsRef = useRef<Map<string, number>>(new Map());
   const lastTypingWrite = useRef(0);
   function onType(v: string) {
     setText(v); try { if (v) localStorage.setItem(`rockchat-draft-${room.id}`, v); else localStorage.removeItem(`rockchat-draft-${room.id}`); } catch {} if (!db || !user) return;
@@ -2611,9 +2612,34 @@ export default function Home() {
   useEffect(() => {
     if (!db || !user) return;
     const iv = setInterval(() => {
-      scheduled.filter(x => x.sendAt && x.sendAt.toMillis() <= Date.now() && !sendingScheduledRef.current.has(x.id)).forEach(async x => {
+      scheduled.filter(x => x.sendAt && typeof x.sendAt.toMillis === "function" && x.sendAt.toMillis() <= Date.now() && !sendingScheduledRef.current.has(x.id) && (scheduledAttemptsRef.current.get(x.id) || 0) < 5).forEach(async x => {
         sendingScheduledRef.current.add(x.id);
-        try { await deleteDoc(doc(db!, "users", user.uid, "scheduled", x.id)); await sendToRoom(x.roomId, { text: x.text, ...(x.e2ee ? { e2ee: x.e2ee } : {}) }); setNotice("Scheduled message sent."); } catch { /* retry next tick */ } finally { sendingScheduledRef.current.delete(x.id); }
+        const ref = doc(db!, "users", user.uid, "scheduled", x.id);
+        try {
+          // Claim atomically: only the tab/device whose transaction finds
+          // the doc still present may send it (deleteDoc alone succeeds
+          // even when another tab already deleted it -> duplicate send).
+          const claimed = await runTransaction(db!, async tx => {
+            const snap = await tx.get(ref);
+            if (!snap.exists()) return false;
+            tx.delete(ref);
+            return true;
+          });
+          if (!claimed) return;
+          try {
+            await sendToRoom(x.roomId, { text: x.text, ...(x.e2ee ? { e2ee: x.e2ee } : {}) });
+            scheduledAttemptsRef.current.delete(x.id);
+            setNotice("Scheduled message sent.");
+          } catch {
+            // Send failed after claiming: put the scheduled doc back so
+            // it retries instead of being silently lost, but stop after
+            // 5 tries this session (e.g. removed from the group).
+            const tries = (scheduledAttemptsRef.current.get(x.id) || 0) + 1;
+            scheduledAttemptsRef.current.set(x.id, tries);
+            await setDoc(ref, { roomId: x.roomId, text: x.text, ...(x.e2ee ? { e2ee: x.e2ee } : {}), sendAt: x.sendAt }).catch(() => {});
+            if (tries >= 5) setNotice("Scheduled message could not be sent. / Scheduled message അയക്കാൻ പറ്റിയില്ല.");
+          }
+        } catch { /* claim failed (offline etc.) — retry next tick */ } finally { sendingScheduledRef.current.delete(x.id); }
       });
     }, 15000);
     return () => clearInterval(iv);

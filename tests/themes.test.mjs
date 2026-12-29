@@ -14,11 +14,11 @@ import {
   THEME_INIT_SCRIPT,
 } from "../lib/themes.ts";
 
-test("THEME_PRESETS has 8 unique iOS themes split 4 dark / 4 light", () => {
-  assert.equal(THEME_PRESETS.length, 8);
+test("THEME_PRESETS has 9 unique iOS themes split 5 dark / 4 light", () => {
+  assert.equal(THEME_PRESETS.length, 9);
   const ids = new Set(THEME_PRESETS.map((p) => p.id));
-  assert.equal(ids.size, 8);
-  assert.equal(THEME_PRESETS.filter((p) => p.mode === "dark").length, 4);
+  assert.equal(ids.size, 9);
+  assert.equal(THEME_PRESETS.filter((p) => p.mode === "dark").length, 5);
   assert.equal(THEME_PRESETS.filter((p) => p.mode === "light").length, 4);
   assert.equal(getPreset(DEFAULT_DARK_PRESET)?.mode, "dark");
   assert.equal(getPreset(DEFAULT_LIGHT_PRESET)?.mode, "light");

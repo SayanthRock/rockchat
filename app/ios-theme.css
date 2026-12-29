@@ -207,6 +207,19 @@ html[data-preset="lavender"] {
   --aurora-a: rgba(88, 86, 214, 0.14); --aurora-b: rgba(155, 135, 245, 0.12); --aurora-c: rgba(255, 94, 126, 0.09);
 }
 
+/* Dark 5: iOS 27 Liquid (v2.9.76 preset; token block was missing, so the
+   theme fell back to generic dark tokens instead of its own colours) */
+html[data-preset="ios27"] {
+  --bg: #05070d; --canvas-bg: #05070d;
+  --panel: #161c28; --panel2: #202938;
+  --solid: rgba(22, 28, 40, 0.94); --solid-2: rgba(32, 41, 56, 0.94);
+  --bubble-in: #232d3f;
+  --glass: rgba(22, 28, 40, 0.66); --glass-strong: rgba(26, 34, 48, 0.88);
+  --glass-line: rgba(140, 190, 255, 0.18); --glass-hi: rgba(200, 225, 255, 0.22);
+  --aurora-a: rgba(10, 132, 255, 0.26); --aurora-b: rgba(100, 210, 255, 0.18); --aurora-c: rgba(191, 90, 242, 0.16);
+  --nav-active-fg: #64d2ff;
+}
+
 /* ── 4. Typography & Global iOS Polish ──────────────────────────────── */
 html, body {
   font-family: var(--font-ios);

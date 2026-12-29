@@ -354,6 +354,12 @@ service cloud.firestore {
         allow read, delete: if signedIn() && request.auth.uid == uid;
         allow create: if signedIn() && request.auth.uid == uid
           && request.resource.data.keys().hasOnly(['roomId','text','e2ee','sendAt'])
+          && request.resource.data.roomId is string
+          && request.resource.data.roomId.size() >= 1
+          && request.resource.data.roomId.size() <= 200
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.sendAt is timestamp
           && (!('e2ee' in request.resource.data) || (request.resource.data.e2ee.keys().hasOnly(['v','iv','ct'])
             && request.resource.data.e2ee.v is number && request.resource.data.e2ee.iv is string
             && request.resource.data.e2ee.ct is string && request.resource.data.e2ee.ct.size() <= 8000));
@@ -502,6 +508,8 @@ service cloud.firestore {
         && requestId == request.resource.data.targetUid + '_' + request.resource.data.requesterUid
         && request.resource.data.keys().hasOnly(['targetUid','requesterUid','status','createdAt'])
         && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && notBlockedWith(request.resource.data.targetUid)
         && exists(/databases/$(database)/documents/users/$(request.resource.data.targetUid))
         && get(/databases/$(database)/documents/users/$(request.resource.data.targetUid)).data.get('accountPrivacy', 'public') == 'private';
       allow update: if false;
