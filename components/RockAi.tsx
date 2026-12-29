@@ -27,6 +27,7 @@ import { cleanAiText } from "../lib/ai-text";
 
 export { cleanAiText };
 import RockAiAvatar from "./RockAiAvatar";
+import { rockConfirm } from "./RockDialog";
 
 type AiMsg = { id: string; text: string; senderId: string; imageUrl?: string; mode?: Mode; reactions?: string; createdAt?: Timestamp | null };
 type Mode = "chat" | "image";
@@ -425,7 +426,7 @@ export default function RockAi({ user }: { user: User }) {
 
   async function clearHistory() {
     if (!db || clearing) return;
-    if (!window.confirm("ROCK AI chat മുഴുവൻ clear ചെയ്യണോ? ഇത് തിരികെ കിട്ടില്ല. / Clear all ROCK AI history? This cannot be undone.")) return;
+    if (!(await rockConfirm("ROCK AI chat മുഴുവൻ clear ചെയ്യണോ? ഇത് തിരികെ കിട്ടില്ല. / Clear all ROCK AI history? This cannot be undone.", { danger: true }))) return;
     setClearing(true); setError("");
     try {
       const snap = await getDocs(collection(db, "aiRooms", user.uid, "messages"));
