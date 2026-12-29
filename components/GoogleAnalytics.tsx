@@ -34,9 +34,13 @@ function loadGtag(): Gtag {
   const w = window as unknown as { dataLayer?: unknown[]; gtag?: Gtag };
   w.dataLayer = w.dataLayer || [];
   if (!w.gtag) {
-    w.gtag = (...args: unknown[]) => {
-      w.dataLayer!.push(args);
-    };
+    // gtag.js only processes the `arguments` object (the official snippet
+    // pushes `arguments`, not an array). Pushing a plain array left every
+    // queued consent/config/page_view unprocessed, so no hit was sent.
+    w.gtag = function gtag() {
+      // eslint-disable-next-line prefer-rest-params
+      w.dataLayer!.push(arguments);
+    } as Gtag;
     w.gtag("consent", "default", {
       ad_storage: "denied",
       ad_user_data: "denied",
