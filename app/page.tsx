@@ -561,6 +561,8 @@ export default function Home() {
   const [replyTo, setReplyTo] = useState<Msg | null>(null); const [editing, setEditing] = useState<Msg | null>(null); const [forwardMsg, setForwardMsg] = useState<Msg | null>(null);
   const [typingNames, setTypingNames] = useState<string[]>([]);
   const [groupTitle, setGroupTitle] = useState(""); const [groupDesc, setGroupDesc] = useState(""); const [groupSel, setGroupSel] = useState<Set<string>>(new Set()); const [groupSearch, setGroupSearch] = useState(""); const [groupPhotoFile, setGroupPhotoFile] = useState<File | null>(null); const [groupPhotoPreview, setGroupPhotoPreview] = useState(""); const [groupInfo, setGroupInfo] = useState(false); const [editGroupName, setEditGroupName] = useState(""); const [editGroupDesc, setEditGroupDesc] = useState(""); const [groupVisibility, setGroupVisibility] = useState<"public" | "private">("private"); const [editGroupVisibility, setEditGroupVisibility] = useState<"public" | "private">("private"); const [publicGroups, setPublicGroups] = useState<RoomInfo[]>([]); const [groupJoinRequests, setGroupJoinRequests] = useState<{ uid: string; name: string }[]>([]); const [inviteGroupId, setInviteGroupId] = useState(""); const [requestedGroups, setRequestedGroups] = useState<Set<string>>(new Set()); const groupPhotoRef = useRef<HTMLInputElement>(null); const changeGroupPhotoRef = useRef<HTMLInputElement>(null); const changeGroupCoverRef = useRef<HTMLInputElement>(null);
+  // Group invite link (?group=<roomId>) opens the invite card in Contacts.
+  useEffect(() => { const gid = (new URLSearchParams(window.location.search).get("group") || "").trim(); if (/^[A-Za-z0-9_-]{1,128}$/.test(gid)) { setInviteGroupId(gid); setPanel("contacts"); } }, []);
   // Group cover editor: crop frame is 16:7; x/y = focal point %, zoom 1-3.
   const [groupCoverEdit, setGroupCoverEdit] = useState<{ file: File; url: string; zoom: number; x: number; y: number; busy: boolean } | null>(null);
   const groupCoverDragRef = useRef<{ px: number; py: number; x: number; y: number; w: number; h: number } | null>(null);
@@ -936,14 +938,29 @@ export default function Home() {
   // Username QR / invite link (?user=name or ?invite=@name) opens that
   // public profile once after profiles load.
   const qrOpenedRef = useRef(false);
+  const qrLookupRef = useRef(false);
   useEffect(() => {
-    if (!user || qrOpenedRef.current || profiles.length === 0) return;
+    if (!user || qrOpenedRef.current) return;
     const params = new URLSearchParams(window.location.search);
     const wanted = (params.get("user") || params.get("invite") || "").trim().toLowerCase().replace(/^@/, "");
     if (!wanted) { qrOpenedRef.current = true; return; }
     const found = profiles.find(x => x.username === wanted);
-    if (found) { qrOpenedRef.current = true; setProfileView(found.uid); }
-  }, [user, profiles]);
+    if (found) { qrOpenedRef.current = true; setProfileView(found.uid); return; }
+    if (myProfile?.username === wanted) { qrOpenedRef.current = true; setProfileView(user.uid); return; }
+    // The profiles list is capped and excludes self, so also resolve through
+    // the usernames/{name} registry doc maintained on username save.
+    if (db && !qrLookupRef.current) {
+      qrLookupRef.current = true;
+      getDoc(doc(db, "usernames", wanted)).then(snap => {
+        const uid = snap.exists() ? (snap.data() as { uid?: string }).uid : "";
+        if (uid && !qrOpenedRef.current) { qrOpenedRef.current = true; setProfileView(uid); }
+      }).catch(() => {});
+    }
+    if (profiles.length > 0 && qrLookupRef.current) {
+      const t = setTimeout(() => { if (!qrOpenedRef.current) { qrOpenedRef.current = true; setNotice(`@${wanted} കണ്ടെത്തിയില്ല / @${wanted} not found.`); } }, 4000);
+      return () => clearTimeout(t);
+    }
+  }, [user, profiles, myProfile]);
   // Follow requests for private accounts: incoming (to me) + outgoing (mine).
   // Until the followRequests Firestore rules are published these listeners
   // are denied and the lists stay empty (handled silently, like devices).
@@ -3078,7 +3095,7 @@ export default function Home() {
  <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Third-party bots: no bot API yet — not faked. A BotFather-style token API is a future server step.</p>
  <h3 className="contacts-section-title inline-icon"><Users size={16} aria-hidden="true" /> Public groups · പൊതു ഗ്രൂപ്പുകൾ ({publicGroups.length})</h3>
  <p className="group-hint">Public group ആർക്കും കണ്ടെത്തി നേരിട്ട് join ചെയ്യാം. Private group ഇവിടെ കാണില്ല; invite link വഴി request അയക്കണം, admin approve ചെയ്യണം.</p>
- {inviteGroupId && <div className="invite-card"><strong>Group invite</strong><p>Private group ആണെങ്കിൽ join request അയക്കൂ. Public group ആണെങ്കിൽ താഴെ നിന്ന് നേരിട്ട് join ചെയ്യാം.</p><button type="button" className="profile-btn profile-btn-primary" disabled={requestedGroups.has(inviteGroupId)} onClick={() => requestGroupJoin(inviteGroupId)}>{requestedGroups.has(inviteGroupId) ? "Request അയച്ചു · Requested" : "Join request അയക്കൂ · Request to join"}</button></div>}
+ {inviteGroupId && (() => { const pub = publicGroups.find(g => g.id === inviteGroupId); const member = !!pub && pub.members.includes(user.uid); return <div className="invite-card"><strong>Group invite</strong>{pub ? <><p>{pub.title} — Public group ആണ്, നേരിട്ട് join ചെയ്യാം.</p>{member ? <button type="button" className="profile-btn profile-btn-primary" onClick={() => { setRoom({ ...pub, title: roomTitle(pub) }); setPanel("chats"); }}>Group തുറക്കൂ · Open group</button> : <button type="button" className="profile-btn profile-btn-primary" onClick={() => joinRoom(pub)}>Join ചെയ്യൂ · Join group</button>}</> : <><p>Private group ആണെങ്കിൽ join request അയക്കൂ. Admin approve ചെയ്താൽ group തുറക്കും.</p><button type="button" className="profile-btn profile-btn-primary" disabled={requestedGroups.has(inviteGroupId)} onClick={() => requestGroupJoin(inviteGroupId)}>{requestedGroups.has(inviteGroupId) ? "Request അയച്ചു · Requested" : "Join request അയക്കൂ · Request to join"}</button></>}</div>; })()}
  {publicGroups.length === 0 && <p className="group-hint">Public groups ഇല്ല. / No public groups yet.</p>}
  {publicGroups.map(g => <div key={g.id} style={{ display: "flex", gap: 8, alignItems: "center" }}><button className="conversation" style={{ flex: 1 }} onClick={() => { if (g.members.includes(user.uid)) { setRoom({ ...g, title: roomTitle(g) }); setPanel("chats"); } }}><Avatar name={g.title} photo={g.photoURL || undefined} className="avatar blue" /><span className="conversation-copy"><strong>{g.title}</strong><span>Public · {g.members.length} members{g.description ? ` · ${g.description}` : ""}</span></span></button>{g.members.includes(user.uid) ? <span>Joined</span> : <button type="button" onClick={() => joinRoom(g)}>Join</button>}</div>)}
  <div id="create-group" className="group-create-card">
