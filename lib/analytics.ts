@@ -6,6 +6,7 @@
 //   Never pass message/post/story text, names, usernames, Gmail, user
 //   ids, room ids, or any free-form string as a parameter.
 const CONSENT_KEY = "rockchat-ga-consent";
+const MEASUREMENT_ID = (process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || "").trim();
 
 export type AnalyticsEvent =
   | "login"
@@ -33,7 +34,10 @@ export function trackEvent(event: AnalyticsEvent, category?: Category): void {
     if (localStorage.getItem(CONSENT_KEY) !== "granted") return;
     const w = window as unknown as { gtag?: (...args: unknown[]) => void };
     if (!w.gtag) return; // GA not loaded yet; never load it from here.
-    w.gtag("event", event, category ? { category } : {});
+    w.gtag("event", event, {
+      ...(MEASUREMENT_ID ? { send_to: MEASUREMENT_ID } : {}),
+      ...(category ? { category } : {}),
+    });
   } catch {
     // Analytics must never break the app.
   }
