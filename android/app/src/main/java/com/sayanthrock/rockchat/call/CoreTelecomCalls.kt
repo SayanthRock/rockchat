@@ -22,6 +22,7 @@ import androidx.core.telecom.CallControlScope
 import androidx.core.telecom.CallsManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import com.sayanthrock.rockchat.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,11 @@ object CoreTelecomCalls {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val sessions = ConcurrentHashMap<String, CallControlScope>()
+    // Calls claimed for ringing, claimed atomically before any async work
+    // so a duplicate push cannot start a second ring/session, and a second
+    // different call cannot overwrite the first call's notification.
+    private val ringing = ConcurrentHashMap.newKeySet<String>()
+    private val listeners = ConcurrentHashMap<String, ListenerRegistration>()
     // Calls the user answered: a later Telecom disconnect must not turn
     // them into a Firestore "rejected".
     private val answered = ConcurrentHashMap.newKeySet<String>()
@@ -68,6 +74,15 @@ object CoreTelecomCalls {
     /**
      * Add an incoming call to Telecom and start ringing.
      * Called from the FCM service for data messages with type=call.
+     *
+     * The push payload alone is never trusted: the Firestore call doc must
+     * exist, be addressed to the signed-in user, still be ringing, and be
+     * fresh (web stops ringing after 60s), and the caller must not be
+     * blocked / the user must not be on do-not-disturb. A stale, replayed,
+     * wrong-account or already-ended call therefore never rings, and the
+     * shown name/video come from the verified doc, not the payload. A
+     * status listener stops the ring at once when the caller cancels or
+     * the call is answered/rejected on another device.
      */
     fun onIncomingCall(
         context: Context,
@@ -76,9 +91,68 @@ object CoreTelecomCalls {
         callerUid: String,
         video: Boolean,
     ) {
-        if (callId.isBlank() || sessions.containsKey(callId)) return
+        if (callId.isBlank() || !ringing.add(callId)) return
+        if (ringing.size > 1) { ringing.remove(callId); return } // busy: keep first call
         val appContext = context.applicationContext
+        val me = FirebaseAuth.getInstance().currentUser?.uid
+        if (me == null) { ringing.remove(callId); return }
+        val db = FirebaseFirestore.getInstance()
+        val callRef = db.collection("calls").document(callId)
+        callRef.get().addOnSuccessListener { snap ->
+            val createdMs = snap.getTimestamp("createdAt")?.toDate()?.time
+            val caller = snap.getString("caller") ?: ""
+            val ok = snap.exists()
+                && snap.getString("callee") == me
+                && snap.getString("status") == "ringing"
+                && caller.isNotBlank() && caller != me
+                && (callerUid.isBlank() || callerUid == caller)
+                && createdMs != null
+                && System.currentTimeMillis() - createdMs in -60_000..60_000
+            if (!ok) { ringing.remove(callId); return@addOnSuccessListener }
+            // Blocked caller / do-not-disturb set after the call was created
+            // must not ring either (rules check these only at create time).
+            db.collection("users").document(me)
+                .collection("private").document("profile").get()
+                .addOnSuccessListener { priv ->
+                    @Suppress("UNCHECKED_CAST")
+                    val blocked = (priv.get("blocked") as? List<String>) ?: emptyList()
+                    if (caller in blocked) { ringing.remove(callId); return@addOnSuccessListener }
+                    db.collection("users").document(me).get()
+                        .addOnSuccessListener { userDoc ->
+                            if (userDoc.getBoolean("dnd") == true
+                                || userDoc.getBoolean("doNotDisturb") == true) {
+                                ringing.remove(callId); return@addOnSuccessListener
+                            }
+                            startRinging(
+                                appContext, callId,
+                                snap.getString("callerName")?.ifBlank { callerName }
+                                    ?: callerName,
+                                caller,
+                                snap.getBoolean("video") ?: video,
+                            )
+                        }
+                        .addOnFailureListener { ringing.remove(callId) }
+                }
+                .addOnFailureListener { ringing.remove(callId) }
+        }.addOnFailureListener { ringing.remove(callId) }
+    }
+
+    private fun startRinging(
+        appContext: Context, callId: String,
+        callerName: String, callerUid: String, video: Boolean,
+    ) {
+        if (callId !in ringing) return
         register(appContext)
+        // Stop ringing immediately if the call ends anywhere else.
+        listeners[callId] = FirebaseFirestore.getInstance()
+            .collection("calls").document(callId)
+            .addSnapshotListener { snap, _ ->
+                if (snap != null && snap.exists()
+                    && snap.getString("status") != "ringing"
+                    && callId !in answered) {
+                    stopRinging(appContext, callId)
+                }
+            }
         // Ring inside the phoneCall foreground service (Android 17 rule).
         IncomingCallForegroundService.start(appContext, callId, callerName, video)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -102,34 +176,57 @@ object CoreTelecomCalls {
                 }
             }
             // addCall returns when the Telecom session ends.
-            sessions.remove(callId)
-            IncomingCallForegroundService.stop(appContext, callId)
+            stopRinging(appContext, callId)
         }
+    }
+
+    /** Stop ring/session/listener without writing anything to Firestore. */
+    private fun stopRinging(context: Context, callId: String) {
+        listeners.remove(callId)?.remove()
+        ringing.remove(callId)
+        IncomingCallForegroundService.stop(context, callId)
+        disconnectSession(callId)
     }
 
     /** Answer: open the app, stop ringing. Media itself is not native yet. */
     fun answer(context: Context, callId: String) {
         answered.add(callId)
+        listeners.remove(callId)?.remove()
+        ringing.remove(callId)
         IncomingCallForegroundService.stop(context, callId)
-        context.startActivity(
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra("incomingCallId", callId)
-            }
-        )
+        runCatching {
+            context.startActivity(
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra("incomingCallId", callId)
+                }
+            )
+        }
         disconnectSession(callId)
     }
 
     /** Decline: reject the real Firestore call doc, same as web. */
     fun decline(context: Context, callId: String) {
+        val wasAnswered = answered.remove(callId)
+        listeners.remove(callId)?.remove()
+        ringing.remove(callId)
         IncomingCallForegroundService.stop(context, callId)
-        if (callId !in answered &&
+        if (!wasAnswered &&
             FirebaseAuth.getInstance().currentUser != null && callId.isNotBlank()) {
+            // Only a still-ringing call may become rejected: a call answered
+            // on web/another device must never be rejected by this timeout
+            // or a late Telecom disconnect.
+            val ref = FirebaseFirestore.getInstance()
+                .collection("calls").document(callId)
             runCatching {
-                FirebaseFirestore.getInstance()
-                    .collection("calls").document(callId)
-                    .update("status", "rejected")
+                FirebaseFirestore.getInstance().runTransaction { tx ->
+                    val snap = tx.get(ref)
+                    if (snap.exists() && snap.getString("status") == "ringing") {
+                        tx.update(ref, "status", "rejected")
+                    }
+                    null
+                }
             }
         }
         disconnectSession(callId)
@@ -186,18 +283,34 @@ class IncomingCallForegroundService : Service() {
             }
             return START_NOT_STICKY
         }
-        callId = intent?.getStringExtra(CallActionReceiver.EXTRA_CALL_ID) ?: ""
+        val newCallId = intent?.getStringExtra(CallActionReceiver.EXTRA_CALL_ID) ?: ""
+        // A second call must not overwrite the ringing call's notification
+        // or Answer/Decline actions.
+        if (currentCallId.isNotBlank() && currentCallId != newCallId) {
+            return START_NOT_STICKY
+        }
+        callId = newCallId
         currentCallId = callId
         val callerName = intent?.getStringExtra(EXTRA_CALLER_NAME) ?: "ROCK CHAT"
         val video = intent?.getBooleanExtra(EXTRA_VIDEO, false) ?: false
         val notification = buildNotification(callerName, video)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID, notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        // If Android refuses the phoneCall foreground service (background
+        // start restrictions / missing prerequisite), stop cleanly instead
+        // of crashing the app process on an incoming call.
+        val started = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL,
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        }.isSuccess
+        if (!started) {
+            if (currentCallId == callId) currentCallId = ""
+            stopSelf()
+            return START_NOT_STICKY
         }
         startRinging()
         // Never ring forever.

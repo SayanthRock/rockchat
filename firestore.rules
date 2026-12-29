@@ -935,7 +935,14 @@ service cloud.firestore {
               && request.resource.data.poll.options is list
               && request.resource.data.poll.options.size() >= 2 && request.resource.data.poll.options.size() <= 10
               && request.resource.data.poll.get('votes', {}).size() == 0))
-          && (!('expiresAtMs' in request.resource.data) || request.resource.data.expiresAtMs is number)
+          // Any expiry (disappearing 1h web, Zap 24h) must be in the near
+          // future: a past value was born invisible yet still set the
+          // room preview/unread, and a far-future value wore the
+          // "Disappearing" badge while never disappearing.
+          && (!('expiresAtMs' in request.resource.data)
+            || (request.resource.data.expiresAtMs is number
+              && request.resource.data.expiresAtMs > request.time.toMillis()
+              && request.resource.data.expiresAtMs <= request.time.toMillis() + 90000000))
           // Pinned starts clean too: a sender cannot self-pin on send
           // (pinning is a later member action), so view-once/Zap media
           // can never be born pinned into the pinned bar.
@@ -1500,19 +1507,38 @@ service cloud.firestore {
           && data.get('photoURL', '') is string && data.get('photoURL', '').size() <= 500
           && (data.get('photoURL', '') == '' || data.get('photoURL', '').matches('https://.*'))
           && data.members is list && data.members.size() >= 1 && data.members.size() <= 1000
+          && data.members.toSet().size() == data.members.size()
           && data.admins is list && data.admins.size() >= 1 && data.admins.size() <= 100
+          && data.admins.toSet().size() == data.admins.size()
           && data.admins.hasOnly(data.members)
           && data.createdBy in data.members
           && data.createdBy in data.admins
           && data.get('groupIds', []) is list && data.get('groupIds', []).size() <= 100
+          && data.get('groupIds', []).toSet().size() == data.get('groupIds', []).size()
           && data.get('groupRefs', []) is list && data.get('groupRefs', []).size() <= 100;
+      }
+      // Discovery lists communities orderBy createdAt desc limit 50 and the
+      // announcement board orderBy createdAt desc limit 50 (web + native),
+      // so a client-chosen future createdAt pinned a community/announcement
+      // on top forever and pushed real ones out of the window. Writers use
+      // serverTimestamp; allow 5m clock slack like stories. updatedAt is
+      // checked only when it changes, so legacy docs stay editable/joinable.
+      function communityTimesOk() {
+        return (!('createdAt' in request.resource.data)
+              || request.resource.data.createdAt <= request.time + duration.value(5, 'm'))
+          && (!('updatedAt' in request.resource.data)
+              || request.resource.data.updatedAt <= request.time + duration.value(5, 'm'));
+      }
+      function communityUpdatedAtOk() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['updatedAt'])
+          || request.resource.data.updatedAt <= request.time + duration.value(5, 'm');
       }
       function isCommunityAdmin() {
         return request.auth.uid == resource.data.createdBy
           || request.auth.uid in resource.data.get('admins', []);
       }
       allow read: if signedIn();
-      allow create: if signedIn() && communityFieldsOk(request.resource.data)
+      allow create: if signedIn() && communityFieldsOk(request.resource.data) && communityTimesOk()
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.members == [request.auth.uid]
         && request.resource.data.admins == [request.auth.uid]
@@ -1520,13 +1546,13 @@ service cloud.firestore {
         && request.resource.data.get('groupRefs', []).size() == 0;
       // Global Admin: everything (owner identity stays, so a community is
       // never orphaned; delete is the way to remove it).
-      allow update: if isAdmin() && communityFieldsOk(request.resource.data)
+      allow update: if isAdmin() && communityFieldsOk(request.resource.data) && communityUpdatedAtOk()
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['name','description','photoURL','members','admins','groupIds','groupRefs','updatedAt']);
       // Owner / community admins: edit, members, admins, groups.
       allow update: if signedIn() && isCommunityAdmin()
-        && communityFieldsOk(request.resource.data)
+        && communityFieldsOk(request.resource.data) && communityUpdatedAtOk()
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['name','description','photoURL','members','admins','groupIds','groupRefs','updatedAt']);
@@ -1543,7 +1569,13 @@ service cloud.firestore {
         && !(request.auth.uid in request.resource.data.get('admins', []))
         && resource.data.createdBy in request.resource.data.members
         && request.resource.data.members.size() >= 1
-        && request.resource.data.members.size() <= 1000;
+        && request.resource.data.members.size() <= 1000
+        // ownListToggle is set-based: without uniqueness a joiner could pad
+        // members/admins with duplicates of existing uids (fake member count).
+        && request.resource.data.members.toSet().size() == request.resource.data.members.size()
+        && request.resource.data.get('admins', []).toSet().size()
+             == request.resource.data.get('admins', []).size()
+        && communityUpdatedAtOk();
       allow delete: if isAdmin()
         || (signedIn() && request.auth.uid == resource.data.createdBy);
       match /announcements/{announcementId} {
@@ -1567,7 +1599,9 @@ service cloud.firestore {
           && request.resource.data.get('senderPhoto', '') is string
           && request.resource.data.get('senderPhoto', '').size() <= 500
           && request.resource.data.keys()
-               .hasOnly(['text','senderId','senderName','senderPhoto','createdAt']);
+               .hasOnly(['text','senderId','senderName','senderPhoto','createdAt'])
+          && (!('createdAt' in request.resource.data)
+              || request.resource.data.createdAt <= request.time + duration.value(5, 'm'));
         allow update: if false;
         // Own announcement, or community admin/owner, or global Admin.
         allow delete: if isAdmin()

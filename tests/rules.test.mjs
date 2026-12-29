@@ -489,6 +489,25 @@ test("zap: camera media shape + 24h expiry cap enforced, opened-by is own-entry 
   await assertFails(updateDoc(doc(alice, "rooms/dmPrivate/messages", ref.id), { expiresAtMs: Date.now() + 365 * 24 * 3600 * 1000 }));
 });
 
+test("disappearing: expiresAtMs must be near-future, not past or far-future", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const msg = (over = {}) => ({
+    text: "secret", senderId: "alice", senderName: "Alice", senderPhoto: "",
+    readBy: ["alice"], createdAt: serverTimestamp(), ...over,
+  });
+  // Web disappearing = now + 1h: allowed.
+  await assertSucceeds(addDoc(collection(alice, "rooms/grp1/messages"),
+    msg({ expiresAtMs: Date.now() + 3600 * 1000 })));
+  // Born-expired (invisible but sets preview/unread) and fake-disappearing
+  // (badge shown, never expires) are both denied.
+  await assertFails(addDoc(collection(alice, "rooms/grp1/messages"),
+    msg({ expiresAtMs: Date.now() - 1000 })));
+  await assertFails(addDoc(collection(alice, "rooms/grp1/messages"),
+    msg({ expiresAtMs: Date.now() + 365 * 24 * 3600 * 1000 })));
+  await assertFails(addDoc(collection(alice, "rooms/grp1/messages"),
+    msg({ expiresAtMs: "tomorrow" })));
+});
+
 test("group public/private: discover+join public, private invite request + admin approve only", async () => {
   const alice = env.authenticatedContext("alice").firestore();
   const carol = env.authenticatedContext("carol").firestore();
@@ -613,6 +632,22 @@ test("community delete: owner or global Admin only", async () => {
   await assertSucceeds(deleteDoc(doc(alice, "communities/cDel")));
   await assertSucceeds(setDoc(doc(alice, "communities/cRoot"), { name: "RootDel", description: "", photoURL: "", createdBy: "alice", members: ["alice"], admins: ["alice"], groupIds: [], groupRefs: [] }));
   await assertSucceeds(deleteDoc(doc(root, "communities/cRoot")));
+});
+
+test("community: no future-dated pinning, no duplicate members", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const carol = env.authenticatedContext("carol").firestore();
+  const future = Timestamp.fromMillis(Date.now() + 365 * 24 * 3600 * 1000);
+  // Future createdAt would pin atop the limit-50 discovery/board lists.
+  await assertFails(setDoc(doc(alice, "communities/cFuture"), { name: "Future", description: "", photoURL: "", createdBy: "alice", members: ["alice"], admins: ["alice"], groupIds: [], groupRefs: [], createdAt: future, updatedAt: serverTimestamp() }));
+  await assertFails(addDoc(collection(alice, "communities/c1/announcements"), { text: "pinned", senderId: "alice", senderName: "Alice", senderPhoto: "", createdAt: future }));
+  await assertSucceeds(addDoc(collection(alice, "communities/c1/announcements"), { text: "now", senderId: "alice", senderName: "Alice", senderPhoto: "", createdAt: serverTimestamp() }));
+  // Joining while padding duplicates of existing members is denied;
+  // a clean self-join still works, and the owner cannot duplicate either.
+  await assertSucceeds(setDoc(doc(alice, "communities/cDup"), { name: "Dup", description: "", photoURL: "", createdBy: "alice", members: ["alice"], admins: ["alice"], groupIds: [], groupRefs: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(carol, "communities/cDup"), { members: ["alice", "alice", "carol"] }));
+  await assertSucceeds(updateDoc(doc(carol, "communities/cDup"), { members: ["alice", "carol"] }));
+  await assertFails(updateDoc(doc(alice, "communities/cDup"), { members: ["alice", "carol", "carol"] }));
 });
 
 test("broadcast lists are owner-only with name/member caps", async () => {
