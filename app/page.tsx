@@ -96,7 +96,6 @@ import {
   Zap,
 } from "lucide-react";
 import RockAi from "../components/RockAi";
-import ChatAiHelper from "../components/ChatAiHelper";
 import { applyUiLanguage } from "../lib/ui-language";
 import GroupCall from "../components/GroupCall";
 import GroupEvents from "../components/GroupEvents";
@@ -3626,7 +3625,6 @@ export default function Home() {
  <button type="button" aria-label="Attach image, video or file (free up to 5 MB)" title="Attach — free up to 5 MB, up to 25 MB needs Storage/Blaze" onClick={() => fileRef.current?.click()} disabled={uploadPct !== null}><Paperclip size={18} aria-hidden="true" /></button>
  {(room.type === "dm" || room.type === "group") && <button type="button" aria-label="Zap camera — photo or 12s video, disappears in 24 hours" title="Zap — camera only, 24h-ൽ മറയും" onClick={() => setZapOpen(true)} disabled={uploadPct !== null}><Zap size={18} aria-hidden="true" /></button>}
  <button type="button" aria-label="Stickers" title="Stickers / സ്റ്റിക്കറുകൾ" onClick={() => setStickers(!stickers)}><Smile size={19} aria-hidden="true" /></button>
- <ChatAiHelper user={user} roomId={room.id} roomName={roomTitle(room)} messages={visibleMsgs.slice(-12).filter(m => !m.deletedEveryone && typeof m.text === "string" && m.text.trim() && !/^Encrypted message/.test(m.text)).map(m => ({ author: m.senderId === user.uid ? "Me" : (m.senderName || "User"), text: m.text.trim().slice(0, 800) }))} draft={text} uiLang={uiLang} onUseText={onType} />
  <textarea value={text} maxLength={2000} rows={Math.min(5, Math.max(1, text.split("\n").length + Math.floor(text.length / 40)))} onChange={e => onType(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} placeholder={editing ? (uiLang === "ml" ? "സന്ദേശം തിരുത്തൂ…" : "Edit message…") : (uiLang === "ml" ? "സന്ദേശം എഴുതൂ…" : "Message…")} aria-label="Write a message" style={{ flex: "1 1 140px", minWidth: 0, resize: "none", maxHeight: 120, overflowY: "auto", background: "transparent", border: 0, outline: 0, color: "inherit", fontSize: 16, lineHeight: 1.4, padding: "8px 4px" }} />
             {text.trim() || editing
               ? <button className="send-btn" onClick={send} aria-label="Send message"><Send size={17} /></button>

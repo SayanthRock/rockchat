@@ -56,9 +56,7 @@ markup, an empty string or a placeholder like `your_api_key` counts as not
 configured rather than breaking requests. Model candidates are `GEMINI_MODEL`
 (if set), then `gemini-2.5-flash`, `gemini-2.0-flash` and
 `gemini-2.5-flash-lite`, so a retired model name falls through to the next
-one. If the key is missing, out of quota, or the call fails, the AI Compose
-route falls back to ROCK AI's free no-key chain so the feature still works
-at no cost.
+one.
 
 On deploy the signed-in status check (`GET /api/ai/status`) verifies the key
 with Google (cached 5 minutes per server instance) before reporting Gemini
@@ -68,29 +66,9 @@ reports `gemini: false` and is hidden from the ROCK AI model picker; quota,
 `/api/ai/video/file`) use the same normalized key check instead of reading
 the raw env var.
 
-Gemini powers two things:
-
-- **ROCK AI chat** — shown in the model picker as
-  "Google Gemini 2.5 Flash (free key)" / "Flash Lite", and included in the
-  keyed-provider group of the Auto chain when the key is configured.
-- **AI Compose** (`POST /api/ai/compose`) — the sparkle button in every
-  chat composer: smart replies (3 suggested replies), rewrite draft, and
-  chat summary.
-
-## AI Compose
-
-In any chat the composer's sparkle button opens AI Compose. It sends the
-last few messages (or the current draft) plus the auth token to
-`POST /api/ai/compose`, which asks Gemini for JSON
-(`{"items": [...]}`) and cleans every item with `cleanAiText` (plain text,
-same language/script as the conversation, no emoji or markdown). Actions:
-
-- `replies` — 3 short suggested replies; tapping one puts it in the draft.
-- `rewrite` — rewrites the current draft; "Use this" replaces the draft.
-- `summarize` — 2–4 sentence summary of the chat.
-
-Signed-in only, 20 requests/min per user. Inputs are validated and clamped
-(messages 15 × 800 chars, draft 2000 chars, chat title 80 chars).
+Gemini powers **ROCK AI chat** — shown in the model picker as
+"Google Gemini 2.5 Flash (free key)" / "Flash Lite", and included in the
+keyed-provider group of the Auto chain when the key is configured.
 
 ## Optional free keys (owner, Vercel env only — never chat)
 
@@ -102,12 +80,11 @@ default no-key setup.
 ## Routes
 
 - `POST /api/ai` — chat, history up to 20 turns, reply-language aware.
-- `POST /api/ai/compose` — in-chat AI Compose (smart replies, rewrite, summarize).
 - `POST /api/ai/image` — free image generation, returns a data URL.
 - `GET /api/ai/status` — signed-in; provider readiness booleans only.
 
 All routes require a Firebase ID token, verified server-side. Built-in
-rate limits per user: chat 20/min, compose 20/min, image 5/min.
+rate limits per user: chat 20/min, image 5/min.
 
 ## Voice typing (one tap, no key) — v2.9.15
 
