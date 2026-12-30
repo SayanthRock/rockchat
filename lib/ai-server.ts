@@ -14,8 +14,7 @@ import { geminiConfigured, geminiGenerate } from "./gemini";
 //  Keyed free tiers if the owner adds a key in Vercel env: Groq, OpenRouter
 //    (:free), Cloudflare Workers AI, SambaNova, Cohere trial, NVIDIA, Z.AI.
 //  Gemini (Google AI Studio free tier) is wired through lib/gemini.ts when
-//    GEMINI_API_KEY is set in server env, and also powers AI Compose
-//    (/api/ai/compose). LLM7 removed (allowance exhausted, token needed).
+//    GEMINI_API_KEY is set in server env. LLM7 removed (allowance exhausted, token needed).
 //  No paid route is wired.
 //  Prompts pass through these third-party free gateways. See docs/AI.md.
 export const SYSTEM_PROMPT =
