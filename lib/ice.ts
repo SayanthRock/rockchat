@@ -45,15 +45,34 @@ function validServers(raw: unknown): RTCIceServer[] {
 // Ask the server for ICE servers. Any failure = STUN-only direct call,
 // never a broken call screen.
 let iceCache: { uid: string; at: number; config: IceConfig } | null = null;
+let iceInFlight: { uid: string; promise: Promise<IceConfig> } | null = null;
 
 // Short cache so back-to-back calls / group peers do not each wait on the
 // route. 60 s is short enough that the owner kill switch and usage caps
 // still bite almost immediately.
 export async function fetchIceServers(user: User): Promise<IceConfig> {
   if (iceCache && iceCache.uid === user.uid && Date.now() - iceCache.at < 60_000) return iceCache.config;
-  const config = await fetchIceServersFresh(user);
-  iceCache = { uid: user.uid, at: Date.now(), config };
-  return config;
+  // Group calls ask once per peer and a double-tap asks twice: share one
+  // in-flight request instead of racing identical route calls.
+  if (iceInFlight && iceInFlight.uid === user.uid) return iceInFlight.promise;
+  const promise = fetchIceServersFresh(user)
+    .then((config) => { iceCache = { uid: user.uid, at: Date.now(), config }; return config; })
+    .finally(() => { if (iceInFlight?.promise === promise) iceInFlight = null; });
+  iceInFlight = { uid: user.uid, promise };
+  return promise;
+}
+
+/**
+ * Warm the ICE cache while the app is idle after login, so the first
+ * call does not wait on the route. Best-effort only: a failed prefetch
+ * is silent and the call path fetches again as before.
+ */
+export function prefetchIceServers(user: User) {
+  if (typeof window === "undefined") return;
+  const run = () => { void fetchIceServers(user).catch(() => {}); };
+  const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+  if (ric) ric(run, { timeout: 4000 });
+  else setTimeout(run, 1500);
 }
 
 async function fetchIceServersFresh(user: User): Promise<IceConfig> {
