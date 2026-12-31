@@ -109,6 +109,7 @@ import { rockConfirm, rockPrompt } from "../components/RockDialog";
 import StoryZoom from "../components/StoryZoom";
 import ZapCamera from "../components/ZapCamera";
 import RecentMedia from "../components/RecentMedia";
+import PhoneContacts from "../components/PhoneContacts";
 import { StoryMusicPicker, StoryMusicPlayer, type StoryMusic } from "../components/StoryMusic";
 import { ProfileMusicEditor, ProfileMusicPlayer, type ProfileMusic } from "../components/ProfileMusic";
 import { SettingsVersion } from "../components/UpdateBanner";
@@ -3073,11 +3074,7 @@ export default function Home() {
  </div>
  {onlineNowSection}
  <div className="contacts-quick"><button type="button" className="contacts-quick-btn primary" onClick={() => document.getElementById("create-group")?.scrollIntoView({behavior:"smooth",block:"start"})}><Users size={18} aria-hidden="true" /><span>ഗ്രൂപ്പ് ഉണ്ടാക്കൂ</span><small>New group</small></button><button type="button" className="contacts-quick-btn" onClick={() => document.getElementById("create-channel")?.scrollIntoView({behavior:"smooth",block:"start"})}><Megaphone size={18} aria-hidden="true" /><span>ചാനൽ</span><small>Channel</small></button><button type="button" className="contacts-quick-btn" onClick={() => setPanel("ai")}><Bot size={18} aria-hidden="true" /><span>ROCK AI</span><small>Chat · Image</small></button></div>
- <section className="invite-card" aria-label="Find friends privacy">
- <h3 className="inline-icon"><Lock size={16} aria-hidden="true" /> Find friends · സുഹൃത്തുക്കളെ കണ്ടെത്തൂ</h3>
- <p>ROCK CHAT നിങ്ങളുടെ phone contacts upload ചെയ്യുകയോ സൂക്ഷിക്കുകയോ ഇല്ല. Phone number വെച്ച് ആളെ കണ്ടെത്തുന്ന സംവിധാനവും ഇല്ല — profile-ൽ phone number ഇല്ല. സുഹൃത്തിനെ കണ്ടെത്താൻ അവരുടെ <strong>@username</strong> താഴെ search ചെയ്യൂ, അല്ലെങ്കിൽ invite link അയക്കൂ.</p>
- <p>ROCK CHAT does not upload or store your phone contacts, and there is no phone-number matching. Find people by @username or invite link.</p>
- </section>
+ <PhoneContacts uid={user.uid} onOpenProfile={(uid) => setProfileView(uid)} onMessage={(uid, name) => openDmByUid(uid, name)} />
  {inviteCard}
  <div className="search-box contacts-search"><Search size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="പേര് / @username തിരയൂ · Search" aria-label="Search contacts" />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</div>
  <button className="conversation" onClick={() => setPanel("ai")}><RockAiAvatar size={44} /><span className="conversation-copy"><strong>ROCK AI</strong><span>ചാറ്റ് · ചിത്രം / Chat · Image — എന്തും ചോദിക്കൂ</span></span></button>

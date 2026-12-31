@@ -488,6 +488,23 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
     }
+    // Phone-contacts friends-finding, opt-in only. Doc id is the SHA-256
+    // hash of "rockchat-phone-v1:" + international digits, computed on the
+    // device; the raw number and contact names are never uploaded/stored.
+    // Read is signed-in only (matching is the point of opting in; a hash
+    // can still be guessed, which the UI states). Create only for self,
+    // no update (another uid cannot steal a claimed hash), delete own or
+    // Admin. No SMS verification exists (paid), so claims are unverified
+    // and first-claim wins.
+    match /phoneIndex/{phoneHash} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && phoneHash.matches('[0-9a-f]{64}')
+        && request.resource.data.keys().hasOnly(['uid','createdAt'])
+        && tsFieldOk(request.resource.data, 'createdAt');
+      allow update: if false;
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+    }
     // Follow requests for private accounts. Doc id is
     // {targetUid}_{requesterUid}; accept = owner adds requesterUid to their
     // own followers (users update above) and deletes this doc; reject or

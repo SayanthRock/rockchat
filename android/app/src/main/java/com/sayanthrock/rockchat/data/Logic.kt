@@ -402,4 +402,41 @@ object Logic {
         out = out.replace(Regex("\n{3,}"), "\n\n")
         return out.trim()
     }
+
+    // ---- Phone-contacts friends-finding (privacy-first, opt-in only) ----
+    // Raw names/numbers never leave the device: a number is normalized to
+    // international digits and SHA-256 hashed with an app prefix; only the
+    // hash is sent to Firestore (phoneIndex/{hash} -> {uid}). Must stay in
+    // sync with lib/phone-contacts.ts. Honest limit: a phone hash can be
+    // guessed by trying likely numbers; hashing stops raw upload/storage,
+    // it is not anonymity. No SMS verification (paid), first claim wins.
+    fun normalizePhone(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val hasPlus = trimmed.startsWith("+")
+        var digits = trimmed.filter { it.isDigit() }
+        if (digits.isEmpty()) return ""
+        digits = when {
+            !hasPlus && digits.startsWith("00") && digits.length > 4 -> digits.drop(2)
+            !hasPlus && digits.length == 11 && digits.startsWith("0") -> "91" + digits.drop(1)
+            !hasPlus && digits.length == 10 -> "91" + digits
+            else -> digits
+        }
+        return if (digits.length in 8..15) digits else ""
+    }
+
+    fun phoneCandidates(raw: String): List<String> {
+        val out = linkedSetOf<String>()
+        val main = normalizePhone(raw)
+        if (main.isNotEmpty()) out.add(main)
+        val digits = raw.filter { it.isDigit() }
+        if (digits.length in 8..15 && !digits.startsWith("0")) out.add(digits)
+        return out.toList()
+    }
+
+    fun phoneHash(normalizedDigits: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(("rockchat-phone-v1:" + normalizedDigits).toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
 }

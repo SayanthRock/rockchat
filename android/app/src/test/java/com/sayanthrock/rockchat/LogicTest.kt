@@ -342,4 +342,19 @@ class LogicTest {
             Logic.cleanAiText("മലയാളം മറുപടി. രണ്ടാമത്തെ വരി.")
         )
     }
+
+    @Test
+    fun phoneNormalizeAndHash() {
+        assertEquals("919876543210", Logic.normalizePhone("+91 98765 43210"))
+        assertEquals("919876543210", Logic.normalizePhone("09876543210"))
+        assertEquals("919876543210", Logic.normalizePhone("9876543210"))
+        assertEquals("14155550132", Logic.normalizePhone("+1 (415) 555-0132"))
+        assertEquals("", Logic.normalizePhone("123"))
+        assertEquals("", Logic.normalizePhone(""))
+        assertTrue(Logic.phoneCandidates("9876543210").contains("919876543210"))
+        val hash = Logic.phoneHash("919876543210")
+        assertEquals(64, hash.length)
+        assertTrue(hash.all { it in '0'..'9' || it in 'a'..'f' })
+        assertEquals(hash, Logic.phoneHash(Logic.normalizePhone("+91 98765 43210")))
+    }
 }
