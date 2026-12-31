@@ -42,6 +42,8 @@ import javax.inject.Inject
 import com.sayanthrock.rockchat.ui.AiScreen
 import com.sayanthrock.rockchat.ui.AuthScreen
 import com.sayanthrock.rockchat.ui.HomeScreen
+import com.sayanthrock.rockchat.ui.MaintenanceScreen
+import com.sayanthrock.rockchat.ui.rememberMaintenanceState
 import com.sayanthrock.rockchat.ui.StoriesScreen
 import com.sayanthrock.rockchat.ui.AuthViewModel
 import com.sayanthrock.rockchat.ui.ChatScreen
@@ -127,6 +129,7 @@ class MainActivity : ComponentActivity() {
 private fun RockChatRoot(startRoomId: String?) {
     val authVm: AuthViewModel = hiltViewModel()
     val authState by authVm.state.collectAsState()
+    val maintenanceState = rememberMaintenanceState(authState.user?.uid ?: "")
     var destination by remember {
         mutableStateOf<Destination>(
             if (startRoomId != null) Destination.Chat(startRoomId) else Destination.Home
@@ -150,6 +153,11 @@ private fun RockChatRoot(startRoomId: String?) {
             me = authState.profile!!,
             onSignOut = { authVm.signOut() }
         )
+        maintenanceState.maintenance && maintenanceState.checked && !maintenanceState.isAdmin ->
+            MaintenanceScreen(
+                announcement = maintenanceState.announcement,
+                onSignOut = { authVm.signOut() }
+            )
         else -> {
             val user = authState.user!!
             // Profile doc may still be loading/creating; fall back to Auth data
