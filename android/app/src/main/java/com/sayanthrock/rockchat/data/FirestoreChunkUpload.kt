@@ -13,7 +13,9 @@ import kotlinx.coroutines.tasks.await
  * base64 chunks in Firestore (Spark plan, no Blaze/Storage needed).
  * Schema matches web exactly:
  *  uploads/{id}            uid, name, type, size, chunkCount, context,
- *                          closeOnly/audience (story only), createdAt
+ *                          closeOnly/audienceCount (story only; the
+ *                          audience list itself lives in per-viewer
+ *                          audienceGrants, never on the doc), createdAt
  *  uploads/{id}/chunks/NN  index, data (700k base64 chars per chunk)
  * The returned url is "firestore-upload:{id}", which the website resolves.
  */
@@ -90,20 +92,34 @@ object FirestoreChunkUpload {
             "context" to kind,
             "createdAt" to FieldValue.serverTimestamp()
         )
+        val storyViewers = if (kind == "story") {
+            AudienceGrants.viewers(closeOnly, audience, uid)
+        } else {
+            emptyList()
+        }
         if (kind == "story") {
-            // Close-friends story media must carry the same audience as
-            // the status doc, or any signed-in user who learns the
-            // upload id can read the chunks (web parity).
+            // Close-friends story media is readable only by the same
+            // viewers as the status doc, via per-viewer grants — the
+            // audience list itself is never on the upload doc, or any
+            // viewer could read the whole close-friends list (web
+            // parity).
             meta["closeOnly"] = closeOnly
-            meta["audience"] = if (closeOnly) audience.distinct().take(500)
-                else emptyList<String>()
+            if (closeOnly) {
+                meta["audienceCount"] = storyViewers.size
+            } else {
+                meta["audience"] = emptyList<String>()
+            }
         }
         if (kind == "room") {
             require(roomId.isNotBlank()) { "Room upload needs a room." }
             meta["roomId"] = roomId
         }
         onProgress(0)
-        val metaRef = db.collection("uploads").add(meta).await()
+        val metaRef = if (storyViewers.isNotEmpty()) {
+            AudienceGrants.createWithGrants("upload", "uploads", meta, uid, storyViewers)
+        } else {
+            db.collection("uploads").add(meta).await()
+        }
         try {
             chunks.forEachIndexed { i, data ->
                 metaRef.collection("chunks")
@@ -120,6 +136,9 @@ object FirestoreChunkUpload {
                         .document(i.toString().padStart(2, '0')).delete().await()
                 }
                 metaRef.delete().await()
+                if (storyViewers.isNotEmpty()) {
+                    AudienceGrants.deleteGrants("upload", metaRef.id, uid)
+                }
             }
             throw e
         }

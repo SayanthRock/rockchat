@@ -8,12 +8,18 @@
 - `user_settings/{uid}` — owner-only settings (Android sync).
 - `notifications/{uid}/items` — owner reads/marks read; **server creates** (Cloud Functions).
 - `reports/{id}` — signed-in create; no client read (console/Admin review only).
-- `statuses` / `highlights` — `closeOnly` + `audience[]` snapshot enforced in rules;
-  client queries public / mine / audience separately (rules are not filters).
+- `statuses` / `highlights` — `closeOnly` + `audienceCount` only; the audience
+  list itself is never on the document (a viewer could read the whole
+  close-friends list from it). Each viewer gets one
+  `audienceGrants/{kind}_{docId}_{viewerUid}` doc that only that viewer and
+  the owner can read; clients query public / mine / legacy-audience / my
+  grants separately (rules are not filters). Legacy docs that still carry
+  `audience[]` are migrated by the owner's app on load (grants created,
+  list deleted). New docs with a non-empty `audience[]` are rejected.
 - `uploads/{id}` + `uploads/{id}/chunks/{nn}` — **free upload without Blaze**:
   files up to 5 MB split into base64 chunks in Firestore (Spark plan).
   Read scope by context: room members (channel preview included), story
-  audience snapshot, any signed-in user for profile/feed photos. Type
+  audience grants, any signed-in user for profile/feed photos. Type
   allowlist (no SVG/HTML), 5 MB / 10-chunk cap enforced in rules.
   Profile/story/feed images are compressed in the browser first.
   Larger files (up to 25 MB) still try Firebase Storage, which needs Blaze.

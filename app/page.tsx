@@ -418,7 +418,7 @@ async function importE2eeBackup(uid: string, passphrase: string, code: string): 
 type ReplyRef = { id: string; text: string; senderName: string };
 type Msg = { id: string; text: string; senderId: string; senderName?: string; senderPhoto?: string; attachment?: Attachment; replyTo?: ReplyRef; reactions?: Record<string, string | string[]>; readBy?: string[]; deletedFor?: string[]; deletedEveryone?: boolean; editedAt?: Timestamp | null; forwarded?: boolean; silent?: boolean; editHistory?: string[]; viewOnce?: boolean; zap?: boolean; viewedBy?: string[]; expiresAtMs?: number; pinned?: boolean; poll?: { question: string; options: string[]; votes?: Record<string, number> }; e2ee?: E2eeBlob; createdAt?: Timestamp | null };
 type SavedPost = { id: string; uid: string; name: string; username?: string; text: string; imageUrl?: string; savedAtMs: number };
-type Highlight = { id: string; uid: string; title: string; text: string; mediaUrl?: string; sourceStoryId?: string; closeOnly?: boolean; audience?: string[]; createdAt?: Timestamp | null };
+type Highlight = { id: string; uid: string; title: string; text: string; mediaUrl?: string; sourceStoryId?: string; closeOnly?: boolean; audience?: string[]; audienceCount?: number; createdAt?: Timestamp | null };
 type AppNotification = { id: string; type?: string; actorId?: string; actorName?: string; actorUsername?: string; read?: boolean; createdAt?: Timestamp | null };
 type Profile = { uid: string; username?: string; displayName?: string; email?: string; photoURL?: string; coverURL?: string; profileMusic?: ProfileMusic; bio?: string; verified?: boolean; deactivated?: boolean; frame?: string; callPrivacy?: string; dnd?: boolean; callWho?: string; doNotDisturb?: boolean; profileFrame?: string; frameAnimated?: boolean; birthdayMonthDay?: string; birthday?: string; birthdayPublic?: string; showBirthday?: boolean; photoPrivacy?: string; profilePhotoPrivacy?: string; photoVisibility?: string; accountPrivacy?: "public" | "private"; profilePicVisibility?: "everyone" | "friends"; followers?: string[]; blocked?: string[]; muted?: string[]; mutedUsers?: string[]; savedPosts?: (SavedPost | string)[]; following?: string[]; closeFriends?: string[]; online?: boolean; lastSeen?: Timestamp | null; wallpaper?: string; uiLanguage?: string; bgKind?: string; bgColor1?: string; bgColor2?: string; bgImageUrl?: string; notifPrefs?: { messages?: boolean; groups?: boolean; status?: boolean }; e2eePublicKey?: JsonWebKey };
 type FollowRequest = { id: string; targetUid: string; requesterUid: string; status?: string; createdAt?: Timestamp | null };
@@ -442,7 +442,79 @@ function savedPostsOf(profile: Profile | null | undefined): SavedPost[] {
   }
   return out;
 }
-type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; groupId?: string; groupName?: string; reactions?: Record<string, string>; music?: StoryMusic; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
+type StatusPost = { id: string; uid: string; name: string; text: string; mediaUrl?: string; closeOnly?: boolean; audience?: string[]; audienceCount?: number; groupId?: string; groupName?: string; reactions?: Record<string, string>; music?: StoryMusic; createdAt?: Timestamp | null; expiresAt?: Timestamp | null };
+
+// Close-friends privacy: a close-only story/highlight/upload document
+// never carries the audience list (any viewer who could read the doc
+// could read the whole close-friends list from it). Each viewer gets
+// one audienceGrants/{kind}_{docId}_{viewerUid} doc that only that
+// viewer and the owner can read (firestore.rules), and the document
+// itself carries only audienceCount. Legacy docs that still carry the
+// list are migrated by the owner's app on load (grants created, list
+// deleted) — see migrateLegacyAudience.
+type AudienceKind = "status" | "highlight" | "upload";
+function audienceViewers(closeOnly: boolean, audience: string[], selfUid: string): string[] {
+  return closeOnly ? [...new Set(audience.filter(u => !!u && u !== selfUid))].slice(0, 500) : [];
+}
+function audienceCountOf(x: { audience?: string[]; audienceCount?: number }): number {
+  return typeof x.audienceCount === "number" ? x.audienceCount : (x.audience || []).length;
+}
+function grantRef(kind: AudienceKind, docId: string, viewerUid: string) {
+  return doc(db!, "audienceGrants", `${kind}_${docId}_${viewerUid}`);
+}
+async function writeAudienceGrants(kind: AudienceKind, docId: string, ownerUid: string, viewers: string[]) {
+  for (let i = 0; i < viewers.length; i += 400) {
+    const batch = writeBatch(db!);
+    viewers.slice(i, i + 400).forEach(viewerUid => batch.set(grantRef(kind, docId, viewerUid), { kind, docId, ownerUid, viewerUid, createdAt: serverTimestamp() }));
+    await batch.commit();
+  }
+}
+// Create the document and its per-viewer grants together (first batch
+// carries the doc + up to 399 grants; any rest follow immediately).
+async function createWithAudienceGrants(kind: AudienceKind, collectionName: string, data: DocumentData, ownerUid: string, viewers: string[]) {
+  const ref = doc(collection(db!, collectionName));
+  const batch = writeBatch(db!);
+  batch.set(ref, data);
+  viewers.slice(0, 399).forEach(viewerUid => batch.set(grantRef(kind, ref.id, viewerUid), { kind, docId: ref.id, ownerUid, viewerUid, createdAt: serverTimestamp() }));
+  await batch.commit();
+  if (viewers.length > 399) await writeAudienceGrants(kind, ref.id, ownerUid, viewers.slice(399));
+  return ref;
+}
+async function audienceViewersOf(kind: AudienceKind, docId: string, ownerUid: string): Promise<string[]> {
+  const snap = await getDocs(query(collection(db!, "audienceGrants"), where("ownerUid", "==", ownerUid), where("kind", "==", kind), where("docId", "==", docId), limit(500)));
+  return snap.docs.map(d => String((d.data() as { viewerUid?: string }).viewerUid || "")).filter(Boolean);
+}
+async function deleteAudienceGrants(kind: AudienceKind, docId: string, ownerUid: string) {
+  try {
+    const snap = await getDocs(query(collection(db!, "audienceGrants"), where("ownerUid", "==", ownerUid), where("kind", "==", kind), where("docId", "==", docId), limit(500)));
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const batch = writeBatch(db!);
+      snap.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+      await batch.commit();
+    }
+  } catch { /* orphan grants reveal nothing to anyone but owner/viewer */ }
+}
+// Migrate one legacy document that still stores the audience list:
+// create the per-viewer grants and delete the list in the same batch,
+// and do the same for its story-media upload. Owner-only (rules).
+async function migrateLegacyAudience(kind: AudienceKind, collectionName: string, id: string, ownerUid: string, legacyAudience: string[], closeOnly: boolean, mediaUrl?: string) {
+  const viewers = audienceViewers(closeOnly, legacyAudience, ownerUid);
+  const batch = writeBatch(db!);
+  viewers.slice(0, 398).forEach(viewerUid => batch.set(grantRef(kind, id, viewerUid), { kind, docId: id, ownerUid, viewerUid, createdAt: serverTimestamp() }));
+  batch.update(doc(db!, collectionName, id), { audience: deleteField(), audienceCount: legacyAudience.length });
+  await batch.commit();
+  if (viewers.length > 398) await writeAudienceGrants(kind, id, ownerUid, viewers.slice(398));
+  const uploadId = firestoreUploadId(mediaUrl);
+  if (uploadId) {
+    try {
+      const snap = await getDoc(doc(db!, "uploads", uploadId));
+      const meta = snap.exists() ? snap.data() as { uid?: string; audience?: string[]; closeOnly?: boolean } : null;
+      if (meta && meta.uid === ownerUid && (meta.audience || []).length) {
+        await migrateLegacyAudience("upload", "uploads", uploadId, ownerUid, meta.audience || [], !!meta.closeOnly);
+      }
+    } catch { /* upload migration retries on next load */ }
+  }
+}
 type Post = { id: string; uid: string; name: string; username?: string; text: string; imageUrl?: string; likes?: string[]; editedAt?: Timestamp | null; createdAt?: Timestamp | null };
 type Comment = { id: string; uid: string; name: string; text: string; createdAt?: Timestamp | null };
 // Wallpapers are theme-aware: a dark wallpaper (e.g. sunset maroon) must
@@ -583,7 +655,7 @@ export default function Home() {
   const [photoView, setPhotoView] = useState<{ url: string; name: string } | null>(null); const [highlightView, setHighlightView] = useState<Highlight | null>(null); const [highlightList, setHighlightList] = useState<Highlight[]>([]); const storyTouchX = useRef<number | null>(null); const highlightTouchX = useRef<number | null>(null); const storySwipeAt = useRef(0); const highlightSwipeAt = useRef(0); const [exportBusy, setExportBusy] = useState(false);
   const [storyAudienceMode, setStoryAudienceMode] = useState<"everyone" | "close" | "selected">("everyone"); const [storySelected, setStorySelected] = useState<Set<string>>(new Set()); const [storyPickSearch, setStoryPickSearch] = useState("");
   const [seenStories, setSeenStories] = useState<Set<string>>(new Set()); const [storyMenuOpen, setStoryMenuOpen] = useState(false);
-  const [storyViewers, setStoryViewers] = useState<{ uid: string; name: string; seenAt?: Timestamp | null }[] | null>(null); const [storyViewersFor, setStoryViewersFor] = useState(""); const [storyViewersError, setStoryViewersError] = useState(""); const [storyViewersOpen, setStoryViewersOpen] = useState(false);
+  const [storyViewers, setStoryViewers] = useState<{ uid: string; name: string; seenAt?: Timestamp | null }[] | null>(null); const [storyAudienceNames, setStoryAudienceNames] = useState<{ storyId: string; uids: string[] }>({ storyId: "", uids: [] }); const audienceMigratingRef = useRef<Set<string>>(new Set()); const [storyViewersFor, setStoryViewersFor] = useState(""); const [storyViewersError, setStoryViewersError] = useState(""); const [storyViewersOpen, setStoryViewersOpen] = useState(false);
   useEffect(() => { try { const raw = localStorage.getItem("rockchat-seen-stories"); if (raw) setSeenStories(new Set(JSON.parse(raw) as string[])); const aud = JSON.parse(localStorage.getItem("rockchat-story-audience") || "null") as { mode?: string; selected?: string[] } | null; if (aud && (aud.mode === "close" || aud.mode === "selected" || aud.mode === "everyone")) { setStoryAudienceMode(aud.mode); setStorySelected(new Set(aud.selected || [])); } } catch {} }, []);
   useEffect(() => { try { localStorage.setItem("rockchat-story-audience", JSON.stringify({ mode: storyAudienceMode, selected: [...storySelected] })); } catch {} }, [storyAudienceMode, storySelected]); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null); const storyCameraRef = useRef<HTMLInputElement>(null); const storyMultiRef = useRef<HTMLInputElement>(null); const [uploadStage, setUploadStage] = useState(""); const [postMenuId, setPostMenuId] = useState(""); const [editingPostId, setEditingPostId] = useState(""); const [editPostText, setEditPostText] = useState(""); const [profileTab, setProfileTab] = useState<"posts" | "photos">("posts"); const [profilePhotoPostId, setProfilePhotoPostId] = useState(""); const [editSlowMode, setEditSlowMode] = useState(0); const slowLastSentRef = useRef<Record<string, number>>({}); const [devices, setDevices] = useState<{ id: string; label?: string; platform?: string; lastActiveAt?: Timestamp | null; createdAt?: Timestamp | null }[]>([]); const [myDeviceId, setMyDeviceId] = useState("");
   const [isAdmin, setIsAdmin] = useState(false); const [adminChecked, setAdminChecked] = useState(false); const [banned, setBanned] = useState(false);
@@ -1019,10 +1091,50 @@ export default function Home() {
     const u3 = onSnapshot(collection(db, "users", user.uid, "starred"), s => setStarred(new Set(s.docs.map(d => d.id))), () => {});
     const statusParts: Record<string, StatusPost[]> = {};
     const mergeStatuses = () => { const all = new Map<string, StatusPost>(); Object.values(statusParts).flat().forEach(x => all.set(x.id, x)); setStatuses([...all.values()].filter(x => !x.expiresAt || x.expiresAt.toMillis() > Date.now()).sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)).slice(0, 50)); };
-    const statusQuery = (key: string, q: ReturnType<typeof query>) => onSnapshot(q, s => { statusParts[key] = s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as StatusPost)); if (key === "mine") setArchivedStories([...statusParts[key]].sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0))); mergeStatuses(); }, () => {});
+    // Owner migration: my legacy stories/highlights that still carry the
+    // audience list get per-viewer grants and the list is deleted, so
+    // viewers can no longer read the whole close-friends list.
+    const migrateMine = (kind: AudienceKind, collectionName: string, docs: { id: string; uid: string; closeOnly?: boolean; audience?: string[]; mediaUrl?: string }[]) => {
+      docs.forEach(x => {
+        if (x.uid !== user.uid || !(x.audience || []).length) return;
+        const key = `${kind}_${x.id}`;
+        if (audienceMigratingRef.current.has(key)) return;
+        audienceMigratingRef.current.add(key);
+        migrateLegacyAudience(kind, collectionName, x.id, user.uid, x.audience || [], !!x.closeOnly, x.mediaUrl).catch(() => { audienceMigratingRef.current.delete(key); });
+      });
+    };
+    // Close-friends stories shared with me arrive via my audienceGrants
+    // (one grant doc per viewer; the story doc has no audience list).
+    // Each granted story is listened to individually so reactions and
+    // deletion stay live. The legacy audience query below only covers
+    // pre-fix stories whose owner has not migrated them yet.
+    const grantedListener = <T extends { id: string; closeOnly?: boolean; audience?: string[] }>(kind: AudienceKind, collectionName: string, cap: number, publish: (docs: T[]) => void) => {
+      const docListeners = new Map<string, () => void>();
+      const grantedDocs = new Map<string, T>();
+      const onGrants = (snap: { docs: { data: () => Record<string, unknown> }[] }) => {
+        const ids = [...new Set(snap.docs.map(d => String(d.data().docId || "")).filter(Boolean))].slice(0, cap);
+        docListeners.forEach((unsub, id) => { if (!ids.includes(id)) { unsub(); docListeners.delete(id); grantedDocs.delete(id); } });
+        ids.forEach(id => {
+          if (docListeners.has(id)) return;
+          docListeners.set(id, onSnapshot(doc(db!, collectionName, id), ds => {
+            if (ds.exists()) { const x = { id: ds.id, ...(ds.data() as Record<string, unknown>) } as unknown as T; if (x.closeOnly) x.audience = [user.uid]; grantedDocs.set(id, x); }
+            else { grantedDocs.delete(id); deleteDoc(grantRef(kind, id, user.uid)).catch(() => {}); }
+            publish([...grantedDocs.values()]);
+          }, () => { grantedDocs.delete(id); publish([...grantedDocs.values()]); }));
+        });
+        publish([...grantedDocs.values()]);
+      };
+      let unsubGrants = onSnapshot(query(collection(db!, "audienceGrants"), where("viewerUid", "==", user.uid), where("kind", "==", kind), orderBy("createdAt", "desc"), limit(cap)), onGrants, () => {
+        // Index not deployed yet: unordered grants still work.
+        unsubGrants = onSnapshot(query(collection(db!, "audienceGrants"), where("viewerUid", "==", user.uid), where("kind", "==", kind), limit(500)), onGrants, () => {});
+      });
+      return () => { unsubGrants(); docListeners.forEach(unsub => unsub()); };
+    };
+    const statusQuery = (key: string, q: ReturnType<typeof query>) => onSnapshot(q, s => { statusParts[key] = s.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as StatusPost)); if (key === "mine") { setArchivedStories([...statusParts[key]].sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0))); migrateMine("status", "statuses", statusParts[key]); } mergeStatuses(); }, () => {});
     const u4a = statusQuery("public", query(collection(db, "statuses"), where("closeOnly", "==", false), orderBy("createdAt", "desc"), limit(50)));
     const u4b = statusQuery("mine", query(collection(db, "statuses"), where("uid", "==", user.uid), orderBy("createdAt", "desc"), limit(50)));
     const u4c = statusQuery("close", query(collection(db, "statuses"), where("audience", "array-contains", user.uid), orderBy("createdAt", "desc"), limit(50)));
+    const u4d = grantedListener<StatusPost>("status", "statuses", 100, docs => { statusParts.grants = docs; mergeStatuses(); });
     const u5 = onSnapshot(collection(db, "users", user.uid, "scheduled"), s2 => setScheduled(s2.docs.map(d => ({ id: d.id, ...d.data() } as { id: string; roomId: string; text: string; e2ee?: E2eeBlob; sendAt?: Timestamp | null }))), () => {});
     // Broadcast lists: owner-only. Until the new firestore.rules are
     // published this listener errors and the UI says so honestly.
@@ -1033,11 +1145,13 @@ export default function Home() {
     // Highlights: split like statuses — an unfiltered query cannot prove the
     // close-friends audience rule, so Firestore denies the whole query.
     const hlParts: Record<string, Highlight[]> = {};
-    const hlQuery = (key: string, q: ReturnType<typeof query>) => onSnapshot(q, s2 => { hlParts[key] = s2.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as Highlight)); const all = new Map<string, Highlight>(); Object.values(hlParts).flat().forEach(x => all.set(x.id, x)); setHighlights([...all.values()].sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)).slice(0, 100)); }, () => {});
+    const mergeHighlights = () => { const all = new Map<string, Highlight>(); Object.values(hlParts).flat().forEach(x => all.set(x.id, x)); setHighlights([...all.values()].sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0)).slice(0, 100)); };
+    const hlQuery = (key: string, q: ReturnType<typeof query>) => onSnapshot(q, s2 => { hlParts[key] = s2.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, unknown>) } as unknown as Highlight)); if (key === "mine") migrateMine("highlight", "highlights", hlParts[key]); mergeHighlights(); }, () => {});
     const u7a = hlQuery("public", query(collection(db, "highlights"), where("closeOnly", "==", false), limit(100)));
     const u7b = hlQuery("mine", query(collection(db, "highlights"), where("uid", "==", user.uid), limit(100)));
     const u7c = hlQuery("close", query(collection(db, "highlights"), where("audience", "array-contains", user.uid), limit(100)));
-    return () => { u1(); u2(); u3(); u4a(); u4b(); u4c(); u5(); u6(); u7a(); u7b(); u7c(); u8(); u6b(); uPublicGroups(); };
+    const u7d = grantedListener<Highlight>("highlight", "highlights", 100, docs => { hlParts.grants = docs; mergeHighlights(); });
+    return () => { u1(); u2(); u3(); u4a(); u4b(); u4c(); u4d(); u5(); u6(); u7a(); u7b(); u7c(); u7d(); u8(); u6b(); uPublicGroups(); };
   }, [user]);
   useEffect(() => {
     if (!db || !user) { setRawMsgs([]); setMsgs([]); return; }
@@ -1245,11 +1359,12 @@ export default function Home() {
     for (let i = 0; i < base64.length; i += UPLOAD_CHUNK_CHARS) chunks.push(base64.slice(i, i + UPLOAD_CHUNK_CHARS));
     const meta: DocumentData = { uid: user.uid, name: fileName.slice(0, 200), type: contentType, size: file.size, chunkCount: chunks.length, context: context.kind, createdAt: serverTimestamp() };
     if (context.kind === "room") meta.roomId = context.roomId;
-    if (context.kind === "story") { meta.closeOnly = context.closeOnly; meta.audience = context.audience; }
+    const storyViewers = context.kind === "story" ? audienceViewers(context.closeOnly, context.audience, user.uid) : [];
+    if (context.kind === "story") { meta.closeOnly = context.closeOnly; if (context.closeOnly) meta.audienceCount = storyViewers.length; else meta.audience = []; }
     setUploadPct(0);
     let uploadId = "";
     try {
-      const metaRef = await addDoc(collection(db, "uploads"), meta);
+      const metaRef = storyViewers.length ? await createWithAudienceGrants("upload", "uploads", meta, user.uid, storyViewers) : await addDoc(collection(db, "uploads"), meta);
       uploadId = metaRef.id;
       for (let i = 0; i < chunks.length; i++) {
         await setDoc(doc(db, "uploads", uploadId, "chunks", String(i).padStart(2, "0")), { index: i, data: chunks[i] });
@@ -1261,7 +1376,7 @@ export default function Home() {
       try { await setDoc(doc(db, "uploadDaily", uploadDayKey()), { uploads: increment(1), chunks: increment(chunks.length), bytes: increment(file.size), updatedAt: serverTimestamp() }, { merge: true }); } catch {}
       return { name: fileName.slice(0, 200), url: `firestore-upload:${uploadId}`, type: contentType, size: file.size, path: `uploads/${user.uid}/firestore/${uploadId}` };
     } catch (e) {
-      if (uploadId) { for (let i = 0; i < chunks.length; i++) deleteDoc(doc(db, "uploads", uploadId, "chunks", String(i).padStart(2, "0"))).catch(() => {}); deleteDoc(doc(db, "uploads", uploadId)).catch(() => {}); }
+      if (uploadId) { for (let i = 0; i < chunks.length; i++) deleteDoc(doc(db, "uploads", uploadId, "chunks", String(i).padStart(2, "0"))).catch(() => {}); deleteDoc(doc(db, "uploads", uploadId)).catch(() => {}); if (storyViewers.length) void deleteAudienceGrants("upload", uploadId, user.uid); }
       throw e;
     } finally { setUploadPct(null); }
   }
@@ -1724,7 +1839,9 @@ export default function Home() {
     if (!text) { setError("Group status എഴുതൂ. / Write a group status."); return; }
     setGroupStatusBusy(true);
     try {
-      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text, closeOnly: true, audience: room.members, groupId: room.id, groupName: room.title.slice(0, 80), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
+      const viewers = audienceViewers(true, room.members, user.uid);
+      const groupData = { uid: user.uid, name: myName(), text, closeOnly: true, ...(viewers.length ? { audienceCount: viewers.length } : { audience: [] as string[] }), groupId: room.id, groupName: room.title.slice(0, 80), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) };
+      if (viewers.length) await createWithAudienceGrants("status", "statuses", groupData, user.uid, viewers); else await addDoc(collection(db, "statuses"), groupData);
       setGroupStatusText(""); setNotice("Group status post ചെയ്തു — 24 മണിക്കൂർ. / Group status posted for 24 hours.");
     } catch (e) { fail(e, "Group status post failed"); }
     finally { setGroupStatusBusy(false); }
@@ -1952,15 +2069,21 @@ export default function Home() {
     try { const snap = await getDocs(query(collection(db, "statuses", storyId, "views"), orderBy("seenAt", "desc"), limit(100))); setStoryViewers(snap.docs.map(d => ({ uid: d.id, ...(d.data() as Record<string, unknown>) } as { uid: string; name: string; seenAt?: Timestamp | null }))); }
     catch { setStoryViewers([]); setStoryViewersError("കണ്ടവരുടെ list load ചെയ്യാൻ പറ്റിയില്ല / Could not load viewers — വീണ്ടും ശ്രമിക്കൂ."); }
   }
+  async function loadStoryAudience(st: StatusPost) {
+    if (!db || !user || st.uid !== user.uid || !st.closeOnly) return;
+    if ((st.audience || []).length) { setStoryAudienceNames({ storyId: st.id, uids: st.audience || [] }); return; }
+    try { setStoryAudienceNames({ storyId: st.id, uids: await audienceViewersOf("status", st.id, user.uid) }); } catch { setStoryAudienceNames({ storyId: st.id, uids: [] }); }
+  }
   async function deleteStory(st: StatusPost) {
     if (!db || !user || st.uid !== user.uid) return;
     if (!(await rockConfirm("Delete this story? / ഈ story delete ചെയ്യണോ?", { danger: true }))) return;
-    try { await deleteDoc(doc(db, "statuses", st.id)); setStoryMenuOpen(false); setStoryView(null); setNotice("Story deleted. / Story delete ചെയ്തു."); } catch (e) { fail(e, "Delete failed"); }
+    try { await deleteDoc(doc(db, "statuses", st.id)); void deleteAudienceGrants("status", st.id, user.uid); setStoryMenuOpen(false); setStoryView(null); setNotice("Story deleted. / Story delete ചെയ്തു."); } catch (e) { fail(e, "Delete failed"); }
   }
   async function postStatus() {
     if (!db || !user || (!statusText.trim() && !storyMusic) || !storyAudienceReady() || !claimAction("status")) return;
     const aud = storyAudience();
-    try { await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "Music story", closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }); setStatusText(""); setStoryMusic(null); setNotice(aud.closeOnly ? `Story posted for ${aud.audience.length} selected ${aud.audience.length === 1 ? "person" : "people"} only — 24 hours.` : "Status posted for 24 hours."); trackEvent("story_created", "text"); }
+    const viewers = audienceViewers(aud.closeOnly, aud.audience, user.uid);
+    try { const data = { uid: user.uid, name: myName(), text: statusText.trim().slice(0, 300) || "Music story", closeOnly: aud.closeOnly, ...(aud.closeOnly ? { audienceCount: viewers.length } : { audience: [] as string[] }), ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) }; if (viewers.length) await createWithAudienceGrants("status", "statuses", data, user.uid, viewers); else await addDoc(collection(db, "statuses"), data); setStatusText(""); setStoryMusic(null); setNotice(aud.closeOnly ? `Story posted for ${viewers.length} selected ${viewers.length === 1 ? "person" : "people"} only — 24 hours.` : "Status posted for 24 hours."); trackEvent("story_created", "text"); }
     catch (e) { fail(e, storyMusic ? "Music story save ആയില്ല / Music story could not be saved" : "Status failed"); } finally { releaseAction("status"); }
   }
 
@@ -2134,7 +2257,7 @@ export default function Home() {
         privateLists: { following: myProfile?.following || [], closeFriends: myProfile?.closeFriends || [], blocked: myProfile?.blocked || [], mutedUsers: [...mutedUsers], savedPosts: myProfile?.savedPosts || [] },
         profileViewsCount: profileViewsCount,
         myPosts: posts.filter(x => x.uid === user.uid).map(x => ({ id: x.id, text: x.text, imageUrl: x.imageUrl || null, likes: (x.likes || []).length, createdAt: ts(x.createdAt) })),
-        myStories: statuses.filter(x => x.uid === user.uid).map(x => ({ id: x.id, text: x.text, mediaUrl: x.mediaUrl || null, closeOnly: !!x.closeOnly, audience: x.audience || [], createdAt: ts(x.createdAt) })),
+        myStories: statuses.filter(x => x.uid === user.uid).map(x => ({ id: x.id, text: x.text, mediaUrl: x.mediaUrl || null, closeOnly: !!x.closeOnly, audienceCount: audienceCountOf(x), createdAt: ts(x.createdAt) })),
         myHighlights: highlights.filter(x => x.uid === user.uid).map(x => ({ id: x.id, title: x.title, text: x.text, mediaUrl: x.mediaUrl || null, closeOnly: !!x.closeOnly, createdAt: ts(x.createdAt) })),
         rooms: myRooms.map(r => ({ id: r.id, title: r.title, type: r.type, members: r.members.length })),
         mySentMessages: mySent,
@@ -2220,7 +2343,9 @@ export default function Home() {
       if (!storyAudienceReady()) return false;
       const aud = storyAudience();
       const a = await uploadToStorage(prepared, file.name, prepared.type || storyType, { kind: "story", closeOnly: aud.closeOnly, audience: aud.audience });
-      await addDoc(collection(db, "statuses"), { uid: user.uid, name: myName(), text: (opts?.caption ?? statusText).trim().slice(0, 300) || "Story", mediaUrl: a.url, closeOnly: aud.closeOnly, audience: aud.audience, ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) });
+      const viewers = audienceViewers(aud.closeOnly, aud.audience, user.uid);
+      const data = { uid: user.uid, name: myName(), text: (opts?.caption ?? statusText).trim().slice(0, 300) || "Story", mediaUrl: a.url, closeOnly: aud.closeOnly, ...(aud.closeOnly ? { audienceCount: viewers.length } : { audience: [] as string[] }), ...(storyMusic ? { music: storyMusic } : {}), createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000) };
+      if (viewers.length) await createWithAudienceGrants("status", "statuses", data, user.uid, viewers); else await addDoc(collection(db, "statuses"), data);
       trackEvent("story_created", storyType.startsWith("video/") ? "video" : "photo"); if (!opts?.label) { setStatusText(""); setStoryMusic(null); setNotice("Story posted for 24 hours — free upload, no Blaze needed."); }
       return true; }
     catch (e) { setError(friendlyStorageError(e) + " Text status work ചെയ്യും."); return false; }
@@ -2246,14 +2371,23 @@ export default function Home() {
       const existing = highlights.find(h => h.uid === user.uid && (h.sourceStoryId ? h.sourceStoryId === s.id : !!s.mediaUrl && (h.mediaUrl || "") === s.mediaUrl && (h.text || "") === (s.text || "").slice(0, 300)));
       if (existing) { setHighlightView(existing); setNotice("ഈ story ഇതിനകം Highlights-ൽ ഉണ്ട് / Already in your Highlights."); return; }
       const title = ((s.text || "").replace(/^\s*(?:\u{1F4F7}|\u{1F3B5}|\u{1F3A5}|\u{1F3AC})\s*/u, "").trim().slice(0, 40) || "Highlights");
-      const hlData = { uid: user.uid, title, text: (s.text || "").slice(0, 300), ...(s.mediaUrl ? { mediaUrl: s.mediaUrl } : {}), closeOnly: !!s.closeOnly, audience: s.audience || [], createdAt: serverTimestamp() };
+      // Same audience as the story, as per-viewer grants — never the
+      // list on the highlight doc. Legacy stories still carrying the
+      // list fall back to it here (migration removes it from the story).
+      let viewers: string[] = [];
+      if (s.closeOnly) {
+        viewers = await audienceViewersOf("status", s.id, user.uid).catch(() => [] as string[]);
+        if (!viewers.length) viewers = audienceViewers(true, s.audience || [], user.uid);
+      }
+      const hlData = { uid: user.uid, title, text: (s.text || "").slice(0, 300), ...(s.mediaUrl ? { mediaUrl: s.mediaUrl } : {}), closeOnly: !!s.closeOnly, ...(s.closeOnly ? { audienceCount: viewers.length } : { audience: [] as string[] }), createdAt: serverTimestamp() };
       // sourceStoryId needs the updated rules; retry without it if the
       // published rules are older so Highlights never break on deploy order.
-      const ref = await addDoc(collection(db, "highlights"), { ...hlData, sourceStoryId: s.id }).catch(async (e) => {
-        if (!String((e as { code?: string })?.code || "").includes("permission-denied")) throw e;
-        return addDoc(collection(db!, "highlights"), hlData);
+      const createHighlight = (data: DocumentData) => viewers.length ? createWithAudienceGrants("highlight", "highlights", data, user.uid, viewers) : addDoc(collection(db!, "highlights"), data);
+      const ref = await createHighlight({ ...hlData, sourceStoryId: s.id }).catch(async (e) => {
+        if (!String((e as { code?: string })?.code || "").includes("permission-denied") || viewers.length) throw e;
+        return createHighlight(hlData);
       });
-      setHighlightView({ id: ref.id, uid: user.uid, title, text: (s.text || "").slice(0, 300), mediaUrl: s.mediaUrl, sourceStoryId: s.id, closeOnly: !!s.closeOnly, audience: s.audience || [] });
+      setHighlightView({ id: ref.id, uid: user.uid, title, text: (s.text || "").slice(0, 300), mediaUrl: s.mediaUrl, sourceStoryId: s.id, closeOnly: !!s.closeOnly, audienceCount: viewers.length });
       setNotice("Highlight save ആയി / Saved to Highlights — profile-ലും Story page-ലും കാണാം.");
     } catch (e) { const code = (e as { code?: string })?.code || ""; if (code.includes("permission-denied")) setError("Highlight save ആയില്ല — പുതിയ Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ / Highlight was denied; publish the new Firestore rules."); else fail(e, "Highlight failed"); }
     finally { releaseAction(`highlight:${s.id}`); }
@@ -2990,7 +3124,7 @@ export default function Home() {
  <span className="story-mini-media">{s.mediaUrl ? <ResolvedMedia url={s.mediaUrl} alt="Story" thumb /> : <Avatar name={s.name || "User"} photo={visiblePhoto(s.uid, profiles.find(pr => pr.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined))} className="story-mini-avatar" />}</span>
  <strong>{s.uid === user.uid ? "Your story" : s.name}{seen ? <> · <Check size={11} aria-hidden="true" /> Seen</> : null}</strong>
  <span className="story-mini-text">{s.text || "Story"}</span>
- <small>{storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST{s.closeOnly ? <> · <Lock size={11} aria-hidden="true" /> {(s.audience || []).length} people only</> : null}</small>
+ <small>{storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST{s.closeOnly ? <> · <Lock size={11} aria-hidden="true" /> {audienceCountOf(s)} people only</> : null}</small>
  </button>
  <div className="story-mini-actions">
               {s.uid !== user.uid && <button type="button" onClick={() => setProfileView(s.uid)} title="Open public profile">Profile</button>}{s.uid !== user.uid && <button type="button" onClick={() => openDmByUid(s.uid, s.name)} title="Open DM">DM</button>}
@@ -3846,13 +3980,13 @@ export default function Home() {
  <div aria-label={`Story ${idx + 1} of ${viewableStories.length}`} style={{ display: "flex", gap: 4 }}>{viewableStories.map((x, i) => <span key={x.id} style={{ flex: 1, height: 3, borderRadius: 99, background: "rgba(255,255,255,.3)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${i < idx ? 100 : i === idx ? Math.round(storyProgress * 100) : 0}%`, background: "#fff", transition: "width 50ms linear" }} /></span>)}</div>
  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
  <button aria-label="Open profile" onClick={() => setProfileView(s.uid)} style={{background:"none",border:0,padding:0}}><Avatar name={s.name} photo={visiblePhoto(s.uid, profiles.find(p => p.uid === s.uid)?.photoURL || (s.uid === user.uid ? myProfile?.photoURL || user.photoURL || undefined : undefined))} className="avatar blue" /></button>
- <span style={{ flex: 1 }}><button onClick={() => { if (s.uid !== user.uid) { setStoryView(null); openDmByUid(s.uid, s.name); } }} title="Open DM" style={{background:"none",border:0,color:"inherit",padding:0,fontWeight:800}}>{s.uid === user.uid ? "Your story" : s.name}</button><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST{s.closeOnly ? <> · <Lock size={11} style={{ verticalAlign: -1 }} aria-hidden="true" /> {(s.audience || []).length} people only</> : null} · {idx + 1}/{viewableStories.length}</span></span>
+ <span style={{ flex: 1 }}><button onClick={() => { if (s.uid !== user.uid) { setStoryView(null); openDmByUid(s.uid, s.name); } }} title="Open DM" style={{background:"none",border:0,color:"inherit",padding:0,fontWeight:800}}>{s.uid === user.uid ? "Your story" : s.name}</button><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST{s.closeOnly ? <> · <Lock size={11} style={{ verticalAlign: -1 }} aria-hidden="true" /> {audienceCountOf(s)} people only</> : null} · {idx + 1}/{viewableStories.length}</span></span>
  <span className="story-menu-wrap" onPointerDown={e => e.stopPropagation()}>
- <button type="button" aria-label="Story options" aria-haspopup="menu" aria-expanded={storyMenuOpen} title="Story options · Delete / time / details" onClick={() => { const next = !storyMenuOpen; setStoryMenuOpen(next); if (next && s.uid === user.uid && storyViewersFor !== s.id) void loadStoryViewers(s.id); }} style={{ width: 40, height: 40, minWidth: 40, minHeight: 40, flex: "none", padding: 0, display: "grid", placeItems: "center", borderRadius: "50%" }}><MoreVertical size={20} /></button>
+ <button type="button" aria-label="Story options" aria-haspopup="menu" aria-expanded={storyMenuOpen} title="Story options · Delete / time / details" onClick={() => { const next = !storyMenuOpen; setStoryMenuOpen(next); if (next && s.uid === user.uid) { void loadStoryAudience(s); if (storyViewersFor !== s.id) void loadStoryViewers(s.id); } }} style={{ width: 40, height: 40, minWidth: 40, minHeight: 40, flex: "none", padding: 0, display: "grid", placeItems: "center", borderRadius: "50%" }}><MoreVertical size={20} /></button>
             {storyMenuOpen && <span className="story-menu" role="menu">
  <span className="story-menu-info inline-icon"><Clock size={12} aria-hidden="true" /> Posted {storyAgo(s.createdAt)} · {fmtTime(s.createdAt)} IST</span>
- <span className="story-menu-info inline-icon">{s.closeOnly ? <><Lock size={12} aria-hidden="true" /> Private story — {(s.audience || []).length} selected {(s.audience || []).length === 1 ? "person" : "people"} only</> : <><Globe size={12} aria-hidden="true" /> Everyone signed in can see this story</>}</span>
-              {s.uid === user.uid && s.closeOnly && (s.audience || []).length > 0 && <span className="story-menu-info">Who: {(s.audience || []).map(uid => profiles.find(pr => pr.uid === uid)?.displayName || "User").slice(0, 12).join(", ")}{(s.audience || []).length > 12 ? "…" : ""}</span>}
+ <span className="story-menu-info inline-icon">{s.closeOnly ? <><Lock size={12} aria-hidden="true" /> Private story — {audienceCountOf(s)} selected {audienceCountOf(s) === 1 ? "person" : "people"} only</> : <><Globe size={12} aria-hidden="true" /> Everyone signed in can see this story</>}</span>
+              {s.uid === user.uid && s.closeOnly && storyAudienceNames.storyId === s.id && storyAudienceNames.uids.length > 0 && <span className="story-menu-info">Who: {storyAudienceNames.uids.map(uid => profiles.find(pr => pr.uid === uid)?.displayName || "User").slice(0, 12).join(", ")}{storyAudienceNames.uids.length > 12 ? "…" : ""}</span>}
               {s.uid === user.uid && <button type="button" role="menuitem" onClick={() => void loadStoryViewers(s.id)}><Eye size={15} aria-hidden="true" /> Viewers{storyViewersFor === s.id && storyViewers ? ` (${storyViewers.length})` : ""}</button>}
               {s.uid === user.uid && <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); saveHighlight(s); }}><Star size={15} aria-hidden="true" /> {t.highlight}</button>}
  <button type="button" role="menuitem" onClick={() => { setStoryMenuOpen(false); setProfileView(s.uid); }}><UserIcon size={15} aria-hidden="true" /> Open profile</button>
@@ -3954,7 +4088,7 @@ export default function Home() {
  <figure onClick={e => e.stopPropagation()} onTouchStart={e => { highlightTouchX.current = e.touches[0]?.clientX ?? null; }} onTouchEnd={e => { const x0 = highlightTouchX.current; highlightTouchX.current = null; if (x0 === null) return; const dx = (e.changedTouches[0]?.clientX ?? x0) - x0; if (dx <= -50) { highlightSwipeAt.current = Date.now(); goHl(hlIdx + 1); } else if (dx >= 50) { highlightSwipeAt.current = Date.now(); goHl(hlIdx - 1); } }}>{hlCurrent.mediaUrl ? <ResolvedMedia url={hlCurrent.mediaUrl} alt={hlCurrent.title || "Highlight"} /> : null}
  <figcaption><strong className="inline-icon"><Star size={14} aria-hidden="true" /> {hlCurrent.title || "Highlights"}</strong>{hlCurrent.closeOnly ? <> · <Lock size={12} aria-hidden="true" /> Close friends only</> : null}<br />{hlCurrent.text || ""}<br /><small>{hlCurrent.uid === user.uid ? "Your highlight" : profiles.find(pr => pr.uid === hlCurrent.uid)?.displayName || "User"}{hlCurrent.createdAt ? ` · ${fmtTime(hlCurrent.createdAt)} IST` : ""} · {hlIdx + 1} / {hlList.length}</small></figcaption>
  {hlList.length > 1 && <div style={{ display: "flex", gap: 8, justifyContent: "space-between", marginTop: 8 }}><button type="button" className="profile-btn inline-icon" style={{ minHeight: 48 }} disabled={hlIdx === 0} onClick={() => { if (Date.now() - highlightSwipeAt.current < 500) return; goHl(hlIdx - 1); }}><ChevronLeft size={16} aria-hidden="true" /> {t.previous}</button><button type="button" className="profile-btn inline-icon" style={{ minHeight: 48 }} disabled={hlIdx >= hlList.length - 1} onClick={() => { if (Date.now() - highlightSwipeAt.current < 500) return; goHl(hlIdx + 1); }}>{t.next} <ChevronRight size={16} aria-hidden="true" /></button></div>}
- {hlCurrent.uid === user.uid && <button type="button" className="profile-btn profile-btn-danger inline-icon" onClick={async () => { if (!db || !(await rockConfirm("Delete this highlight? / ഈ highlight delete ചെയ്യണോ?", { danger: true }))) return; try { await deleteDoc(doc(db, "highlights", hlCurrent.id)); setHighlightList(hlList.filter(h => h.id !== hlCurrent.id)); setHighlightView(null); setNotice("Highlight deleted."); } catch (e) { fail(e, "Delete highlight failed"); } }}><Trash2 size={14} aria-hidden="true" /> Delete highlight</button>}
+ {hlCurrent.uid === user.uid && <button type="button" className="profile-btn profile-btn-danger inline-icon" onClick={async () => { if (!db || !(await rockConfirm("Delete this highlight? / ഈ highlight delete ചെയ്യണോ?", { danger: true }))) return; try { await deleteDoc(doc(db, "highlights", hlCurrent.id)); void deleteAudienceGrants("highlight", hlCurrent.id, user.uid); setHighlightList(hlList.filter(h => h.id !== hlCurrent.id)); setHighlightView(null); setNotice("Highlight deleted."); } catch (e) { fail(e, "Delete highlight failed"); } }}><Trash2 size={14} aria-hidden="true" /> Delete highlight</button>}
  </figure></div>; })()}
 </main>;
 }

@@ -13,10 +13,48 @@ service cloud.firestore {
       return after.toSet().difference(before.toSet()).hasOnly([request.auth.uid])
         && before.toSet().difference(after.toSet()).hasOnly([request.auth.uid]);
     }
-    function canSeeAudience(data) {
+    // Close-friends privacy: the audience list itself is NEVER stored on
+    // the story/highlight/upload document any more (a viewer who could
+    // read the doc could read the whole close-friends list from it).
+    // Instead each viewer gets one audienceGrants/{kind}_{docId}_{uid}
+    // doc that only that viewer and the owner can read, so a viewer can
+    // prove "I may see this" without learning who else may. The legacy
+    // 'audience' branch below only covers pre-fix documents until the
+    // owner's app migrates them (grants created, list deleted); new
+    // documents may not carry a non-empty audience list at all.
+    function hasAudienceGrant(kind, docId) {
+      return exists(/databases/$(database)/documents/audienceGrants/$(kind + '_' + docId + '_' + request.auth.uid));
+    }
+    function canSeeAudience(kind, docId, data) {
       return data.get('closeOnly', false) != true
         || data.uid == request.auth.uid
+        || hasAudienceGrant(kind, docId)
         || request.auth.uid in data.get('audience', []);
+    }
+    // New close-only docs carry only a count, never the list. A legacy
+    // empty 'audience' field from an old client is tolerated; a
+    // non-empty one is rejected so the list cannot leak again.
+    function audienceFieldsOk(data) {
+      return data.get('audience', []) is list
+        && data.get('audience', []).size() == 0
+        && data.get('audienceCount', 0) is int
+        && data.get('audienceCount', 0) >= 0
+        && data.get('audienceCount', 0) <= 500
+        && (data.get('closeOnly', false) == true
+            || data.get('audienceCount', 0) == 0);
+    }
+    // Owner migration of a legacy doc: delete the audience list (grants
+    // are created in the same batch by the client) and keep only the
+    // count. Nothing else about the doc may change in that update.
+    function audienceMigrationOk() {
+      return resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['audience', 'audienceCount'])
+        && request.resource.data.get('audience', []) is list
+        && request.resource.data.get('audience', []).size() == 0
+        && request.resource.data.get('audienceCount', 0) is int
+        && request.resource.data.get('audienceCount', 0)
+             == resource.data.get('audience', []).size();
     }
     // Account privacy fields on the public user doc (shared web/native):
     // accountPrivacy 'public'|'private', profilePicVisibility
@@ -231,11 +269,11 @@ service cloud.firestore {
           || get(/databases/$(database)/documents/rooms/$(roomId)).data.get('type', '') != 'channel'
           || get(/databases/$(database)/documents/rooms/$(roomId)).data.get('createdBy', '') == request.auth.uid);
     }
-    function canReadUpload(data) {
+    function canReadUpload(uploadId, data) {
       return signedIn() && (isAdmin() || data.uid == request.auth.uid
         || data.context == 'profile' || data.context == 'feed'
         || (data.context == 'room' && (isMember(data.roomId) || isChannel(data.roomId)))
-        || (data.context == 'story' && canSeeAudience(data)));
+        || (data.context == 'story' && canSeeAudience('upload', uploadId, data)));
     }
     function profileMusicOk() {
       return !('profileMusic' in request.resource.data)
@@ -1013,16 +1051,70 @@ service cloud.firestore {
     match /{path=**}/messages/{messageId} {
       allow read: if isAdmin() && path.size() == 2 && path[0] == 'rooms';
     }
-    // Status / stories: close-friends audience enforced in rules (audience snapshot).
+    // Per-viewer audience grants for close-friends/selected/group
+    // stories, highlights and story-media uploads. One doc per viewer:
+    // audienceGrants/{kind}_{docId}_{viewerUid}. Only that viewer and
+    // the owner can read it, so no viewer can learn the whole
+    // close-friends list (the list is not on the story doc any more).
+    // Admin moderation does not need the list, so admin cannot read
+    // grants; admin can still delete a story/highlight/upload itself.
+    match /audienceGrants/{grantId} {
+      allow read: if signedIn()
+        && (resource.data.viewerUid == request.auth.uid
+            || resource.data.ownerUid == request.auth.uid);
+      // Only the owner of the target doc may grant, only for their own
+      // close-only doc (getAfter: the doc and its grants are written in
+      // one batch), and a group status may only be granted to members
+      // of that group. Nobody can grant themselves access to someone
+      // else's close-friends story.
+      allow create: if signedIn()
+        && request.resource.data.keys()
+             .hasOnly(['kind','docId','ownerUid','viewerUid','createdAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.viewerUid is string
+        && request.resource.data.viewerUid.size() > 0
+        && request.resource.data.viewerUid.size() <= 200
+        && request.resource.data.viewerUid != request.auth.uid
+        && request.resource.data.docId is string
+        && request.resource.data.docId.size() > 0
+        && request.resource.data.docId.size() <= 200
+        && grantId == request.resource.data.kind + '_'
+             + request.resource.data.docId + '_'
+             + request.resource.data.viewerUid
+        && request.resource.data.createdAt == request.time
+        && ((request.resource.data.kind == 'status'
+              && existsAfter(/databases/$(database)/documents/statuses/$(request.resource.data.docId))
+              && getAfter(/databases/$(database)/documents/statuses/$(request.resource.data.docId)).data.uid == request.auth.uid
+              && getAfter(/databases/$(database)/documents/statuses/$(request.resource.data.docId)).data.get('closeOnly', false) == true
+              && (!('groupId' in getAfter(/databases/$(database)/documents/statuses/$(request.resource.data.docId)).data)
+                  || request.resource.data.viewerUid in get(/databases/$(database)/documents/rooms/$(getAfter(/databases/$(database)/documents/statuses/$(request.resource.data.docId)).data.groupId)).data.get('members', [])))
+            || (request.resource.data.kind == 'highlight'
+              && existsAfter(/databases/$(database)/documents/highlights/$(request.resource.data.docId))
+              && getAfter(/databases/$(database)/documents/highlights/$(request.resource.data.docId)).data.uid == request.auth.uid
+              && getAfter(/databases/$(database)/documents/highlights/$(request.resource.data.docId)).data.get('closeOnly', false) == true)
+            || (request.resource.data.kind == 'upload'
+              && existsAfter(/databases/$(database)/documents/uploads/$(request.resource.data.docId))
+              && getAfter(/databases/$(database)/documents/uploads/$(request.resource.data.docId)).data.uid == request.auth.uid
+              && getAfter(/databases/$(database)/documents/uploads/$(request.resource.data.docId)).data.get('context', '') == 'story'
+              && getAfter(/databases/$(database)/documents/uploads/$(request.resource.data.docId)).data.get('closeOnly', false) == true));
+      allow update: if false;
+      // Owner cleanup when the story/highlight/upload is deleted; a
+      // viewer may drop their own grant; admin may clean up orphans.
+      allow delete: if signedIn()
+        && (resource.data.ownerUid == request.auth.uid
+            || resource.data.viewerUid == request.auth.uid
+            || isAdmin());
+    }
+    // Status / stories: close-friends audience enforced in rules (per-viewer grants, no list on the doc).
     match /statuses/{statusId} {
       // No expiresAt check here: list queries cannot prove it, so it denied
       // the whole public/close-friends status query. The client filters
       // expired statuses and the hourly cleanup deletes them.
-      allow read: if signedIn() && (isAdmin() || canSeeAudience(resource.data));
+      allow read: if signedIn() && (isAdmin() || canSeeAudience('status', statusId, resource.data));
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
         && request.resource.data.text is string && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 300
-        && request.resource.data.keys().hasOnly(['uid','name','text','mediaUrl','closeOnly','audience','music','createdAt','expiresAt','groupId','groupName'])
+        && request.resource.data.keys().hasOnly(['uid','name','text','mediaUrl','closeOnly','audience','audienceCount','music','createdAt','expiresAt','groupId','groupName'])
         && (!('groupId' in request.resource.data) || (
           request.resource.data.groupId is string
           && request.resource.data.get('groupName', '') is string && request.resource.data.get('groupName', '').size() <= 80
@@ -1030,7 +1122,8 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/rooms/$(request.resource.data.groupId))
           && get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('type', '') == 'group'
           && request.auth.uid in get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('members', [])
-          && request.resource.data.get('audience', []).hasOnly(get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('members', []))
+          && request.resource.data.get('audienceCount', 0) is int
+          && request.resource.data.get('audienceCount', 0) <= get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('members', []).size()
           && (get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('groupStatusPermission', 'everyone') != 'admins'
             || request.auth.uid == get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('createdBy', '')
             || request.auth.uid in get(/databases/$(database)/documents/rooms/$(request.resource.data.groupId)).data.get('admins', []))))
@@ -1041,8 +1134,12 @@ service cloud.firestore {
           && request.resource.data.music.streamUrl is string && request.resource.data.music.streamUrl.size() <= 1000
           && request.resource.data.music.get('pageUrl', '') is string && request.resource.data.music.get('pageUrl', '').size() <= 1000))
         && request.resource.data.get('closeOnly', false) is bool
-        && request.resource.data.get('audience', []) is list
-        && request.resource.data.get('audience', []).size() <= 500
+        && audienceFieldsOk(request.resource.data)
+        // A close-only story with nobody granted is a mistake, except a
+        // group status in a group where only the poster is a member.
+        && (request.resource.data.get('closeOnly', false) != true
+            || request.resource.data.get('audienceCount', 0) >= 1
+            || 'groupId' in request.resource.data)
         && request.resource.data.get('name', '') is string
         && request.resource.data.get('name', '').size() <= 80
         && request.resource.data.get('mediaUrl', '') is string
@@ -1060,11 +1157,14 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       // React: a viewer who can see the status may set only their own
       // reaction entry (members can react even when posting is admin-only).
-      allow update: if signedIn() && canSeeAudience(resource.data)
+      allow update: if signedIn() && canSeeAudience('status', statusId, resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
         && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
         && request.resource.data.reactions[request.auth.uid] is string
         && request.resource.data.reactions[request.auth.uid].size() <= 8;
+      // Legacy audience-list migration by the owner (see
+      // audienceMigrationOk): grants replace the list on the doc.
+      allow update: if signedIn() && audienceMigrationOk();
       // Story viewers: a viewer records only their own view, only on a story
       // they are allowed to see; only the story owner (or admin) can list them.
       match /views/{viewerUid} {
@@ -1074,7 +1174,7 @@ service cloud.firestore {
         allow create, update: if signedIn() && request.auth.uid == viewerUid
           && exists(/databases/$(database)/documents/statuses/$(statusId))
           && get(/databases/$(database)/documents/statuses/$(statusId)).data.uid != request.auth.uid
-          && canSeeAudience(get(/databases/$(database)/documents/statuses/$(statusId)).data)
+          && canSeeAudience('status', statusId, get(/databases/$(database)/documents/statuses/$(statusId)).data)
           && request.resource.data.keys().hasOnly(['uid','name','seenAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.name is string && request.resource.data.name.size() <= 80
@@ -1303,16 +1403,15 @@ service cloud.firestore {
       }
     }
     match /highlights/{highlightId} {
-      allow read: if signedIn() && (isAdmin() || canSeeAudience(resource.data));
+      allow read: if signedIn() && (isAdmin() || canSeeAudience('highlight', highlightId, resource.data));
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid','title','text','mediaUrl','sourceStoryId','closeOnly','audience','createdAt'])
+        && request.resource.data.keys().hasOnly(['uid','title','text','mediaUrl','sourceStoryId','closeOnly','audience','audienceCount','createdAt'])
         && request.resource.data.get('title', '') is string && request.resource.data.get('title', '').size() <= 60
         && request.resource.data.get('text', '') is string && request.resource.data.get('text', '').size() <= 300
         && request.resource.data.get('mediaUrl', '') is string && request.resource.data.get('mediaUrl', '').size() <= 2000
         && request.resource.data.get('sourceStoryId', '') is string && request.resource.data.get('sourceStoryId', '').size() <= 200
         && request.resource.data.get('closeOnly', false) is bool
-        && request.resource.data.get('audience', []) is list
-        && request.resource.data.get('audience', []).size() <= 500
+        && audienceFieldsOk(request.resource.data)
         && request.resource.data.createdAt == request.time
         // A named source story must be the author's own story, so a
         // close-friends story cannot be re-highlighted as public by
@@ -1321,7 +1420,8 @@ service cloud.firestore {
           || (exists(/databases/$(database)/documents/statuses/$(request.resource.data.sourceStoryId))
             && get(/databases/$(database)/documents/statuses/$(request.resource.data.sourceStoryId)).data.uid == request.auth.uid));
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
-      allow update: if false;
+      // Only the legacy audience-list migration may update a highlight.
+      allow update: if signedIn() && audienceMigrationOk();
     }
     // ROCK AI private history: only the owner can read/write their own AI room.
     match /aiRooms/{uid} {
@@ -1349,7 +1449,7 @@ service cloud.firestore {
     // Metadata context decides who may read: room members (channel preview
     // included), story audience, or any signed-in user for profile/feed.
     match /uploads/{uploadId} {
-      allow read: if canReadUpload(resource.data);
+      allow read: if canReadUpload(uploadId, resource.data);
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
         && request.resource.data.name is string && request.resource.data.name.size() <= 200
         && request.resource.data.type is string
@@ -1359,16 +1459,18 @@ service cloud.firestore {
         && request.resource.data.size > 0 && request.resource.data.size <= 5242880
         && request.resource.data.chunkCount is int
         && request.resource.data.chunkCount >= 1 && request.resource.data.chunkCount <= 10
-        && request.resource.data.keys().hasOnly(['uid','name','type','size','chunkCount','context','roomId','closeOnly','audience','createdAt'])
+        && request.resource.data.keys().hasOnly(['uid','name','type','size','chunkCount','context','roomId','closeOnly','audience','audienceCount','createdAt'])
         && ((request.resource.data.context == 'room' && canUploadRoom(request.resource.data.roomId))
           || request.resource.data.context == 'profile'
           || request.resource.data.context == 'feed'
           || (request.resource.data.context == 'story'
-            && request.resource.data.get('audience', []).size() <= 500));
-      allow update: if false;
+            && request.resource.data.get('closeOnly', false) is bool
+            && audienceFieldsOk(request.resource.data)));
+      // Only the legacy audience-list migration may update an upload.
+      allow update: if signedIn() && audienceMigrationOk();
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       match /chunks/{chunkId} {
-        allow read: if canReadUpload(get(/databases/$(database)/documents/uploads/$(uploadId)).data);
+        allow read: if canReadUpload(uploadId, get(/databases/$(database)/documents/uploads/$(uploadId)).data);
         allow create: if signedIn()
           && get(/databases/$(database)/documents/uploads/$(uploadId)).data.uid == request.auth.uid
           && request.resource.data.keys().hasOnly(['index','data'])
