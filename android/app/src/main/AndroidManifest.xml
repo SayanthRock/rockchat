@@ -3,6 +3,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Find friends from phone contacts: requested ONLY when the user taps
+         the find button in Contacts, never at startup. Numbers are hashed
+         on-device; names/raw numbers are never uploaded. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Core-Telecom self-managed calls: incoming calls are added to
          Telecom and ring inside a phoneCall foreground service, so
          Android 17 background-audio muting cannot silence the ring. -->
@@ -11,8 +15,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
-    <!-- Package visibility so invite buttons can check WhatsApp/Telegram/SMS/Email.
-         The app never reads the phone address book. -->
+    <!-- Package visibility so invite buttons can check WhatsApp/Telegram/SMS/Email. -->
     <queries>
         <package android:name="com.whatsapp" />
         <package android:name="org.telegram.messenger" />

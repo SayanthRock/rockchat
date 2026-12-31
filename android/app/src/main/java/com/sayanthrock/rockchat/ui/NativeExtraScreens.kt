@@ -1,6 +1,10 @@
 package com.sayanthrock.rockchat.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.ContextCompat
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -192,27 +196,7 @@ fun ContactsScreen(
                 }
             }
         }
-        item {
-            // Find friends, privacy-first: this app never reads, uploads or
-            // stores the phone address book, and there is no phone-number
-            // matching. People are found by username or invite link only.
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = RockCard),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Find friends 🔎", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(
-                        "നിങ്ങളുടെ phone contacts ROCK CHAT വായിക്കുകയോ upload " +
-                            "ചെയ്യുകയോ സൂക്ഷിക്കുകയോ ഇല്ല. Phone number വെച്ച് ആളെ " +
-                            "കണ്ടെത്തുന്ന option-ഉം ഇല്ല. Username തിരഞ്ഞോ invite " +
-                            "link അയച്ചോ സുഹൃത്തുക്കളെ കണ്ടെത്തൂ.",
-                        color = RockMuted
-                    )
-                }
-            }
-        }
+        item { PhoneContactsCard(me, onOpenProfile) }
         item { InviteCard(me) }
         item {
             OutlinedTextField(
@@ -970,6 +954,247 @@ fun AdminScreen(me: UserProfile) {
                                 .onFailure { error = it.message ?: "Delete ആയില്ല." }
                         }
                     }) { Text("Delete") }
+                }
+            }
+        }
+    }
+}
+
+// Find friends from phone contacts — privacy-first, opt-in only.
+// READ_CONTACTS is requested ONLY when the user taps the find button,
+// never at startup. Only the NUMBER column is read (no names), numbers are
+// hashed on-device, and only hashes go to Firestore for matching. Only
+// people who opted in with their own number can be found. Honest limits,
+// also shown in UI: a phone hash can be guessed; no SMS verification
+// (paid), so a claim is unverified and first-claim wins.
+@Composable
+private fun PhoneContactsCard(me: UserProfile, onOpenProfile: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val db = remember { FirebaseFirestore.getInstance() }
+    var myHash by remember { mutableStateOf<String?>(null) }
+    var ownNumber by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var matches by remember { mutableStateOf<List<UserProfile>?>(null) }
+    val rulesHint = "Firestore rules publish ചെയ്ത ശേഷം വീണ്ടും ശ്രമിക്കൂ / " +
+        "Publish the new Firestore rules in Firebase, then try again."
+
+    LaunchedEffect(me.uid) {
+        try {
+            val snap = db.collection("phoneIndex").whereEqualTo("uid", me.uid)
+                .limit(1).get().await()
+            myHash = snap.documents.firstOrNull()?.id
+        } catch (e: Exception) {
+            myHash = null // rules not published yet; actions explain
+        }
+    }
+
+    fun findFromContacts() {
+        if (busy) return
+        busy = true; note = null; matches = null
+        scope.launch {
+            try {
+                // NUMBER column only — contact names are never read.
+                val numbers = mutableListOf<String>()
+                context.contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                    null, null, null
+                )?.use { cursor ->
+                    val idx = cursor.getColumnIndex(
+                        ContactsContract.CommonDataKinds.Phone.NUMBER
+                    )
+                    while (cursor.moveToNext() && numbers.size < 500) {
+                        if (idx >= 0) cursor.getString(idx)?.let { numbers.add(it) }
+                    }
+                }
+                val hashes = numbers.flatMap { Logic.phoneCandidates(it) }
+                    .toSet().map { Logic.phoneHash(it) }
+                if (hashes.isEmpty()) {
+                    note = "Phone-ൽ നമ്പറുകൾ കിട്ടിയില്ല. / No numbers found on this phone."
+                    matches = emptyList()
+                    return@launch
+                }
+                val foundUids = linkedSetOf<String>()
+                for (hash in hashes) {
+                    val snap = db.collection("phoneIndex").document(hash).get().await()
+                    val foundUid = snap.getString("uid")
+                    if (snap.exists() && !foundUid.isNullOrBlank() && foundUid != me.uid) {
+                        foundUids.add(foundUid)
+                    }
+                }
+                val people = mutableListOf<UserProfile>()
+                for (foundUid in foundUids) {
+                    val doc = db.collection("users").document(foundUid).get().await()
+                    if (doc.exists() && doc.getBoolean("deactivated") != true) {
+                        people.add(UserProfile.from(doc))
+                    }
+                }
+                matches = people.sortedBy { it.displayName.lowercase() }
+                if (people.isEmpty()) {
+                    note = "ഈ contacts-ൽ ആരും number-find ON ചെയ്തിട്ടില്ല. " +
+                        "സുഹൃത്തിനോട് Contacts-ൽ അവരുടെ നമ്പർ ചേർക്കാൻ പറയൂ, " +
+                        "അല്ലെങ്കിൽ invite link അയക്കൂ. / Nobody in these contacts " +
+                        "has turned on find-by-number yet."
+                }
+            } catch (e: Exception) {
+                note = rulesHint
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) findFromContacts()
+        else note = "Contacts permission കൊടുത്തില്ല, അതുകൊണ്ട് തിരഞ്ഞില്ല. " +
+            "Username തിരഞ്ഞോ invite link അയച്ചോ കണ്ടെത്താം. / Permission " +
+            "not given, so nothing was searched."
+    }
+
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = RockCard),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Phone contacts-ൽ നിന്ന് സുഹൃത്തുക്കളെ കണ്ടെത്തൂ 🔎",
+                fontWeight = FontWeight.Bold, fontSize = 17.sp
+            )
+            Text(
+                "നിങ്ങൾ tap ചെയ്യുമ്പോൾ മാത്രമേ contacts permission ചോദിക്കൂ. " +
+                    "പേരുകളോ നമ്പറുകളോ upload ചെയ്യില്ല — നമ്പർ ഈ phone-ൽ " +
+                    "തന്നെ hash ആക്കി hash മാത്രം match ചെയ്യാൻ അയക്കും. " +
+                    "സ്വന്തം നമ്പർ ചേർത്ത് ON ചെയ്തവരെ മാത്രമേ കണ്ടെത്തൂ.",
+                color = RockMuted
+            )
+            Text(
+                "Honest limit: a phone-number hash can be guessed, and there " +
+                    "is no SMS verification (paid), so only add your number " +
+                    "if you are comfortable being findable. Gmail is never shown.",
+                color = RockMuted, fontSize = 13.sp
+            )
+            Text(
+                "1) നിങ്ങളെ കണ്ടെത്താൻ അനുവദിക്കൂ " + if (myHash != null) "— ON ✓" else "— OFF",
+                fontWeight = FontWeight.Bold
+            )
+            if (myHash == null) {
+                OutlinedTextField(
+                    ownNumber, { ownNumber = it },
+                    label = { Text("നിങ്ങളുടെ നമ്പർ · +91 98765 43210") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    shape = RoundedCornerShape(20.dp)
+                )
+                Button(
+                    onClick = {
+                        val normalized = Logic.normalizePhone(ownNumber)
+                        if (normalized.isEmpty()) {
+                            note = "ശരിയായ നമ്പർ country code-ഓടെ കൊടുക്കൂ, " +
+                                "ഉദാ: +91 98765 43210"
+                        } else if (!busy) {
+                            busy = true; note = null
+                            scope.launch {
+                                try {
+                                    val hash = Logic.phoneHash(normalized)
+                                    val existing = db.collection("phoneIndex")
+                                        .document(hash).get().await()
+                                    val owner = existing.getString("uid")
+                                    if (existing.exists() && owner != me.uid) {
+                                        note = "ഈ നമ്പർ മറ്റൊരു അക്കൗണ്ട് ഇതിനകം " +
+                                            "ചേർത്തിട്ടുണ്ട്. SMS verification " +
+                                            "ഇല്ലാത്തതിനാൽ ആദ്യം ചേർത്തത് നിലനിൽക്കും."
+                                    } else {
+                                        db.collection("phoneIndex").document(hash)
+                                            .set(
+                                                mapOf(
+                                                    "uid" to me.uid,
+                                                    "createdAt" to FieldValue.serverTimestamp()
+                                                )
+                                            ).await()
+                                        myHash = hash
+                                        ownNumber = ""
+                                        note = "ON ആയി. നമ്പർ തന്നെ സൂക്ഷിച്ചിട്ടില്ല, " +
+                                            "hash മാത്രം."
+                                    }
+                                } catch (e: Exception) {
+                                    note = rulesHint
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !busy && ownNumber.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (busy) "ചേർക്കുന്നു…" else "ON ചെയ്യൂ") }
+            } else {
+                OutlinedButton(
+                    onClick = {
+                        if (!busy) {
+                            busy = true; note = null
+                            scope.launch {
+                                try {
+                                    db.collection("phoneIndex").document(myHash!!)
+                                        .delete().await()
+                                    myHash = null
+                                    note = "OFF ആയി. ഇനി നമ്പർ വെച്ച് ആർക്കും " +
+                                        "നിങ്ങളെ കണ്ടെത്താൻ പറ്റില്ല."
+                                } catch (e: Exception) {
+                                    note = rulesHint
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("നമ്പർ നീക്കൂ · Remove my number") }
+            }
+            Text("2) സുഹൃത്തുക്കളെ തിരയൂ", fontWeight = FontWeight.Bold)
+            Button(
+                onClick = {
+                    // Permission is asked only here, on the user's tap.
+                    if (ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.READ_CONTACTS
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) findFromContacts()
+                    else permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (busy) "തിരയുന്നു…" else "Phone contacts-ൽ തിരയൂ") }
+            note?.let { Text(it, color = RockMuted, fontSize = 13.sp) }
+            matches?.takeIf { it.isNotEmpty() }?.let { people ->
+                Text("കിട്ടിയ സുഹൃത്തുക്കൾ · Found (${people.size})",
+                    fontWeight = FontWeight.Bold)
+                people.forEach { person ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable { onOpenProfile(person.uid) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PrivacyAvatar(
+                            me.uid, person,
+                            Logic.safePublicName(person.displayName, person.username),
+                            40
+                        )
+                        Column(Modifier.padding(start = 10.dp)) {
+                            Text(
+                                Logic.safePublicName(person.displayName, person.username),
+                                fontWeight = FontWeight.Bold
+                            )
+                            val handle = Logic.safePublicUsername(person.username)
+                            if (handle.isNotBlank()) {
+                                Text("@$handle", color = RockMuted, fontSize = 13.sp)
+                            }
+                        }
+                    }
                 }
             }
         }
