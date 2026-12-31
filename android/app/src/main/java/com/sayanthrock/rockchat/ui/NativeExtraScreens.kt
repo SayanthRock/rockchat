@@ -850,7 +850,7 @@ fun CallsScreen(me: UserProfile) {
 @Composable
 fun AdminScreen(me: UserProfile) {
     var info by remember { mutableStateOf("Checking admin access…") }
-    var reports by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var reports by remember { mutableStateOf<List<Triple<String, String, String>>>(emptyList()) }
     var users by remember {
         mutableStateOf<List<Triple<String, String, Boolean>>>(emptyList())
     }
@@ -887,7 +887,10 @@ fun AdminScreen(me: UserProfile) {
         }
         try {
             val snap = db.collection("reports").limit(50).get().await()
-            reports = snap.documents.map { it.id to (it.getString("reason") ?: "Report") }
+            reports = snap.documents.map {
+                Triple(it.id, it.getString("reason") ?: "Report",
+                    it.getString("screenshotUploadId") ?: "")
+            }
         } catch (e: Exception) {
             // Non-admins simply see no reports (rules deny the read).
         }
@@ -958,18 +961,45 @@ fun AdminScreen(me: UserProfile) {
                 Text("Reports", fontWeight = FontWeight.Bold)
                 if (reports.isEmpty()) Text("No reports loaded.", color = RockMuted)
             }
-            items(reports, key = { it.first }) { (reportId, reason) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(reason, Modifier.weight(1f).padding(8.dp))
-                    TextButton(onClick = {
-                        scope.launch {
-                            runCatching {
-                                FirebaseFirestore.getInstance().collection("reports")
-                                    .document(reportId).delete().await()
-                            }.onSuccess { error = "Report delete ചെയ്തു."; reload++ }
-                                .onFailure { error = it.message ?: "Delete ആയില്ല." }
-                        }
-                    }) { Text("Delete") }
+            items(reports, key = { it.first }) { (reportId, reason, screenshotId) ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(reason, Modifier.weight(1f).padding(8.dp))
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    val db = FirebaseFirestore.getInstance()
+                                    if (screenshotId.isNotBlank()) {
+                                        val meta = db.collection("uploads")
+                                            .document(screenshotId).get().await()
+                                        val count = (meta.getLong("chunkCount") ?: 0L).toInt()
+                                        for (i in 0 until count) {
+                                            db.collection("uploads").document(screenshotId)
+                                                .collection("chunks")
+                                                .document(i.toString().padStart(2, '0'))
+                                                .delete().await()
+                                        }
+                                        db.collection("uploads").document(screenshotId)
+                                            .delete().await()
+                                    }
+                                    db.collection("reports").document(reportId)
+                                        .delete().await()
+                                }.onSuccess { error = "Report delete ചെയ്തു."; reload++ }
+                                    .onFailure { error = it.message ?: "Delete ആയില്ല." }
+                            }
+                        }) { Text("Delete") }
+                    }
+                    if (screenshotId.isNotBlank()) {
+                        Text(
+                            "Screenshot — Admin മാത്രം / Admin only",
+                            color = RockMuted, style = MaterialTheme.typography.bodySmall
+                        )
+                        RemoteImage(
+                            "firestore-upload:$screenshotId",
+                            Modifier.fillMaxWidth().height(220.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                    }
                 }
             }
         }

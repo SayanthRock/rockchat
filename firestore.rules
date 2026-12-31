@@ -233,6 +233,7 @@ service cloud.firestore {
     }
     function canReadUpload(data) {
       return signedIn() && (isAdmin() || data.uid == request.auth.uid
+        || (data.context == 'report' && data.uid == request.auth.uid)
         || data.context == 'profile' || data.context == 'feed'
         || (data.context == 'room' && (isMember(data.roomId) || isChannel(data.roomId)))
         || (data.context == 'story' && canSeeAudience(data)));
@@ -575,12 +576,27 @@ service cloud.firestore {
     }
     match /reports/{reportId} {
       allow create: if signedIn() && request.resource.data.reporterId == request.auth.uid
-        && request.resource.data.keys().hasOnly(['reporterId','reportedUid','roomId','messageId','storyId','kind','reason','note','snapshotText','mediaUrl','reportedName','createdAt'])
+        && request.resource.data.keys().hasOnly(['reporterId','reportedUid','roomId','messageId','storyId','kind','reason','note','snapshotText','mediaUrl','reportedName','screenshotUploadId','createdAt'])
         && request.resource.data.reason is string && request.resource.data.reason.size() <= 80
         && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 300))
         && (!('snapshotText' in request.resource.data) || (request.resource.data.snapshotText is string && request.resource.data.snapshotText.size() <= 500))
-        && (!('mediaUrl' in request.resource.data) || (request.resource.data.mediaUrl is string && request.resource.data.mediaUrl.size() <= 2000));
-      allow read, delete: if isAdmin();
+        && (!('mediaUrl' in request.resource.data) || (request.resource.data.mediaUrl is string && request.resource.data.mediaUrl.size() <= 2000))
+        // Optional report screenshot: must be the reporter's own
+        // 'report'-context image upload (owner + Admin read only, see
+        // canReadUpload). A report can never point at someone else's
+        // upload or at a public profile/feed/room/story upload.
+        && (!('screenshotUploadId' in request.resource.data)
+          || (request.resource.data.screenshotUploadId is string
+            && request.resource.data.screenshotUploadId.size() >= 1
+            && request.resource.data.screenshotUploadId.size() <= 128
+            && exists(/databases/$(database)/documents/uploads/$(request.resource.data.screenshotUploadId))
+            && get(/databases/$(database)/documents/uploads/$(request.resource.data.screenshotUploadId)).data.uid == request.auth.uid
+            && get(/databases/$(database)/documents/uploads/$(request.resource.data.screenshotUploadId)).data.context == 'report'
+            && get(/databases/$(database)/documents/uploads/$(request.resource.data.screenshotUploadId)).data.type.matches('image/.*')));
+      // Reporter may read their own report; listing and deleting stay
+      // Admin-only, so no user can enumerate other people's reports.
+      allow get: if isAdmin() || (signedIn() && resource.data.reporterId == request.auth.uid);
+      allow list, delete: if isAdmin();
       allow update: if false;
     }
     // Team Support: user own thread, admin inbox/reply
@@ -1348,6 +1364,7 @@ service cloud.firestore {
     // Free uploads without Blaze: <=5 MB files split into base64 chunks.
     // Metadata context decides who may read: room members (channel preview
     // included), story audience, or any signed-in user for profile/feed.
+    // 'report' screenshots are images only and read by owner + Admin only.
     match /uploads/{uploadId} {
       allow read: if canReadUpload(resource.data);
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
@@ -1364,7 +1381,9 @@ service cloud.firestore {
           || request.resource.data.context == 'profile'
           || request.resource.data.context == 'feed'
           || (request.resource.data.context == 'story'
-            && request.resource.data.get('audience', []).size() <= 500));
+            && request.resource.data.get('audience', []).size() <= 500)
+          || (request.resource.data.context == 'report'
+            && request.resource.data.type.matches('image/.*')));
       allow update: if false;
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       match /chunks/{chunkId} {

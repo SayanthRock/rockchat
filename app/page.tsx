@@ -138,7 +138,7 @@ import {
 } from "../lib/themes";
 
 type Attachment = { name: string; url: string; type: string; size: number; path: string; sticker?: boolean };
-type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] };
+type UploadContext = { kind: "room"; roomId: string } | { kind: "profile" } | { kind: "feed" } | { kind: "story"; closeOnly: boolean; audience: string[] } | { kind: "report" };
 // Feed quick emoji reply: one tap posts that emoji as a real comment.
 const FEED_QUICK_EMOJIS = ["❤️", "😂", "🔥", "👏", "😮", "😢", "🙏", "👍"];
 const FREE_UPLOAD_MAX = 5 * 1024 * 1024; // Firestore rules cap for free chunked uploads
@@ -587,8 +587,14 @@ export default function Home() {
   useEffect(() => { try { const raw = localStorage.getItem("rockchat-seen-stories"); if (raw) setSeenStories(new Set(JSON.parse(raw) as string[])); const aud = JSON.parse(localStorage.getItem("rockchat-story-audience") || "null") as { mode?: string; selected?: string[] } | null; if (aud && (aud.mode === "close" || aud.mode === "selected" || aud.mode === "everyone")) { setStoryAudienceMode(aud.mode); setStorySelected(new Set(aud.selected || [])); } } catch {} }, []);
   useEffect(() => { try { localStorage.setItem("rockchat-story-audience", JSON.stringify({ mode: storyAudienceMode, selected: [...storySelected] })); } catch {} }, [storyAudienceMode, storySelected]); const [channels, setChannels] = useState<RoomInfo[]>([]); const postPhotoRef = useRef<HTMLInputElement>(null); const storyPhotoRef = useRef<HTMLInputElement>(null); const storyCameraRef = useRef<HTMLInputElement>(null); const storyMultiRef = useRef<HTMLInputElement>(null); const [uploadStage, setUploadStage] = useState(""); const [postMenuId, setPostMenuId] = useState(""); const [editingPostId, setEditingPostId] = useState(""); const [editPostText, setEditPostText] = useState(""); const [profileTab, setProfileTab] = useState<"posts" | "photos">("posts"); const [profilePhotoPostId, setProfilePhotoPostId] = useState(""); const [editSlowMode, setEditSlowMode] = useState(0); const slowLastSentRef = useRef<Record<string, number>>({}); const [devices, setDevices] = useState<{ id: string; label?: string; platform?: string; lastActiveAt?: Timestamp | null; createdAt?: Timestamp | null }[]>([]); const [myDeviceId, setMyDeviceId] = useState("");
   const [isAdmin, setIsAdmin] = useState(false); const [adminChecked, setAdminChecked] = useState(false); const [banned, setBanned] = useState(false);
-  const [adminReports, setAdminReports] = useState<{ id: string; reporterId: string; reportedUid: string; reason?: string; kind?: string; note?: string; snapshotText?: string; mediaUrl?: string; roomId?: string; messageId?: string; storyId?: string; reportedName?: string }[]>([]); const [adminDetailUid, setAdminDetailUid] = useState(""); const [stickerSearch, setStickerSearch] = useState("");
+  const [adminReports, setAdminReports] = useState<{ id: string; reporterId: string; reportedUid: string; reason?: string; kind?: string; note?: string; snapshotText?: string; mediaUrl?: string; roomId?: string; messageId?: string; storyId?: string; reportedName?: string; screenshotUploadId?: string }[]>([]); const [adminDetailUid, setAdminDetailUid] = useState(""); const [stickerSearch, setStickerSearch] = useState("");
   const [adminBans, setAdminBans] = useState<Set<string>>(new Set());
+  // Report-with-screenshot (v2.9.95): after reason/note, the reporter may
+  // attach one screenshot. It uploads as a 'report'-context free upload,
+  // which rules let only the reporter and Admin read.
+  const [pendingReport, setPendingReport] = useState<{ kind: string; reportedUid: string; reportedName: string; reason: string; note: string; roomId?: string; messageId?: string; storyId?: string; snapshotText?: string; mediaUrl?: string } | null>(null);
+  const [reportShot, setReportShot] = useState<{ file: File; preview: string } | null>(null); const [reportBusy, setReportBusy] = useState(false);
+  function closePendingReport() { if (reportShot) URL.revokeObjectURL(reportShot.preview); setReportShot(null); setPendingReport(null); }
   const [adminMsgs, setAdminMsgs] = useState<(Msg & { roomId: string })[]>([]);
   const [adminStatuses, setAdminStatuses] = useState<StatusPost[]>([]);
   const [adminRooms, setAdminRooms] = useState<RoomInfo[]>([]);
@@ -1766,10 +1772,33 @@ export default function Home() {
     if (reason === null) return;
     const reasons: Record<string, string> = { "1": "Spam / സ്പാം", "2": "Abuse / ചീത്ത വാക്ക്", "3": "Photo leak / ഫോട്ടോ leak", "4": "Other / മറ്റെന്തെങ്കിലും" };
     const note = ((await rockPrompt("കുറിപ്പ് (optional) / Note (optional)", "")) || "").slice(0, 300);
+    setPendingReport({ kind, reportedUid, reportedName, reason: reasons[reason.trim()] || reasons["4"], note, roomId: extra.roomId, messageId: extra.messageId, storyId: extra.storyId, snapshotText: extra.snapshotText, mediaUrl: extra.mediaUrl });
+  }
+  async function submitPendingReport() {
+    if (!db || !user || !pendingReport || reportBusy) return;
+    setReportBusy(true);
+    let shotUrl = "";
     try {
-      await addDoc(collection(db, "reports"), { reporterId: user.uid, reportedUid, reportedName: reportedName.slice(0, 80), kind, reason: reasons[reason.trim()] || reasons["4"], note, snapshotText: (extra.snapshotText || "").slice(0, 500), ...(extra.mediaUrl ? { mediaUrl: extra.mediaUrl.slice(0, 2000) } : {}), ...(extra.roomId ? { roomId: extra.roomId } : {}), ...(extra.messageId ? { messageId: extra.messageId } : {}), ...(extra.storyId ? { storyId: extra.storyId } : {}), createdAt: serverTimestamp() });
-      setNotice("Report അയച്ചു — Admin നോക്കും. / Reported. Thank you.");
-    } catch (e) { fail(e, "Report failed"); }
+      if (reportShot) {
+        const ft = fileTypeOf(reportShot.file);
+        if (!ft.startsWith("image/") || ft === "image/svg+xml") { setError("Screenshot photo ആയിരിക്കണം (SVG പറ്റില്ല) / Screenshot must be an image (not SVG)."); return; }
+        let prepared = await compressImage(reportShot.file, 1600);
+        if (prepared.size > FREE_UPLOAD_MAX) prepared = await compressImage(reportShot.file, 1024, false, 0.85);
+        if (prepared.size > FREE_UPLOAD_MAX) { setError(`Screenshot വലുതാണ് (${formatMb(prepared.size)}, free limit 5 MB) — ചെറിയ screenshot തിരഞ്ഞെടുക്കൂ.`); return; }
+        const a = await uploadToStorage(prepared, "report-screenshot.jpg", prepared.type || "image/jpeg", { kind: "report" });
+        shotUrl = a.url;
+        if (!firestoreUploadId(shotUrl)) throw new Error("Screenshot upload failed");
+      }
+      const r = pendingReport;
+      await addDoc(collection(db, "reports"), { reporterId: user.uid, reportedUid: r.reportedUid, ...(r.reportedName ? { reportedName: r.reportedName.slice(0, 80) } : {}), kind: r.kind, reason: r.reason, ...(r.note ? { note: r.note } : {}), ...(r.snapshotText ? { snapshotText: r.snapshotText.slice(0, 500) } : {}), ...(r.mediaUrl ? { mediaUrl: r.mediaUrl.slice(0, 2000) } : {}), ...(r.roomId ? { roomId: r.roomId } : {}), ...(r.messageId ? { messageId: r.messageId } : {}), ...(r.storyId ? { storyId: r.storyId } : {}), ...(shotUrl ? { screenshotUploadId: firestoreUploadId(shotUrl) } : {}), createdAt: serverTimestamp() });
+      closePendingReport();
+      setNotice(shotUrl ? "Report + screenshot അയച്ചു — Admin മാത്രം കാണും. / Reported with screenshot. Admin only." : "Report അയച്ചു — Admin നോക്കും. / Reported. Thank you.");
+    } catch (e) { if (shotUrl) await deleteFirestoreUpload(shotUrl); fail(e, "Report failed — report അയച്ചില്ല, വീണ്ടും ശ്രമിക്കൂ"); }
+    finally { setReportBusy(false); }
+  }
+  async function adminDismissReport(r: typeof adminReports[number]) {
+    if (r.screenshotUploadId) await deleteFirestoreUpload(`firestore-upload:${r.screenshotUploadId}`);
+    await adminDelete(["reports", r.id], "Report");
   }
   async function adminDeleteEverywhere(r: typeof adminReports[number]) {
     if (!db || !(await rockConfirm("ഈ content എല്ലായിടത്തും delete ചെയ്യട്ടെ? / Delete this content everywhere in the app?", { danger: true }))) return;
@@ -1786,7 +1815,7 @@ export default function Home() {
         for (const st of adminStatuses) if (st.mediaUrl === r.mediaUrl) await del(doc(db, "statuses", st.id));
         for (const po of posts) if ((po as { imageUrl?: string }).imageUrl === r.mediaUrl) await del(doc(db, "posts", po.id));
       }
-      if (!failed) await deleteDoc(doc(db, "reports", r.id)).catch(() => {});
+      if (!failed) { if (r.screenshotUploadId) await deleteFirestoreUpload(`firestore-upload:${r.screenshotUploadId}`); await deleteDoc(doc(db, "reports", r.id)).catch(() => {}); }
       void logAdmin("delete-everywhere", `${r.kind || "report"} ${n} copies, ${failed} failed`);
       setNotice(failed ? `${n} delete ചെയ്തു, ${failed} പറ്റിയില്ല — report സൂക്ഷിച്ചു. / Deleted ${n}, ${failed} failed — report kept.` : `Delete ചെയ്തു — ${n} copy എല്ലായിടത്തും നീക്കി. / Deleted everywhere (${n}).`);
     } catch (e) { fail(e, "Delete everywhere failed"); }
@@ -1819,8 +1848,7 @@ export default function Home() {
   }
   async function reportUser(uid: string) {
     if (!db || !user) return;
-    try { await addDoc(collection(db, "reports"), { reporterId: user.uid, reportedUid: uid, reason: "user-report", createdAt: serverTimestamp() }); setNotice("Reported. Thank you — the report is private."); }
-    catch (e) { fail(e, "Report failed"); }
+    setPendingReport({ kind: "user", reportedUid: uid, reportedName: profiles.find(p => p.uid === uid)?.displayName || "", reason: "user-report", note: "" });
   }
   async function toggleBlock(uid: string, block: boolean) {
     if (!db || !user) return;
@@ -3387,10 +3415,12 @@ export default function Home() {
  <span><strong>{r.reportedName || profiles.find(x => x.uid === r.reportedUid)?.displayName || r.reportedUid}</strong> · {r.kind || "user"} · {r.reason || "report"}{r.note ? ` · “${r.note}”` : ""}</span>
           {r.snapshotText && <span style={{ color: "var(--muted)", fontSize: 13 }}>{r.snapshotText.slice(0, 160)}</span>}
           {r.mediaUrl && !r.mediaUrl.startsWith("firestore-upload:") && <a href={r.mediaUrl} target="_blank" rel="noreferrer" className="inline-icon"><ImageIcon size={13} aria-hidden="true" /> Photo കാണൂ / Open photo</a>}
+          <span style={{ color: "var(--muted)", fontSize: 12 }}>Reporter: {profiles.find(x => x.uid === r.reporterId)?.displayName || r.reporterId.slice(0, 8)}</span>
+          {r.screenshotUploadId && <><span className="inline-icon" style={{ fontSize: 13 }}><Lock size={13} aria-hidden="true" /> Screenshot — Admin മാത്രം / Admin only (tap to enlarge)</span><button type="button" aria-label="Open report screenshot large" style={{ padding: 0, border: "none", background: "none", cursor: "pointer", maxWidth: 420 }} onClick={() => setPhotoView({ url: `firestore-upload:${r.screenshotUploadId}`, name: "Report screenshot" })}><ResolvedMedia url={`firestore-upload:${r.screenshotUploadId}`} alt="Report screenshot" /></button></>}
  <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
  <button className="inline-icon" style={{ minHeight: 40 }} onClick={() => adminDeleteEverywhere(r)}><Trash2 size={14} aria-hidden="true" /> എല്ലായിടത്തും delete · Delete everywhere</button>
  <button style={{ minHeight: 40 }} onClick={() => adminBan(r.reportedUid, true)}>{t.banUser}</button>
- <button style={{ minHeight: 40 }} onClick={() => adminDelete(["reports", r.id], "Report")}>{t.dismiss}</button></span>
+ <button style={{ minHeight: 40 }} onClick={() => void adminDismissReport(r)}>{t.dismiss}</button></span>
  </div>)}
  <TeamSupport user={user} myName={myName()} admin lang={uiLang} />
  <h3 style={{ margin: 0 }}>{t.usersAdmin}</h3>
@@ -3580,7 +3610,7 @@ export default function Home() {
  <button aria-label="Message info / വിവരം" title="Info / വിവരം" onClick={() => setNotice(`Sent ${fmtTime(m.createdAt)} · Read by ${(m.readBy || []).filter(x => x !== user.uid).length} · Reactions ${Object.keys(m.reactions || {}).length}`)}><Info size={16} /></button>
  {!m.zap && !m.viewOnce && <button aria-label="Pin message / പിൻ" title="Pin / പിൻ" onClick={() => msgAction(m, "pin")}><Pin size={13} fill={m.pinned ? "currentColor" : "none"} /></button>}<button aria-label="Star / സ്റ്റാർ" title="Star / സ്റ്റാർ" onClick={() => msgAction(m, "star")}><Star size={13} fill={starred.has(`${room.id}_${m.id}`) ? "currentColor" : "none"} /></button>
                     {!m.viewOnce && !m.zap && <button aria-label="Forward / ഫോർവേഡ്" title="Forward / ഫോർവേഡ്" onClick={() => setForwardMsg(m)}><Forward size={13} /></button>}
-                    {!mine && <button aria-label="Report message" title="Report / റിപ്പോർട്ട്" onClick={() => reportContent("message", m.senderId, m.senderName || "User", { roomId: room.id, messageId: m.id, snapshotText: m.text || "(photo/file)", mediaUrl: m.attachment?.url })}><Flag size={16} /></button>}
+                    {!mine && <button aria-label="Report message" title="Report / റിപ്പോർട്ട്" onClick={() => reportContent("message", m.senderId, m.senderName || "User", { roomId: room.id, messageId: m.id, snapshotText: m.e2ee ? "" : (m.text || "(photo/file)"), mediaUrl: m.e2ee ? undefined : m.attachment?.url })}><Flag size={16} /></button>}
                     {mine && !m.zap && <button aria-label="Edit / തിരുത്തൂ" title="Edit / തിരുത്തൂ" onClick={() => { setEditing(m); setText(m.text || ""); setReplyTo(null); }}><Pencil size={13} /></button>}
  <button aria-label="Delete for me / എനിക്ക് delete" title="Delete for me / എനിക്ക് delete" onClick={() => msgAction(m, "deleteMe")}><Trash2 size={13} /></button>
                     {mine && <button aria-label="Delete for everyone / എല്ലാവർക്കും delete" title="Delete for everyone / എല്ലാവർക്കും delete" onClick={() => msgAction(m, "deleteEveryone")}><Ban size={13} /></button>}
@@ -3945,6 +3975,20 @@ export default function Home() {
    <div style={{ display: "flex", gap: 8, marginTop: 10 }}><input value={commentText[post.id] || ""} maxLength={500} onChange={e => setCommentText(prev => ({ ...prev, [post.id]: e.target.value }))} onKeyDown={e => { if (e.key === "Enter") addComment(post.id); }} placeholder="Comment എഴുതൂ… / Write a comment…" aria-label="Write a comment on this photo" style={{ flex: 1, minWidth: 0 }} /><button type="button" className="send-btn" disabled={!(commentText[post.id] || "").trim()} aria-label="Send comment" onClick={() => addComment(post.id)}><Send size={17} /></button></div>
   </div></figure></div>; })()}
     {recentMediaOpen && <RecentMedia uid={user.uid} lang={uiLang} blocked={[...blocked]} clearedRooms={clearedRooms} rooms={dedupeSaved([lobby, ...myRooms]).filter(r => r.type !== "saved" && !prefs[r.id]?.archived).map(r => ({ id: r.id, title: roomTitle(r), type: r.type, lastAtMs: r.lastAt?.toMillis() || 0 }))} onClose={() => setRecentMediaOpen(false)} onOpenChat={roomId => { const r = dedupeSaved([lobby, ...myRooms]).find(x => x.id === roomId); if (r) { setRoom({ ...r, title: roomTitle(r) }); setPanel("chats"); setMobileList(false); } setRecentMediaOpen(false); }} />}
+    {pendingReport && <div role="dialog" aria-modal="true" aria-label="Report with screenshot" className="modal-backdrop" onClick={() => { if (!reportBusy) closePendingReport(); }}>
+      <div className="modal-card" style={{ display: "grid", gap: 12, maxWidth: 520, width: "calc(100vw - 32px)", maxHeight: "calc(100dvh - 32px)", overflowY: "auto" }} onClick={e => e.stopPropagation()}>
+        <strong className="inline-icon"><Flag size={16} aria-hidden="true" /> Report അയയ്ക്കൂ · Send report</strong>
+        <span style={{ color: "var(--muted)", lineHeight: 1.6 }}>Admin-ന് മനസ്സിലാകാൻ screenshot ചേർക്കാം (optional). Screenshot നിങ്ങൾക്കും Admin-നും മാത്രം — മറ്റാർക്കും കാണില്ല. Private E2EE message text സ്വയം അയയ്ക്കില്ല; screenshot-ൽ കാണുന്നതെല്ലാം Admin കാണും, അതുകൊണ്ട് അയയ്ക്കും മുമ്പ് നോക്കൂ. / Optional screenshot, visible only to you and Admin. Check it before sending.</span>
+        {reportShot ? <><img src={reportShot.preview} alt="Report screenshot preview" style={{ maxWidth: "100%", maxHeight: 320, objectFit: "contain", borderRadius: 12 }} /><span style={{ fontSize: 13, color: "var(--muted)" }}>{reportShot.file.name} · {formatMb(reportShot.file.size)}</span></> : null}
+        <label className="profile-btn inline-icon" style={{ minHeight: 48, justifyContent: "center", cursor: reportBusy ? "default" : "pointer" }}>
+          <ImageIcon size={16} aria-hidden="true" /> {reportShot ? "വേറെ screenshot തിരഞ്ഞെടുക്കൂ / Change screenshot" : "Screenshot ചേർക്കൂ / Attach screenshot"}
+          <input type="file" accept="image/*" aria-label="Attach report screenshot" style={{ display: "none" }} disabled={reportBusy} onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; const ft = fileTypeOf(f); if (!ft.startsWith("image/") || ft === "image/svg+xml") { setError("Screenshot photo ആയിരിക്കണം (SVG പറ്റില്ല) / Screenshot must be an image (not SVG)."); return; } if (reportShot) URL.revokeObjectURL(reportShot.preview); setReportShot({ file: f, preview: URL.createObjectURL(f) }); }} />
+        </label>
+        {reportShot && <button type="button" className="profile-btn" style={{ minHeight: 44 }} disabled={reportBusy} onClick={() => { URL.revokeObjectURL(reportShot.preview); setReportShot(null); }}>Screenshot നീക്കൂ / Remove screenshot</button>}
+        <button type="button" className="profile-btn inline-icon" style={{ minHeight: 48, justifyContent: "center" }} disabled={reportBusy} onClick={() => void submitPendingReport()}><Send size={16} aria-hidden="true" /> {reportBusy ? "അയയ്ക്കുന്നു… / Sending…" : reportShot ? "Screenshot-ഉം report-ഉം അയയ്ക്കൂ / Send report + screenshot" : "Screenshot ഇല്ലാതെ അയയ്ക്കൂ / Send without screenshot"}</button>
+        <button type="button" className="profile-btn" style={{ minHeight: 44 }} disabled={reportBusy} onClick={closePendingReport}>Cancel · വേണ്ട</button>
+      </div>
+    </div>}
     {photoView && <div role="dialog" aria-label={`Photo: ${photoView.name}`} className="photo-lightbox" onClick={() => setPhotoView(null)}>
  <button type="button" aria-label="Close photo" className="photo-lightbox-close" onClick={() => setPhotoView(null)}><X size={26} /></button>
  <figure onClick={e => e.stopPropagation()}><ResolvedMedia url={photoView.url} alt={photoView.name} /><figcaption>{photoView.name}</figcaption></figure>

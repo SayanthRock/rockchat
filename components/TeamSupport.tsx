@@ -30,8 +30,8 @@ const FAQ: { label: string; Icon: typeof UserIcon; answerMl: string; answerEn: s
   {
     label: "Report / Photo leak",
     Icon: Flag,
-    answerMl: "തെറ്റായ message/photo: message-ന്റെ options menu → Report. Photo leak ആണെങ്കിൽ ആ reason തിരഞ്ഞെടുക്കൂ, Admin എല്ലായിടത്തും delete ചെയ്യും.",
-    answerEn: "Open the message options menu → Report. Choose Photo leak and admin will delete it everywhere in the app.",
+    answerMl: "തെറ്റായ message/photo: message-ന്റെ options menu → Report. Photo leak ആണെങ്കിൽ ആ reason തിരഞ്ഞെടുക്കൂ, Admin എല്ലായിടത്തും delete ചെയ്യും. Screenshot ചേർക്കാം — Admin മാത്രം കാണും.",
+    answerEn: "Open the message options menu → Report. Choose Photo leak and admin will delete it everywhere in the app. You can attach a screenshot — only Admin sees it.",
   },
   {
     label: "Download app",
