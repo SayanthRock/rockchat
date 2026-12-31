@@ -1,0 +1,11 @@
+{
+  "https://rockchat-app.vercel.app/": {
+    "scope": "/"
+  },
+  "https://rockchat-sigma.vercel.app/": {
+    "scope": "/"
+  },
+  "https://rockchatapp.vercel.app/": {
+    "scope": "/"
+  }
+}
