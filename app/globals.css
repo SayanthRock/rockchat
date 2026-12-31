@@ -4305,3 +4305,4 @@ html[data-keyboard="1"] .profile-page,html[data-keyboard="1"] .panel-scroll{padd
 @keyframes rock-dialog-fade{from{opacity:0}to{opacity:1}}
 @keyframes rock-dialog-in{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.rock-dialog-backdrop,.rock-dialog-card{animation:none}.rock-dialog-btn{transition:none}}
+.composer{position:relative}

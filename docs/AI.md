@@ -43,13 +43,32 @@ does not claim that. There is no free Muse/Claude API route for ROCK CHAT
 (Anthropic API is paid; Claude for Open Source application had no decision
 as of 2026-12-23), so no Muse label is used.
 
-## Gemini key removed
+## Gemini (free key, server only)
 
-The owner's Google Gemini / AI Studio key was not working and was removed
-from Vercel env (`GEMINI_API_KEY` value cleared in production, preview and
-development on 2026-12-23; the Vercel connector has no env-delete tool, so
-the empty entry remains but is inactive). Gemini is not wired in code and
-not shown in the model picker.
+Gemini is wired server-side through `lib/gemini.ts` using
+`GEMINI_API_KEY` (also accepts `GOOGLE_GENERATIVE_AI_API_KEY` or
+`GOOGLE_AI_API_KEY` as an alias; optional `GEMINI_MODEL` override). The key
+never reaches the browser; the server sends it as the `x-goog-api-key`
+header. The env value is read at request time (not cached at build time),
+and wrapping quotes, a `Bearer ` prefix, BOMs and stray whitespace/newlines
+pasted into the Vercel dashboard are stripped; a value with inner spaces or
+markup, an empty string or a placeholder like `your_api_key` counts as not
+configured rather than breaking requests. Model candidates are `GEMINI_MODEL`
+(if set), then `gemini-2.5-flash`, `gemini-2.0-flash` and
+`gemini-2.5-flash-lite`, so a retired model name falls through to the next
+one.
+
+On deploy the signed-in status check (`GET /api/ai/status`) verifies the key
+with Google (cached 5 minutes per server instance) before reporting Gemini
+as ready: a revoked key or a key with the Generative Language API disabled
+reports `gemini: false` and is hidden from the ROCK AI model picker; quota,
+5xx and network errors keep it listed. Video routes (`/api/ai/video`,
+`/api/ai/video/file`) use the same normalized key check instead of reading
+the raw env var.
+
+Gemini powers **ROCK AI chat** — shown in the model picker as
+"Google Gemini 2.5 Flash (free key)" / "Flash Lite", and included in the
+keyed-provider group of the Auto chain when the key is configured.
 
 ## Optional free keys (owner, Vercel env only — never chat)
 

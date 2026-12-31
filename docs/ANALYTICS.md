@@ -34,8 +34,29 @@ is sent anywhere. No ID is hard-coded in this repo.
 - **Sanitised page views only:** the pathname is sent, never the query
   string or hash (invite links/usernames can live there). No user id,
   email, chat, message, story, or profile data is ever sent.
-- To withdraw consent, clear the site's data in the browser; the banner
-  will ask again. (A Settings toggle can be added later if wanted.)
+- A "No thanks" is respected for 30 days, then the banner asks once more
+  (older builds stored no date, so those visitors are asked again once).
+  To change sooner, clear the site's data in the browser.
+- **Counting needs Allow on that phone/browser.** A visit that never
+  tapped Allow, tapped "No thanks", or sends Do Not Track / Global
+  Privacy Control is not counted — Realtime showing zero for such a
+  visit is expected, not a broken tag. In the Google Analytics app,
+  also make sure the **current** ROCK CHAT property is selected, not an
+  old/deleted one.
+
+## Admin panel numbers (separate, owner setup)
+
+The Admin panel's Google Analytics numbers use the GA Data API and need
+their own free setup; the measurement ID above does not enable them.
+Without it the panel honestly shows a setup message instead of numbers:
+
+1. Create a Google Cloud service account (free, no card) and enable the
+   Google Analytics Data API for its project.
+2. In GA4 Admin → Property access management, add the service account
+   email as **Viewer** on the ROCK CHAT property.
+3. In Vercel env only (never chat/code) set `GA_PROPERTY_ID`,
+   `GA_SERVICE_ACCOUNT_EMAIL` and `GA_SERVICE_ACCOUNT_PRIVATE_KEY`,
+   then redeploy.
 
 Because it is opt-in, GA numbers will undercount total visitors. That is
 expected and honest — do not treat them as exact user counts.
