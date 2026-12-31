@@ -60,6 +60,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import com.sayanthrock.rockchat.data.AudienceGrants
 import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.UserProfile
 import java.text.SimpleDateFormat
@@ -268,19 +269,64 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
 
     LaunchedEffect(uid, reload) {
         try {
-            var query = FirebaseFirestore.getInstance().collection("highlights")
-                .whereEqualTo("uid", uid)
+            val db = FirebaseFirestore.getInstance()
+            var query = db.collection("highlights").whereEqualTo("uid", uid)
             if (!isOwn) query = query.whereEqualTo("closeOnly", false)
             val snap = query.limit(50).get().await()
-            items = snap.documents.map {
-                HighlightItem(
-                    it.id,
-                    it.getString("title") ?: "Highlight",
-                    it.getString("text") ?: "",
-                    it.getString("mediaUrl") ?: "",
-                    it.getTimestamp("createdAt")?.toDate()?.time ?: 0L
-                )
-            }.sortedByDescending { it.atMillis }
+            fun itemOf(
+                it: com.google.firebase.firestore.DocumentSnapshot
+            ) = HighlightItem(
+                it.id,
+                it.getString("title") ?: "Highlight",
+                it.getString("text") ?: "",
+                it.getString("mediaUrl") ?: "",
+                it.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+            )
+            val loaded = snap.documents.map { itemOf(it) }.toMutableList()
+            if (isOwn) {
+                // Owner migration: my legacy highlights still carrying
+                // the audience list get per-viewer grants and the list
+                // is deleted, so viewers cannot read the whole
+                // close-friends list any more.
+                snap.documents.forEach { d ->
+                    val legacy = (d.get("audience") as? List<*>)
+                        ?.filterIsInstance<String>() ?: emptyList()
+                    if (legacy.isNotEmpty()) {
+                        scope.launch {
+                            runCatching {
+                                AudienceGrants.migrateLegacy(
+                                    "highlight", "highlights", d.id, me.uid,
+                                    legacy,
+                                    d.getBoolean("closeOnly") ?: false,
+                                    d.getString("mediaUrl") ?: ""
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Close-friends highlights shared with me arrive via my
+                // per-viewer grants (no audience list on the doc).
+                runCatching {
+                    val grants = db.collection("audienceGrants")
+                        .whereEqualTo("viewerUid", me.uid)
+                        .whereEqualTo("kind", "highlight")
+                        .limit(100).get().await()
+                    grants.documents
+                        .mapNotNull { it.getString("docId") }
+                        .filter { it.isNotBlank() }.distinct().take(50)
+                        .forEach { id ->
+                            val d = db.collection("highlights")
+                                .document(id).get().await()
+                            if (d.exists() && d.getString("uid") == uid &&
+                                loaded.none { it.id == id }
+                            ) {
+                                loaded += itemOf(d)
+                            }
+                        }
+                }
+            }
+            items = loaded.sortedByDescending { it.atMillis }
         } catch (e: Exception) {
             error = e.message
         }
@@ -294,6 +340,22 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
         try {
             val snap = FirebaseFirestore.getInstance().collection("statuses")
                 .whereEqualTo("uid", me.uid).limit(100).get().await()
+            // Owner migration for legacy stories (see highlights above).
+            snap.documents.forEach { d ->
+                val legacy = (d.get("audience") as? List<*>)
+                    ?.filterIsInstance<String>() ?: emptyList()
+                if (legacy.isNotEmpty()) {
+                    scope.launch {
+                        runCatching {
+                            AudienceGrants.migrateLegacy(
+                                "status", "statuses", d.id, me.uid, legacy,
+                                d.getBoolean("closeOnly") ?: false,
+                                d.getString("mediaUrl") ?: ""
+                            )
+                        }
+                    }
+                }
+            }
             myStories = snap.documents.map {
                 ArchivedStory(
                     it.id,
@@ -368,6 +430,9 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
                                         FirebaseFirestore.getInstance()
                                             .collection("highlights")
                                             .document(h.id).delete().await()
+                                        AudienceGrants.deleteGrants(
+                                            "highlight", h.id, me.uid
+                                        )
                                     }.onSuccess { reload++ }
                                         .onFailure { error = it.message }
                                 }
@@ -424,22 +489,54 @@ fun HighlightsSection(me: UserProfile, uid: String, isOwn: Boolean) {
                                     scope.launch {
                                         runCatching {
                                             // Same fields as web saveHighlight;
-                                            // mediaUrl only when present.
+                                            // mediaUrl only when present. The
+                                            // story audience becomes per-viewer
+                                            // grants, never a list on the doc.
+                                            var viewers = if (story.closeOnly) {
+                                                runCatching {
+                                                    AudienceGrants.viewersOf(
+                                                        "status", story.id,
+                                                        me.uid
+                                                    )
+                                                }.getOrDefault(emptyList())
+                                            } else {
+                                                emptyList()
+                                            }
+                                            if (viewers.isEmpty() &&
+                                                story.closeOnly
+                                            ) {
+                                                viewers = AudienceGrants.viewers(
+                                                    true, story.audience, me.uid
+                                                )
+                                            }
                                             val data = mutableMapOf<String, Any>(
                                                 "uid" to me.uid,
                                                 "title" to newTitle,
                                                 "text" to newText,
                                                 "closeOnly" to story.closeOnly,
-                                                "audience" to story.audience,
                                                 "createdAt" to
                                                     FieldValue.serverTimestamp()
                                             )
+                                            if (story.closeOnly) {
+                                                data["audienceCount"] =
+                                                    viewers.size
+                                            } else {
+                                                data["audience"] =
+                                                    emptyList<String>()
+                                            }
                                             if (story.mediaUrl.isNotBlank()) {
                                                 data["mediaUrl"] = story.mediaUrl
                                             }
-                                            FirebaseFirestore.getInstance()
-                                                .collection("highlights")
-                                                .add(data).await()
+                                            if (viewers.isNotEmpty()) {
+                                                AudienceGrants.createWithGrants(
+                                                    "highlight", "highlights",
+                                                    data, me.uid, viewers
+                                                )
+                                            } else {
+                                                FirebaseFirestore.getInstance()
+                                                    .collection("highlights")
+                                                    .add(data).await()
+                                            }
                                         }.onSuccess { ref ->
                                             items = listOf(
                                                 HighlightItem(

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.rememberCoroutineScope
 import com.google.firebase.firestore.SetOptions
+import com.sayanthrock.rockchat.data.AudienceGrants
 import com.sayanthrock.rockchat.data.FirestoreChunkUpload
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -1651,27 +1652,108 @@ fun GroupStatusDialog(
     val canPost = me.uid in room.members && (!adminOnly || isGroupAdmin)
 
     DisposableEffect(room.id, me.uid) {
-        // Rules are not filters: a groupId-only query cannot prove the
-        // closeOnly audience check, so Firestore denies the whole list.
-        // Query by audience (provable, same as web) and filter groupId
-        // on-device.
-        val reg = db.collection("statuses")
+        // Group statuses arrive via my per-viewer audienceGrants (the
+        // status doc carries no audience list) plus the legacy audience
+        // query for pre-fix docs; filter groupId on-device either way.
+        val bySource = Array(2) {
+            mutableMapOf<String,
+                com.google.firebase.firestore.DocumentSnapshot>()
+        }
+        fun publish() {
+            val now = System.currentTimeMillis()
+            items = bySource.flatMap { it.values }
+                .distinctBy { it.id }
+                .filter { d ->
+                    d.getString("groupId") == room.id &&
+                        (d.getTimestamp("expiresAt")?.toDate()?.time
+                            ?: Long.MAX_VALUE) > now
+                }.sortedByDescending {
+                    it.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                }.take(20)
+        }
+        val regs = mutableListOf<
+            com.google.firebase.firestore.ListenerRegistration>()
+        regs += db.collection("statuses")
             .whereArrayContains("audience", me.uid)
             .limit(100)
             .addSnapshotListener { snap, e ->
                 if (e != null) {
                     note = e.message
                 } else if (snap != null) {
-                    val now = System.currentTimeMillis()
-                    items = snap.documents.filter { d ->
-                        d.getString("groupId") == room.id &&
-                            (d.getTimestamp("expiresAt")?.toDate()?.time ?: Long.MAX_VALUE) > now
-                    }.sortedByDescending {
-                        it.getTimestamp("createdAt")?.toDate()?.time ?: 0L
-                    }.take(20)
+                    bySource[0].clear()
+                    snap.documents.forEach { bySource[0][it.id] = it }
+                    // My own legacy group status: migrate the audience
+                    // list to per-viewer grants and delete the list.
+                    snap.documents.forEach { d ->
+                        val legacy = (d.get("audience") as? List<*>)
+                            ?.filterIsInstance<String>() ?: emptyList()
+                        if (d.getString("uid") == me.uid &&
+                            legacy.isNotEmpty()
+                        ) {
+                            scope.launch {
+                                runCatching {
+                                    AudienceGrants.migrateLegacy(
+                                        "status", "statuses", d.id, me.uid,
+                                        legacy, true,
+                                        d.getString("mediaUrl") ?: ""
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    publish()
                 }
             }
-        onDispose { reg.remove() }
+        val grantDocRegs = mutableMapOf<String,
+            com.google.firebase.firestore.ListenerRegistration>()
+        fun onGrants(snap: com.google.firebase.firestore.QuerySnapshot?) {
+            val ids = snap?.documents
+                ?.mapNotNull { it.getString("docId") }
+                ?.filter { it.isNotBlank() }?.distinct()?.take(100)
+                ?: emptyList()
+            grantDocRegs.keys.filter { it !in ids }.forEach { id ->
+                grantDocRegs.remove(id)?.remove()
+                bySource[1].remove(id)
+            }
+            ids.forEach { id ->
+                if (id in grantDocRegs) return@forEach
+                grantDocRegs[id] = db.collection("statuses").document(id)
+                    .addSnapshotListener { d, e ->
+                        if (e == null && d != null && d.exists()) {
+                            bySource[1][id] = d
+                        } else {
+                            bySource[1].remove(id)
+                            if (d != null && !d.exists()) {
+                                db.collection("audienceGrants")
+                                    .document("status_${id}_${me.uid}")
+                                    .delete()
+                            }
+                        }
+                        publish()
+                    }
+            }
+            publish()
+        }
+        val grantsQuery = db.collection("audienceGrants")
+            .whereEqualTo("viewerUid", me.uid)
+            .whereEqualTo("kind", "status")
+        regs += grantsQuery
+            .orderBy("createdAt",
+                com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .limit(100)
+            .addSnapshotListener { snap, e ->
+                if (e != null) {
+                    // Index not deployed yet: unordered grants still work.
+                    regs += grantsQuery.limit(500)
+                        .addSnapshotListener { s2, _ -> onGrants(s2) }
+                } else {
+                    onGrants(snap)
+                }
+            }
+        onDispose {
+            regs.forEach { it.remove() }
+            grantDocRegs.values.forEach { it.remove() }
+        }
     }
 
     AlertDialog(
@@ -1723,25 +1805,42 @@ Modifier.height(420.dp).verticalScroll(rememberScrollState())
                             if (text.isEmpty()) return@Button
                             scope.launch {
                                 runCatching {
-                                    db.collection("statuses").add(
-                                        mapOf(
-                                            "uid" to me.uid,
-                                            "name" to me.displayName.ifBlank { "ROCK CHAT" },
-                                            "text" to text,
-                                            "closeOnly" to true,
-                                            "audience" to room.members,
-                                            "groupId" to room.id,
-                                            "groupName" to room.title.take(80),
-                                            "createdAt" to com.google.firebase.firestore
-                                                .FieldValue.serverTimestamp(),
-                                            "expiresAt" to com.google.firebase.Timestamp(
+                                    // Members get per-viewer grants; the
+                                    // status doc carries only the count.
+                                    val viewers = AudienceGrants.viewers(
+                                        true, room.members, me.uid
+                                    )
+                                    val data = mutableMapOf<String, Any>(
+                                        "uid" to me.uid,
+                                        "name" to me.displayName
+                                            .ifBlank { "ROCK CHAT" },
+                                        "text" to text,
+                                        "closeOnly" to true,
+                                        "groupId" to room.id,
+                                        "groupName" to room.title.take(80),
+                                        "createdAt" to com.google.firebase
+                                            .firestore.FieldValue
+                                            .serverTimestamp(),
+                                        "expiresAt" to com.google.firebase
+                                            .Timestamp(
                                                 java.util.Date(
                                                     System.currentTimeMillis() +
                                                         24L * 3600 * 1000
                                                 )
                                             )
+                                    )
+                                    if (viewers.isNotEmpty()) {
+                                        data["audienceCount"] = viewers.size
+                                        AudienceGrants.createWithGrants(
+                                            "status", "statuses", data,
+                                            me.uid, viewers
                                         )
-                                    ).await()
+                                    } else {
+                                        data["audience"] =
+                                            emptyList<String>()
+                                        db.collection("statuses").add(data)
+                                            .await()
+                                    }
                                     draft = ""
                                     note = "Group status post ചെയ്തു — 24 മണിക്കൂർ."
                                 }.onFailure { note = it.message }
@@ -1799,6 +1898,9 @@ Modifier.height(420.dp).verticalScroll(rememberScrollState())
                                     runCatching {
                                         db.collection("statuses").document(d.id)
                                             .delete().await()
+                                        AudienceGrants.deleteGrants(
+                                            "status", d.id, me.uid
+                                        )
                                     }.onFailure { note = it.message }
                                 }
                             }) { Text("Delete") }

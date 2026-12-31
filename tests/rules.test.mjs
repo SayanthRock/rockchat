@@ -252,8 +252,17 @@ test("highlight + poll + pin logic in rules", async () => {
   const alice = env.authenticatedContext("alice").firestore();
   const bob = env.authenticatedContext("bob").firestore();
   const mallory = env.authenticatedContext("mallory").firestore();
-  await assertSucceeds(addDoc(collection(alice, "highlights"), { uid: "alice", title: "Trip", text: "beach", closeOnly: true, audience: ["bob"], createdAt: serverTimestamp() }));
-  await assertSucceeds(getDocs(query(collection(bob, "highlights"), where("audience", "array-contains", "bob"))));
+  // Close highlight: audience list on the doc is rejected; per-viewer
+  // grant instead, and only bob/owner can read that grant.
+  await assertFails(addDoc(collection(alice, "highlights"), { uid: "alice", title: "Trip", text: "beach", closeOnly: true, audience: ["bob"], createdAt: serverTimestamp() }));
+  const hlBatch = writeBatch(alice);
+  const hlRef = doc(collection(alice, "highlights"));
+  hlBatch.set(hlRef, { uid: "alice", title: "Trip", text: "beach", closeOnly: true, audienceCount: 1, createdAt: serverTimestamp() });
+  hlBatch.set(doc(alice, "audienceGrants", `highlight_${hlRef.id}_bob`), { kind: "highlight", docId: hlRef.id, ownerUid: "alice", viewerUid: "bob", createdAt: serverTimestamp() });
+  await assertSucceeds(hlBatch.commit());
+  await assertSucceeds(getDoc(doc(bob, "highlights", hlRef.id)));
+  await assertFails(getDoc(doc(mallory, "highlights", hlRef.id)));
+  await assertFails(getDoc(doc(mallory, "audienceGrants", `highlight_${hlRef.id}_bob`)));
   await assertFails(addDoc(collection(alice, "highlights"), { uid: "bob", title: "x", text: "y", closeOnly: false, audience: [], createdAt: serverTimestamp() }));
   // poll message + vote + pin in a DM both members share
   const pollRef = await assertSucceeds(addDoc(collection(alice, "rooms/dm1/messages"), { text: "Lunch?", senderId: "alice", senderName: "Alice", poll: { question: "Lunch?", options: ["Yes", "No"], votes: {} }, createdAt: serverTimestamp() }));
@@ -713,14 +722,25 @@ test("group status: admin-only posting, members view and react", async () => {
   const alice = env.authenticatedContext("alice").firestore();
   const bob = env.authenticatedContext("bob").firestore();
   const eve = env.authenticatedContext("eve2").firestore();
-  const base = { name: "X", text: "gs", closeOnly: true, audience: ["alice", "bob"], groupId: "grp1", groupName: "G", createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) };
+  const base = { name: "X", text: "gs", closeOnly: true, audienceCount: 1, groupId: "grp1", groupName: "G", createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) };
   await assertFails(addDoc(collection(bob, "statuses"), { ...base, uid: "bob" }));
-  const ref = await assertSucceeds(addDoc(collection(alice, "statuses"), { ...base, uid: "alice" }));
+  // Group status with grants for members only; a grant to a non-member
+  // (eve2) is rejected even by the poster.
+  const gsBatch = writeBatch(alice);
+  const ref = doc(collection(alice, "statuses"));
+  gsBatch.set(ref, { ...base, uid: "alice" });
+  gsBatch.set(doc(alice, "audienceGrants", `status_${ref.id}_bob`), { kind: "status", docId: ref.id, ownerUid: "alice", viewerUid: "bob", createdAt: serverTimestamp() });
+  await assertSucceeds(gsBatch.commit());
+  await assertFails(setDoc(doc(alice, "audienceGrants", `status_${ref.id}_eve2`), { kind: "status", docId: ref.id, ownerUid: "alice", viewerUid: "eve2", createdAt: serverTimestamp() }));
   await assertSucceeds(getDoc(doc(bob, "statuses", ref.id)));
   await assertSucceeds(updateDoc(doc(bob, "statuses", ref.id), { "reactions.bob": "❤️" }));
   await assertFails(updateDoc(doc(bob, "statuses", ref.id), { "reactions.alice": "👍" }));
   await assertFails(getDoc(doc(eve, "statuses", ref.id)));
-  await assertSucceeds(addDoc(collection(bob, "statuses"), { ...base, uid: "bob", groupId: "grp2", groupName: "G2" }));
+  const gs2Batch = writeBatch(bob);
+  const ref2 = doc(collection(bob, "statuses"));
+  gs2Batch.set(ref2, { ...base, uid: "bob", groupId: "grp2", groupName: "G2" });
+  gs2Batch.set(doc(bob, "audienceGrants", `status_${ref2.id}_alice`), { kind: "status", docId: ref2.id, ownerUid: "bob", viewerUid: "alice", createdAt: serverTimestamp() });
+  await assertSucceeds(gs2Batch.commit());
   await assertFails(updateDoc(doc(bob, "rooms/grp2"), { groupStatusPermission: "admins" }));
   await assertSucceeds(updateDoc(doc(alice, "rooms/grp2"), { groupStatusPermission: "admins" }));
   await assertFails(updateDoc(doc(alice, "rooms/grp2"), { groupStatusPermission: "nobody" }));
@@ -985,4 +1005,75 @@ test("per-user state: typed/bounded private, chatPrefs, starred, settings", asyn
       updatedAt: serverTimestamp() }, { merge: true }));
   await assertFails(setDoc(settings, { wallpaper: 5 }, { merge: true }));
   await assertFails(setDoc(settings, { notifPrefs: { evil: true } }, { merge: true }));
+});
+
+test("close-friends privacy: no audience list on doc, grants are per-viewer", async () => {
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const carol = env.authenticatedContext("carol").firestore();
+  const mallory = env.authenticatedContext("mallory").firestore();
+  const root = env.authenticatedContext("root").firestore();
+  const story = { uid: "alice", name: "Alice", text: "close", closeOnly: true, audienceCount: 2, createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) };
+  // The old shape (whole list on the readable doc) is rejected now.
+  await assertFails(addDoc(collection(alice, "statuses"), { ...story, audience: ["bob", "carol"] }));
+  const batch = writeBatch(alice);
+  const ref = doc(collection(alice, "statuses"));
+  batch.set(ref, story);
+  for (const viewerUid of ["bob", "carol"]) {
+    batch.set(doc(alice, "audienceGrants", `status_${ref.id}_${viewerUid}`),
+      { kind: "status", docId: ref.id, ownerUid: "alice", viewerUid, createdAt: serverTimestamp() });
+  }
+  await assertSucceeds(batch.commit());
+  // Viewers can read the story; it carries no audience list to leak.
+  const seen = await assertSucceeds(getDoc(doc(bob, "statuses", ref.id)));
+  assert.equal(seen.data().audience, undefined);
+  assert.equal(seen.data().audienceCount, 2);
+  await assertSucceeds(getDoc(doc(carol, "statuses", ref.id)));
+  await assertFails(getDoc(doc(mallory, "statuses", ref.id)));
+  // A viewer reads only their own grant, never another viewer's, and
+  // cannot list the owner's grants to reconstruct the close list.
+  await assertSucceeds(getDoc(doc(bob, "audienceGrants", `status_${ref.id}_bob`)));
+  await assertFails(getDoc(doc(bob, "audienceGrants", `status_${ref.id}_carol`)));
+  await assertFails(getDocs(query(collection(bob, "audienceGrants"), where("ownerUid", "==", "alice"))));
+  await assertSucceeds(getDocs(query(collection(bob, "audienceGrants"), where("viewerUid", "==", "bob"), where("kind", "==", "status"))));
+  await assertSucceeds(getDocs(query(collection(alice, "audienceGrants"), where("ownerUid", "==", "alice"), where("kind", "==", "status"), where("docId", "==", ref.id))));
+  // Nobody can grant themselves (or anyone) access to alice's story,
+  // and admin moderation does not include reading the grant list.
+  await assertFails(setDoc(doc(mallory, "audienceGrants", `status_${ref.id}_mallory`),
+    { kind: "status", docId: ref.id, ownerUid: "mallory", viewerUid: "mallory", createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(bob, "audienceGrants", `status_${ref.id}_mallory`),
+    { kind: "status", docId: ref.id, ownerUid: "alice", viewerUid: "mallory", createdAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(root, "audienceGrants", `status_${ref.id}_bob`)));
+  await assertSucceeds(getDoc(doc(root, "statuses", ref.id))); // admin can still moderate the story itself
+  // Viewer reaction + view stamp work through the grant.
+  await assertSucceeds(updateDoc(doc(bob, "statuses", ref.id), { "reactions.bob": "❤️" }));
+  await assertSucceeds(setDoc(doc(bob, "statuses", ref.id, "views", "bob"), { uid: "bob", name: "Bob", seenAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(mallory, "statuses", ref.id, "views", "mallory"), { uid: "mallory", name: "M", seenAt: serverTimestamp() }));
+  // Legacy doc migration: owner replaces the list with grants; after
+  // that the viewer still reads the story and the list is gone.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "statuses/legacyClose"),
+      { uid: "alice", name: "Alice", text: "old", closeOnly: true, audience: ["bob"], expiresAt: Timestamp.fromMillis(Date.now() + 3600e3) });
+  });
+  const mig = writeBatch(alice);
+  mig.set(doc(alice, "audienceGrants", "status_legacyClose_bob"),
+    { kind: "status", docId: "legacyClose", ownerUid: "alice", viewerUid: "bob", createdAt: serverTimestamp() });
+  mig.update(doc(alice, "statuses/legacyClose"), { audience: deleteField(), audienceCount: 1 });
+  await assertSucceeds(mig.commit());
+  const migrated = await assertSucceeds(getDoc(doc(bob, "statuses/legacyClose")));
+  assert.equal(migrated.data().audience, undefined);
+  // A non-owner cannot run the migration update on someone else's doc.
+  await assertFails(updateDoc(doc(bob, "statuses/legacyClose"), { audienceCount: 99 }));
+  // Story-media upload: same grant model, chunks included.
+  const upBatch = writeBatch(alice);
+  const upRef = doc(collection(alice, "uploads"));
+  upBatch.set(upRef, { uid: "alice", name: "s.jpg", type: "image/jpeg", size: 3, chunkCount: 1, context: "story", closeOnly: true, audienceCount: 1, createdAt: serverTimestamp() });
+  upBatch.set(doc(alice, "audienceGrants", `upload_${upRef.id}_bob`),
+    { kind: "upload", docId: upRef.id, ownerUid: "alice", viewerUid: "bob", createdAt: serverTimestamp() });
+  await assertSucceeds(upBatch.commit());
+  await assertSucceeds(setDoc(doc(alice, "uploads", upRef.id, "chunks", "00"), { index: 0, data: "aGk=" }));
+  await assertSucceeds(getDoc(doc(bob, "uploads", upRef.id, "chunks", "00")));
+  await assertFails(getDoc(doc(carol, "uploads", upRef.id, "chunks", "00")));
+  await assertFails(addDoc(collection(alice, "uploads"),
+    { uid: "alice", name: "s.jpg", type: "image/jpeg", size: 3, chunkCount: 1, context: "story", closeOnly: true, audience: ["bob"], createdAt: serverTimestamp() }));
 });

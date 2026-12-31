@@ -78,6 +78,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.sayanthrock.rockchat.data.AudienceGrants
 import com.sayanthrock.rockchat.data.FirestoreChunkUpload
 import com.sayanthrock.rockchat.data.Logic
 import com.sayanthrock.rockchat.data.UserProfile
@@ -622,7 +623,10 @@ data class StoryItem(
     val id: String, val uid: String, val name: String,
     val text: String, val mediaUrl: String, val atMillis: Long,
     val closeOnly: Boolean = false,
+    // Legacy docs only; new close-only stories carry audienceCount and
+    // per-viewer grants, never the audience list on the doc.
     val audience: List<String> = emptyList(),
+    val audienceCount: Int = 0,
     val expiresAtMillis: Long = 0L
 )
 
@@ -677,7 +681,8 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
         // still legitimately arrive via another; the union is the list.
         // documentChanges REMOVED is what takes a deleted story out —
         // iterating snap.documents alone kept it forever.
-        val byQuery = Array(3) { mutableMapOf<String, StoryItem>() }
+        val byQuery = Array(4) { mutableMapOf<String, StoryItem>() }
+        val migrating = mutableSetOf<String>()
         fun publish() {
             rawStories = byQuery.flatMap { it.values }
                 .distinctBy { it.id }
@@ -697,6 +702,8 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                     ) {
                         byQuery[index].remove(d.id)
                     } else {
+                        val legacyAudience = (d.get("audience") as? List<*>)
+                            ?.filterIsInstance<String>() ?: emptyList()
                         byQuery[index][d.id] = StoryItem(
                             d.id,
                             d.getString("uid") ?: "",
@@ -705,23 +712,106 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                             d.getString("mediaUrl") ?: "",
                             d.getTimestamp("createdAt")?.toDate()?.time ?: 0L,
                             d.getBoolean("closeOnly") ?: false,
-                            (d.get("audience") as? List<*>)
-                                ?.filterIsInstance<String>() ?: emptyList(),
+                            legacyAudience,
+                            (d.getLong("audienceCount") ?: 0L).toInt(),
                             d.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
                         )
+                        // Owner migration: my legacy story still carrying
+                        // the audience list gets per-viewer grants and
+                        // the list is deleted, so viewers cannot read
+                        // the whole close-friends list any more.
+                        if (index == 2 && legacyAudience.isNotEmpty() &&
+                            migrating.add(d.id)
+                        ) {
+                            scope.launch {
+                                runCatching {
+                                    AudienceGrants.migrateLegacy(
+                                        "status", "statuses", d.id, profile.uid,
+                                        legacyAudience,
+                                        d.getBoolean("closeOnly") ?: false,
+                                        d.getString("mediaUrl") ?: ""
+                                    )
+                                }.onFailure { migrating.remove(d.id) }
+                            }
+                        }
                     }
                 }
                 publish()
             }
-        // Public stories, close-friends stories shared with me, and my own
-        // (rules enforce the audience; a story I am not in never arrives).
+        // Public stories, legacy close-friends stories shared with me,
+        // my own, and close-friends stories shared via per-viewer
+        // grants (the story doc itself has no audience list, so no
+        // viewer can learn the whole close-friends list).
         val regs = listOf(
             listen(0, db.whereEqualTo("closeOnly", false)
                 .orderBy("createdAt", Query.Direction.DESCENDING)),
             listen(1, db.whereArrayContains("audience", profile.uid)),
             listen(2, db.whereEqualTo("uid", profile.uid))
-        )
-        onDispose { regs.forEach { it.remove() } }
+        ).toMutableList()
+        val grantDocRegs = mutableMapOf<String,
+            com.google.firebase.firestore.ListenerRegistration>()
+        fun onGrants(snap: com.google.firebase.firestore.QuerySnapshot?) {
+            val ids = snap?.documents
+                ?.mapNotNull { it.getString("docId") }
+                ?.filter { it.isNotBlank() }?.distinct()?.take(100)
+                ?: emptyList()
+            grantDocRegs.keys.filter { it !in ids }.forEach { id ->
+                grantDocRegs.remove(id)?.remove()
+                byQuery[3].remove(id)
+            }
+            ids.forEach { id ->
+                if (id in grantDocRegs) return@forEach
+                grantDocRegs[id] = db.document(id)
+                    .addSnapshotListener { d, e ->
+                        if (e != null || d == null || !d.exists()) {
+                            byQuery[3].remove(id)
+                            if (d != null && !d.exists()) {
+                                // Story deleted: drop my own grant.
+                                FirebaseFirestore.getInstance()
+                                    .collection("audienceGrants")
+                                    .document("status_${id}_${profile.uid}")
+                                    .delete()
+                            }
+                        } else {
+                            byQuery[3][id] = StoryItem(
+                                d.id,
+                                d.getString("uid") ?: "",
+                                d.getString("name") ?: "ROCK CHAT",
+                                d.getString("text") ?: "",
+                                d.getString("mediaUrl") ?: "",
+                                d.getTimestamp("createdAt")?.toDate()?.time
+                                    ?: 0L,
+                                d.getBoolean("closeOnly") ?: false,
+                                listOf(profile.uid),
+                                (d.getLong("audienceCount") ?: 0L).toInt(),
+                                d.getTimestamp("expiresAt")?.toDate()?.time
+                                    ?: 0L
+                            )
+                        }
+                        publish()
+                    }
+            }
+            publish()
+        }
+        val grantsQuery = FirebaseFirestore.getInstance()
+            .collection("audienceGrants")
+            .whereEqualTo("viewerUid", profile.uid)
+            .whereEqualTo("kind", "status")
+        regs += grantsQuery
+            .orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
+            .addSnapshotListener { snap, e ->
+                if (e != null) {
+                    // Index not deployed yet: unordered grants still work.
+                    regs += grantsQuery.limit(500)
+                        .addSnapshotListener { s2, _ -> onGrants(s2) }
+                } else {
+                    onGrants(snap)
+                }
+            }
+        onDispose {
+            regs.forEach { it.remove() }
+            grantDocRegs.values.forEach { it.remove() }
+        }
     }
 
     // Private/deactivated authors only for approved followers (and self);
@@ -761,20 +851,36 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     }
 
     fun postStory(text: String, mediaUrl: String?) {
+        // Close-friends story: snapshot of my close friends list as
+        // per-viewer grants; the story doc carries only the count, so
+        // no viewer can read the whole close-friends list.
+        val viewers = AudienceGrants.viewers(closeOnly, closeFriends, profile.uid)
         val data = mutableMapOf<String, Any>(
             "uid" to profile.uid,
             "name" to profile.displayName.ifBlank { "ROCK CHAT" }.take(80),
             "text" to text.trim().take(300).ifBlank { "Story" },
-            // Close-friends story: audience is a snapshot of my close
-            // friends list; rules let only them (and me) read it.
             "closeOnly" to closeOnly,
-            "audience" to if (closeOnly) closeFriends else emptyList<String>(),
             "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
             "expiresAt" to Timestamp(Date(System.currentTimeMillis() + 24 * 3600 * 1000))
         )
+        if (closeOnly) {
+            data["audienceCount"] = viewers.size
+        } else {
+            data["audience"] = emptyList<String>()
+        }
         if (!mediaUrl.isNullOrBlank()) data["mediaUrl"] = mediaUrl
-        FirebaseFirestore.getInstance().collection("statuses").add(data)
-            .addOnFailureListener { error = it.message }
+        scope.launch {
+            runCatching {
+                if (viewers.isNotEmpty()) {
+                    AudienceGrants.createWithGrants(
+                        "status", "statuses", data, profile.uid, viewers
+                    )
+                } else {
+                    FirebaseFirestore.getInstance().collection("statuses")
+                        .add(data).await()
+                }
+            }.onFailure { error = it.message }
+        }
     }
 
     fun uploadStories(uris: List<Uri>) {
@@ -1131,22 +1237,51 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                             viewing = null
                             scope.launch {
                                 try {
+                                    // Same audience as the story, as
+                                    // per-viewer grants — never the list
+                                    // on the highlight doc.
+                                    var viewers = if (story.closeOnly) {
+                                        runCatching {
+                                            AudienceGrants.viewersOf(
+                                                "status", story.id, profile.uid
+                                            )
+                                        }.getOrDefault(emptyList())
+                                    } else {
+                                        emptyList()
+                                    }
+                                    if (viewers.isEmpty() && story.closeOnly) {
+                                        viewers = AudienceGrants.viewers(
+                                            true, story.audience, profile.uid
+                                        )
+                                    }
                                     val data = mutableMapOf<String, Any>(
                                         "uid" to profile.uid,
                                         "title" to story.text.take(60)
                                             .ifBlank { "Highlight" },
                                         "text" to story.text.take(300),
                                         "closeOnly" to story.closeOnly,
-                                        "audience" to story.audience,
                                         "createdAt" to
                                             com.google.firebase.firestore.FieldValue
                                                 .serverTimestamp()
                                     )
+                                    if (story.closeOnly) {
+                                        data["audienceCount"] = viewers.size
+                                    } else {
+                                        data["audience"] = emptyList<String>()
+                                    }
                                     if (story.mediaUrl.isNotBlank()) {
                                         data["mediaUrl"] = story.mediaUrl
                                     }
-                                    FirebaseFirestore.getInstance()
-                                        .collection("highlights").add(data).await()
+                                    if (viewers.isNotEmpty()) {
+                                        AudienceGrants.createWithGrants(
+                                            "highlight", "highlights", data,
+                                            profile.uid, viewers
+                                        )
+                                    } else {
+                                        FirebaseFirestore.getInstance()
+                                            .collection("highlights")
+                                            .add(data).await()
+                                    }
                                     highlightNote = "Story highlight ആയി ⭐ Profile-ൽ കാണാം."
                                 } catch (e: Exception) {
                                     highlightNote = e.message ?: "Highlight ആയില്ല."
