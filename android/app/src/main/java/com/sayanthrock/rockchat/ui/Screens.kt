@@ -1,5 +1,6 @@
 package com.sayanthrock.rockchat.ui
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.media.MediaPlayer
@@ -133,6 +134,92 @@ fun AppHeader(title: String, subtitle: String = "") {
     }
 }
 
+data class MaintenanceState(
+    val maintenance: Boolean = false,
+    val announcement: String = "",
+    val checked: Boolean = false,
+    val isAdmin: Boolean = false
+)
+
+/** Live maintenance gate state (same appConfig/public doc as web). */
+@Composable
+fun rememberMaintenanceState(uid: String): MaintenanceState {
+    var state by remember(uid) { mutableStateOf(MaintenanceState(checked = uid.isBlank())) }
+    DisposableEffect(uid) {
+        if (uid.isBlank()) return@DisposableEffect onDispose { }
+        val db = FirebaseFirestore.getInstance()
+        var configChecked = false
+        var adminChecked = false
+        val configReg = db.collection("appConfig").document("public")
+            .addSnapshotListener { snap, _ ->
+                configChecked = true
+                state = state.copy(
+                    maintenance = snap?.getBoolean("maintenance") == true,
+                    announcement = snap?.getString("announcement") ?: "",
+                    checked = configChecked && adminChecked
+                )
+            }
+        val adminReg = db.collection("admins").document(uid)
+            .addSnapshotListener { snap, _ ->
+                adminChecked = true
+                state = state.copy(
+                    isAdmin = snap?.exists() == true,
+                    checked = configChecked && adminChecked
+                )
+            }
+        onDispose { configReg.remove(); adminReg.remove() }
+    }
+    return state
+}
+
+/** Maintenance screen: the only place the support QR card is shown (plus Settings). */
+@Composable
+fun MaintenanceScreen(announcement: String, onSignOut: () -> Unit) {
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        AppHeader("ROCK CHAT", "Maintenance · അറ്റകുറ്റപ്പണി")
+        Spacer(Modifier.height(24.dp))
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = RockCard),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(22.dp)) {
+                Text("കുറച്ച് നേരം കാത്തിരിക്കൂ", style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    announcement.ifBlank { "ROCK CHAT കുറച്ച് നേരം maintenance-ൽ ആണ്. ഉടൻ തിരികെ വരും." },
+                    color = RockMuted
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "നിങ്ങളുടെ chat-ഉം account-ഉം സുരക്ഷിതമാണ്. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും നോക്കൂ.",
+                    color = RockMuted
+                )
+                Spacer(Modifier.height(16.dp))
+                SupportMaintenanceNotice()
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = { (context as? Activity)?.recreate() },
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = RockAccent)
+                ) { Text("വീണ്ടും നോക്കൂ · Retry", fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onSignOut,
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = RoundedCornerShape(18.dp)
+                ) { Text("Logout", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
 @Composable
 fun AuthScreen(vm: AuthViewModel) {
     val state by vm.state.collectAsState()
@@ -174,8 +261,6 @@ fun AuthScreen(vm: AuthViewModel) {
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        SupportMaintenanceNotice()
     }
 }
 
@@ -207,8 +292,6 @@ fun HomeScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)
     ) {
         AppHeader("ROCK CHAT", "ഹലോ, $name 👋")
-        Spacer(Modifier.height(16.dp))
-        SupportMaintenanceNotice()
         Spacer(Modifier.height(16.dp))
         Text(
             "🟢 ഇപ്പോൾ Online · Online now (${onlinePeople.size})",
