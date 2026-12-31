@@ -7,7 +7,7 @@
 - `usernames/{username}` — claim doc (`uid`); create-only, so a handle cannot be taken over.
 - `user_settings/{uid}` — owner-only settings (Android sync).
 - `notifications/{uid}/items` — owner reads/marks read; **server creates** (Cloud Functions).
-- `reports/{id}` — signed-in create; no client read (console/Admin review only).
+- `reports/{id}` — signed-in create; reporter reads own report, Admin lists/deletes. Optional `screenshotUploadId` must be the reporter's own `report`-context image upload (owner + Admin read only).
 - `statuses` / `highlights` — `closeOnly` + `audience[]` snapshot enforced in rules;
   client queries public / mine / audience separately (rules are not filters).
 - `uploads/{id}` + `uploads/{id}/chunks/{nn}` — **free upload without Blaze**:
