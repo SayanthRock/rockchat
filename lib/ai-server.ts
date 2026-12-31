@@ -1,4 +1,5 @@
 import { cleanAiText } from "./ai-text";
+import { geminiConfigured, geminiGenerate } from "./gemini";
 
 // ROCK AI server helpers. API keys live ONLY in server env (Vercel), never
 // in the client bundle, never in chat, never committed.
@@ -12,8 +13,8 @@ import { cleanAiText } from "./ai-text";
 //    (2 RPM/IP/model), Pollinations Classic (100 replies/day/IP).
 //  Keyed free tiers if the owner adds a key in Vercel env: Groq, OpenRouter
 //    (:free), Cloudflare Workers AI, SambaNova, Cohere trial, NVIDIA, Z.AI.
-//  Gemini key was removed by the owner 2026-12-23 (not working) — Gemini is
-//    intentionally not wired. LLM7 removed (allowance exhausted, token needed).
+//  Gemini (Google AI Studio free tier) is wired through lib/gemini.ts when
+//    GEMINI_API_KEY is set in server env. LLM7 removed (allowance exhausted, token needed).
 //  No paid route is wired.
 //  Prompts pass through these third-party free gateways. See docs/AI.md.
 export const SYSTEM_PROMPT =
@@ -115,6 +116,7 @@ export function aiProviderStatus() {
       pollinations: true, // anonymous Classic API, 100 replies/day per IP
       aihorde: true, // anonymous volunteer workers, slow queue
       flm: true, // anonymous, slow
+      gemini: geminiConfigured(), // keyed: GEMINI_API_KEY (server env only)
       groq: Boolean(env("GROQ_API_KEY")),
       openrouter: Boolean(env("OPENROUTER_API_KEY")),
       cloudflare: cloudflareReady(),
@@ -137,6 +139,7 @@ export const CHAT_MODELS: Record<string, string[]> = {
   pollinations: ["openai-fast"],
   aihorde: ["koboldcpp/gemma-4-E4B-it"],
   flm: ["auto"],
+  gemini: ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"],
   groq: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"],
   openrouter: ["openrouter/free", "google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-lightning:free"],
   cloudflare: ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/openai/gpt-oss-120b", "@cf/openai/gpt-oss-20b"],
@@ -192,6 +195,19 @@ function chatProviders(turns: ChatTurn[], language?: string): ChatProvider[] {
     { id: "freeai", ready: true, run: (m, signal) => openAiCompatibleChat("https://api.free.ai/v1/chat/completions", env("FREEAI_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
     { id: "ovh", ready: true, run: (m, signal) => openAiCompatibleChat("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", env("OVH_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
     { id: "pollinations", ready: true, run: (m, signal) => openAiCompatibleChat("https://text.pollinations.ai/openai", env("POLLINATIONS_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
+    {
+      id: "gemini", ready: geminiConfigured(),
+      run: async (m, signal) => {
+        const { text } = await geminiGenerate({
+          system: systemPrompt(language),
+          turns: turns.map((t) => ({ role: t.role === "assistant" ? "model" as const : "user" as const, text: t.text })),
+          model: m, maxOutputTokens: 800, timeoutMs: PROVIDER_TIMEOUT_MS, signal,
+        });
+        const cleaned = cleanAiReply(text);
+        if (!cleaned) throw new Error("Gemini returned an empty reply.");
+        return cleaned;
+      },
+    },
     { id: "groq", ready: Boolean(env("GROQ_API_KEY")), run: (m, signal) => openAiCompatibleChat("https://api.groq.com/openai/v1/chat/completions", env("GROQ_API_KEY"), m, turns, {}, language, PROVIDER_TIMEOUT_MS, signal) },
     { id: "openrouter", ready: Boolean(env("OPENROUTER_API_KEY")), run: (m, signal) => openAiCompatibleChat("https://openrouter.ai/api/v1/chat/completions", env("OPENROUTER_API_KEY"), m, turns, { "x-title": "ROCK CHAT" }, language, PROVIDER_TIMEOUT_MS, signal) },
     {
@@ -211,6 +227,7 @@ function chatProviders(turns: ChatTurn[], language?: string): ChatProvider[] {
 const ENV_MODEL: Record<string, string> = {
   kilo: "KILO_MODEL", freeai: "FREEAI_MODEL", ovh: "OVH_MODEL",
   pollinations: "POLLINATIONS_MODEL", aihorde: "AIHORDE_MODEL", flm: "FLM_MODEL",
+  gemini: "GEMINI_MODEL",
   groq: "GROQ_MODEL", openrouter: "OPENROUTER_MODEL",
   cloudflare: "CLOUDFLARE_MODEL", sambanova: "SAMBANOVA_MODEL", cohere: "COHERE_MODEL",
   nvidia: "NVIDIA_MODEL", zai: "ZAI_MODEL",

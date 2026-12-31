@@ -103,8 +103,11 @@ private suspend fun loadBitmap(url: String): Bitmap? {
 }
 
 fun inviteLink(me: UserProfile): String {
-    val who = me.username.ifBlank { me.uid }
-    return "https://rockchat-app.vercel.app/?invite=$who"
+    // Web resolves ?invite= as a username only; a UID there finds nobody,
+    // so without a username share the plain app link (same as web).
+    val who = me.username.trim()
+    return if (who.isBlank()) "https://rockchat-app.vercel.app/"
+    else "https://rockchat-app.vercel.app/?invite=$who"
 }
 
 /**
