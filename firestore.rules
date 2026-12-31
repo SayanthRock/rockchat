@@ -130,23 +130,11 @@ service cloud.firestore {
         && (!changed.hasAny(['themeImageUrl']) || strFieldOk(data, 'themeImageUrl', 500))
         && (!changed.hasAny(['bgImage']) || strFieldOk(data, 'bgImage', 500));
     }
-    // Instagram username link only (not Meta-verified): lowercase
-    // a-z0-9._ , 1-30, no leading/trailing/double dot; '' = removed.
-    function instagramOk(data) {
-      return !('instagramUsername' in data)
-        || (data.instagramUsername is string
-          && (data.instagramUsername == ''
-            || (data.instagramUsername.matches('[a-z0-9._]{1,30}')
-              && !data.instagramUsername.matches('[.].*')
-              && !data.instagramUsername.matches('.*[.]')
-              && !data.instagramUsername.matches('.*[.][.].*'))));
-    }
     function profileFieldsOk(data) {
       return strFieldOk(data, 'displayName', 200)
         && strFieldOk(data, 'photoURL', 1000)
         && strFieldOk(data, 'coverURL', 1000)
         && strFieldOk(data, 'bio', 1000)
-        && instagramOk(data)
         && strFieldOk(data, 'profileFrame', 32)
         && strFieldOk(data, 'birthdayMonthDay', 5)
         && boolFieldOk(data, 'online')
@@ -168,7 +156,6 @@ service cloud.firestore {
         && (!changed.hasAny(['photoURL']) || strFieldOk(request.resource.data, 'photoURL', 1000))
         && (!changed.hasAny(['coverURL']) || strFieldOk(request.resource.data, 'coverURL', 1000))
         && (!changed.hasAny(['bio']) || strFieldOk(request.resource.data, 'bio', 1000))
-        && (!changed.hasAny(['instagramUsername']) || instagramOk(request.resource.data))
         && (!changed.hasAny(['profileFrame']) || strFieldOk(request.resource.data, 'profileFrame', 32))
         && (!changed.hasAny(['birthdayMonthDay']) || strFieldOk(request.resource.data, 'birthdayMonthDay', 5))
         && (!changed.hasAny(['online']) || boolFieldOk(request.resource.data, 'online'))
@@ -271,7 +258,7 @@ service cloud.firestore {
       allow read: if signedIn();
       // Public profile only. Private fields live in users/{uid}/private/profile.
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','instagramUsername','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers'])
+        && request.resource.data.keys().hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers'])
         && privacyFieldsOk() && profileMusicOk()
         && profileFieldsOk(request.resource.data) && usernameClaimOk(uid)
         && request.resource.data.get('followers', []).size() == 0;
@@ -285,7 +272,7 @@ service cloud.firestore {
       // update below can never touch 'verified', so no self-verify).
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','instagramUsername','username','verified','updatedAt'])
+             .hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','username','verified','updatedAt'])
         && changedProfileFieldsOk(uid)
         && (!('verified' in request.resource.data) || request.resource.data.verified is bool);
       allow update: if signedIn() && request.auth.uid == uid && privacyFieldsOk()
@@ -294,9 +281,9 @@ service cloud.firestore {
             || followersAdditionOk(uid))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['profileMusic']) || profileMusicOk())
         && (request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','instagramUsername','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','frame','callPrivacy','dnd','birthdayPublic','showBirthday','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers'])
+              .hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','deactivated','frame','callPrivacy','dnd','birthdayPublic','showBirthday','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers'])
             || request.resource.data.keys()
-              .hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','instagramUsername','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','verified','deactivated','frame','callPrivacy','dnd','birthdayPublic','showBirthday','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers']))
+              .hasOnly(['displayName','photoURL','coverURL','profileMusic','bio','online','lastSeen','username','createdAt','updatedAt','e2eePublicKey','verified','deactivated','frame','callPrivacy','dnd','birthdayPublic','showBirthday','profileFrame','frameAnimated','callWho','doNotDisturb','birthdayMonthDay','accountPrivacy','profilePicVisibility','followers']))
         && (!('deactivated' in request.resource.data) || request.resource.data.deactivated is bool)
         && request.resource.data.get('frame', 'none') in ['none','gold','rainbow','neon','rose','ocean']
         && request.resource.data.get('callPrivacy', 'everyone') in ['everyone','following','nobody']

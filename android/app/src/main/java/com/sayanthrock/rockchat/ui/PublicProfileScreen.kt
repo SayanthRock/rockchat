@@ -37,8 +37,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -341,21 +339,6 @@ fun PublicProfileScreen(
                             if (!locked && safeBio.isNotBlank()) {
                                 Spacer(Modifier.height(6.dp))
                                 Text(safeBio, color = RockMuted)
-                            }
-                            val ig = Logic.normalizeInstagram(p.instagramUsername)
-                            if (!locked && ig.isNotBlank() && Logic.validInstagram(ig)) {
-                                val ctx = LocalContext.current
-                                Spacer(Modifier.height(10.dp))
-                                OutlinedButton(onClick = {
-                                    runCatching {
-                                        ctx.startActivity(
-                                            Intent(
-                                                Intent.ACTION_VIEW,
-                                                Uri.parse("https://www.instagram.com/$ig/")
-                                            )
-                                        )
-                                    }
-                                }) { Text("Instagram @$ig") }
                             }
                             if (locked) {
                                 Spacer(Modifier.height(12.dp))

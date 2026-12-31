@@ -111,21 +111,6 @@ object Logic {
     fun normalizeUsername(raw: String): String =
         raw.trim().removePrefix("@").lowercase()
 
-    /** Instagram link: accepts name, @name or instagram.com/name. */
-    fun normalizeInstagram(raw: String): String {
-        var v = raw.trim().lowercase()
-        v = v.removePrefix("https://www.instagram.com/")
-            .removePrefix("https://instagram.com/")
-            .removePrefix("http://www.instagram.com/")
-            .removePrefix("http://instagram.com/")
-        v = v.substringBefore('/').substringBefore('?').substringBefore('#')
-        return v.trimStart('@')
-    }
-
-    fun validInstagram(v: String): Boolean =
-        v.isEmpty() || (v.matches(Regex("[a-z0-9._]{1,30}")) &&
-            !v.startsWith(".") && !v.endsWith(".") && !v.contains(".."))
-
     fun validateUsername(raw: String): String? {
         val handle = normalizeUsername(raw)
         if (handle.isEmpty()) return null // blank = no username, allowed

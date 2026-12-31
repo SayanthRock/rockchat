@@ -57,8 +57,6 @@ data class UserProfile(
     val coverURL: String = "",
     val profileMusic: ProfileMusic? = null,
     val bio: String = "",
-    // Instagram username link only (not Meta-verified, no token).
-    val instagramUsername: String = "",
     // Admin-granted only (rules: owner can never write this).
     val verified: Boolean = false,
     val deactivated: Boolean = false,
@@ -87,7 +85,6 @@ data class UserProfile(
             coverURL = doc.getString("coverURL") ?: "",
             profileMusic = ProfileMusic.from(doc.get("profileMusic")),
             bio = doc.getString("bio") ?: "",
-            instagramUsername = doc.getString("instagramUsername") ?: "",
             verified = doc.getBoolean("verified") ?: false,
             deactivated = doc.getBoolean("deactivated") ?: false,
             profileViewsCount = doc.getLong("profileViewsCount") ?: 0L,

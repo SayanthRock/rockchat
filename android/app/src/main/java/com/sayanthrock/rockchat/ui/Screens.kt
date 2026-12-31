@@ -745,7 +745,7 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
                 .document(profile.uid).set(
                     mapOf(
                         "uid" to profile.uid,
-                        "name" to profile.displayName.ifBlank { "ROCK CHAT" },
+                        "name" to profile.displayName.ifBlank { "ROCK CHAT" }.take(80),
                         "seenAt" to com.google.firebase.firestore
                             .FieldValue.serverTimestamp()
                     ),
@@ -763,7 +763,7 @@ fun StoriesScreen(profile: UserProfile, onOpenProfile: (String) -> Unit = {}) {
     fun postStory(text: String, mediaUrl: String?) {
         val data = mutableMapOf<String, Any>(
             "uid" to profile.uid,
-            "name" to profile.displayName.ifBlank { "ROCK CHAT" },
+            "name" to profile.displayName.ifBlank { "ROCK CHAT" }.take(80),
             "text" to text.trim().take(300).ifBlank { "Story" },
             // Close-friends story: audience is a snapshot of my close
             // friends list; rules let only them (and me) read it.
@@ -1696,7 +1696,6 @@ fun ProfileScreen(
     val state by vm.state.collectAsState()
     var name by remember(profile.uid) { mutableStateOf(profile.displayName) }
     var bio by remember(profile.uid) { mutableStateOf(profile.bio) }
-    var instagram by remember(profile.uid) { mutableStateOf(profile.instagramUsername) }
     var photo by remember(profile.uid) { mutableStateOf(profile.photoURL) }
     var cover by remember(profile.uid) { mutableStateOf(profile.coverURL) }
     var username by remember(profile.uid) { mutableStateOf(profile.username) }
@@ -1715,7 +1714,6 @@ fun ProfileScreen(
         if (!profileLoaded) return@LaunchedEffect
         if ("name" !in edited) name = profile.displayName
         if ("bio" !in edited) bio = profile.bio
-        if ("instagram" !in edited) instagram = profile.instagramUsername
         if ("photo" !in edited) photo = profile.photoURL
         if ("cover" !in edited) cover = profile.coverURL
         if ("username" !in edited) username = profile.username
@@ -1977,18 +1975,6 @@ fun ProfileScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp))
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(instagram, { instagram = it; edited = edited + "instagram" },
-                label = { Text("Instagram username") },
-                placeholder = { Text("@your_instagram") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                shape = RoundedCornerShape(18.dp))
-            Text(
-                "Profile-ൽ Instagram button കാണും. Link മാത്രമാണ് — " +
-                    "password/token ഇല്ല, Meta verified അല്ല. " +
-                    "നീക്കാൻ field മായ്ച്ച് save ചെയ്യൂ.",
-                color = RockMuted, style = MaterialTheme.typography.bodySmall
-            )
-            Spacer(Modifier.height(10.dp))
             OutlinedTextField(photo, { photo = it; edited = edited + "photo" },
                 label = { Text("Photo URL") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -2007,7 +1993,7 @@ fun ProfileScreen(
                 Spacer(Modifier.height(8.dp))
             }
             Button(
-                onClick = { vm.saveProfile(profile.uid, name, bio, photo, username, cover, instagram) },
+                onClick = { vm.saveProfile(profile.uid, name, bio, photo, username, cover) },
                 enabled = profileLoaded && !state.saving,
                 modifier = Modifier.fillMaxWidth().height(54.dp),
                 shape = RoundedCornerShape(18.dp)
