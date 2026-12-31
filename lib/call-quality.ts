@@ -313,6 +313,9 @@ function applyStep(pc: RTCPeerConnection, kind: CallKind, state: QualityState, s
           scaleResolutionDownBy: screen ? 1 : enc.scaleResolutionDownBy,
           priority: "medium",
           networkPriority: "medium",
+          // Temporal scalability lets the receiver/relay drop frames
+          // instead of freezing under loss; ignored where unsupported.
+          ...(screen ? {} : { scalabilityMode: "L1T2" }),
         } as RTCRtpEncodingParameters));
       }
       sender.setParameters(params).catch(() => {});

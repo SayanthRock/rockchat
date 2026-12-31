@@ -12,6 +12,12 @@ const securityHeaders = [
 ];
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  compress: true,
+  experimental: {
+    // Tree-shake the icon set and Firebase entry points harder so the
+    // first chat screen ships less JavaScript.
+    optimizePackageImports: ["lucide-react", "firebase/auth", "firebase/firestore", "firebase/storage"],
+  },
   // Dev-only: the v0 preview panel proxies the dev server from a *.v0.build
   // hostname (e.g. <chat>-<hash>.v0.build). Ignored by production builds.
   allowedDevOrigins: ["**.v0.build"],
