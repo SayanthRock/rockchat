@@ -1124,7 +1124,7 @@ export default function Home() {
         });
         publish([...grantedDocs.values()]);
       };
-      let unsubGrants = onSnapshot(query(collection(db, "audienceGrants"), where("viewerUid", "==", user.uid), where("kind", "==", kind), orderBy("createdAt", "desc"), limit(cap)), onGrants, () => {
+      let unsubGrants = onSnapshot(query(collection(db!, "audienceGrants"), where("viewerUid", "==", user.uid), where("kind", "==", kind), orderBy("createdAt", "desc"), limit(cap)), onGrants, () => {
         // Index not deployed yet: unordered grants still work.
         unsubGrants = onSnapshot(query(collection(db!, "audienceGrants"), where("viewerUid", "==", user.uid), where("kind", "==", kind), limit(500)), onGrants, () => {});
       });
