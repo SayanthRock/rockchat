@@ -412,11 +412,11 @@ fun RoomsScreen(
     var inviteGroupId by remember { mutableStateOf("") }
     var groupNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(uid) { vm.start(uid) }
-    val rooms = state.rooms.filter {
+    val rooms = Logic.sortRoomsByActivity(state.rooms.filter {
         query.isBlank() ||
             Logic.roomTitle(it, uid, state.memberNames).contains(query, true) ||
             it.lastMessage.contains(query, true)
-    }
+    })
 
     Column(Modifier.fillMaxSize().padding(18.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -472,6 +472,28 @@ fun RoomsScreen(
                 Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // My chats first: the chat with the newest message is at
+                // the very top. Public groups / invite stay below them.
+                item { Text("എന്റെ ചാറ്റുകൾ", fontWeight = FontWeight.Bold) }
+                items(rooms, key = { it.id }) { room ->
+                    ChatRow(
+                        Logic.roomTitle(room, uid, state.memberNames),
+                        room.lastMessage.ifBlank {
+                            when (room.type) {
+                                "group" -> "ഗ്രൂപ്പ് ചാറ്റ്"
+                                "channel" -> "ചാനൽ"
+                                "lobby" -> "Lobby"
+                                "saved" -> "Saved messages"
+                                else -> "സന്ദേശം അയക്കൂ"
+                            }
+                        },
+                        room.lastAtMillis,
+                        onAvatarClick = dmOtherUid(room, uid)
+                            ?.let { other -> { onOpenProfile(other) } },
+                        viewerUid = uid,
+                        ownerUid = dmOtherUid(room, uid) ?: ""
+                    ) { onOpenRoom(room.id) }
+                }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Public groups · പൊതു ഗ്രൂപ്പുകൾ (${state.publicGroups.size})",
@@ -519,27 +541,7 @@ fun RoomsScreen(
                             enabled = inviteGroupId.isNotBlank()
                         ) { Text("Join request അയക്കൂ") }
                         groupNote?.let { Text(it, color = RockMuted) }
-                        Text("എന്റെ ചാറ്റുകൾ", fontWeight = FontWeight.Bold)
                     }
-                }
-                items(rooms, key = { it.id }) { room ->
-                    ChatRow(
-                        Logic.roomTitle(room, uid, state.memberNames),
-                        room.lastMessage.ifBlank {
-                            when (room.type) {
-                                "group" -> "ഗ്രൂപ്പ് ചാറ്റ്"
-                                "channel" -> "ചാനൽ"
-                                "lobby" -> "Lobby"
-                                "saved" -> "Saved messages"
-                                else -> "സന്ദേശം അയക്കൂ"
-                            }
-                        },
-                        room.lastAtMillis,
-                        onAvatarClick = dmOtherUid(room, uid)
-                            ?.let { other -> { onOpenProfile(other) } },
-                        viewerUid = uid,
-                        ownerUid = dmOtherUid(room, uid) ?: ""
-                    ) { onOpenRoom(room.id) }
                 }
             }
         }

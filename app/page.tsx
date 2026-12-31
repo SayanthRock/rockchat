@@ -113,6 +113,7 @@ import { StoryMusicPicker, StoryMusicPlayer, type StoryMusic } from "../componen
 import { ProfileMusicEditor, ProfileMusicPlayer, type ProfileMusic } from "../components/ProfileMusic";
 import { SettingsVersion } from "../components/UpdateBanner";
 import { APP_VERSION } from "../lib/version";
+import { isArchivedHidden, sortChatsByActivity } from "../lib/chat-order";
 import { trackEvent } from "@/lib/analytics";
 import { unregisterWebPush } from "@/lib/push";
 
@@ -1014,7 +1015,7 @@ export default function Home() {
   // My chats (DMs + groups), prefs, starred, status
   useEffect(() => {
     if (!db || !user) return;
-    const u1 = onSnapshot(query(collection(db, "rooms"), where("members", "array-contains", user.uid), limit(100)), s => setMyRooms(s.docs.map(d => { const x = d.data(); return { id: d.id, type: x.type || "dm", members: x.members || [], admins: x.admins || [], description: x.description || "", photoURL: x.photoURL || "", coverURL: x.coverURL || "", groupVisibility: x.groupVisibility === "public" ? "public" : "private", title: x.title || "", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt, slowModeSeconds: typeof x.slowModeSeconds === "number" ? x.slowModeSeconds : 0, groupStatusPermission: x.groupStatusPermission === "admins" ? "admins" : "everyone" } as RoomInfo; })), () => {});
+    const u1 = onSnapshot(query(collection(db, "rooms"), where("members", "array-contains", user.uid), orderBy("lastAt", "desc"), limit(100)), s => setMyRooms(s.docs.map(d => { const x = d.data(); return { id: d.id, type: x.type || "dm", members: x.members || [], admins: x.admins || [], description: x.description || "", photoURL: x.photoURL || "", coverURL: x.coverURL || "", groupVisibility: x.groupVisibility === "public" ? "public" : "private", title: x.title || "", createdBy: x.createdBy, lastMessage: x.lastMessage, lastAt: x.lastAt, slowModeSeconds: typeof x.slowModeSeconds === "number" ? x.slowModeSeconds : 0, groupStatusPermission: x.groupStatusPermission === "admins" ? "admins" : "everyone" } as RoomInfo; })), () => {});
     const u2 = onSnapshot(collection(db, "users", user.uid, "chatPrefs"), s => { const m: Record<string, Pref> = {}; s.docs.forEach(d => { const v = d.data() as Pref; m[d.id] = { ...v, bgImage: v.bgImage || v.themeImageUrl || "", bgColor: v.bgColor || v.themeColor || "" }; }); setPrefs(m); }, () => {});
     const u3 = onSnapshot(collection(db, "users", user.uid, "starred"), s => setStarred(new Set(s.docs.map(d => d.id))), () => {});
     const statusParts: Record<string, StatusPost[]> = {};
@@ -1052,6 +1053,20 @@ export default function Home() {
   useEffect(() => { if (!myRooms.length) return; try { if (!localStorage.getItem("rockchat-seen-rooms")) { const base: Record<string, number> = {}; myRooms.forEach(r => { base[r.id] = Date.now(); }); localStorage.setItem("rockchat-seen-rooms", JSON.stringify(base)); setSeenRooms(base); } } catch {} }, [myRooms]);
   const getDraft = (roomId: string) => { try { return localStorage.getItem(`rockchat-draft-${roomId}`) || ""; } catch { return ""; } };
   useEffect(() => { if (panel !== "chats" || mobileList) return; const now = Date.now(); setSeenRooms(prev => { const next = { ...prev, [room.id]: now }; try { localStorage.setItem("rockchat-seen-rooms", JSON.stringify(next)); } catch {} return next; }); }, [room.id, msgs.length, panel, mobileList]);
+  // A newer message in an archived chat brings it back to the top of the
+  // main list (unarchive), instead of staying hidden in Archived.
+  const unarchivingRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!db || !user) return;
+    myRooms.forEach(r => {
+      const lastMs = r.lastAt?.toMillis() || 0;
+      if (prefs[r.id]?.archived && lastMs > (seenRooms[r.id] || 0) && !unarchivingRef.current.has(r.id)) {
+        unarchivingRef.current.add(r.id);
+        void setPref(r.id, { archived: false }).finally(() => unarchivingRef.current.delete(r.id));
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myRooms, prefs, seenRooms, user]);
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -1827,8 +1842,14 @@ export default function Home() {
     try { await setDoc(doc(db, "users", user.uid, "private", "profile"), { blocked: block ? arrayUnion(uid) : arrayRemove(uid), updatedAt: serverTimestamp() }, { merge: true }); }
     catch (e) { fail(e, "Block failed"); }
   }
+  function markRoomsSeen(ids: string[]) {
+    if (!ids.length) return;
+    const now = Date.now();
+    setSeenRooms(prev => { const next = { ...prev }; ids.forEach(id => { next[id] = now; }); try { localStorage.setItem("rockchat-seen-rooms", JSON.stringify(next)); } catch {} return next; });
+  }
   async function setPref(roomId: string, patch: Pref) {
     if (!db || !user) return;
+    if (patch.archived) markRoomsSeen([roomId]);
     const full: Pref = { ...patch, ...("bgImage" in patch ? { themeImageUrl: patch.bgImage } : {}), ...("bgColor" in patch ? { themeColor: patch.bgColor } : {}) };
     try { await setDoc(doc(db, "users", user.uid, "chatPrefs", roomId), full, { merge: true }); } catch (e) { fail(e, "Could not save chat option — new Firestore rules publish ചെയ്തിട്ടുണ്ടോ എന്ന് നോക്കൂ"); }
   }
@@ -1839,6 +1860,7 @@ export default function Home() {
   async function bulkApplyPref(patch: Pref, doneNotice: string) {
     if (!db || !user || bulkBusy || selectedChats.length === 0) return;
     const firestore = db; const uid = user.uid;
+    if (patch.archived) markRoomsSeen(selectedChats);
     setBulkBusy(true);
     try {
       for (let i = 0; i < selectedChats.length; i += 400) {
@@ -2734,13 +2756,13 @@ export default function Home() {
   const adminRoomsDeduped = dedupeSaved(adminRooms);
   const adminQ = adminSearch.trim().toLowerCase();
   const adminMatch = (...parts: (string | undefined)[]) => !adminQ || parts.join(" ").toLowerCase().includes(adminQ);
-  const chatList = dedupeSaved([lobby, ...myRooms])
-    .filter(r => showArchived ? prefs[r.id]?.archived : !prefs[r.id]?.archived)
+  const archivedHidden = (r: RoomInfo) => isArchivedHidden(prefs[r.id], r.lastAt?.toMillis() || 0, seenRooms[r.id] || 0);
+  const chatList = sortChatsByActivity(dedupeSaved([lobby, ...myRooms])
+    .filter(r => showArchived ? archivedHidden(r) : !archivedHidden(r))
     .filter(r => folderFilter === "All" || (folderFilter === "Unread" ? !!(r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0) && r.id !== room.id) : folderFilter === "Groups" ? r.type === "group" : folderFilter === "Channels" ? r.type === "channel" : folderFilter === "Personal" ? r.type === "dm" || r.type === "saved" : prefs[r.id]?.folder === folderFilter))
-    .filter(r => roomTitle(r).toLowerCase().includes(search.toLowerCase()) || (r.lastMessage || "").toLowerCase().includes(search.toLowerCase()))
-    .sort((a, b) => Number(!!prefs[b.id]?.pinned) - Number(!!prefs[a.id]?.pinned) || (b.lastAt?.toMillis() || 0) - (a.lastAt?.toMillis() || 0));
+    .filter(r => roomTitle(r).toLowerCase().includes(search.toLowerCase()) || (r.lastMessage || "").toLowerCase().includes(search.toLowerCase())), prefs, r => r.lastAt?.toMillis() || 0);
   if (locked) return <main className="app-shell" style={{ display: "grid", placeItems: "center", gridTemplateColumns: "1fr", padding: 20 }}><section className="rock-lock-card"><div className="empty-state-icon"><Lock size={24} aria-hidden="true" /></div><h1 style={{ margin: 0, fontSize: 22 }}>ROCK CHAT locked</h1><input type="password" inputMode="numeric" aria-label="Chat lock PIN" value={pinInput} onChange={e => setPinInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { if (btoa(pinInput) === localStorage.getItem("rockchat-lock-pin")) { setLocked(false); setPinInput(""); } else setError("PIN തെറ്റാണ്"); } }} placeholder="PIN" style={{ width: "100%", padding: 14, fontSize: 20, textAlign: "center", letterSpacing: 4 }} /><button className="profile-btn profile-btn-primary inline-icon" style={{ width: "100%", marginTop: 8 }} onClick={() => { if (btoa(pinInput) === localStorage.getItem("rockchat-lock-pin")) { setLocked(false); setPinInput(""); } else setError("PIN തെറ്റാണ്"); }}><Lock size={15} aria-hidden="true" /> Unlock / തുറക്കൂ</button>{error && <p role="alert" className="ai-error-note">{error}</p>}</section></main>;
-  const unreadRooms = dedupeSaved([lobby, ...myRooms]).filter(r => !prefs[r.id]?.muted && !prefs[r.id]?.archived && r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0)).length;
+  const unreadRooms = dedupeSaved([lobby, ...myRooms]).filter(r => !prefs[r.id]?.muted && !archivedHidden(r) && r.id !== room.id && r.lastAt && r.lastAt.toMillis() > (seenRooms[r.id] || 0)).length;
   const msgQuery = msgSearch.trim().toLowerCase();
   const visibleMsgs = msgs.filter(m => !(m.deletedEveryone && msgQuery) && !(m.expiresAtMs && m.expiresAtMs < Date.now()) && !blocked.has(m.senderId) && !(m.deletedFor || []).includes(user.uid) && (!msgQuery || (m.text || "").toLowerCase().includes(msgQuery)));
   const headerSub = typingNames.length ? `${typingNames.join(", ")} typing…`
@@ -2775,6 +2797,7 @@ export default function Home() {
     <div className="invite-qr"><img alt="Invite QR code" width={150} height={150} loading="lazy" src={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent(inviteLink)}`} /><small className="inline-icon"><QrCode size={13} aria-hidden="true" /> QR scan ചെയ്താൽ invite link തുറക്കും</small></div>
   </section>;
   const personalRooms = myRooms.filter(r => r.type === "dm");
+  const personalRoomsTop = sortChatsByActivity(personalRooms.filter(r => !archivedHidden(r)), prefs, r => r.lastAt?.toMillis() || 0);
   const onlinePeople = profiles.filter(x => !x.deactivated && !blocked.has(x.uid) && isOnline(x, presenceNow)).sort((a, b) => (a.displayName || "").localeCompare(b.displayName || ""));
   const onlineCount = onlinePeople.length + 1;
   const onlineNowSection = (
@@ -2866,7 +2889,7 @@ export default function Home() {
         {visibleStories === 0 && <p className="home-note">{t.noStories}</p>}
  <h2 className="home-title">{t.personal}</h2>
         {personalRooms.length === 0 && <div className="glass-card home-note"><p style={{margin:"0 0 10px"}}>{t.noPersonal}</p><button className="profile-btn" onClick={() => setPanel("contacts")}>{t.openContacts}</button></div>}
-        {personalRooms.slice(0,8).map(r => <button key={r.id} className="conversation glass-row" onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setPanel("chats"); }}>
+        {personalRoomsTop.slice(0,8).map(r => <button key={r.id} className="conversation glass-row" onClick={() => { setRoom({ ...r, title: roomTitle(r) }); setPanel("chats"); }}>
  <Avatar name={roomTitle(r)} photo={roomPhoto(r)} className="avatar ember" online={isOnline(roomProfile(r), presenceNow)} />
  <span className="conversation-copy"><strong>{roomTitle(r)}</strong><span><PreviewText text={r.lastMessage || lastSeenText(profiles.find(x => x.uid === r.members.find(m => m !== user.uid)))} /></span></span>
           {r.lastAt && <time className="home-time">{fmtTime(r.lastAt)}</time>}</button>)}

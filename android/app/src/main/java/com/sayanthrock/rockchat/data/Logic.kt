@@ -45,6 +45,12 @@ object Logic {
             .values.map { copies -> copies.maxByOrNull { it.createdAtMillis }!! }
             .sortedBy { it.createdAtMillis }
 
+    /** Chat list: newest message first, so a new message moves its chat to the top. */
+    fun sortRoomsByActivity(rooms: List<Room>): List<Room> =
+        rooms.sortedWith(
+            compareByDescending<Room> { it.lastAtMillis }.thenBy { it.id }
+        )
+
     fun unreadCount(messages: List<Message>, myUid: String): Int =
         messages.count { it.senderId != myUid && myUid !in it.readBy && !it.deletedEveryone }
 
