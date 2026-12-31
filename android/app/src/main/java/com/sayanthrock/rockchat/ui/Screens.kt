@@ -138,7 +138,7 @@ fun AuthScreen(vm: AuthViewModel) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
         AppHeader("ROCK CHAT", "ചാറ്റ് • കോൾ • സ്റ്റോറി • ROCK AI")
@@ -174,6 +174,8 @@ fun AuthScreen(vm: AuthViewModel) {
                 }
             }
         }
+        Spacer(Modifier.height(16.dp))
+        SupportMaintenanceNotice()
     }
 }
 
@@ -205,6 +207,8 @@ fun HomeScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)
     ) {
         AppHeader("ROCK CHAT", "ഹലോ, $name 👋")
+        Spacer(Modifier.height(16.dp))
+        SupportMaintenanceNotice()
         Spacer(Modifier.height(16.dp))
         Text(
             "🟢 ഇപ്പോൾ Online · Online now (${onlinePeople.size})",
@@ -1779,6 +1783,7 @@ fun ProfileScreen(
     val linkedDevicesIndex = sectionsStart + 13
     val editProfileIndex = sectionsStart + 14
     val settingsIndex = sectionsStart + 15
+    val supportIndex = sectionsStart + 17
     fun scrollToSection(index: Int) {
         scope.launch { listState.animateScrollToItem(index) }
     }
@@ -1892,6 +1897,10 @@ fun ProfileScreen(
                     "📱", "App & account · ആപ്പും അക്കൗണ്ടും",
                     "Premium free · v3.3.6-native · Linked devices"
                 ) { scrollToSection(linkedDevicesIndex) }
+                SettingsCategoryCard(
+                    "💚", "Supporting payment",
+                    "Voluntary · free features block ആകില്ല"
+                ) { scrollToSection(supportIndex) }
             }
         }
         item {
@@ -2053,8 +2062,10 @@ fun ProfileScreen(
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(18.dp)
             ) { Text("Log out") }
-            Spacer(Modifier.height(90.dp))
+            Spacer(Modifier.height(16.dp))
         }
+        item { SupportingPaymentSection() }
+        item { Spacer(Modifier.height(90.dp)) }
     }
     largePhoto?.let { url ->
         LargePhotoDialog(url, name.ifBlank { "ROCK CHAT" }) { largePhoto = null }
